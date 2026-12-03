@@ -121,9 +121,12 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - The host stages live evidence in a private workspace and publishes the run
   record once per run — JSON plus the evidence files components registered — so
   pre-publication failures leave an existing run untouched, and refuses to
-  replace unowned non-empty directories. No presentation data, size policy or
-  chunking. (Directory replacement uses two renames, so it is not crash-atomic
-  across the swap or safe for concurrent publishers.)
+  replace unowned non-empty directories (publications carry a format-independent
+  ownership marker). Explicit service management writes its diagnostics outside
+  the run output directory so it never alters or blocks run publication. No
+  presentation data, size policy or chunking. (Directory replacement uses two
+  renames, so it is not crash-atomic across the swap or safe for concurrent
+  publishers.)
 - **One verdict rule**, `testPassed` in
   [`verdict.ts`](../packages/journey-run-record/src/verdict.ts): execution
   passed, no invalid observer output, no observer errors. Nothing downstream

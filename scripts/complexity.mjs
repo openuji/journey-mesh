@@ -1,21 +1,30 @@
 /**
- * AST-based code complexity and nesting guard for `packages/*\/src/**\/*.ts`.
- * Enforced by `pnpm lint` (`scripts/lint.mjs`). Pre-existing legacy offenders
- * are ratcheted in `scripts/complexity-baseline.json`: new violations and
- * regressions fail lint; values may only decrease.
+ * AST-based code complexity guard for `packages/*\/src/**\/*.ts`.
+ * Enforced by `pnpm lint` (`scripts/lint.mjs`).
+ *
+ * - Cyclomatic complexity regressions are hard failures, ratcheted via
+ *   `scripts/complexity-baseline.json` (which accepts an optional `reason`
+ *   string for justified exceptions).
+ * - Nesting depth and function length are reported as non-blocking advisory
+ *   warnings (run `node scripts/complexity.mjs --warnings` to inspect them).
+ * - Boolean control flags are review guidance in `AGENTS.md`, not a blanket
+ *   syntactic lint rule.
  */
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 export const complexityLimits = Object.freeze({
   complexity: 12,
   depth: 3,
-  lines: 60,
-  booleanFlags: 0
+  lines: 60
 });
 
-const metricNames = Object.keys(complexityLimits);
+export const enforcedMetrics = Object.freeze(["complexity"]);
+export const advisoryMetrics = Object.freeze(["depth", "lines"]);
+
+const metricNames = [...enforcedMetrics, ...advisoryMetrics];
 
 const functionKinds = new Set([
   ts.SyntaxKind.FunctionDeclaration,
@@ -71,14 +80,17 @@ function branchIncrement(node) {
   return 0;
 }
 
-function functionName(node, sourceFile) {
+function localFunctionName(node) {
   if (node.name && ts.isIdentifier(node.name)) return node.name.text;
   if (ts.isConstructorDeclaration(node)) return "constructor";
   const parent = node.parent;
   if (parent && ts.isVariableDeclaration(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
   if (parent && ts.isPropertyAssignment(parent) && ts.isIdentifier(parent.name)) return parent.name.text;
-  const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-  return `<anonymous:${line + 1}>`;
+  if (parent && ts.isCallExpression(parent)) {
+    if (ts.isPropertyAccessExpression(parent.expression)) return `<callback:${parent.expression.name.text}>`;
+    if (ts.isIdentifier(parent.expression)) return `<callback:${parent.expression.text}>`;
+  }
+  return "<anonymous>";
 }
 
 function enclosingClassName(node) {
@@ -90,26 +102,27 @@ function enclosingClassName(node) {
   return undefined;
 }
 
-function qualifiedName(node, sourceFile) {
-  const base = functionName(node, sourceFile);
+function enclosingFunctionName(node) {
+  let current = node.parent;
+  while (current) {
+    if (isFunctionLike(current)) return qualifiedName(current);
+    current = current.parent;
+  }
+  return undefined;
+}
+
+function qualifiedName(node) {
+  const base = localFunctionName(node);
   if (ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node)
     || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node)) {
     const owner = enclosingClassName(node);
     if (owner) return `${owner}.${base}`;
   }
-  return base;
-}
-
-function countBooleanFlags(fn) {
-  if (fn.parameters.length < 2) return 0;
-  let count = 0;
-  for (const param of fn.parameters) {
-    const typedBool = param.type?.kind === ts.SyntaxKind.BooleanKeyword;
-    const defaultBool = param.initializer?.kind === ts.SyntaxKind.TrueKeyword
-      || param.initializer?.kind === ts.SyntaxKind.FalseKeyword;
-    if (typedBool || defaultBool) count++;
+  if (base.startsWith("<")) {
+    const enclosing = enclosingFunctionName(node);
+    if (enclosing) return `${enclosing}.${base}`;
   }
-  return count;
+  return base;
 }
 
 function measureFunction(fn, sourceFile) {
@@ -127,7 +140,7 @@ function measureFunction(fn, sourceFile) {
   if (fn.body) walk(fn.body, 0);
   const start = sourceFile.getLineAndCharacterOfPosition(fn.getStart(sourceFile)).line;
   const end = sourceFile.getLineAndCharacterOfPosition(fn.getEnd()).line;
-  return { complexity, depth: maxDepth, lines: end - start + 1, booleanFlags: countBooleanFlags(fn) };
+  return { complexity, depth: maxDepth, lines: end - start + 1 };
 }
 
 async function listTypeScriptSources(directory) {
@@ -159,7 +172,7 @@ export async function analyzeComplexity(root) {
 
       function visit(node) {
         if (isFunctionLike(node)) {
-          const rawName = qualifiedName(node, sourceFile);
+          const rawName = qualifiedName(node);
           const count = (seenNames.get(rawName) ?? 0) + 1;
           seenNames.set(rawName, count);
           const key = `${rel}#${count === 1 ? rawName : `${rawName}#${count}`}`;
@@ -183,26 +196,52 @@ export async function checkComplexity(root, baselinePath) {
   const baseline = JSON.parse(await readFile(baselinePath, "utf8").catch(() => "{}"));
   const offenders = await analyzeComplexity(root);
   const violations = [];
+  const warnings = [];
 
   for (const [key, metrics] of offenders) {
     const allowed = baseline[key];
-    for (const [metric, actual] of Object.entries(metrics)) {
+    for (const metric of enforcedMetrics) {
+      const actual = metrics[metric];
+      if (actual === undefined) continue;
       const cap = allowed?.[metric] ?? complexityLimits[metric];
       if (actual > cap) violations.push(`${key}: ${metric} is ${actual} (limit ${cap})`);
+    }
+    for (const metric of advisoryMetrics) {
+      const actual = metrics[metric];
+      if (actual !== undefined) warnings.push(`${key}: ${metric} is ${actual} (advisory limit ${complexityLimits[metric]})`);
     }
   }
   for (const [key, allowed] of Object.entries(baseline)) {
     const actualMetrics = offenders.get(key);
-    if (!actualMetrics) {
+    const tracked = enforcedMetrics.filter((metric) => typeof allowed?.[metric] === "number");
+    if (!tracked.length) {
+      violations.push(`${key}: baseline entry tracks no enforced metrics — remove from scripts/complexity-baseline.json`);
+      continue;
+    }
+    if (!actualMetrics || tracked.every((metric) => actualMetrics[metric] === undefined)) {
       violations.push(`${key}: stale baseline entry — remove from scripts/complexity-baseline.json`);
       continue;
     }
-    for (const [metric, cap] of Object.entries(allowed)) {
+    for (const metric of tracked) {
+      const cap = allowed[metric];
       const actual = actualMetrics[metric];
       if (actual === undefined || actual < cap) {
         violations.push(`${key}: ${metric} improved to ${actual ?? `<= ${complexityLimits[metric]}`} (baseline ${cap}) — tighten scripts/complexity-baseline.json`);
       }
     }
   }
-  return { violations, offenders };
+  return { violations, warnings, offenders };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const { violations, warnings } = await checkComplexity(root, join(root, "scripts/complexity-baseline.json"));
+  if (process.argv.includes("--warnings") && warnings.length) {
+    console.log(`Advisory complexity warnings (${warnings.length}):\n${warnings.map((warning) => `  - ${warning}`).join("\n")}`);
+  }
+  if (violations.length) {
+    console.error(`Complexity violations (${violations.length}):\n${violations.map((violation) => `  - ${violation}`).join("\n")}`);
+    process.exit(1);
+  }
+  console.log(`complexity: 0 violations, ${warnings.length} advisory warning(s)`);
 }

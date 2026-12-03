@@ -28,7 +28,12 @@ export type PreparedSuite = Readonly<{
   /** Set when the suite was prepared as a discovery run; its executors run in discovery mode. */
   discovery?: SuiteDiscovery;
 }>;
-export type ExecuteOptions = { signal?: AbortSignal; progress?: readonly JourneyProgressSink[]; outputDir?: string };
+export type ExecuteOptions = {
+  signal?: AbortSignal;
+  progress?: readonly JourneyProgressSink[];
+  outputDir?: string;
+  onCleanupError?: (error: unknown) => void;
+};
 
 /**
  * Ask every observer for its output and check it against the run. Only the contract fields are kept.
@@ -155,5 +160,8 @@ function assertOutputExcludesConfig(outputDir: string, configPath: string): void
 export async function executeSuite(prepared: PreparedSuite, options: ExecuteOptions = {}): Promise<SuiteRun> {
   const outputDir = options.outputDir ?? prepared.outputDir;
   assertOutputExcludesConfig(outputDir, prepared.loaded.path);
-  return publishRun(outputDir, (workDir) => runSuiteInWorkspace(prepared, workDir, options));
+  const onCleanupError = options.onCleanupError ?? ((error: unknown) => {
+    console.warn(`Warning: failed to remove temporary run workspace: ${error instanceof Error ? error.message : String(error)}`);
+  });
+  return publishRun(outputDir, (workDir) => runSuiteInWorkspace(prepared, workDir, options), { onCleanupError });
 }

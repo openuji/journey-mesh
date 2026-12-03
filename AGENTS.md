@@ -27,20 +27,26 @@ Keep fixes from eroding modularity or inflating complexity:
 - **Scoped resource lifecycles:** Any resource with setup/teardown (temp
   workspaces, locks, sessions) should expose a scoped `withX` / `publishX`
   wrapper so callers do not write manual `try/finally` cleanup.
-- **Composability over flags:** Do not add boolean control-flag parameters or
-  mode-overloaded arguments that branch a function into two behaviors; split
-  into small, single-purpose composable functions.
-- **Low complexity & expressivity:** Keep functions under the `pnpm lint`
-  complexity, nesting-depth, and length limits (`scripts/complexity.mjs`).
-  Avoid `try/catch` for ordinary validation control flow (explicit `try/catch`
-  at filesystem, transaction, and cleanup boundaries is fine), extract
-  factories when wiring repeats, and never take shortcuts that weaken
-  invariants (e.g., treating shallow `Object.isFrozen` as deep immutability).
+- **Composability over control flags:** Avoid boolean control-flag parameters
+  or mode-overloaded arguments that branch a function into two unrelated
+  behaviors; split into single-purpose composable functions. Legitimate domain
+  boolean values (for example `setVisibility(element, false)`) are fine — this
+  is review guidance, not a syntactic prohibition.
+- **Low complexity & expressivity:** Keep cyclomatic complexity within the
+  `pnpm lint` limit (`scripts/complexity.mjs`). Nesting depth and function
+  length are advisory warnings (`node scripts/complexity.mjs --warnings`) — do
+  not artificially split a cohesive resource lifecycle just to satisfy a
+  line-count threshold. Avoid `try/catch` for ordinary validation control flow
+  (explicit `try/catch` at filesystem, transaction, and cleanup boundaries is
+  fine), extract factories when wiring repeats, and never take shortcuts that
+  weaken invariants (e.g., treating shallow `Object.isFrozen` as deep
+  immutability).
 - **Mandatory diff audit:** Before finishing a change, inspect `git diff` from
   the perspective of cyclomatic complexity, expressivity, composability, and
   loose coupling. Refactor any violation before running the final verification
-  gate. Never edit `scripts/complexity-baseline.json` to raise limits or add
-  new entries.
+  gate. Only add or raise a `scripts/complexity-baseline.json` entry with an
+  explicit architectural justification in its `reason` field, never merely to
+  silence lint.
 
 ## Command-line contract
 

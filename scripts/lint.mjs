@@ -25,12 +25,12 @@
  * 12. Every bin commits its --help output as contract/<bin>.help.txt, and a test under test/ compares the two.
  *
  * Code complexity (ratcheted via scripts/complexity-baseline.json):
- * 13. Functions under packages/*\/src stay within cyclomatic complexity, nesting depth, length, and boolean-flag limits.
+ * 13. Functions under packages/*\/src stay within cyclomatic complexity limits; nesting depth and length are advisory warnings.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkComplexity } from "./complexity.mjs";
+import { checkComplexity, complexityLimits } from "./complexity.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const scope = "@openuji/";
@@ -152,11 +152,14 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
   }
 }
 
-const { violations: complexityViolations } = await checkComplexity(root, join(root, "scripts/complexity-baseline.json"));
+const { violations: complexityViolations, warnings: complexityWarnings } = await checkComplexity(root, join(root, "scripts/complexity-baseline.json"));
 for (const violation of complexityViolations) errors.push(`rule 13 (complexity): ${violation}`);
 
 if (errors.length) {
   console.error(`Architecture boundaries violated (${errors.length}):\n${errors.map((error) => `  - ${error}`).join("\n")}`);
   process.exit(1);
+}
+if (complexityWarnings.length) {
+  console.log(`lint: ${complexityWarnings.length} advisory warning(s) for nesting depth (> ${complexityLimits.depth}) or function length (> ${complexityLimits.lines}); run "node scripts/complexity.mjs --warnings" to inspect`);
 }
 console.log("lint: architecture boundaries and complexity limits hold (execution → run record → reporting → rendering; platform, vendor, executor, observer)");

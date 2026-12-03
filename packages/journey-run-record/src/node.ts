@@ -89,28 +89,34 @@ export async function readRunRecord(path: string): Promise<SuiteRun> {
   return loadSuiteRun(runReader(await runDirectory(path)));
 }
 
-const reportModelFormats = new Set(["journey-mesh/report-model", "journey-mesh/json-document"]);
-const ownedMarkers: readonly Readonly<{ href: string; formats: ReadonlySet<string> }>[] = [
-  { href: "run.json", formats: new Set([runRecordFormat]) },
-  { href: "report.json", formats: reportModelFormats },
-  { href: "report/report.json", formats: reportModelFormats }
-];
+const publicationMarkerFile = ".journey-mesh-publication.json";
+const publicationMarker = JSON.stringify({ owner: "journey-mesh", kind: "publication", version: 1 });
 const inPlaceEvidenceRoots = new Set(["tests", "services", "files", "diagnostics"]);
 
-async function hasOwnedFormatMarker(target: string): Promise<boolean> {
-  for (const marker of ownedMarkers) {
-    const raw = await ignoreMissing(readFile(resolve(target, marker.href), "utf8"));
-    if (!raw) continue;
-    try {
-      const parsed = JSON.parse(raw) as { format?: unknown } | null;
-      if (typeof parsed?.format === "string" && marker.formats.has(parsed.format)) return true;
-    } catch { /* ignore invalid JSON */ }
-  }
-  return false;
+async function readJsonObject(path: string): Promise<Record<string, unknown> | undefined> {
+  const raw = await ignoreMissing(readFile(path, "utf8"));
+  if (!raw) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : undefined;
+  } catch { return undefined; }
 }
 
-const removeBestEffort = (path: string, onError?: (error: unknown) => void) =>
-  rm(path, { recursive: true, force: true }).catch((error) => { onError?.(error); });
+async function hasPublicationOwnership(target: string): Promise<boolean> {
+  const marker = await readJsonObject(resolve(target, publicationMarkerFile));
+  if (marker?.owner === "journey-mesh" && marker.kind === "publication" && marker.version === 1) return true;
+  // Backward compatibility for run directories published before the dedicated ownership marker existed.
+  const record = await readJsonObject(resolve(target, "run.json"));
+  return record?.format === runRecordFormat;
+}
+
+const removeBestEffort = async (path: string, onError?: (error: unknown) => void): Promise<void> => {
+  try {
+    await rm(path, { recursive: true, force: true });
+  } catch (error) {
+    try { await onError?.(error); } catch { /* cleanup reporting must never mask the primary outcome */ }
+  }
+};
 
 async function assertPublishableDirectory(target: string, options: Readonly<{ allowInPlaceEvidence?: boolean }> = {}): Promise<void> {
   for (const marker of ["package.json", ".git"]) {
@@ -120,7 +126,7 @@ async function assertPublishableDirectory(target: string, options: Readonly<{ al
   }
   const entries = await ignoreMissing(readdir(target));
   if (!entries || entries.length === 0) return;
-  if (await hasOwnedFormatMarker(target)) return;
+  if (await hasPublicationOwnership(target)) return;
   if (options.allowInPlaceEvidence && entries.every((name) => inPlaceEvidenceRoots.has(name))) return;
   throw new Error("Publication cannot replace a non-empty directory that is not owned by Journey Mesh");
 }
@@ -142,6 +148,7 @@ export async function publishAtomically<T>(destination: string, sources: readonl
   let committed = false;
   try {
     const result = await build(staging);
+    await writeFile(resolve(staging, publicationMarkerFile), publicationMarker);
     try { await rename(target, backup); moved = true; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
     try { await rename(staging, target); committed = true; }

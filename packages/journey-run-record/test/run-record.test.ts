@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { openRunRecord, serviceFilesPrefix, testFailures, testPassed, testRecordFormat, testRecordHref, validateHref, type SuiteRun, type TestRecord } from "../src/index.js";
-import { fileEvidenceStore, publishRun, readRunRecord, runReader, writeRunRecord } from "../src/node.js";
+import { fileEvidenceStore, publishAtomically, publishRun, readRunRecord, runReader, writeRunRecord } from "../src/node.js";
 
 const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-")).then((dir) => {
   t?.after(() => rm(dir, { recursive: true, force: true }));
@@ -182,4 +182,81 @@ test("service prefixes encode traversal characters and fileEvidenceStore rejects
   assert.equal(written.href, "services/%2E%2E%2Ftests%2Fcheck%2Ffiles/info.json");
   await assert.rejects(access(join(root, "tests/check/files/info.json")));
   assert.throws(() => fileEvidenceStore(root, "services/../tests/check/files"), /Invalid run record reference/);
+});
+
+test("publishAtomically writes a format-independent ownership marker and rejects unmarked directories", async (t) => {
+  const parent = await temporary(t);
+  const target = join(parent, "published");
+  await publishAtomically(target, [], async (staging) => {
+    await writeFile(join(staging, "index.html"), "v1");
+  });
+  const marker = JSON.parse(await readFile(join(target, ".journey-mesh-publication.json"), "utf8"));
+  assert.deepEqual(marker, { owner: "journey-mesh", kind: "publication", version: 1 });
+
+  // A previously published directory can be replaced regardless of its payload format.
+  await publishAtomically(target, [], async (staging) => {
+    await writeFile(join(staging, "index.html"), "v2");
+  });
+  assert.equal(await readFile(join(target, "index.html"), "utf8"), "v2");
+
+  // A non-empty directory without a publication marker (or legacy run.json) is refused even if it contains a report.json.
+  const unmarked = join(parent, "unmarked");
+  await mkdir(unmarked, { recursive: true });
+  await writeFile(join(unmarked, "report.json"), JSON.stringify({ format: "journey-mesh/report-model", version: 1 }));
+  await assert.rejects(publishAtomically(unmarked, [], async () => {}), /not owned by Journey Mesh/);
+
+  // Legacy run directories containing run.json without the new marker remain replaceable.
+  const legacy = join(parent, "legacy-run");
+  await mkdir(legacy, { recursive: true });
+  await writeFile(join(legacy, "run.json"), JSON.stringify({ format: "journey-mesh/run", version: 2 }));
+  await publishRun(legacy, async () => run([record("updated")]));
+  assert.equal((await readRunRecord(legacy)).tests[0].id, "updated");
+});
+
+test("publishRun cleanup callback errors never mask a committed result or a producer failure", async (t) => {
+  if (process.getuid?.() === 0) {
+    t.skip("chmod cannot deny unlink as root");
+    return;
+  }
+  const parent = await temporary(t);
+  const destination = join(parent, "results");
+  const lockedDirs: string[] = [];
+
+  const lockWorkspace = async (workDir: string) => {
+    const locked = join(workDir, "locked");
+    await mkdir(locked, { recursive: true });
+    await writeFile(join(locked, "hold.txt"), "keep");
+    await chmod(locked, 0o555);
+    lockedDirs.push(locked);
+  };
+
+  try {
+    let reportedPostCommit = false;
+    const committed = await publishRun(destination, async (workDir) => {
+      await lockWorkspace(workDir);
+      return run([record("committed")]);
+    }, {
+      onCleanupError() {
+        reportedPostCommit = true;
+        throw new Error("cleanup handler exploded");
+      }
+    });
+    assert.equal(reportedPostCommit, true);
+    assert.equal(committed.tests[0].id, "committed");
+    assert.equal((await readRunRecord(destination)).tests[0].id, "committed");
+
+    let reportedFailure = false;
+    await assert.rejects(publishRun(destination, async (workDir) => {
+      await lockWorkspace(workDir);
+      throw new Error("primary producer failure");
+    }, {
+      onCleanupError() {
+        reportedFailure = true;
+        throw new Error("cleanup handler exploded on failure");
+      }
+    }), /primary producer failure/);
+    assert.equal(reportedFailure, true);
+  } finally {
+    for (const dir of lockedDirs) await chmod(dir, 0o755).catch(() => {});
+  }
 });

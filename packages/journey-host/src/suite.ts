@@ -16,6 +16,7 @@ export type RunSuiteOptions = {
   signal?: AbortSignal;
   progress?: readonly JourneyProgressSink[];
   outputDir?: string;
+  onCleanupError?: (error: unknown) => void;
   /** Run only this profile combination of each selected test. */
   profile?: string;
   /** A discovery run (`journey-mesh discover`); a test run never sets it. */
