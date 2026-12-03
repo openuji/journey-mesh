@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdir, mkdtemp, readFile, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { openRunRecord, testFailures, testPassed, testRecordFormat, testRecordHref, validateHref, type SuiteRun, type TestRecord } from "../src/index.js";
-import { fileEvidenceStore, readRunRecord, runReader, writeRunRecord } from "../src/node.js";
+import { fileEvidenceStore, publishRun, readRunRecord, runReader, writeRunRecord } from "../src/node.js";
 
 const temporary = () => mkdtemp(join(tmpdir(), "run-record-"));
 function record(id: string, overrides: Partial<TestRecord> = {}): TestRecord {
@@ -65,4 +65,64 @@ test("readers reject other formats instead of guessing", async () => {
   const directory = await temporary();
   await writeFile(join(directory, "run.json"), JSON.stringify({ format: "journey-mesh/report", version: 1 }));
   await assert.rejects(openRunRecord(runReader(directory)), /Expected a Journey Mesh run record/);
+});
+
+test("publishRun isolates live writes in a private workspace, leaves an existing run untouched on failure, and omits stray files", async () => {
+  const parent = await temporary();
+  const destination = join(parent, "results");
+  let firstHref = "";
+  await publishRun(destination, async (workDir) => {
+    const store = fileEvidenceStore(workDir, "tests/a/files");
+    firstHref = (await store.write({ name: "proof.txt", data: "v1", contentType: "text/plain" })).href;
+    return run([record("a", { files: store.files })]);
+  });
+  const originalRunJson = await readFile(join(destination, "run.json"), "utf8");
+
+  // A failure inside produce() or publication leaves v1 untouched and cleans up the workspace.
+  await assert.rejects(publishRun(destination, async (workDir) => {
+    const store = fileEvidenceStore(workDir, "tests/a/files");
+    await store.write({ name: "proof.txt", data: "corrupted", contentType: "text/plain" });
+    throw new Error("aborted before publication");
+  }), /aborted before publication/);
+  assert.equal(await readFile(join(destination, "run.json"), "utf8"), originalRunJson);
+  assert.equal(await readFile(join(destination, firstHref), "utf8"), "v1");
+
+  await assert.rejects(publishRun(destination, async () =>
+    run([record("a", { files: [{ name: "missing.txt", href: "tests/a/files/missing.txt", contentType: "text/plain" }] })])
+  ));
+  assert.equal(await readFile(join(destination, "run.json"), "utf8"), originalRunJson);
+  assert.equal(await readFile(join(destination, firstHref), "utf8"), "v1");
+
+  await publishRun(destination, async (workDir) => {
+    const store = fileEvidenceStore(workDir, "tests/a/files");
+    await store.write({ name: "proof.txt", data: "v2", contentType: "text/plain" });
+    await writeFile(join(workDir, "stray.txt"), "unregistered");
+    return run([record("a", { files: store.files })]);
+  });
+  assert.equal(await readFile(join(destination, firstHref), "utf8"), "v2");
+  await assert.rejects(access(join(destination, "stray.txt")));
+  assert.deepEqual((await readdir(dirname(destination))).filter((name) => name.startsWith(".journey-")), []);
+});
+
+test("fileEvidenceStore enforces prefix scoping and symlink containment on both write and read", async () => {
+  const root = await temporary();
+  const outside = await temporary();
+  const storeA = fileEvidenceStore(root, "tests/a/files");
+  const storeB = fileEvidenceStore(root, "tests/b/files");
+  const artifactB = await storeB.write({ name: "other.txt", data: "from-b", contentType: "text/plain" });
+
+  // Reading another component's artifact via storeA is rejected even though it is under the same run root.
+  await assert.rejects(storeA.read(artifactB), /inside its store/);
+  await assert.rejects(storeA.read({ href: "../escape.txt" }), /Invalid run record reference/);
+
+  // Writing through a symlink escaping storeA's prefix is rejected.
+  await mkdir(join(root, "tests/a/files"), { recursive: true });
+  await symlink(outside, join(root, "tests/a/files/escape-dir"));
+  await assert.rejects(storeA.write({ name: "escape-dir/pwn.txt", data: "nope", contentType: "text/plain" }), /escapes|inside its store/);
+  await assert.rejects(access(join(outside, "pwn.txt")));
+
+  // Reading through a symlink inside storeA pointing outside is rejected.
+  await writeFile(join(outside, "secret.txt"), "secret");
+  await symlink(join(outside, "secret.txt"), join(root, "tests/a/files/link.txt"));
+  await assert.rejects(storeA.read({ href: "tests/a/files/link.txt" }), /escapes|inside its store/);
 });

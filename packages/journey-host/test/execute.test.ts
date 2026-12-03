@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -86,4 +86,61 @@ test("evidence written by a service before failed startup remains in the failed 
   assert.equal(run.ok, false); assert.equal(run.tests.length, 0);
   assert.match(run.errors[0].message, /up failure/);
   assert.deepEqual(run.files.map((file) => file.href), ["services/stack/stack.identity.json"]);
+});
+
+test("live evidence writes stay out of an existing outputDir until publication and workdirs are cleaned up", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-atomic-publish-"));
+  const outputDir = join(directory, "results");
+  await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
+  const configPath = join(directory, "mesh.yaml");
+  const writeConfig = (version: string) => writeFile(configPath, stringify({
+    kind: "suite", outputDir: "results", model: { use: fixture("model") },
+    services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version } } } },
+    executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
+    profiles: { default: { use: fixture("profile") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+  }));
+
+  await writeConfig("v1");
+  const first = await runSuite(configPath);
+  assert.equal(first.ok, true);
+  const v1Evidence = await readFile(join(outputDir, "services/stack/stack.identity.json"), "utf8");
+  assert.equal(JSON.parse(v1Evidence).version, "v1");
+
+  // During the second run, service startup has already written v2 evidence before the first operation runs.
+  // Verify the live outputDir still contains v1 untouched during execution.
+  await writeConfig("v2");
+  let midRunVersion: string | undefined;
+  const second = await runSuite(configPath, {
+    progress: [{
+      async publish(event) {
+        if (event.type === "operation-started") {
+          midRunVersion = JSON.parse(await readFile(join(outputDir, "services/stack/stack.identity.json"), "utf8")).version;
+        }
+      }
+    }]
+  });
+  assert.equal(second.ok, true);
+  assert.equal(midRunVersion, "v1");
+  assert.equal(JSON.parse(await readFile(join(outputDir, "services/stack/stack.identity.json"), "utf8")).version, "v2");
+  // No leftover sibling work/staging directories remain.
+  const entries = await readdir(directory);
+  assert.deepEqual(entries.filter((name) => name.startsWith(".journey-")), []);
+});
+
+test("executeSuite rejects a source workspace outputDir before starting any service", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-bad-output-"));
+  const outputDir = join(directory, "workspace");
+  await mkdir(outputDir, { recursive: true });
+  await writeFile(join(outputDir, "package.json"), "{}");
+  await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
+  await writeFile(join(directory, "mesh.yaml"), stringify({
+    kind: "suite", outputDir: "workspace", model: { use: fixture("model") },
+    services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1" } } } },
+    executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
+    profiles: { default: { use: fixture("profile") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+  }));
+  await assert.rejects(runSuite(join(directory, "mesh.yaml")), /source workspace/);
+  await assert.rejects(access(join(directory, "events.jsonl")));
 });

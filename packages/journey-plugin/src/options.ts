@@ -21,10 +21,19 @@ export function booleanOption(value: unknown, fallback = false): boolean {
   if (value === "false" || value === "0") return false;
   throw new Error("Expected a boolean option");
 }
+export const maxTimeoutMs = 2_147_483_647;
 export function positiveNumber(value: unknown, fallback: number): number {
   if (value === undefined) return fallback;
   const number = typeof value === "string" && value.trim() ? Number(value) : value;
   if (typeof number !== "number" || !Number.isFinite(number) || number <= 0) throw new Error("Expected a positive number");
+  return number;
+}
+export function timeoutMs(value: unknown, fallback: number, label = "timeoutMs"): number {
+  if (value === undefined) return fallback;
+  const number = typeof value === "string" && value.trim() ? Number(value) : value;
+  if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0 || number > maxTimeoutMs) {
+    throw new Error(`${label} must be a positive integer up to ${maxTimeoutMs}ms`);
+  }
   return number;
 }
 export function knownOptions(options: Record<string, unknown>, keys: readonly string[]): void {

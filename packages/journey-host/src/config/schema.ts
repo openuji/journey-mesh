@@ -1,4 +1,4 @@
-import { knownOptions, optionalString, optionsObject, positiveNumber, requiredString, stringArray } from "@openuji/journey-plugin";
+import { knownOptions, optionalString, optionsObject, requiredString, stringArray, timeoutMs } from "@openuji/journey-plugin";
 import { JourneyConfigError } from "./errors.js";
 
 /** A plugin reference. `use` and `options` may contain `${VAR}` and are interpolated only when selected. */
@@ -172,10 +172,7 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
     if (item.path === undefined && item.env === undefined) throw new Error(`envFiles[${index}] needs path or env`);
     return { ...(item.path !== undefined ? { path: requiredString(item.path, "envFiles.path") } : {}), ...(item.env !== undefined ? { env: requiredString(item.env, "envFiles.env") } : {}), ...(item.optional === true ? { optional: true } : {}) };
   });
-  let runtimeObserverTimeoutMs: number;
-  try { runtimeObserverTimeoutMs = positiveNumber(raw.runtimeObserverTimeoutMs, defaultRuntimeObserverTimeoutMs); }
-  catch { throw new Error("runtimeObserverTimeoutMs must be a positive integer"); }
-  if (!Number.isSafeInteger(runtimeObserverTimeoutMs)) throw new Error("runtimeObserverTimeoutMs must be a positive integer");
+  const runtimeObserverTimeoutMs = timeoutMs(raw.runtimeObserverTimeoutMs, defaultRuntimeObserverTimeoutMs, "runtimeObserverTimeoutMs");
   const suite = { executors, profiles, services };
   const tests = testOrder.map((id) => {
     try { return test(id, (raw.tests as Record<string, unknown>)[id], suite); }
