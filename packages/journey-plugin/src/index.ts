@@ -16,7 +16,7 @@ export {
 export { startedService } from "./started-service.js";
 export { observedOperations, routedElsewhere } from "./observations.js";
 export type { ObservationFact, ObservedOperation } from "./observations.js";
-export { booleanOption, knownOptions, noOptions, optionalString, optionsObject, positiveNumber, requiredString, stringArray } from "./options.js";
+export { booleanOption, knownOptions, maxTimeoutMs, noOptions, optionalString, optionsObject, positiveNumber, requiredString, stringArray, timeoutMs } from "./options.js";
 
 export { sourceCheckoutContract, sourceIdentityContract, sourceIdentity } from "./services.js";
 export type { SourceIdentity, SourceCheckout } from "./services.js";

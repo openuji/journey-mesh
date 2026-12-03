@@ -16,6 +16,38 @@ restates APIs, options, file formats or CLI usage: that belongs in code (types,
 the configuration schema, JSDoc, `--help`). When you change an invariant, change
 `docs/architecture.md` and the check that enforces it in the same commit.
 
+## Code design & self-review
+
+Keep fixes from eroding modularity or inflating complexity:
+
+- **Loose coupling & boundary encapsulation:** Never leak internal wiring types
+  (such as `LoadedPlugin` or raw config definitions) onto public exports, and
+  avoid forcing callers to reach through nested fields (Law of Demeter). Expose
+  cohesive domain operations on the boundary instead.
+- **Scoped resource lifecycles:** Any resource with setup/teardown (temp
+  workspaces, locks, sessions) should expose a scoped `withX` / `publishX`
+  wrapper so callers do not write manual `try/finally` cleanup.
+- **Composability over control flags:** Avoid boolean control-flag parameters
+  or mode-overloaded arguments that branch a function into two unrelated
+  behaviors; split into single-purpose composable functions. Legitimate domain
+  boolean values (for example `setVisibility(element, false)`) are fine — this
+  is review guidance, not a syntactic prohibition.
+- **Low complexity & expressivity:** Keep cyclomatic complexity within the
+  `pnpm lint` limit (`scripts/complexity.mjs`). Nesting depth and function
+  length are advisory warnings (`node scripts/complexity.mjs --warnings`) — do
+  not artificially split a cohesive resource lifecycle just to satisfy a
+  line-count threshold. Avoid `try/catch` for ordinary validation control flow
+  (explicit `try/catch` at filesystem, transaction, and cleanup boundaries is
+  fine), extract factories when wiring repeats, and never take shortcuts that
+  weaken invariants (e.g., treating shallow `Object.isFrozen` as deep
+  immutability).
+- **Mandatory diff audit:** Before finishing a change, inspect `git diff` from
+  the perspective of cyclomatic complexity, expressivity, composability, and
+  loose coupling. Refactor any violation before running the final verification
+  gate. Only add or raise a `scripts/complexity-baseline.json` entry with an
+  explicit architectural justification in its `reason` field, never merely to
+  silence lint.
+
 ## Command-line contract
 
 Third-party tools, such as agent skills, run these CLIs and rely on what they

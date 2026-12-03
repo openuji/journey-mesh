@@ -1,16 +1,14 @@
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
 import { releaseService, startService, serviceOutputs } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
-import { runRecordVersion, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
-import { writeRunRecord } from "@openuji/journey-run-record/node";
+import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { fileEvidenceStore, publishRun } from "@openuji/journey-run-record/node";
 import { errorToJourneyRunError, runJourney, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
-import { assembleTest, type AssembledTest, type PreparedTest } from "./assemble.js";
+import type { AssembledTest, PreparedTest } from "./assemble.js";
 import type { LoadedService, ActiveService } from "./services.js";
-import { pluginLoader } from "./plugins/loader.js";
-import { fileEvidenceStore } from "@openuji/journey-run-record/node";
-import { testFilesPrefix, serviceFilesPrefix } from "@openuji/journey-run-record";
 import type { LoadedSuiteConfig } from "./config/load.js";
 import type { ServiceValues } from "./inputs.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
@@ -30,7 +28,12 @@ export type PreparedSuite = Readonly<{
   /** Set when the suite was prepared as a discovery run; its executors run in discovery mode. */
   discovery?: SuiteDiscovery;
 }>;
-export type ExecuteOptions = { signal?: AbortSignal; progress?: readonly JourneyProgressSink[]; outputDir?: string };
+export type ExecuteOptions = {
+  signal?: AbortSignal;
+  progress?: readonly JourneyProgressSink[];
+  outputDir?: string;
+  onCleanupError?: (error: unknown) => void;
+};
 
 /**
  * Ask every observer for its output and check it against the run. Only the contract fields are kept.
@@ -85,42 +88,39 @@ async function executeTest(test: AssembledTest, options: ExecuteOptions): Promis
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
 
-/**
- * Start the services, run every test in order, stop the services (also after failures and
- * cancellation), then write the run record once. Nothing here derives reports.
- */
-export async function executeSuite(prepared: PreparedSuite, options: ExecuteOptions = {}): Promise<SuiteRun> {
+async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, options: ExecuteOptions): Promise<SuiteRun> {
   const startedAt = new Date().toISOString();
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
-  let active: readonly ActiveService[] = Object.freeze([]);
-  let attempts: readonly JourneyArtifactStore[] = Object.freeze([]);
-  let provenance: Readonly<Record<string, unknown>> = Object.freeze({});
+  const active: ActiveService[] = [];
+  const attempts: JourneyArtifactStore[] = [];
+  const provenance = new Map<string, unknown>();
   let values: ServiceValues = Object.freeze({});
-  const outputDir = options.outputDir ?? prepared.outputDir;
-  const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], outputDir);
-  let runtimeTests: readonly AssembledTest[] = Object.freeze([]);
+  const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], workDir);
+  const runtimeTests: AssembledTest[] = [];
   let target: SuiteRun["target"];
   let ready = true;
+
   try {
     await observation.start();
     for (const entry of prepared.services) {
       options.signal?.throwIfAborted();
-      const artifacts = fileEvidenceStore(outputDir, serviceFilesPrefix(entry.key));
-      attempts = [...attempts, artifacts];
-      const acquired = await startService(entry, prepared.loaded, values, outputDir, options.signal, artifacts, observation.observable.publisher(`services.${entry.key}`));
-      active = [...active, acquired];
+      const artifacts = fileEvidenceStore(workDir, serviceFilesPrefix(entry.key));
+      attempts.push(artifacts);
+      const acquired = await startService(entry, prepared.loaded, values, workDir, options.signal, artifacts, observation.observable.publisher(`services.${entry.key}`));
+      active.push(acquired);
       values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, acquired.lease) });
-      if (acquired.lease.provenance !== undefined) provenance = Object.freeze({ ...provenance, [entry.key]: immutableSnapshot(acquired.lease.provenance) });
+      if (acquired.lease.provenance !== undefined) provenance.set(entry.key, immutableSnapshot(acquired.lease.provenance));
       options.signal?.throwIfAborted();
     }
     if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
-    const load = pluginLoader(prepared.loaded.path, prepared.loaded.env);
-    for (const test of prepared.tests) runtimeTests = [...runtimeTests, await assembleTest(test.config, test.compiled, {
-      loaded: prepared.loaded, load, values, artifacts: fileEvidenceStore(outputDir, testFilesPrefix(test.id)), observations: observation.observable,
-      ...(prepared.discovery ? { discovery: prepared.discovery } : {})
-    })];
+    for (const test of prepared.tests) {
+      runtimeTests.push(await test.assemble({
+        values, artifacts: fileEvidenceStore(workDir, testFilesPrefix(test.id)), observations: observation.observable
+      }));
+    }
   } catch (error) { ready = false; errors.push(errorToJourneyRunError(error)); }
+
   try {
     for (const test of runtimeTests) {
       if (!ready || options.signal?.aborted) break;
@@ -128,17 +128,40 @@ export async function executeSuite(prepared: PreparedSuite, options: ExecuteOpti
     }
   } catch (error) { errors.push(errorToJourneyRunError(error)); }
   finally {
-    for (const service of [...active].reverse()) try { await releaseService(service, observation.observable.publisher(`services.${service.key}`)); } catch (error) { errors.push(errorToJourneyRunError(error)); }
+    for (const service of [...active].reverse()) {
+      try { await releaseService(service, observation.observable.publisher(`services.${service.key}`)); }
+      catch (error) { errors.push(errorToJourneyRunError(error)); }
+    }
     try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
   }
-  // Service stores live below the run directory, so their hrefs are already run-relative.
+
+  // Service stores live below the private workspace, so their hrefs are already run-relative.
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];
   if (options.signal?.aborted) errors.push(errorToJourneyRunError(options.signal.reason ?? new Error("Suite cancelled")));
   const ok = !errors.length && !options.signal?.aborted && tests.length === prepared.tests.length && tests.every((test) => test.ok);
-  const run: SuiteRun = immutableSnapshot({
+  return immutableSnapshot({
     ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}), ok,
-    startedAt, finishedAt: new Date().toISOString(), errors, provenance, files, tests
+    startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests
   });
-  await writeRunRecord(outputDir, run);
-  return run;
+}
+
+function assertOutputExcludesConfig(outputDir: string, configPath: string): void {
+  const target = resolve(outputDir);
+  const rel = relative(target, resolve(configPath));
+  if (rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))) {
+    throw new Error("Publication cannot replace a directory containing the suite configuration");
+  }
+}
+
+/**
+ * Start the services, run every test in order, stop the services (also after failures and
+ * cancellation), then publish the run record once. Nothing here derives reports.
+ */
+export async function executeSuite(prepared: PreparedSuite, options: ExecuteOptions = {}): Promise<SuiteRun> {
+  const outputDir = options.outputDir ?? prepared.outputDir;
+  assertOutputExcludesConfig(outputDir, prepared.loaded.path);
+  const onCleanupError = options.onCleanupError ?? ((error: unknown) => {
+    console.warn(`Warning: failed to remove temporary run workspace: ${error instanceof Error ? error.message : String(error)}`);
+  });
+  return publishRun(outputDir, (workDir) => runSuiteInWorkspace(prepared, workDir, options), { onCleanupError });
 }

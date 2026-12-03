@@ -82,10 +82,12 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 ### Execution
 
 - **Preflight before effects.** Every selected test is loaded, compiled and
-  assembled before any service starts: plugin kinds, client contracts,
-  observation contracts, service input references and profile selections are
-  checked first. `validate` never starts a service. A broken test leaves no
-  fixtures or services behind.
+  prepared into an immutable recipe before any service starts: plugin kinds,
+  options, timeouts, client contracts, observation contracts, service input
+  references, declared operation checks and profile selections are validated
+  first. Runtime components that consume service outputs are constructed once
+  services are ready, before any test fixture or session starts. `validate`
+  never starts a service. A broken test leaves no fixtures or services behind.
 - **Pure preparation.** Plugin `parse` and `create` allocate no automation
   resources and mutate no services. Each run gets fresh runtime instances and
   evidence stores; nothing runtime is shared across runs.
@@ -116,8 +118,15 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 
 ### Run record
 
-- The host writes it atomically, once per run: JSON plus the evidence files
-  components registered. No presentation data, size policy or chunking.
+- The host stages live evidence in a private workspace and publishes the run
+  record once per run — JSON plus the evidence files components registered — so
+  pre-publication failures leave an existing run untouched, and refuses to
+  replace unowned non-empty directories (publications carry a format-independent
+  ownership marker). Explicit service management writes its diagnostics outside
+  the run output directory so it never alters or blocks run publication. No
+  presentation data, size policy or chunking. (Directory replacement uses two
+  renames, so it is not crash-atomic across the swap or safe for concurrent
+  publishers.)
 - **One verdict rule**, `testPassed` in
   [`verdict.ts`](../packages/journey-run-record/src/verdict.ts): execution
   passed, no invalid observer output, no observer errors. Nothing downstream

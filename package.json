@@ -9,7 +9,7 @@
     "build": "tsc -b && pnpm -r --if-present run build:app",
     "typecheck": "tsc -b --pretty false && pnpm -r --if-present run typecheck:test",
     "lint": "node scripts/lint.mjs",
-    "test": "pnpm -r --if-present run test"
+    "test": "node --test scripts/complexity.test.mjs && pnpm -r --if-present run test"
   },
   "devDependencies": {
     "@openuji/journey-executor-appium": "workspace:*",

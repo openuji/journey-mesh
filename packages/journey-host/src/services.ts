@@ -76,13 +76,23 @@ export async function loadServices(loaded: LoadedSuiteConfig, load: PluginLoader
 export function outputDirectory(loaded: LoadedSuiteConfig, override?: string): string {
   return override ?? resolve(dirname(loaded.path), loaded.config.outputDir ?? "test-results");
 }
-export type ServicesOptions = { service?: string; env?: Record<string, string | undefined>; outputDir?: string; signal?: AbortSignal };
+/** Separate explicit service-management diagnostics from published run outputs. */
+export function serviceDiagnosticsDirectory(loaded: LoadedSuiteConfig, override?: string): string {
+  return override ? resolve(override) : resolve(dirname(loaded.path), ".runtime/service-diagnostics");
+}
+export type ServicesOptions = {
+  service?: string;
+  env?: Record<string, string | undefined>;
+  /** Diagnostics directory for explicit service management; defaults to `.runtime/service-diagnostics` next to the config. */
+  outputDir?: string;
+  signal?: AbortSignal;
+};
 
 /** Explicit management always selects the dependency closure; successful up leaves owned resources running. */
 export async function runConfiguredServices(path: string, action: "up" | "down", options: ServicesOptions = {}): Promise<void> {
   const loaded = await loadSuiteConfig(path, options.env, action !== "down");
   const keys = orderServices(loaded.config.services, options.service === undefined ? undefined : [options.service]);
-  const directory = outputDirectory(loaded, options.outputDir);
+  const directory = serviceDiagnosticsDirectory(loaded, options.outputDir);
   const services = await loadServices(loaded, pluginLoader(loaded.path, loaded.env), keys, false, action === "down");
   if (action === "down") {
     const errors: unknown[] = [];

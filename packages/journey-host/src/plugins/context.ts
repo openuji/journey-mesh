@@ -27,13 +27,19 @@ const unobserved: ObservationPublisher = Object.freeze({ async publish() {} });
 /** Every plugin context is built here, with its operation scope fixed at construction. */
 export function pluginContext({ configPath, env, testId, artifacts, operations = [], aliases = new Map(), componentId = testId, observations = unobserved, mode = "test" }: ContextInput): JourneyPluginContext {
   const scope = immutableSnapshot(operations);
+  const byId = new Map<string, JourneyPlanOperation[]>();
+  for (const operation of scope) {
+    const list = byId.get(operation.id);
+    if (list) list.push(operation);
+    else byId.set(operation.id, [operation]);
+  }
   return Object.freeze({
     configPath, env: immutableSnapshot(env), testId, artifacts, operations: scope, componentId, observations, mode,
     resolvePath: (path: string) => resolve(dirname(configPath), path),
     resolveOperation(reference: string) {
       const id = aliases.get(reference) ?? reference;
-      const matches = scope.filter((operation) => operation.id === id);
-      if (matches.length !== 1) throw new Error(`Unknown or ambiguous compiled operation: ${reference}`);
+      const matches = byId.get(id);
+      if (!matches || matches.length !== 1) throw new Error(`Unknown or ambiguous compiled operation: ${reference}`);
       return matches[0];
     }
   });

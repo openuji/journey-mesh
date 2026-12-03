@@ -1,0 +1,165 @@
+{
+  "packages/journey-cli/src/index.ts#main": {
+    "complexity": 38
+  },
+  "packages/journey-environment-http/src/index.ts#step": {
+    "complexity": 36
+  },
+  "packages/journey-environment-http/src/plugin.ts#parseSteps.<callback:map>": {
+    "complexity": 26
+  },
+  "packages/journey-executor-appium/src/ios-plugin.ts#create": {
+    "complexity": 15
+  },
+  "packages/journey-executor-appium/src/ios.ts#reduceIosAppiumLifecycle": {
+    "complexity": 14
+  },
+  "packages/journey-executor-appium/src/lifecycle.ts#reduceAppiumLifecycle": {
+    "complexity": 14
+  },
+  "packages/journey-executor-appium/src/plugin.ts#create": {
+    "complexity": 15
+  },
+  "packages/journey-executor-appium/src/runtime/appium-ios.ts#appiumIosUp": {
+    "complexity": 24
+  },
+  "packages/journey-executor-appium/src/runtime/appium.ts#appiumDown": {
+    "complexity": 17
+  },
+  "packages/journey-executor-appium/src/runtime/appium.ts#appiumUp": {
+    "complexity": 23
+  },
+  "packages/journey-executor-playwright/src/discovery.ts#PlaywrightPathFinder.aroundCycle": {
+    "complexity": 13
+  },
+  "packages/journey-executor-playwright/src/discovery.ts#discoverTransition": {
+    "complexity": 14
+  },
+  "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
+    "complexity": 24
+  },
+  "packages/journey-executor-playwright/src/lifecycle.ts#reducePlaywrightLifecycle": {
+    "complexity": 14
+  },
+  "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
+    "complexity": 19
+  },
+  "packages/journey-executor-playwright/src/transient.ts#parseObject": {
+    "complexity": 19
+  },
+  "packages/journey-host/src/config/load.ts#readEnvironment": {
+    "complexity": 13
+  },
+  "packages/journey-host/src/config/schema.ts#parseSuiteConfig": {
+    "complexity": 15
+  },
+  "packages/journey-host/src/execute.ts#collectObserverOutputs": {
+    "complexity": 15
+  },
+  "packages/journey-host/src/execute.ts#runSuiteInWorkspace": {
+    "complexity": 21,
+    "reason": "Cohesive suite lifecycle orchestration; scheduled for decomposition in the resource-ownership refactoring."
+  },
+  "packages/journey-host/src/suite.ts#prepareSuite": {
+    "complexity": 13
+  },
+  "packages/journey-model-ujg/src/imports.ts#loadGraph": {
+    "complexity": 23
+  },
+  "packages/journey-model-ujg/src/versions/1.0-rc4/materializations.ts#declareRc4Materializations": {
+    "complexity": 24
+  },
+  "packages/journey-model-ujg/src/versions/1.0-rc4/validation.ts#validateOperability": {
+    "complexity": 39
+  },
+  "packages/journey-model-ujg/src/versions/1.0-rc4/validation.ts#validateRc4Graph": {
+    "complexity": 78
+  },
+  "packages/journey-model-ujg/src/versions/1.0-rc4/vocabulary.ts#parseRc4Document": {
+    "complexity": 43
+  },
+  "packages/journey-observer-android-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
+    "complexity": 14
+  },
+  "packages/journey-observer-android-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
+    "complexity": 20
+  },
+  "packages/journey-observer-axe/src/observer/axe-observer.ts#output": {
+    "complexity": 14
+  },
+  "packages/journey-observer-ios-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
+    "complexity": 15
+  },
+  "packages/journey-observer-ios-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
+    "complexity": 15
+  },
+  "packages/journey-observer-ux/src/index.ts#deriveUXOutput": {
+    "complexity": 29
+  },
+  "packages/journey-plugin/src/cli.ts#parseCommand": {
+    "complexity": 23
+  },
+  "packages/journey-plugin/src/client.ts#clientBindings": {
+    "complexity": 15
+  },
+  "packages/journey-plugin/src/services.ts#sourceIdentity": {
+    "complexity": 13
+  },
+  "packages/journey-report-axe/src/path-report.ts#projectPathItem": {
+    "complexity": 13
+  },
+  "packages/journey-report-operability/src/index.ts#buildOperabilityReport.<callback:map>.<callback:map>": {
+    "complexity": 17
+  },
+  "packages/journey-reporter/src/comparison.ts#compareMeasurements": {
+    "complexity": 18
+  },
+  "packages/journey-reporter/src/journey-maps.ts#selectJourneyMaps": {
+    "complexity": 14
+  },
+  "packages/journey-reporter/src/model/build.ts#buildProfile": {
+    "complexity": 21
+  },
+  "packages/journey-reporter/src/report.ts#interpret": {
+    "complexity": 14
+  },
+  "packages/journey-service-android/src/apk-build/service.ts#start": {
+    "complexity": 14
+  },
+  "packages/journey-service-android/src/emulator/plugin.ts#start": {
+    "complexity": 13
+  },
+  "packages/journey-service-ios/src/app-build/service.ts#start": {
+    "complexity": 20
+  },
+  "packages/journey-service-ios/src/app-build/service.ts#validateIosAppBuild": {
+    "complexity": 13
+  },
+  "packages/journey-service-ios/src/simulator/plugin.ts#start": {
+    "complexity": 13
+  },
+  "packages/journey-toolkit-android/src/sdk.ts#androidUp": {
+    "complexity": 31
+  },
+  "packages/journey-toolkit-android/src/sdk.ts#parseAndroidTarget": {
+    "complexity": 18
+  },
+  "packages/journey-toolkit-ios/src/simctl.ts#iosUp": {
+    "complexity": 22
+  },
+  "packages/journey-vendor-moodle/src/services/stack/stack.ts#validateMoodleStackOptions": {
+    "complexity": 13
+  },
+  "packages/journey-vendor-nextcloud/src/services/app-install/app-install.ts#start": {
+    "complexity": 26
+  },
+  "packages/journey-vendor-nextcloud/src/services/build/build.ts#validateBuild": {
+    "complexity": 13
+  },
+  "packages/journey-vendor-nextcloud/src/services/stack/plugin.ts#settings": {
+    "complexity": 13
+  },
+  "packages/journey-vendor-nextcloud/src/services/stack/stack.ts#bootstrap": {
+    "complexity": 28
+  }
+}

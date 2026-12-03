@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { stringify } from "yaml";
+import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
+
+const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
+
+async function createTimeoutSuite(t: test.TestContext, timeoutMs: unknown, extra: Record<string, unknown> = {}) {
+  const directory = await mkdtemp(join(tmpdir(), "journey-preflight-timeout-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "mesh.yaml");
+  await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
+  await writeFile(path, stringify({
+    kind: "suite",
+    ...extra,
+    model: { use: fixture("model") },
+    services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
+    executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
+    profiles: { default: { use: fixture("profile") } },
+    tests: {
+      task: {
+        services: ["stack"],
+        ...(timeoutMs === undefined ? {} : { timeoutMs }),
+        journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
+        profiles: [{ id: "default", journeys: { task: "default" } }]
+      }
+    }
+  }));
+  return { directory, path };
+}
+
+test("invalid test timeoutMs fails preflight before any service starts", async (t) => {
+  for (const invalid of [-10, 0, 1.5, "not-a-number", 2_147_483_648, "${MISSING_TIMEOUT}"]) {
+    const suite = await createTimeoutSuite(t, invalid);
+    await assert.rejects(validateSuite(suite.path), /timeout|positive|Missing environment variable/i);
+    await assert.rejects(runSuite(suite.path), /timeout|positive|Missing environment variable/i);
+    await assert.rejects(access(join(suite.directory, "events.jsonl")));
+  }
+});
+
+test("runtimeObserverTimeoutMs exceeding 32-bit timer range fails preflight", async (t) => {
+  const suite = await createTimeoutSuite(t, 5_000, { runtimeObserverTimeoutMs: 2_147_483_648 });
+  await assert.rejects(validateSuite(suite.path), /runtimeObserverTimeoutMs/);
+});
+
+test("operation-aware executor parse() receives consistent scoped operations and runs once across prepare and repeated executions", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-preflight-recipe-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const pluginPath = join(directory, "op-aware-executor.mjs");
+  const counterKey = "__journeyMeshPreflightCounts";
+  const counts = { parse: 0, create: 0 };
+  (globalThis as Record<string, unknown>)[counterKey] = counts;
+
+  await writeFile(pluginPath, `
+export const journeyMeshPlugin = {
+  kind: "executor",
+  observationContract: { id: "fixture" },
+  parse(options, context) {
+    globalThis.${counterKey}.parse++;
+    const resolved = context.resolveOperation(options.target);
+    return { targetId: resolved.id };
+  },
+  create(settings, context) {
+    globalThis.${counterKey}.create++;
+    const runNumber = globalThis.${counterKey}.create;
+    return {
+      name: "op-aware",
+      createSession() {
+        return {
+          async start() {
+            await context.artifacts.write({
+              name: "marker.json",
+              data: JSON.stringify({ runNumber, targetId: settings.targetId }),
+              contentType: "application/json"
+            });
+          },
+          openEntry() {},
+          assertState() {},
+          performTransition() {},
+          recordControlFlow() {},
+          close() {}
+        };
+      }
+    };
+  }
+};
+`);
+
+  await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
+  const configPath = join(directory, "mesh.yaml");
+  await writeFile(configPath, stringify({
+    kind: "suite",
+    model: { use: fixture("model") },
+    executors: {
+      opAware: { use: pluginPath, options: { target: "task.goal" } }
+    },
+    profiles: { default: { use: fixture("profile") } },
+    tests: {
+      check: {
+        timeoutMs: 5_000,
+        journeys: [{
+          id: "task",
+          source: "model.json",
+          select: "task",
+          executor: "opAware",
+          operations: { goal: "same-operation-id" }
+        }],
+        profiles: [{ id: "default", journeys: { task: "default" } }]
+      }
+    }
+  }));
+
+  try {
+    const prepared = await prepareSuite(configPath);
+    assert.equal(counts.parse, 1);
+    assert.equal(counts.create, 0);
+    assert.equal(prepared.tests[0].timeoutMs, 5_000);
+    assert.equal("artifacts" in prepared, false);
+
+    const firstDir = join(directory, "run-1");
+    const secondDir = join(directory, "run-2");
+    const first = await executeSuite(prepared, { outputDir: firstDir });
+    const second = await executeSuite(prepared, { outputDir: secondDir });
+    assert.equal(first.ok, true, JSON.stringify(first.errors));
+    assert.equal(second.ok, true, JSON.stringify(second.errors));
+    assert.equal(counts.parse, 1);
+    assert.equal(counts.create, 2);
+    const expectedTargetId = "check/task/same-operation-id";
+    assert.deepEqual(
+      JSON.parse(await readFile(join(firstDir, first.tests[0].files[0].href), "utf8")),
+      { runNumber: 1, targetId: expectedTargetId }
+    );
+    assert.deepEqual(
+      JSON.parse(await readFile(join(secondDir, second.tests[0].files[0].href), "utf8")),
+      { runNumber: 2, targetId: expectedTargetId }
+    );
+  } finally {
+    delete (globalThis as Record<string, unknown>)[counterKey];
+  }
+});

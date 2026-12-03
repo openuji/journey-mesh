@@ -343,3 +343,44 @@ test("explicit shutdown reads persisted ownership without parsing missing input 
   await runConfiguredServices(suite.path, "down", { service: "b" });
   assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["a:up", "b:up", "b:down", "a:down"]);
 });
+
+test("explicit service management isolates diagnostics from published run outputs", async () => {
+  const suite = await setup();
+  const outputDir = join(suite.directory, suite.config.outputDir);
+  const managedService = (version: string) => serviceEntry("managed", { identity: { version } });
+  Object.assign(suite.config, { services: { managed: managedService("from-services-up") } });
+  Object.assign(suite.config.tests.sharing, { services: ["managed"] });
+  await suite.save();
+
+  // services up writes diagnostics outside test-results so a subsequent suite run can still publish.
+  await runConfiguredServices(suite.path, "up");
+  assert.equal(
+    await readFile(join(suite.directory, ".runtime/service-diagnostics/services/managed/managed.identity.json"), "utf8"),
+    JSON.stringify({ version: "from-services-up" })
+  );
+  await assert.rejects(access(outputDir));
+  await runConfiguredServices(suite.path, "down");
+
+  Object.assign(suite.config, { services: { managed: managedService("from-suite-run") } });
+  await suite.save();
+  const run = await runSuite(suite.path);
+  assert.equal(run.ok, true);
+  const publishedEvidence = join(outputDir, "services/managed/managed.identity.json");
+  const originalRunJson = await readFile(join(outputDir, "run.json"), "utf8");
+  assert.equal(await readFile(publishedEvidence, "utf8"), JSON.stringify({ version: "from-suite-run" }));
+
+  // Running services up after a suite publication never modifies published run evidence.
+  Object.assign(suite.config, { services: { managed: managedService("second-services-up") } });
+  await suite.save();
+  await runConfiguredServices(suite.path, "up");
+  try {
+    assert.equal(await readFile(join(outputDir, "run.json"), "utf8"), originalRunJson);
+    assert.equal(await readFile(publishedEvidence, "utf8"), JSON.stringify({ version: "from-suite-run" }));
+    assert.equal(
+      await readFile(join(suite.directory, ".runtime/service-diagnostics/services/managed/managed.identity.json"), "utf8"),
+      JSON.stringify({ version: "second-services-up" })
+    );
+  } finally {
+    await runConfiguredServices(suite.path, "down");
+  }
+});

@@ -7,7 +7,6 @@ import type { SuiteDiscovery } from "./discovery.js";
 import { executeSuite, type PreparedSuite } from "./execute.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader } from "./plugins/loader.js";
-import { validateInputs } from "./inputs.js";
 import { loadServices, orderServices, outputDirectory } from "./services.js";
 
 export type RunSuiteOptions = {
@@ -17,6 +16,7 @@ export type RunSuiteOptions = {
   signal?: AbortSignal;
   progress?: readonly JourneyProgressSink[];
   outputDir?: string;
+  onCleanupError?: (error: unknown) => void;
   /** Run only this profile combination of each selected test. */
   profile?: string;
   /** A discovery run (`journey-mesh discover`); a test run never sets it. */
@@ -58,11 +58,7 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
     const runtimeObservers = await Promise.all(config.runtimeObservers.map((observer, index) =>
       load("runtime-observer", observer, `runtimeObservers[${index}]`, suiteContext("suite"))));
     const contracts = Object.fromEntries(services.map((entry) => [entry.key, entry.component.plugin.outputs ?? {}]));
-    for (const test of tests) for (const name of new Set(test.config.journeys.map((item) => item.executor))) {
-      const definition = config.executors[name];
-      const component = await load("executor", definition, `executors.${name}`, suiteContext(test.id), undefined, Object.keys(definition.inputs));
-      validateInputs(component.plugin, definition.inputs, contracts, `executors.${name}`);
-    }
+    for (const test of tests) test.validateInputs(contracts);
     return Object.freeze({ ...(config.target ? { target: config.target } : {}), ...(config.label ? { label: config.label } : {}), outputDir, tests: Object.freeze(tests), services: Object.freeze(services), runtimeObservers: Object.freeze(runtimeObservers), loaded,
       ...(options.discovery ? { discovery: options.discovery } : {}) });
   } catch (error) {
