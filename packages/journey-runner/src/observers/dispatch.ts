@@ -14,6 +14,8 @@ export type ObserverDispatchOptions = Readonly<{
   signal?: AbortSignal;
   timeoutMs?: number;
   reportError?: (error: JourneyRunError) => void;
+  /** Preserve integrity failures when outer functional cancellation has already stopped awaiting this invocation. */
+  reportSessionIntegrityError?: (error: JourneyRunError) => void;
   /** Runs observation outside the functional execution budget clock. */
   withoutExecutionTimer?: <T>(work: () => Promise<T> | T) => Promise<T>;
   /** Per-execution set of observers disabled after timing out. */
@@ -24,10 +26,8 @@ export type ObserverDispatchOptions = Readonly<{
  * Notify every active observer in registration order without letting an observer crash or hang
  * consume the functional execution budget or suppress later observers.
  *
- * Each invocation receives a revocable `InvocationGuard`. On timeout, the guard is revoked,
- * the observer is disabled for the rest of the execution, and—if an uncooperative command is
- * still actively occupying the shared automation session (`guard.inFlight > 0`)—execution is
- * stopped with `ObserverSessionIntegrityError`.
+ * Every invocation revokes its guard before returning. A timeout disables the observer;
+ * any completion with outstanding commands stops execution with `ObserverSessionIntegrityError`.
  */
 export async function dispatchObservers<O extends NamedObserver>(
   observers: readonly O[],
@@ -53,12 +53,15 @@ async function dispatchOne<O extends NamedObserver>(
 ): Promise<void> {
   const label = `${observer.name || `observer[${index}]`} (${options.hook})`;
   const guard = createInvocationGuard(options.signal);
+  let completion = new Error(`${label} completed`);
   try {
     await withDeadline(
       () => invoke(observer, guard),
       { label, timeoutMs: options.timeoutMs, signal: options.signal }
     );
   } catch (error) {
+    const failure = errorToJourneyRunError(error);
+    completion = new Error(`${failure.name}: ${failure.message}`, { cause: error });
     if (options.signal?.aborted) throw error;
     const isTimeout = error instanceof Error && error.name === "TimeoutError";
     if (isTimeout) {
@@ -66,21 +69,27 @@ async function dispatchOne<O extends NamedObserver>(
       options.disabled?.add(observer);
     }
     options.reportError?.(observerHookError(label, error));
-    if (isTimeout) await assertSessionClean(guard, label, error);
   } finally {
-    if (!guard.revoked) guard.revoke(new Error(`${label} completed`));
-    guard.dispose();
+    guard.revoke(completion);
+    try {
+      await assertSessionClean(guard, label, completion, (error) => {
+        options.disabled?.add(observer);
+        if (options.signal?.aborted) options.reportSessionIntegrityError?.(errorToJourneyRunError(error));
+      });
+    } finally { guard.dispose(); }
   }
 }
 
-async function assertSessionClean(guard: InvocationGuard, label: string, cause: Error): Promise<void> {
+async function assertSessionClean(guard: InvocationGuard, label: string, cause: Error, onUnsafe: (error: ObserverSessionIntegrityError) => void): Promise<void> {
   // Allow synchronously-aborting cooperative commands one microtask turn to settle.
   if (guard.inFlight > 0) await Promise.resolve();
   if (guard.inFlight > 0) {
-    throw new ObserverSessionIntegrityError(
-      `Execution stopped because ${label} timed out with ${guard.inFlight} active command(s) on the shared session`,
+    const error = new ObserverSessionIntegrityError(
+      `Execution stopped because ${label} finished with ${guard.inFlight} active command(s) on the shared session; ${cause.message}`,
       { cause }
     );
+    onUnsafe(error);
+    throw error;
   }
 }
 

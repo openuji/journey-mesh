@@ -33,6 +33,7 @@ export const journeyMeshPlugin = {
           performTransition() {}, recordControlFlow() {},
           async close() {
             if (closed) return; closed = true; await log("close");
+            if (options.hangClose) await new Promise(() => {});
             if (options.failClose) throw new Error("Fixture close failure");
           }
         };

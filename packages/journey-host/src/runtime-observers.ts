@@ -1,6 +1,6 @@
 import type { RuntimeObserver } from "@openuji/journey-plugin";
 import { withDeadline } from "@openuji/journey-runner";
-import { sealableEvidenceStore, type SealableEvidenceStore } from "@openuji/journey-run-record/node";
+import type { SealableEvidenceStore } from "@openuji/journey-run-record/node";
 import type { LoadedSuiteConfig } from "./config/load.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
 import { pluginContext } from "./plugins/context.js";
@@ -19,7 +19,7 @@ type ActiveRuntimeObserver = Readonly<{
  * Late-created or late-started observers are compensated rather than leaked, and failed
  * observers have their subscriptions detached immediately without relying on `close()`.
  */
-export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly LoadedPlugin<"runtime-observer">[], outputDir: string) {
+export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly LoadedPlugin<"runtime-observer">[], createStore: (prefix: string) => SealableEvidenceStore) {
   const timeoutMs = loaded.config.runtimeObserverTimeoutMs;
   const observable = createRuntimeObservable(timeoutMs);
   const active: ActiveRuntimeObserver[] = [];
@@ -40,7 +40,7 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
   async function startOne(index: number, recipe: LoadedPlugin<"runtime-observer">): Promise<void> {
     const componentId = `runtimeObservers[${index}]`;
     const scope = observable.scopedSource();
-    const store = sealableEvidenceStore(outputDir, `diagnostics/observer-${String(index + 1).padStart(2, "0")}`);
+    const store = createStore(`diagnostics/observer-${String(index + 1).padStart(2, "0")}`);
     stores.push(store);
 
     const createPending = Promise.resolve().then(() =>
@@ -51,7 +51,7 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
       async (lateObserver) => {
         if (!createTimedOut) return;
         scope.revoke();
-        store.seal();
+        void store.seal();
         await closeBounded(componentId, lateObserver);
       },
       () => {}
@@ -63,7 +63,7 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
     } catch (error) {
       createTimedOut = true;
       scope.revoke();
-      store.seal();
+      void store.seal();
       recordFailure(componentId, error);
       return;
     }
@@ -81,7 +81,7 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
       async () => {
         if (!startFailed) return;
         scope.revoke();
-        store.seal();
+        void store.seal();
         await closeBounded(componentId, observer);
       },
       () => {}
@@ -93,7 +93,7 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
     } catch (error) {
       startFailed = true;
       scope.revoke();
-      store.seal();
+      void store.seal();
       recordFailure(componentId, error);
       await closeOnce();
     }
@@ -110,17 +110,18 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
         for (const entry of [...active].reverse()) {
           entry.scope.revoke();
           await entry.closeOnce();
-          entry.store.seal();
+          void entry.store.seal();
         }
         const all = [...failures, ...observable.failures];
         if (all.length) {
-          const diagnostics = sealableEvidenceStore(outputDir, "diagnostics");
+          const diagnostics = createStore("diagnostics");
           stores.push(diagnostics);
-          await diagnostics.store.write({ name: "errors.json", data: JSON.stringify(all, null, 2), contentType: "application/json" });
-          diagnostics.seal();
+          // The workspace owns completion and storage failures under its evidence-drain deadline.
+          void diagnostics.store.write({ name: "errors.json", data: JSON.stringify(all, null, 2), contentType: "application/json" });
+          void diagnostics.seal();
         }
       } finally {
-        for (const store of stores) store.seal();
+        for (const store of stores) void store.seal();
         observable.close();
       }
     }

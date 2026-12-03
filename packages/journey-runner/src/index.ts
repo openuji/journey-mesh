@@ -89,6 +89,7 @@ export type {
   JourneyOperationEvidence,
   JourneyOutcome,
   JourneyProfileAssessment,
+  ResourceDisposition,
   RunResult
 } from "./results/contracts.js";
 

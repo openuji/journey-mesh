@@ -106,19 +106,22 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   hook throws, and hook/output timeouts are isolated from functional execution
   and never suppress later observers; a timed-out observer is revoked and
   disabled for the rest of the execution, affecting verdicts through
-  `observerErrors` and `errors` in observer output via `testPassed`. When an
-  uncooperative observer times out while an automation command is still active
-  on the shared browser or device session, execution stops explicitly with a
-  session-integrity failure rather than racing functional steps against a
-  tainted session.
+  `observerErrors` and `errors` in observer output via `testPassed`. Every
+  invocation revokes its handles and checks pending automation commands,
+  after success, failure, cancellation or timeout. If a command remains active,
+  execution stops with a session-integrity failure before the shared session is
+  used again; the original failure or cancellation remains in recorded diagnostics.
 - **Separate lifecycle clocks and cleanup quarantine.** Functional execution
   (`timeoutMs`) is tracked separately from observer hooks/outputs
   (`observerTimeoutMs`), executor/environment cleanup (`cleanupTimeoutMs`),
   runtime observer lifecycle/delivery (`runtimeObserverTimeoutMs`), and
-  best-effort progress sinks (which disable on timeout); external cancellation
-  interrupts any phase immediately. Routed executors attempt cleanup on every
-  child independently, and a cleanup timeout quarantines subsequent profiles
-  rather than reusing an environment in an unknown disposal state. (Service
+  best-effort progress sinks (which disable on timeout). External cancellation
+  interrupts functional work; cleanup and evidence draining have independent
+  bounded windows. Observer/output completion retains its own lifecycle deadline.
+  Routed executors attempt cleanup on every child independently. Any cleanup
+  failure makes resource disposition unknown, quarantining subsequent profiles
+  and tests across the suite. Successful cleanup confirms the runner-owned
+  cleanup contracts, not termination of every detached plugin task. (Service
   startup/release and environment setup remain cooperatively cancelled until
   consolidated under a shared resource scope.)
 - **Effects are verified by the environment**, not by observers, and effect
@@ -133,15 +136,23 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   or late-started observers are compensated rather than leaked, and failed
   observers have their subscriptions revoked by the host immediately. They
   cannot change a verdict or hold back execution or disposal longer than the
-  suite's `runtimeObserverTimeoutMs`.
+  suite's `runtimeObserverTimeoutMs`. Accepted evidence I/O belongs to the
+  workspace's separate cleanup deadline; a storage-integrity failure prevents
+  publication without rewriting computed test verdicts.
 - **No secrets on disk.** Provenance and the run record carry no credentials,
   and no runtime paths or connection metadata.
 
 ### Run record
 
 - The host stages live evidence in a private workspace, seals every workspace
-  evidence store before publication and cleanup so detached callbacks cannot
-  mutate or recreate it, and publishes the run record once per run — JSON plus
+  evidence store before publication and cleanup. Sealing immediately closes
+  store creation and I/O admission, drains accepted I/O, then captures final
+  evidence manifests. Rejected reads settle normally; failed content writes
+  invalidate publication. A failed or timed-out barrier retains the private
+  workspace and preserves the previous publication rather than racing removal
+  against unresolved I/O. Detached callbacks using managed stores cannot mutate
+  or recreate a successfully sealed workspace. The host publishes the run record
+  once per run — JSON plus
   the evidence files components registered — so pre-publication failures leave
   an existing run untouched, and refuses to replace unowned non-empty
   directories (publications carry a format-independent ownership marker).

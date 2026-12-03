@@ -28,9 +28,11 @@ import type {
   JourneyOperationEvidence,
   JourneyOutcome,
   JourneyProfileAssessment,
+  ResourceDisposition,
   RunResult
 } from "./results/contracts.js";
 import { combineOutcomes, failedOutcome, passedOutcome } from "./results/outcomes.js";
+import { combineResourceDispositions, releasedResources, unknownResources } from "./results/resource-disposition.js";
 
 export const defaultObserverTimeoutMs = 30_000;
 export const defaultCleanupTimeoutMs = 30_000;
@@ -43,7 +45,7 @@ export type RunJourneyOptions = {
   observers?: readonly JourneyObserver[];
   progress?: readonly JourneyProgressSink[];
   runId?: string;
-  /** External cancellation signal (e.g. user interrupt). Interrupts any phase immediately. */
+  /** External cancellation signal (e.g. user interrupt). Cancels functional work; cleanup has its own bounded window. */
   signal?: AbortSignal;
   /** Pausable wall-clock budget for functional execution only (paused during observation/progress/cleanup). */
   executionTimeoutMs?: number;
@@ -60,13 +62,13 @@ export type RunJourneyOptions = {
 type ProfileExecutionOutcome = Readonly<{
   execution: ExecutionResult;
   evidence: JourneyExecutionEvidence;
-  cleanupTimedOut: boolean;
+  resourceDisposition: ResourceDisposition;
 }>;
 
 type ExecutionBatch = Readonly<{
   outcome: JourneyOutcome;
   operations: readonly JourneyOperationEvidence[];
-  cleanupTimedOut?: boolean;
+  resourceDisposition: ResourceDisposition;
 }>;
 
 type EntryMap = ReadonlyMap<string, string>;
@@ -95,6 +97,7 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
     externalSignal: options.signal
   });
   const observerErrors: JourneyRunError[] = [];
+  const runErrors: JourneyRunError[] = [];
   const reportObserverError = (error: JourneyRunError) => { observerErrors.push(Object.freeze({ ...error })); };
   const observerDispatcher = new JourneyObserverDispatcher(options.observers ?? [], {
     timeoutMs: observerTimeoutMs,
@@ -126,6 +129,7 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
       signal: budget.signal,
       externalSignal: options.signal,
       reportObserverError,
+      reportSessionIntegrityError: (error: JourneyRunError) => { runErrors.push(Object.freeze({ ...error })); },
       observerTimeoutMs,
       withoutExecutionTimer: budget.withoutBudget
     })));
@@ -157,7 +161,8 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
     executions: outcomes.map((outcome) => outcome.execution),
     plan: options.plan,
     runId,
-    runErrors: []
+    resourceDisposition: combineResourceDispositions(...outcomes.map((outcome) => outcome.resourceDisposition)),
+    runErrors
   };
   const resultBeforeRunCompletion = buildResult({ ...completed, observerErrors });
   const errorsBeforeCompletion = observerErrors.length;
@@ -187,8 +192,8 @@ async function runApplicableProfiles(
       ? await quarantinedProfileOutcome(candidate.context, quarantineReason, shared.observerDispatcher, shared.progress)
       : await runProfileExecution({ ...shared, context: candidate.context });
     outcomes.push(outcome);
-    if (outcome.cleanupTimedOut && !quarantineReason) {
-      quarantineReason = `Previous profile ${candidate.context.profile.id} cleanup timed out; shared environment/session state is unknown`;
+    if (outcome.resourceDisposition.kind === "unknown" && !quarantineReason) {
+      quarantineReason = `Previous profile ${candidate.context.profile.id} cleanup failed; shared environment/session state is unknown`;
     }
   }
   return outcomes;
@@ -208,7 +213,7 @@ async function quarantinedProfileOutcome(
   return Object.freeze({
     execution,
     evidence: Object.freeze({ executionId: context.executionId, profileId: context.profile.id, operations: Object.freeze([]) }),
-    cleanupTimedOut: true
+    resourceDisposition: releasedResources
   });
 }
 
@@ -238,7 +243,7 @@ async function runProfileExecution(input: ProfileExecutionInput): Promise<Profil
       profileId: context.profile.id,
       operations: batch.operations
     }),
-    cleanupTimedOut: Boolean(batch.cleanupTimedOut)
+    resourceDisposition: batch.resourceDisposition
   });
 }
 
@@ -282,7 +287,7 @@ async function withEnvironment(
   return Object.freeze({
     ...batch,
     outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
-    cleanupTimedOut: Boolean(batch.cleanupTimedOut || cleanup.timedOut)
+    resourceDisposition: combineResourceDispositions(batch.resourceDisposition, cleanup.resourceDisposition)
   });
 }
 
@@ -312,7 +317,7 @@ async function withExecutor(
     return Object.freeze({
       ...batch,
       outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
-      cleanupTimedOut: cleanup.timedOut
+      resourceDisposition: combineResourceDispositions(batch.resourceDisposition, cleanup.resourceDisposition)
     });
   } catch (error) {
     // createSession failed before returning a handle that could be closed.
@@ -345,6 +350,7 @@ async function runOperations(
       });
       return Object.freeze({
         entries,
+        resourceDisposition: releasedResources,
         outcome: passedOutcome,
         operations: Object.freeze([...previous.operations, operationEvidence(operation, executors.get(operation)!, passedOutcome)])
       });
@@ -357,12 +363,13 @@ async function runOperations(
       });
       return Object.freeze({
         entries: previous.entries,
+        resourceDisposition: releasedResources,
         outcome,
         operations: Object.freeze([...previous.operations, operationEvidence(operation, executors.get(operation)!, outcome)])
       });
     }
   }, Promise.resolve(Object.freeze({ ...emptyBatch(passedOutcome), entries: new Map<string, string>() })));
-  return Object.freeze({ outcome: completed.outcome, operations: completed.operations });
+  return Object.freeze({ outcome: completed.outcome, operations: completed.operations, resourceDisposition: completed.resourceDisposition });
 }
 
 async function executeOperation(
@@ -425,19 +432,13 @@ async function attempt(work: () => Promise<void> | void): Promise<JourneyOutcome
 
 async function attemptCleanup(
   work: () => Promise<void> | void
-): Promise<Readonly<{ outcome: JourneyOutcome; timedOut: boolean }>> {
+): Promise<Readonly<{ outcome: JourneyOutcome; resourceDisposition: ResourceDisposition }>> {
   try {
     await work();
-    return { outcome: passedOutcome, timedOut: false };
+    return { outcome: passedOutcome, resourceDisposition: releasedResources };
   } catch (error) {
-    return { outcome: failedOutcome(error), timedOut: hasTimeoutFailure(error) };
+    return { outcome: failedOutcome(error), resourceDisposition: unknownResources([errorToJourneyRunError(error)]) };
   }
-}
-
-function hasTimeoutFailure(error: unknown): boolean {
-  if (error instanceof Error && error.name === "TimeoutError") return true;
-  if (error instanceof AggregateError) return error.errors.some(hasTimeoutFailure);
-  return false;
 }
 
 async function attemptBatch(work: () => Promise<ExecutionBatch>): Promise<ExecutionBatch> {
@@ -449,7 +450,7 @@ async function attemptBatch(work: () => Promise<ExecutionBatch>): Promise<Execut
 }
 
 function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {
-  return Object.freeze({ outcome, operations: Object.freeze([]) });
+  return Object.freeze({ outcome, operations: Object.freeze([]), resourceDisposition: releasedResources });
 }
 
 function executionResult(context: JourneyExecutionContext, outcome: JourneyOutcome): ExecutionResult {

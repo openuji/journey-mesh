@@ -15,6 +15,7 @@ const config = (expect?: UXConfiguration["probes"][number]["expect"]): UXConfigu
   probes: [{ id: "dialog", label: "Tour dialog", at: "orphaned-step", target: "orphaned-step", ...(expect ? { expect } : {}) }]
 });
 const result = (reached = operations): RunResult => ({
+  resourceDisposition: { kind: "released" },
   ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", profileId: "pointer", outcome: { kind: "passed" } }],
   evidence: { executions: [{ executionId: "pointer-01", profileId: "pointer", operations: reached.map((op) => ({ operationId: op.id, operationKind: op.kind, outcome: { kind: "passed" as const } })) }] }
 });

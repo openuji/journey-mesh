@@ -37,7 +37,7 @@ test("308 audits are captured once as raw evidence files; the recorded output st
     for (const operation of operations) await observer.observeOperation!({ stage: "state-asserted", execution, operation,
       expectedMatchCount: 1, locator: {} as never, page: {} as never });
   }
-  const result: RunResult = { ok: true, runId: "scale", plan: { id: plan.id }, errors: [],
+  const result: RunResult = { resourceDisposition: { kind: "released" }, ok: true, runId: "scale", plan: { id: plan.id }, errors: [],
     assessments: profiles.map((id) => ({ kind: "applicable", profile: { id } })),
     executions: profiles.map((id) => ({ executionId: id, profileId: id, outcome: { kind: "passed" } })),
     evidence: { executions: profiles.map((id) => ({ executionId: id, profileId: id, operations: operations.map((operation) => ({ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } })) })) }
@@ -97,6 +97,7 @@ test("axe audit, artifact write, and screenshot capture failures are recorded in
     });
   }
   const result: RunResult = {
+    resourceDisposition: { kind: "released" },
     ok: true, runId: "run", plan: { id: plan.id }, errors: [],
     assessments: [{ kind: "applicable", profile: { id: "default" } }],
     executions: [{ executionId: "default-01", profileId: "default", outcome: { kind: "passed" } }],
@@ -144,6 +145,7 @@ test("missing eligible axe scans produce partial measurement status and aborted 
     /timed out/
   );
   const result: RunResult = {
+    resourceDisposition: { kind: "released" },
     ok: true, runId: "run", plan: { id: plan.id }, errors: [],
     assessments: [{ kind: "applicable", profile: { id: "default" } }],
     executions: [{ executionId: "default-01", profileId: "default", outcome: { kind: "passed" } }],

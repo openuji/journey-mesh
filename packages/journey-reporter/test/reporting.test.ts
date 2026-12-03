@@ -9,7 +9,7 @@ function suite(testId: string, profileId: string, value: number): SuiteRun {
   const runId = `${testId}-run`;
   const metric: JourneyMeasurement = { id: "custom/effort", label: "Custom effort", method: "custom-provider", unit: "gesture", aggregation: "count", status: "available", value, scope: { runId, executionId: "execution", profileId, operationIds: [] } };
   return immutableSnapshot(suiteRun([{ format: testRecordFormat, version: 2, id: testId, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] },
-    result: { ok: true, runId, plan: { id: "plan" }, assessments: [{ kind: "applicable", profile: { id: profileId } }], executions: [{ executionId: "execution", profileId, outcome: { kind: "passed" } }], evidence: { executions: [] }, errors: [] },
+    result: { resourceDisposition: { kind: "released" }, ok: true, runId, plan: { id: "plan" }, assessments: [{ kind: "applicable", profile: { id: profileId } }], executions: [{ executionId: "execution", profileId, outcome: { kind: "passed" } }], evidence: { executions: [] }, errors: [] },
     observers: [{ id: "third-party-observer", kind: "unfamiliar", measurements: [metric], evidence: { proof: true }, errors: [] }], observerErrors: [], files: [] }]));
 }
 const explicit = [{ id: "same-purpose", baseline: { test: "old-journey", profile: "mouse" }, candidate: { test: "new-journey", profile: "touch" } }];

@@ -59,7 +59,7 @@ test("native capture records a detached journal, measurements and evidence files
   const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
   observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({ stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [], session: { async source() { return '<hierarchy><node class="android.widget.TextView" text="Example" bounds="[0,0][100,100]"/></hierarchy>'; }, async deviceMetrics() { return { densityDpi: 160 }; }, async screenshot() { return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8R8AAAAASUVORK5CYII="; } } } as never);
-  const result: import("@openuji/journey-runner").RunResult = { ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }], executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }], evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] }, errors: [] };
+  const result: import("@openuji/journey-runner").RunResult = { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }], executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }], evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] }, errors: [] };
   const output = observer.output(result);
   assert.ok(isAndroidAccessibilityOutput(JSON.parse(JSON.stringify(output))));
   assert.deepEqual(Object.keys(output).sort(), ["errors", "evidence", "id", "kind", "measurements"]);
@@ -94,6 +94,7 @@ test("Android capture failures do not throw during observation and surface as An
     }
   } as never);
   const result: import("@openuji/journey-runner").RunResult = {
+    resourceDisposition: { kind: "released" },
     ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }],
     executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }],
     evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },

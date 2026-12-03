@@ -1,6 +1,7 @@
-import { access, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { JourneyArtifact, JourneyArtifactStore } from "@openuji/journey-plugin";
+import { timeoutMs } from "@openuji/journey-plugin";
+import { createRunWorkspace, type RunWorkspace } from "./workspace.js";
 import { testRecordHref, validateHref } from "./paths.js";
 import { loadSuiteRun, type RunReader } from "./read.js";
 import { runRecordFormat, runRecordVersion, type EvidenceFile, type RunRecord, type SuiteRun } from "./types.js";
@@ -18,75 +19,9 @@ const ignoreMissing = <T>(work: Promise<T>): Promise<T | undefined> =>
     throw error;
   });
 
-async function assertNoSymlinksBelow(root: string, target: string): Promise<void> {
-  const rel = relative(root, target);
-  if (!rel) return;
-  let current = root;
-  for (const part of rel.split(sep)) {
-    current = join(current, part);
-    const info = await ignoreMissing(lstat(current));
-    if (!info) return;
-    if (info.isSymbolicLink()) throw new Error("Evidence path escapes its store (symlinks are not allowed)");
-  }
-}
-
-export type SealableEvidenceStore = Readonly<{
-  store: JourneyArtifactStore;
-  /** Prevent any subsequent read or write from touching the filesystem. */
-  seal(): void;
-}>;
-
-/**
- * Evidence files below `root/prefix`, registered with hrefs relative to `root` (the run directory),
- * with a `seal()` handle so workspace owners can reject detached late writes before publication
- * or workspace removal.
- */
-export function sealableEvidenceStore(root: string, prefix = ""): SealableEvidenceStore {
-  if (prefix !== "") validateHref(prefix);
-  const base = resolve(root);
-  const directory = resolve(base, prefix);
-  if (directory !== base && !inside(base, directory)) throw new Error("Evidence store prefix must stay inside its root");
-  const entries = new Map<string, JourneyArtifact>();
-  let sealed = false;
-  const assertOpen = () => { if (sealed) throw new Error("Evidence store is sealed"); };
-  const href = (path: string) => relative(base, path).split(sep).join("/");
-  const store: JourneyArtifactStore = {
-    get files() { return Object.freeze([...entries.values()]); },
-    async write({ name, data, contentType, scope, format }) {
-      assertOpen();
-      const path = resolve(directory, name);
-      if (!inside(directory, path)) throw new Error("Evidence path must stay inside its store");
-      validateHref(href(path));
-      await assertNoSymlinksBelow(base, path);
-      assertOpen();
-      await mkdir(dirname(path), { recursive: true });
-      assertOpen();
-      await writeFile(path, data);
-      const artifact: JourneyArtifact = Object.freeze({ name, href: href(path), contentType,
-        ...(scope ? { scope: Object.freeze({ ...scope }) } : {}), ...(format ? { format } : {}) });
-      entries.set(artifact.href, artifact);
-      return artifact;
-    },
-    async read(artifact) {
-      assertOpen();
-      validateHref(artifact.href);
-      const path = resolve(base, artifact.href);
-      if (!inside(directory, path)) throw new Error("Evidence path must stay inside its store");
-      await assertNoSymlinksBelow(base, path);
-      assertOpen();
-      return readFile(path);
-    }
-  };
-  return Object.freeze({ store, seal() { sealed = true; } });
-}
-
-/**
- * Evidence files below `root/prefix`, registered with hrefs relative to `root` (the run directory).
- * Nothing is created until written, so validation never touches the output directory.
- */
-export function fileEvidenceStore(root: string, prefix = ""): JourneyArtifactStore {
-  return sealableEvidenceStore(root, prefix).store;
-}
+export { fileEvidenceStore, sealableEvidenceStore } from "./evidence-store.js";
+export type { SealableEvidenceStore } from "./evidence-store.js";
+export type { RunWorkspace } from "./workspace.js";
 
 /** Read files of a run directory; references cannot escape it, including through symlinks. */
 export function runReader(directory: string): RunReader {
@@ -133,11 +68,15 @@ async function hasPublicationOwnership(target: string): Promise<boolean> {
   return record?.format === runRecordFormat;
 }
 
+async function reportCleanupError(error: unknown, onError?: (error: unknown) => void): Promise<void> {
+  try { await onError?.(error); } catch { /* reporting must never mask the primary outcome */ }
+}
+
 const removeBestEffort = async (path: string, onError?: (error: unknown) => void): Promise<void> => {
   try {
     await rm(path, { recursive: true, force: true });
   } catch (error) {
-    try { await onError?.(error); } catch { /* cleanup reporting must never mask the primary outcome */ }
+    await reportCleanupError(error, onError);
   }
 };
 
@@ -213,21 +152,19 @@ export async function writeRunFiles(target: string, run: SuiteRun, source: strin
   await writeJson(target, "run.json", record);
 }
 
-export type RunWorkspace = Readonly<{
-  directory: string;
-  /** Create a store scoped below the workspace; automatically sealed before publication and cleanup. */
-  evidenceStore(prefix?: string): JourneyArtifactStore;
-}>;
-
 export type PublishRunOptions = Readonly<{
-  /** Called if removing the temporary workspace fails; never masks a primary failure or post-commit result. */
+  /** Maximum evidence-drain window, independent of execution cancellation. Defaults to 30 seconds. */
+  sealTimeoutMs?: number;
+  /** Reports failed removal or intentional workspace retention; never masks another outcome. */
   onCleanupError?: (error: unknown) => void;
 }>;
 
 /**
  * Run `produce` against a private sibling workspace, seal all workspace evidence stores once
  * `produce` settles, publish the resulting run record and registered evidence into `outputDir`,
- * and remove the workspace in `finally`.
+ * and remove the workspace after a successful seal. A failed/timed-out seal retains the workspace.
+ * Callers including pending registrations must await `workspace.seal()` before capturing manifests;
+ * automatic sealing cannot reconstruct the manifests supplied by `produce`.
  *
  * Isolates live writes so pre-publication failures leave an existing `outputDir` untouched and
  * detached callbacks cannot write or recreate the workspace after sealing. Because replacement
@@ -238,28 +175,25 @@ export async function publishRun(
   produce: (workDir: string, workspace: RunWorkspace) => Promise<SuiteRun>,
   options: PublishRunOptions = {}
 ): Promise<SuiteRun> {
+  const sealTimeoutMs = timeoutMs(options.sealTimeoutMs, 30_000, "sealTimeoutMs");
   const target = resolve(outputDir);
   await assertPublishableDirectory(target);
   await mkdir(dirname(target), { recursive: true });
   const workDir = await mkdtemp(join(dirname(target), ".journey-work-"));
-  const stores: SealableEvidenceStore[] = [];
-  const sealAll = () => { for (const item of stores) item.seal(); };
-  const workspace: RunWorkspace = Object.freeze({
-    directory: workDir,
-    evidenceStore(prefix = "") {
-      const created = sealableEvidenceStore(workDir, prefix);
-      stores.push(created);
-      return created.store;
-    }
-  });
+  const workspace = createRunWorkspace(workDir, sealTimeoutMs);
+  let sealed = false;
   try {
     const run = await produce(workDir, workspace);
-    sealAll();
+    await workspace.seal();
+    sealed = true;
     await publishAtomically(target, [workDir], (staging) => writeRunFiles(staging, run, workDir), false);
     return run;
   } finally {
-    sealAll();
-    await removeBestEffort(workDir, options.onCleanupError);
+    try { await workspace.seal(); sealed = true; }
+    catch (error) {
+      await reportCleanupError(new Error(`Temporary run workspace retained at ${workDir}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }), options.onCleanupError);
+    }
+    if (sealed) await removeBestEffort(workDir, options.onCleanupError);
   }
 }
 

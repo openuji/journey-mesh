@@ -136,6 +136,7 @@ test("native iOS capture records a detached journal, measurements and evidence f
     }
   } as never);
   const result: import("@openuji/journey-runner").RunResult = {
+    resourceDisposition: { kind: "released" },
     ok: true,
     runId: "run",
     plan: { id: plan.id },
@@ -192,6 +193,7 @@ test("iOS capture failures do not throw during observation and surface as IosCap
     }
   } as never);
   const result: import("@openuji/journey-runner").RunResult = {
+    resourceDisposition: { kind: "released" },
     ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }],
     executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }],
     evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },

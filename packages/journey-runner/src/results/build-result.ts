@@ -5,6 +5,7 @@ import type {
   ExecutionResult,
   JourneyExecutionEvidence,
   JourneyProfileAssessment,
+  ResourceDisposition,
   RunResult
 } from "./contracts.js";
 import { executionPassed } from "./outcomes.js";
@@ -18,6 +19,7 @@ export function buildResult(input: {
   executions: readonly ExecutionResult[];
   plan: JourneyPlan;
   runId: string;
+  resourceDisposition: ResourceDisposition;
 }): RunResult {
   const { runErrors, observerErrors = [], assessments, evidenceExecutions, executions, plan, runId } = input;
   const noApplicableProfiles = assessments.length > 0 &&
@@ -34,6 +36,7 @@ export function buildResult(input: {
   const frozenObserverErrors = Object.freeze(observerErrors.map((error) => Object.freeze({ ...error })));
 
   return Object.freeze({
+    resourceDisposition: input.resourceDisposition,
     ok: errors.length === 0 && executions.length > 0 && executions.every(executionPassed),
     runId,
     plan: planSnapshot(plan),

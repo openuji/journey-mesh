@@ -64,7 +64,10 @@ export function createInvocationGuard(parentSignal?: AbortSignal): InvocationGua
     },
     track<T>(promise: PromiseLike<T>): Promise<T> {
       inFlight++;
-      return Promise.resolve(promise).finally(() => { inFlight--; });
+      const tracked = Promise.resolve(promise).finally(() => { inFlight--; });
+      // The capability owner observes settlement even if a plugin forgets to await the command.
+      void tracked.catch(() => {});
+      return tracked;
     },
     revoke,
     dispose() {

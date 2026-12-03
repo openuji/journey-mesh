@@ -20,7 +20,7 @@ const playwrightChildMethods = new Set([
 
 type DispatcherContext = Pick<
   JourneyExecutionContext,
-  "externalSignal" | "observerTimeoutMs" | "reportObserverError" | "withoutExecutionTimer"
+  "externalSignal" | "observerTimeoutMs" | "reportObserverError" | "reportSessionIntegrityError" | "withoutExecutionTimer"
 >;
 
 export class PlaywrightObserverDispatcher {
@@ -41,6 +41,7 @@ export class PlaywrightObserverDispatcher {
         signal: this.context?.externalSignal,
         timeoutMs: this.context?.observerTimeoutMs,
         reportError: this.context?.reportObserverError,
+        reportSessionIntegrityError: this.context?.reportSessionIntegrityError,
         withoutExecutionTimer: this.context?.withoutExecutionTimer,
         disabled: this.disabled
       }
@@ -58,6 +59,7 @@ export class PlaywrightObserverDispatcher {
         ...(action.status === "failed" ? {} : { signal: this.context?.externalSignal }),
         timeoutMs: this.context?.observerTimeoutMs,
         reportError: this.context?.reportObserverError,
+        reportSessionIntegrityError: this.context?.reportSessionIntegrityError,
         withoutExecutionTimer: this.context?.withoutExecutionTimer,
         disabled: this.disabled
       }
@@ -73,6 +75,7 @@ export class PlaywrightObserverDispatcher {
         signal: this.context?.externalSignal,
         timeoutMs: this.context?.observerTimeoutMs,
         reportError: this.context?.reportObserverError,
+        reportSessionIntegrityError: this.context?.reportSessionIntegrityError,
         withoutExecutionTimer: this.context?.withoutExecutionTimer,
         disabled: this.disabled
       }

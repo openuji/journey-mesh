@@ -109,6 +109,24 @@ async function executeTest(test: AssembledTest, deadlines: TestDeadlines, option
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
 
+async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: TestDeadlines, options: ExecuteOptions) {
+  const tests: TestRecord[] = [];
+  const errors: JourneyRunError[] = [];
+  try {
+    for (const test of runtimeTests) {
+      if (options.signal?.aborted) break;
+      const record = await executeTest(test, deadlines, options);
+      tests.push(record);
+      if (record.result.resourceDisposition.kind === "unknown") {
+        errors.push(Object.freeze({ name: "CleanupQuarantineError",
+          message: `Suite stopped after test ${test.id}: cleanup failed; shared resource state is unknown` }));
+        break;
+      }
+    }
+  } catch (error) { errors.push(errorToJourneyRunError(error)); }
+  return { tests, errors };
+}
+
 async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, workspace: RunWorkspace, options: ExecuteOptions): Promise<SuiteRun> {
   const startedAt = new Date().toISOString();
   const tests: TestRecord[] = [];
@@ -117,7 +135,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
   const attempts: JourneyArtifactStore[] = [];
   const provenance = new Map<string, unknown>();
   let values: ServiceValues = Object.freeze({});
-  const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], workDir);
+  const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], workspace.sealableEvidenceStore);
   const runtimeTests: AssembledTest[] = [];
   let target: SuiteRun["target"];
   let ready = true;
@@ -147,12 +165,12 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
     cleanupTimeoutMs: prepared.loaded.config.cleanupTimeoutMs
   };
   try {
-    for (const test of runtimeTests) {
-      if (!ready || options.signal?.aborted) break;
-      tests.push(await executeTest(test, deadlines, options));
+    if (ready) {
+      const completed = await executeTests(runtimeTests, deadlines, options);
+      tests.push(...completed.tests);
+      errors.push(...completed.errors);
     }
-  } catch (error) { errors.push(errorToJourneyRunError(error)); }
-  finally {
+  } finally {
     for (const service of [...active].reverse()) {
       try { await releaseService(service, observation.observable.publisher(`services.${service.key}`)); }
       catch (error) { errors.push(errorToJourneyRunError(error)); }
@@ -160,13 +178,17 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
     try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
   }
 
+  await workspace.seal();
+  const artifactsByTest = new Map(runtimeTests.map((test) => [test.id, test.artifacts]));
+  const finalizedTests = tests.map((test) => immutableSnapshot({ ...test, files: artifactsByTest.get(test.id)!.files }));
+
   // Service stores live below the private workspace, so their hrefs are already run-relative.
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];
   if (options.signal?.aborted) errors.push(errorToJourneyRunError(options.signal.reason ?? new Error("Suite cancelled")));
   const ok = !errors.length && !options.signal?.aborted && tests.length === prepared.tests.length && tests.every((test) => test.ok);
   return immutableSnapshot({
     ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}), ok,
-    startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests
+    startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests: finalizedTests
   });
 }
 
@@ -186,7 +208,7 @@ export async function executeSuite(prepared: PreparedSuite, options: ExecuteOpti
   const outputDir = options.outputDir ?? prepared.outputDir;
   assertOutputExcludesConfig(outputDir, prepared.loaded.path);
   const onCleanupError = options.onCleanupError ?? ((error: unknown) => {
-    console.warn(`Warning: failed to remove temporary run workspace: ${error instanceof Error ? error.message : String(error)}`);
+    console.warn(`Warning: temporary run workspace cleanup: ${error instanceof Error ? error.message : String(error)}`);
   });
-  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options), { onCleanupError });
+  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
 }

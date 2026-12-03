@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  dispatchObservers,
   routedExecutor,
   runJourney,
   type JourneyExecutor,
@@ -312,4 +313,42 @@ test("routed cleanup still closes remaining children when one hangs, and cleanup
   if (result.executions[1]!.outcome.kind === "failed") {
     assert.equal(result.executions[1]!.outcome.error.name, "CleanupQuarantineError");
   }
+});
+
+for (const teardown of [false, true]) {
+  test(`ordinary ${teardown ? "environment" : "executor"} cleanup failure has immutable unknown disposition`, async () => {
+    let starts = 0;
+    const result = await runJourney({
+      plan: plan(state), profiles: [{ id: "first" }, { id: "later" }],
+      executor: { name: "cleanup-contract", createSession: () => ({
+        start() { starts++; }, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {},
+        close() { if (!teardown) throw new AggregateError([new Error("close failed")], "close failed"); }
+      }) },
+      environment: { teardown() { if (teardown) throw new Error("teardown failed"); } }
+    });
+    assert.equal(starts, 1);
+    assert.equal(result.resourceDisposition.kind, "unknown");
+    if (result.resourceDisposition.kind !== "unknown") assert.fail("cleanup must be unknown");
+    assert.match(result.resourceDisposition.errors[0].message, /failed/);
+    assert.ok(Object.isFrozen(result.resourceDisposition.errors[0]));
+    assert.ok(Object.isFrozen(result.resourceDisposition.errors));
+    assert.ok(Object.isFrozen(result.resourceDisposition));
+    assert.equal(result.errors[1].name, "CleanupQuarantineError");
+  });
+}
+
+test("observer revocation drains cooperative commands and isolates ordinary failures", async () => {
+  const errors: string[] = [];
+  const seen: string[] = [];
+  await dispatchObservers([{ name: "cooperative" }, { name: "later" }], (observer, guard) => {
+    seen.push(observer.name);
+    if (observer.name === "later") return;
+    // Deliberately neither await nor catch this command: the guard owns its settlement.
+    void guard.track(new Promise<void>((_resolve, reject) => {
+      guard.signal!.addEventListener("abort", () => reject(new Error("command cancelled")), { once: true });
+    }));
+    throw new Error("capture failed");
+  }, { hook: "capture", reportError: (error) => { errors.push(error.message); } });
+  assert.deepEqual(seen, ["cooperative", "later"]);
+  assert.deepEqual(errors, ["cooperative (capture): capture failed"]);
 });

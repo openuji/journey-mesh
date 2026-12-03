@@ -19,6 +19,8 @@ export type JourneyExecutionContext = {
   readonly signal?: AbortSignal;
   /** External cancellation signal only (never fires from functional budget exhaustion). */
   readonly externalSignal?: AbortSignal;
+  /** Preserve session-integrity failures discovered while functional cancellation unwinds. */
+  readonly reportSessionIntegrityError?: (error: JourneyRunError) => void;
   /** Report isolated executor-observer failures without aborting functional execution. */
   readonly reportObserverError?: (error: JourneyRunError) => void;
   /** Per-hook deadline for executor observer callbacks. */

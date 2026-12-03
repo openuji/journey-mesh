@@ -33,8 +33,15 @@ export type JourneyExecutionEvidence = Readonly<{
   operations: readonly JourneyOperationEvidence[];
 }>;
 
+/** Confirmation from runner-owned cleanup contracts, not termination of detached plugin tasks. */
+export type ResourceDisposition =
+  | Readonly<{ kind: "released" }>
+  | Readonly<{ kind: "unknown"; errors: readonly JourneyRunError[] }>;
+
 /** Immutable report snapshot; ok and errors are derived by the result builder. */
 export type RunResult = Readonly<{
+  /** Released also covers executions that acquired no resources. */
+  resourceDisposition: ResourceDisposition;
   ok: boolean;
   runId: string;
   plan: Readonly<{ id: string; source?: JourneyPlanSource }>;

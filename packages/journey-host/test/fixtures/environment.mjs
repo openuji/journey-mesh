@@ -14,7 +14,7 @@ export const journeyMeshPlugin = {
           if (execution.signal.aborted) abort();
         });
       },
-      async teardown() { await log("teardown"); if (options.failTeardown) throw new Error("Fixture teardown failure"); }
+      async teardown() { await log("teardown"); if (options.hangTeardown) await new Promise(() => {}); if (options.failTeardown) throw new Error("Fixture teardown failure"); }
     };
   }
 };

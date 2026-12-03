@@ -133,6 +133,7 @@ class AppiumExecution implements JourneyExecutorSession {
           signal: this.input.context.externalSignal,
           timeoutMs: this.input.context.observerTimeoutMs,
           reportError: this.input.context.reportObserverError,
+          reportSessionIntegrityError: this.input.context.reportSessionIntegrityError,
           withoutExecutionTimer: this.input.context.withoutExecutionTimer,
           disabled: this.disabledObservers
         }
@@ -194,6 +195,7 @@ class AppiumExecution implements JourneyExecutorSession {
           ...(event.status === "failed" ? {} : { signal: this.input.context.externalSignal }),
           timeoutMs: this.input.context.observerTimeoutMs,
           reportError: this.input.context.reportObserverError,
+          reportSessionIntegrityError: this.input.context.reportSessionIntegrityError,
           withoutExecutionTimer: this.input.context.withoutExecutionTimer,
           disabled: this.disabledObservers
         }
@@ -323,6 +325,7 @@ class AppiumExecution implements JourneyExecutorSession {
         signal: this.input.context.externalSignal,
         timeoutMs: this.input.context.observerTimeoutMs,
         reportError: this.input.context.reportObserverError,
+        reportSessionIntegrityError: this.input.context.reportSessionIntegrityError,
         withoutExecutionTimer: this.input.context.withoutExecutionTimer,
         disabled: this.disabledObservers
       }

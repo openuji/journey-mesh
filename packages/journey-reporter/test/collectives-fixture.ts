@@ -21,7 +21,7 @@ export async function collectivesTest(): Promise<TestRecord> {
     format: testRecordFormat, version: 2, ok: true,
     id: "collective-own", segments, views: { collectives: { format: "journey-map", document: toJourneyMapDocument(document) } },
     plan: { id: "plan", operations }, observerErrors: [], files: [],
-    result: { ok: true, runId: "saved", plan: { id: "plan" }, errors: [],
+    result: { resourceDisposition: { kind: "released" }, ok: true, runId: "saved", plan: { id: "plan" }, errors: [],
       assessments: profiles.map((id) => ({ kind: "applicable", profile: { id } })),
       executions: profiles.map((id) => ({ executionId: id, profileId: id, outcome: { kind: "passed" } })),
       evidence: { executions: profiles.map((id) => ({ executionId: id, profileId: id, operations: operations.map((operation) => ({ operationId: operation.id, operationKind: operation.kind, outcome: { kind: "passed" } })) })) }

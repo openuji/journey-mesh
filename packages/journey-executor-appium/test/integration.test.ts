@@ -407,3 +407,36 @@ test("Appium observation sessions are read-only, revoked on deferred resume, and
   assert.equal(tainted.errors[0]!.name, "ObserverSessionIntegrityError");
   assert.equal(tainted.evidence.executions[0]!.operations.length, 1, "state-2 must not run on a tainted Appium session");
 });
+
+for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
+  test(`Appium observer ${completion} with a pending command stops session use and retains diagnostics`, async () => {
+    const controller = new AbortController();
+    let release!: () => void;
+    const pending = new Promise<string>((resolve) => { release = () => resolve(""); });
+    class PendingSession extends Session { override screenshot() { return pending; } }
+    const session = new PendingSession();
+    try {
+      const result = await runJourney({
+        plan: { id: "pending-native-command", operations: [state, { ...state, id: "later", sequence: 1 }] },
+        profiles: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
+        executor: appiumExecutor({ ...options(session), executionObservers: [{
+          name: "unfinished",
+          async observeOperation(obs) {
+            if (!("session" in obs)) return;
+            const command = obs.session.screenshot();
+            void command.catch(() => {});
+            if (completion === "throw") throw new Error("processing failed");
+            if (completion === "cancel") controller.abort(new Error("observer cancelled"));
+            if (completion === "cancel" || completion === "timeout") await command;
+          }
+        }] })
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.evidence.executions[0].operations.length, 1);
+      assert.ok(result.errors.some((error) => error.name === "ObserverSessionIntegrityError"));
+      if (completion === "throw") assert.match(JSON.stringify(result), /processing failed/);
+      if (completion === "cancel") assert.match(JSON.stringify(result), /observer cancelled/);
+      assert.ok(session.calls.includes("close"));
+    } finally { release(); }
+  });
+}

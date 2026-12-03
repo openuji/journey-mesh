@@ -106,7 +106,7 @@ test("every evidence store writes below its own prefix of the run directory", as
   assert.deepEqual(run.tests[0].files.map((file) => file.href), ["tests/sharing/files/fixture-evidence.txt"]);
 });
 
-test("failed journey stops its profile, retains cleanup/report failures, and independent tests continue", async () => {
+test("cleanup failures retain the original failure and quarantine later tests", async () => {
   const suite = await setup();
   Object.assign(suite.config.executors.first.options, { fail: "alice", failClose: true });
   Object.assign(suite.config.tests.sharing.environment.options, { failTeardown: true });
@@ -115,11 +115,13 @@ test("failed journey stops its profile, retains cleanup/report failures, and ind
   second.profiles = [{ id: "independent", journeys: { bob: "basic" } } as typeof second.profiles[number]];
   Object.assign(suite.config.tests, { independent: second }); await suite.save();
   const result = await runSuite(suite.path);
-  assert.equal(result.ok, false); assert.equal(result.tests.length, 2);
+  assert.equal(result.ok, false); assert.equal(result.tests.length, 1);
+  assert.equal(result.tests[0].result.resourceDisposition.kind, "unknown");
+  assert.equal(result.errors[0].name, "CleanupQuarantineError");
   assert.match(result.tests[0].result.errors.map((error) => error.message).join("\n"), /Fixture state failure.*Fixture close failure.*Fixture teardown failure/s);
   const events = await suite.events();
-  assert.deepEqual(events.filter((event) => event.event === "state").map((event) => event.item), ["alice", "bob"]);
-  assert.equal(events.filter((event) => event.event === "teardown").length, 2);
+  assert.deepEqual(events.filter((event) => event.event === "state").map((event) => event.item), ["alice"]);
+  assert.equal(events.filter((event) => event.event === "teardown").length, 1);
   await access(join(suite.directory, "reports/run.json"));
 });
 
@@ -384,3 +386,49 @@ test("explicit service management isolates diagnostics from published run output
     await runConfiguredServices(suite.path, "down");
   }
 });
+
+test("ordinary functional failure with successful cleanup permits subsequent tests", async () => {
+  const suite = await setup();
+  Object.assign(suite.config.executors.first.options, { fail: "alice" });
+  const second = structuredClone(suite.config.tests.sharing);
+  second.journeys = [{ id: "bob", source: "model.json", select: "bob", executor: "second" }];
+  second.profiles = [{ id: "independent", journeys: { bob: "basic" } } as typeof second.profiles[number]];
+  Object.assign(suite.config.tests, { independent: second });
+  await suite.save();
+  const run = await runSuite(suite.path);
+  assert.equal(run.tests.length, 2);
+  assert.deepEqual(run.tests.map((test) => test.result.resourceDisposition.kind), ["released", "released"]);
+  assert.equal(run.tests[1].ok, true);
+  assert.deepEqual((await suite.events()).filter((event) => event.event === "state").map((event) => event.item), ["alice", "bob"]);
+});
+
+for (const phase of ["executor", "environment"] as const) {
+  for (const failure of ["throw", "hang"] as const) {
+    test(`${phase} cleanup ${failure} quarantines profiles and tests, then releases shared services`, async () => {
+      const suite = await setup();
+      Object.assign(suite.config, { cleanupTimeoutMs: 30,
+        services: { shared: { use: fixture("service"), options: { name: "shared", log: "events.jsonl" } } } });
+      Object.assign(suite.config.tests.sharing, { services: ["shared"] });
+      const next = structuredClone(suite.config.tests.sharing);
+      suite.config.tests.sharing.profiles.push({ id: "later-profile", journeys: { alice: "basic", bob: "basic" } });
+      Object.assign(suite.config.tests, { later: next });
+      const options = phase === "executor" ? suite.config.executors.first.options : suite.config.tests.sharing.environment.options;
+      const flag = phase === "executor" ? (failure === "throw" ? "failClose" : "hangClose") : (failure === "throw" ? "failTeardown" : "hangTeardown");
+      Object.assign(options, { [flag]: true });
+      await suite.save();
+      const run = await runSuite(suite.path);
+      assert.deepEqual(run.tests.map((test) => test.id), ["sharing"]);
+      const result = run.tests[0].result;
+      assert.equal(result.resourceDisposition.kind, "unknown");
+      assert.equal(result.executions[1].outcome.kind, "failed");
+      assert.equal(result.errors[1].name, "CleanupQuarantineError");
+      assert.equal(run.errors[0].name, "CleanupQuarantineError");
+      const events = await suite.events();
+      assert.equal(events.filter((event) => event.event === "setup").length, 1);
+      assert.equal(events.filter((event) => event.event === "teardown").length, 1);
+      assert.equal(events.filter((event) => event.event === "close").length, 2);
+      assert.equal(events.at(-1)?.event, "down");
+      assert.deepEqual((await readRunRecord(join(suite.directory, "reports"))).tests[0].result.resourceDisposition, result.resourceDisposition);
+    });
+  }
+}

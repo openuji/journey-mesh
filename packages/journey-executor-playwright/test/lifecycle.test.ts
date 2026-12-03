@@ -313,3 +313,38 @@ test("deferred Playwright observer resume after timeout is revoked and circuit-b
   assert.equal(taintedResult.errors[0]!.name, "ObserverSessionIntegrityError");
   assert.match(taintedResult.observerErrors![0]!.message, /stuck-screenshot.*exceeded its 30ms timeout/);
 });
+
+for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
+  test(`Playwright observer ${completion} with a pending command stops session use and retains diagnostics`, async () => {
+    const controller = new AbortController();
+    let release!: () => void;
+    const screenshot = new Promise<Buffer>((resolve) => { release = () => resolve(Buffer.from("png")); });
+    let closed = 0;
+    const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+    const page = { getByRole() { return locator; }, async goto() {}, async close() {}, screenshot() { return screenshot; } };
+    const browser = { async newContext() { return { async newPage() { return page; }, async close() { closed++; } }; } };
+    try {
+      const result = await runJourney({
+        plan: { id: "pending-command", operations: [operation, { ...operation, id: "later", sequence: 1 }] },
+        profiles: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
+        executor: playwrightExecutor({ client, browser: browser as never, executionObservers: [{
+          name: "unfinished",
+          async observeOperation(obs) {
+            if (obs.stage !== "state-asserted") return;
+            const pending = obs.page.screenshot();
+            void pending.catch(() => {});
+            if (completion === "throw") throw new Error("processing failed");
+            if (completion === "cancel") controller.abort(new Error("observer cancelled"));
+            if (completion === "timeout" || completion === "cancel") await pending;
+          }
+        }] })
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.evidence.executions[0].operations.length, 1);
+      assert.ok(result.errors.some((error) => error.name === "ObserverSessionIntegrityError"));
+      if (completion === "throw") assert.match(JSON.stringify(result), /processing failed/);
+      if (completion === "cancel") assert.match(JSON.stringify(result), /observer cancelled/);
+      assert.equal(closed, 1);
+    } finally { release(); }
+  });
+}
