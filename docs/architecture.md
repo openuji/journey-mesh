@@ -24,34 +24,34 @@ flowchart LR
   cli -.-> reporter
 ```
 
-| Layer | Packages | Knows about |
-| --- | --- | --- |
-| Execution | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-profiles`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports. |
-| Reporting | `journey-reporter`, `journey-report-*` | Run records and evidence formats. Never runtimes. |
-| Rendering | `apps/*` | The report model. Never run records. |
-| Composition | `journey-cli`, `apps/*`, `examples/*` | Both sides; they wire them together. |
+| Layer       | Packages                                                                                                                                                                                                          | Knows about                                       |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-profiles`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
+| Reporting   | `journey-reporter`, `journey-report-*`                                                                                                                                                                            | Run records and evidence formats. Never runtimes. |
+| Rendering   | `apps/*`                                                                                                                                                                                                          | The report model. Never run records.              |
+| Composition | `journey-cli`, `apps/*`, `examples/*`                                                                                                                                                                             | Both sides; they wire them together.              |
 
 `journey-run-record` is classified as execution, but its types and readers are
 the boundary contract that reporting reads.
 
 ## Roles
 
-| Role | Responsibility |
-| --- | --- |
-| Model binding | Turns a journey description (UJG JSON-LD) into a `JourneyPlan` |
-| Runner | Decides what runs and when: profiles, operation order, failure propagation |
-| Profile | Selects the input modality that performs each transition |
-| Platform | Defines the client contract that connects clients and executors of one platform; executes nothing |
-| Vendor | Groups one ecosystem's clients, environments and services; a distribution boundary |
-| Client | Resolves an application's entry targets and transition values for one platform; holds no session |
-| Executor | Performs operations with one automation technology, owns its sessions, publishes an observation contract |
-| Toolkit | Reusable infrastructure operations for a platform; no plugins |
-| Service | Provisions and releases infrastructure, and records what it provided |
-| Environment | Sets up a test's fixtures and verifies modeled effects |
-| Journey observer | Observes the runner's run and execution lifecycle |
-| Executor observer | Collects evidence through an executor's observation contract |
-| Runtime observer | Collects infrastructure diagnostics, and reports live progress, from typed lifecycle topics |
-| Report interpreter | Turns one observer's recorded evidence into report data |
+| Role               | Responsibility                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| Model binding      | Turns a journey description (UJG JSON-LD) into a `JourneyPlan`                                           |
+| Runner             | Decides what runs and when: profiles, operation order, failure propagation                               |
+| Profile            | Selects the input modality that performs each transition                                                 |
+| Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |
+| Vendor             | Groups one ecosystem's clients, environments and services; a distribution boundary                       |
+| Client             | Resolves an application's entry targets and transition values for one platform; holds no session         |
+| Executor           | Performs operations with one automation technology, owns its sessions, publishes an observation contract |
+| Toolkit            | Reusable infrastructure operations for a platform; no plugins                                            |
+| Service            | Provisions and releases infrastructure, and records what it provided                                     |
+| Environment        | Sets up a test's fixtures and verifies modeled effects                                                   |
+| Journey observer   | Observes the runner's run and execution lifecycle                                                        |
+| Executor observer  | Collects evidence through an executor's observation contract                                             |
+| Runtime observer   | Collects infrastructure diagnostics, and reports live progress, from typed lifecycle topics              |
+| Report interpreter | Turns one observer's recorded evidence into report data                                                  |
 
 ## Invariants
 
@@ -101,8 +101,16 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   operation kinds; unsupported source features fail explicitly. Executors
   perform what the model declares and never invent a path, step or locator.
 - **Observers only observe.** They own no session and start no interaction.
-  They affect a verdict only through `errors` in their output (for example a
-  strict accessibility policy).
+  Capture failures, unexpected observer hook throws, and hook/output timeouts
+  are isolated from functional execution and never suppress later observers;
+  they affect a verdict only through `observerErrors` and `errors` in observer
+  output (for example a strict accessibility policy) via `testPassed`.
+- **Bounded lifecycle phases.** Execution (`timeoutMs`), observer hooks and
+  output collection (`observerTimeoutMs`), executor/environment cleanup
+  (`cleanupTimeoutMs`), runtime observer lifecycle and delivery
+  (`runtimeObserverTimeoutMs`), and best-effort progress publishing carry
+  separate wall-clock deadlines so a hanging hook or cleanup phase cannot stall
+  a suite indefinitely.
 - **Effects are verified by the environment**, not by observers, and effect
   checks never mutate the application.
 - **Services own their effects.** Effects start at `start()`, which returns
@@ -110,9 +118,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   before validating outputs and releases handles in reverse order, also after
   failure or cancellation. A service compensates its own partial acquisition,
   and automatic release frees only what was acquired, never borrowed resources.
-- **Diagnostics never decide.** Runtime observer failures and timeouts are
-  recorded as diagnostics; they cannot change a verdict or hold back disposal
-  longer than the suite's `runtimeObserverTimeoutMs`.
+- **Diagnostics never decide.** Runtime observer creation, startup, delivery,
+  and shutdown failures and timeouts are recorded as diagnostics; they cannot
+  change a verdict or hold back execution or disposal longer than the suite's
+  `runtimeObserverTimeoutMs`.
 - **No secrets on disk.** Provenance and the run record carry no credentials,
   and no runtime paths or connection metadata.
 
@@ -168,11 +177,11 @@ the help documents.
 
 ## Where the details are
 
-| Topic | Source of truth |
-| --- | --- |
-| CLIs | `--help`, committed as `contract/*.help.txt` in [`journey-cli`](../packages/journey-cli/contract), [`journey-executor-appium`](../packages/journey-executor-appium/contract), [`journey-service-android`](../packages/journey-service-android/contract), [`journey-service-ios`](../packages/journey-service-ios/contract), [`report-renderer`](../apps/report-renderer/contract) |
-| Suite configuration | [`journey-host/src/config/schema.ts`](../packages/journey-host/src/config/schema.ts) |
-| Plugin kinds and contracts | [`journey-plugin/src/plugins.ts`](../packages/journey-plugin/src/plugins.ts) |
-| Run record format | [`journey-run-record/src/types.ts`](../packages/journey-run-record/src/types.ts), [`paths.ts`](../packages/journey-run-record/src/paths.ts) |
-| Report model | [`report-model.schema.json`](../packages/journey-reporter/schema/report-model.schema.json) (generated; a test fails when stale) |
-| Working compositions | [`examples/`](../examples) |
+| Topic                      | Source of truth                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CLIs                       | `--help`, committed as `contract/*.help.txt` in [`journey-cli`](../packages/journey-cli/contract), [`journey-executor-appium`](../packages/journey-executor-appium/contract), [`journey-service-android`](../packages/journey-service-android/contract), [`journey-service-ios`](../packages/journey-service-ios/contract), [`report-renderer`](../apps/report-renderer/contract) |
+| Suite configuration        | [`journey-host/src/config/schema.ts`](../packages/journey-host/src/config/schema.ts)                                                                                                                                                                                                                                                                                              |
+| Plugin kinds and contracts | [`journey-plugin/src/plugins.ts`](../packages/journey-plugin/src/plugins.ts)                                                                                                                                                                                                                                                                                                      |
+| Run record format          | [`journey-run-record/src/types.ts`](../packages/journey-run-record/src/types.ts), [`paths.ts`](../packages/journey-run-record/src/paths.ts)                                                                                                                                                                                                                                       |
+| Report model               | [`report-model.schema.json`](../packages/journey-reporter/schema/report-model.schema.json) (generated; a test fails when stale)                                                                                                                                                                                                                                                   |
+| Working compositions       | [`examples/`](../examples)                                                                                                                                                                                                                                                                                                                                                        |

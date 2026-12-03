@@ -23,8 +23,13 @@ export const journeyMeshPlugin = {
           await context.artifacts.write({ name: "fixture.json", data: JSON.stringify(value), contentType: "application/json" });
         }, { name: "fixture observer", ...(options.hang ? { timeoutMs: 3_600_000 } : {}) });
         if (options.failStart) throw new Error("runtime observer startup failed");
+        if (options.hangStart) return new Promise(() => {});
       },
-      async close() { unsubscribe?.(); await appendFile(context.resolvePath("runtime-events"), "observer-closed\n"); }
+      async close() {
+        unsubscribe?.();
+        if (options.hangClose) return new Promise(() => {});
+        await appendFile(context.resolvePath("runtime-events"), "observer-closed\n");
+      }
     };
   }
 };

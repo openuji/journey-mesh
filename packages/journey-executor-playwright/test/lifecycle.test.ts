@@ -192,3 +192,41 @@ test("keyboard and pointer transitions without a selected materialization are re
     assert.deepEqual(actions, []);
   }
 });
+
+test("crashing or hanging Playwright observers never abort execution or suppress later observers", async () => {
+  const observed: string[] = [];
+  const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+  const page = { getByRole() { return locator; }, async goto() {}, async close() {} };
+  const browser = { async newContext() { return { async newPage() { return page; }, async close() {} }; } };
+  const second = { ...operation, id: "state-2", sequence: 1 };
+  const result = await runJourney({
+    plan: { id: "observer-isolation", operations: [operation, second] },
+    profiles: [{ id: "isolated" }],
+    observerTimeoutMs: 30,
+    executor: playwrightExecutor({
+      client,
+      browser: browser as never,
+      executionObservers: [
+        {
+          name: "broken-observer",
+          onExecutionStarted() { throw new Error("start hook crash"); },
+          observeOperation(obs) {
+            if (obs.operation.id === operation.id) throw new Error("screenshot failed");
+            return new Promise(() => {});
+          }
+        },
+        {
+          name: "healthy-observer",
+          onExecutionStarted() { observed.push("started"); },
+          observeOperation(obs) { observed.push(obs.operation.id); }
+        }
+      ]
+    })
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(observed, ["started", operation.id, second.id]);
+  assert.equal(result.observerErrors?.length, 3);
+  assert.match(result.observerErrors![0]!.message, /broken-observer \(onExecutionStarted\): start hook crash/);
+  assert.match(result.observerErrors![1]!.message, /broken-observer \(observeOperation:state-asserted\): screenshot failed/);
+  assert.match(result.observerErrors![2]!.message, /broken-observer \(observeOperation:state-asserted\) exceeded its 30ms timeout/);
+});

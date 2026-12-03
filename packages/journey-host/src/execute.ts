@@ -6,7 +6,7 @@ import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { fileEvidenceStore, publishRun } from "@openuji/journey-run-record/node";
-import { errorToJourneyRunError, runJourney, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
+import { defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
 import type { LoadedService, ActiveService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
@@ -35,27 +35,50 @@ export type ExecuteOptions = {
   onCleanupError?: (error: unknown) => void;
 };
 
+export type CollectObserverOutputsOptions = Readonly<{
+  timeoutMs?: number;
+}>;
+
+function validateMeasurement(metric: JourneyObserverOutput["measurements"][number], keys: Set<string>, result: RunResult): void {
+  const key = JSON.stringify([metric.id, metric.scope.executionId]);
+  if (keys.has(key)) throw new Error(`Duplicate measurement ${metric.id}`);
+  keys.add(key);
+  const matched = metric.scope.runId === result.runId
+    && result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.profileId === metric.scope.profileId);
+  if (!matched) throw new Error(`Measurement ${metric.id} does not match the execution`);
+  if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
+}
+
+function validateObserverOutput(output: JourneyObserverOutput, seenIds: ReadonlySet<string>, result: RunResult): JourneyObserverOutput {
+  if (!output || typeof output.id !== "string" || typeof output.kind !== "string" || !Array.isArray(output.measurements) || !Array.isArray(output.errors)) {
+    throw new Error("Invalid observer output");
+  }
+  if (seenIds.has(output.id)) throw new Error(`Duplicate observer output ${output.id}`);
+  const keys = new Set<string>();
+  for (const metric of output.measurements) validateMeasurement(metric, keys, result);
+  return immutableSnapshot({ id: output.id, kind: output.kind, measurements: output.measurements, evidence: output.evidence, errors: output.errors });
+}
+
 /**
- * Ask every observer for its output and check it against the run. Only the contract fields are kept.
- * An invalid or failing output is an observer error of the test; it never changes the execution result.
+ * Ask every observer for its output under a bounded per-observer deadline and check it against the run.
+ * Only the contract fields are kept. An invalid, failing, or timed-out output is an observer error of
+ * the test; it never changes the execution result or blocks subsequent observers.
  */
-export async function collectObserverOutputs(observers: readonly JourneyObserverComponent[], result: RunResult): Promise<{ outputs: JourneyObserverOutput[]; errors: JourneyRunError[] }> {
+export async function collectObserverOutputs(
+  observers: readonly JourneyObserverComponent[],
+  result: RunResult,
+  options: CollectObserverOutputsOptions = {}
+): Promise<{ outputs: JourneyObserverOutput[]; errors: JourneyRunError[] }> {
+  const timeoutMs = options.timeoutMs ?? defaultObserverTimeoutMs;
   const outputs: JourneyObserverOutput[] = [];
+  const seenIds = new Set<string>();
   const errors: JourneyRunError[] = [];
-  for (const observer of observers) {
+  for (const [index, observer] of observers.entries()) {
     try {
-      const output = immutableSnapshot(await observer.output({ result }));
-      if (!output || typeof output.id !== "string" || typeof output.kind !== "string" || !Array.isArray(output.measurements) || !Array.isArray(output.errors)) throw new Error("Invalid observer output");
-      if (outputs.some((item) => item.id === output.id)) throw new Error(`Duplicate observer output ${output.id}`);
-      const keys = new Set<string>();
-      for (const metric of output.measurements) {
-        const key = JSON.stringify([metric.id, metric.scope.executionId]);
-        if (keys.has(key)) throw new Error(`Duplicate measurement ${metric.id}`);
-        keys.add(key);
-        if (metric.scope.runId !== result.runId || !result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.profileId === metric.scope.profileId)) throw new Error(`Measurement ${metric.id} does not match the execution`);
-        if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
-      }
-      outputs.push(immutableSnapshot({ id: output.id, kind: output.kind, measurements: output.measurements, evidence: output.evidence, errors: output.errors }));
+      const raw = await withDeadline(() => observer.output({ result }), { label: `Observer[${index}] output`, timeoutMs });
+      const validated = validateObserverOutput(immutableSnapshot(raw), seenIds, result);
+      seenIds.add(validated.id);
+      outputs.push(validated);
     } catch (error) { errors.push(errorToJourneyRunError(error)); }
   }
   return { outputs, errors };
@@ -71,19 +94,25 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
   };
 }
 
-async function executeTest(test: AssembledTest, options: ExecuteOptions): Promise<TestRecord> {
+type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
+
+async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions): Promise<TestRecord> {
   const controller = new AbortController();
   const abort = () => controller.abort(options.signal?.reason ?? new Error("Journey test interrupted"));
   options.signal?.addEventListener("abort", abort, { once: true });
   const timer = setTimeout(() => controller.abort(new Error(`Test ${test.id} exceeded its ${test.timeoutMs}ms timeout`)), test.timeoutMs);
   let result: RunResult;
   try {
-    result = await runJourney({ plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment, signal: controller.signal, progress: options.progress });
+    result = await runJourney({
+      plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
+      signal: controller.signal, progress: options.progress,
+      observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs
+    });
   } finally {
     clearTimeout(timer); options.signal?.removeEventListener("abort", abort);
   }
-  const { outputs, errors } = await collectObserverOutputs(test.observers, result);
-  const verdict = { result, observers: outputs, observerErrors: errors };
+  const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs });
+  const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
   return immutableSnapshot({ format: testRecordFormat, version: runRecordVersion, id: test.id, ok: testPassed(verdict), ...journeySegments(test),
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
@@ -121,10 +150,14 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
     }
   } catch (error) { ready = false; errors.push(errorToJourneyRunError(error)); }
 
+  const deadlines: TestDeadlines = {
+    observerTimeoutMs: prepared.loaded.config.observerTimeoutMs,
+    cleanupTimeoutMs: prepared.loaded.config.cleanupTimeoutMs
+  };
   try {
     for (const test of runtimeTests) {
       if (!ready || options.signal?.aborted) break;
-      tests.push(await executeTest(test, options));
+      tests.push(await executeTest(test, deadlines, options));
     }
   } catch (error) { errors.push(errorToJourneyRunError(error)); }
   finally {

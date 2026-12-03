@@ -2,6 +2,7 @@ import { appiumExecutorName } from "./name.js";
 import type { JourneyInputAction } from "@openuji/journey-core";
 import { type AndroidJourneyClient } from "@openuji/journey-platform-android";
 import {
+  dispatchObservers,
   executionDescriptor,
   type JourneyExecutor,
   type JourneyExecutorSession,
@@ -122,9 +123,16 @@ class AppiumExecution implements JourneyExecutorSession {
     try {
       await this.options.prepare?.(this.input.context.signal);
       this.input.context.signal?.throwIfAborted();
-      for (const observer of this.options.executionObservers ?? []) {
-        await observer.onExecutionStarted?.({ execution: this.execution });
-      }
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+        {
+          hook: "onExecutionStarted",
+          signal: this.input.context.signal,
+          timeoutMs: this.input.context.observerTimeoutMs,
+          reportError: this.input.context.reportObserverError
+        }
+      );
       this.input.context.signal?.throwIfAborted();
       this.state = reduceAppiumLifecycle(this.state, { type: "started" });
     } catch (error) {
@@ -173,7 +181,17 @@ class AppiumExecution implements JourneyExecutorSession {
       modalityId: decision.modality.id, command, unit: "adapter-command", status: "attempted"
     });
     const notify = async (event: JourneyInputAction) => {
-      for (const observer of this.options.executionObservers ?? []) await observer.onAction?.(Object.freeze(event));
+      const frozen = Object.freeze(event);
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onAction?.(frozen),
+        {
+          hook: "onAction",
+          ...(event.status === "failed" ? {} : { signal: this.input.context.signal }),
+          timeoutMs: this.input.context.observerTimeoutMs,
+          reportError: this.input.context.reportObserverError
+        }
+      );
     };
     // Resolve text before announcing an actual command attempt.
     const text = command === "type" ? this.options.client.resolveTransitionValue(operation) : undefined;
@@ -287,10 +305,16 @@ class AppiumExecution implements JourneyExecutorSession {
   }
 
   private async observe(observation: AppiumOperationObservation): Promise<void> {
-    for (const observer of this.options.executionObservers ?? []) {
-      this.input.context.signal?.throwIfAborted();
-      await observer.observeOperation?.(observation);
-    }
+    await dispatchObservers(
+      this.options.executionObservers ?? [],
+      (observer) => observer.observeOperation?.(observation),
+      {
+        hook: `observeOperation:${observation.stage}`,
+        signal: this.input.context.signal,
+        timeoutMs: this.input.context.observerTimeoutMs,
+        reportError: this.input.context.reportObserverError
+      }
+    );
   }
 
   private requireStarted(): void {

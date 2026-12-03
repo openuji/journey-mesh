@@ -3,8 +3,11 @@ export {
   executionDescriptor,
   profileDescriptor
 } from "./observers/contracts.js";
+export { dispatchObservers } from "./observers/dispatch.js";
+export { abortable, timeoutError, withDeadline } from "./deadlines.js";
 export { errorToJourneyRunError } from "./errors.js";
-export { runJourney } from "./run-journey.js";
+export { defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from "./run-journey.js";
+export { defaultProgressTimeoutMs } from "./progress/progress-dispatcher.js";
 export { routedExecutor } from "./executors/routed-executor.js";
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
@@ -38,7 +41,9 @@ export type {
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
+export type { DeadlineOptions } from "./deadlines.js";
 export type { JourneyRunError } from "./errors.js";
+export type { NamedObserver, ObserverDispatchOptions } from "./observers/dispatch.js";
 export type {
   ExecutorSessionContext,
   JourneyExecutor,

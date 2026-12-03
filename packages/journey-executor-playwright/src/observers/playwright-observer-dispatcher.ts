@@ -1,5 +1,9 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
-import type { JourneyExecutionDescriptor } from "@openuji/journey-runner";
+import {
+  dispatchObservers,
+  type JourneyExecutionContext,
+  type JourneyExecutionDescriptor
+} from "@openuji/journey-runner";
 
 import type {
   PlaywrightExecutionObserver,
@@ -9,26 +13,48 @@ import type {
 export class PlaywrightObserverDispatcher {
   constructor(
     private readonly observers: readonly PlaywrightExecutionObserver[],
-    private readonly execution: JourneyExecutionDescriptor
+    private readonly execution: JourneyExecutionDescriptor,
+    private readonly context?: Pick<JourneyExecutionContext, "signal" | "observerTimeoutMs" | "reportObserverError">
   ) {}
 
   async executionStarted(): Promise<void> {
-    for (const observer of this.observers) {
-      if (!observer.onExecutionStarted) continue;
-
-      await observer.onExecutionStarted({ execution: this.execution });
-    }
+    await dispatchObservers(
+      this.observers,
+      (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+      {
+        hook: "onExecutionStarted",
+        signal: this.context?.signal,
+        timeoutMs: this.context?.observerTimeoutMs,
+        reportError: this.context?.reportObserverError
+      }
+    );
   }
 
   async action(action: JourneyInputAction): Promise<void> {
-    for (const observer of this.observers) await observer.onAction?.(Object.freeze({ ...action }));
+    const frozen = Object.freeze({ ...action });
+    await dispatchObservers(
+      this.observers,
+      (observer) => observer.onAction?.(frozen),
+      {
+        hook: "onAction",
+        // Keep failed-action delivery decoupled from cancellation so it cannot mask the primary action failure.
+        ...(action.status === "failed" ? {} : { signal: this.context?.signal }),
+        timeoutMs: this.context?.observerTimeoutMs,
+        reportError: this.context?.reportObserverError
+      }
+    );
   }
 
   async observe(observation: PlaywrightOperationObservation): Promise<void> {
-    for (const observer of this.observers) {
-      if (!observer.observeOperation) continue;
-
-      await observer.observeOperation(observation);
-    }
+    await dispatchObservers(
+      this.observers,
+      (observer) => observer.observeOperation?.(observation),
+      {
+        hook: `observeOperation:${observation.stage}`,
+        signal: this.context?.signal,
+        timeoutMs: this.context?.observerTimeoutMs,
+        reportError: this.context?.reportObserverError
+      }
+    );
   }
 }

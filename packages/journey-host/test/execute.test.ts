@@ -182,3 +182,110 @@ test("service keys with traversal characters stay isolated under services/ and n
   assert.deepEqual(run.files.map((file) => file.href), ["services/%2E%2E%2Ftests%2Ftask%2Ffiles/evil.identity.json"]);
   await assert.rejects(access(join(directory, "results/tests/task/files/evil.identity.json")));
 });
+
+test("hanging observer output() is bounded by timeoutMs without blocking later observers", async () => {
+  const started = Date.now();
+  const { outputs, errors } = await collectObserverOutputs([
+    observer(() => valid("before")),
+    { observer: {}, output: () => new Promise(() => {}) },
+    observer(() => valid("after"))
+  ], result, { timeoutMs: 30 });
+  assert.ok(Date.now() - started < 5_000);
+  assert.deepEqual(outputs.map((output) => output.id), ["before", "after"]);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0]!.name, "TimeoutError");
+  assert.match(errors[0]!.message, /Observer\[1\] output exceeded its 30ms timeout/);
+});
+
+test("suite observerTimeoutMs bounds executor observer hooks and folds hook failures into TestRecord.observerErrors", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-observer-isolation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
+  const executorPath = join(directory, "observing-executor.mjs");
+  const observerPath = join(directory, "hanging-observer.mjs");
+  const runnerEntry = import.meta.resolve("@openuji/journey-runner");
+  await writeFile(executorPath, `
+import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
+export const journeyMeshPlugin = {
+  kind: "executor",
+  observationContract: { id: "inline" },
+  parse() { return {}; },
+  create(_settings, _context, { observers }) {
+    return {
+      name: "inline-executor",
+      createSession({ context }) {
+        return {
+          start() {},
+          openEntry() {},
+          async assertState(operation) {
+            await dispatchObservers(observers, (obs) => obs.observeOperation?.(operation), {
+              hook: "observeOperation:state-asserted",
+              signal: context.signal,
+              timeoutMs: context.observerTimeoutMs,
+              reportError: context.reportObserverError
+            });
+          },
+          performTransition() {},
+          recordControlFlow() {},
+          close() {}
+        };
+      }
+    };
+  }
+};
+`);
+  await writeFile(observerPath, `
+export const journeyMeshPlugin = {
+  kind: "executor-observer",
+  observationContract: { id: "inline" },
+  parse(options) { return options; },
+  create(options) {
+    return {
+      observer: {
+        name: options.name,
+        observeOperation() {
+          if (options.hang) return new Promise(() => {});
+          if (options.crash) throw new Error("observer hook exploded");
+        }
+      },
+      output() {
+        return { id: options.name, kind: "inline", measurements: [], evidence: {}, errors: [] };
+      }
+    };
+  }
+};
+`);
+  const configPath = join(directory, "mesh.yaml");
+  await writeFile(configPath, stringify({
+    kind: "suite",
+    outputDir: "results",
+    observerTimeoutMs: 40,
+    model: { use: fixture("model") },
+    profiles: { default: { use: fixture("profile") } },
+    executors: {
+      web: {
+        use: executorPath,
+        observers: [
+          { use: observerPath, options: { name: "crashing", crash: true } },
+          { use: observerPath, options: { name: "hanging", hang: true } },
+          { use: observerPath, options: { name: "healthy" } }
+        ]
+      }
+    },
+    tests: {
+      task: {
+        journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
+        profiles: [{ id: "default", journeys: { task: "default" } }]
+      }
+    }
+  }));
+  const run = await runSuite(configPath);
+  assert.equal(run.ok, false);
+  assert.equal(run.tests.length, 1);
+  assert.equal(run.tests[0]!.result.ok, true, "functional journey must still pass");
+  assert.equal(run.tests[0]!.ok, false, "observer hook failures must fail the test verdict");
+  assert.deepEqual(run.tests[0]!.observers.map((item) => item.id), ["crashing", "hanging", "healthy"]);
+  assert.equal(run.tests[0]!.observerErrors.length, 2);
+  assert.match(run.tests[0]!.observerErrors[0]!.message, /crashing \(observeOperation:state-asserted\): observer hook exploded/);
+  assert.match(run.tests[0]!.observerErrors[1]!.message, /hanging \(observeOperation:state-asserted\) exceeded its 40ms timeout/);
+});

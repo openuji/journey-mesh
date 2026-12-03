@@ -121,3 +121,84 @@ test("routed executors allocate only used children and close them in reverse ord
   assert.equal(result.ok, true);
   assert.deepEqual(calls, ["start:first", "start:second", "state:first", "state:second", "close:second", "close:first"]);
 });
+
+test("failing or hanging journey observers never abort execution or suppress later observers", async () => {
+  const seen: string[] = [];
+  let executed = 0;
+  const result = await runJourney({
+    plan: plan(state),
+    profiles: [{ id: "profile" }],
+    observerTimeoutMs: 30,
+    observers: [
+      {
+        name: "broken",
+        onRunStarted() { throw new Error("run-start crash"); },
+        onExecutionStarted() { throw new Error("exec-start crash"); },
+        onExecutionCompleted() { return new Promise(() => {}); },
+        onRunCompleted() { throw new Error("run-complete crash"); }
+      },
+      {
+        name: "healthy",
+        onRunStarted() { seen.push("run-started"); },
+        onExecutionStarted() { seen.push("execution-started"); },
+        onExecutionCompleted() { seen.push("execution-completed"); },
+        onRunCompleted() { seen.push("run-completed"); }
+      }
+    ],
+    executor: {
+      name: "ok-executor",
+      createSession: () => ({
+        start() {}, openEntry() {}, assertState() { executed++; },
+        performTransition() {}, recordControlFlow() {}, close() {}
+      })
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(executed, 1);
+  assert.deepEqual(seen, ["run-started", "execution-started", "execution-completed", "run-completed"]);
+  assert.equal(result.observerErrors?.length, 4);
+  assert.match(result.observerErrors![0]!.message, /broken \(onRunStarted\): run-start crash/);
+  assert.match(result.observerErrors![1]!.message, /broken \(onExecutionStarted\): exec-start crash/);
+  assert.match(result.observerErrors![2]!.message, /broken \(onExecutionCompleted\) exceeded its 30ms timeout/);
+  assert.match(result.observerErrors![3]!.message, /broken \(onRunCompleted\): run-complete crash/);
+});
+
+test("hanging progress sinks, cleanup phases, and profile assessment respect deadlines and cancellation", async () => {
+  const started = Date.now();
+  const cleanupResult = await runJourney({
+    plan: plan(state),
+    profiles: [{ id: "profile" }],
+    progressTimeoutMs: 25,
+    cleanupTimeoutMs: 30,
+    progress: [{ publish() { return new Promise(() => {}); } }],
+    environment: { teardown() { return new Promise(() => {}); } },
+    executor: {
+      name: "hanging-close",
+      createSession: () => ({
+        start() {}, openEntry() {}, assertState() {},
+        performTransition() {}, recordControlFlow() {},
+        close() { return new Promise(() => {}); }
+      })
+    }
+  });
+  assert.ok(Date.now() - started < 5_000);
+  assert.equal(cleanupResult.ok, false);
+  assert.match(cleanupResult.errors[0]!.message, /Executor cleanup exceeded its 30ms timeout/);
+  assert.match(cleanupResult.errors[0]!.message, /Environment teardown exceeded its 30ms timeout/);
+
+  const controller = new AbortController();
+  const assessPromise = runJourney({
+    plan: plan(state),
+    signal: controller.signal,
+    profiles: [{ id: "slow", appliesTo() { return new Promise(() => {}); } }],
+    executor: {
+      name: "unused",
+      createSession: () => { throw new Error("must not start"); }
+    }
+  });
+  setTimeout(() => controller.abort(new Error("Assessment cancelled")), 20);
+  const aborted = await assessPromise;
+  assert.equal(aborted.ok, false);
+  assert.equal(aborted.assessments[0]?.kind, "failed");
+  assert.match(aborted.errors[0]!.message, /Assessment cancelled/);
+});

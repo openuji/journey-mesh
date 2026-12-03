@@ -172,3 +172,33 @@ test("the executor name in the evidence entry matches the Appium iOS executor", 
   const { appiumIosExecutorName } = await import("@openuji/journey-executor-appium/observation");
   assert.equal(iosExecutorName, appiumIosExecutorName);
 });
+
+test("iOS capture failures do not throw during observation and surface as IosCaptureError in output", async () => {
+  const operation = { id: "state-1", sequence: 0, kind: "state" as const, actorId: "actor", touchpointId: "device", entry: { id: "entry", stateId: "state" }, state: { id: "state" }, surface: { id: "surface" }, target: { bindings: [], expectedMatchCount: 0, observation: { bindings: [], stateId: "state", surfaceId: "surface", expectedMatchCount: 0 } } };
+  const plan = { id: "capture-plan", operations: [operation] };
+  const observer = iosAccessibilityObserver({
+    reportId: "ios-capture",
+    screenshots: true,
+    async writeArtifact() { return { href: "tests/native/files/mock" }; }
+  });
+  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  observer.onExecutionStarted!({ execution });
+  await observer.observeOperation!({
+    stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [],
+    session: {
+      async source() { return "<AppiumAUT/>"; },
+      async deviceMetrics() { return { scale: 3 }; },
+      async screenshot() { throw new Error("xcuitest screenshot failed"); }
+    }
+  } as never);
+  const result: import("@openuji/journey-runner").RunResult = {
+    ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }],
+    executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },
+    errors: []
+  };
+  const output = observer.output(result);
+  assert.equal(output.errors.length, 1);
+  assert.equal(output.errors[0]!.name, "IosCaptureError");
+  assert.match(output.errors[0]!.message, /screenshot capture failed for state-1: xcuitest screenshot failed/);
+});

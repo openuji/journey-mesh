@@ -6,6 +6,7 @@ import type {
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
+import type { JourneyRunError } from "../errors.js";
 import type { JourneyComponentDescriptor } from "../observers/contracts.js";
 
 /** Runner-owned context. Automation handles stay inside executor executions. */
@@ -15,6 +16,10 @@ export type JourneyExecutionContext = {
   readonly profile: JourneyProfile;
   readonly plan: JourneyPlan;
   readonly signal?: AbortSignal;
+  /** Report isolated executor-observer failures without aborting functional execution. */
+  readonly reportObserverError?: (error: JourneyRunError) => void;
+  /** Per-hook deadline for executor observer callbacks. */
+  readonly observerTimeoutMs?: number;
 };
 
 /** @deprecated Use JourneyExecutionContext. */

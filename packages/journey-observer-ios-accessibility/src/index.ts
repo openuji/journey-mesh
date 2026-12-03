@@ -43,10 +43,6 @@ export function iosAccessibilityObserver(options: IosAccessibilityObserverOption
     async observeOperation(observation) {
       const collected = await collectIosEvidence(observation, configuredOptions, facts.length);
       append({ kind: "operation-observed", evidence: collected });
-      const failures = [collected.hierarchy, collected.metrics, collected.screenshot].flatMap((capture) =>
-        capture?.kind === "failed" ? [capture.error] : []
-      );
-      if (failures.length) throw new Error(`iOS evidence collection failed: ${failures.map((error) => error.message).join("; ")}`);
     },
     output(result) {
       const evidence = facts.filter((fact) =>
@@ -87,18 +83,35 @@ export function iosAccessibilityObserver(options: IosAccessibilityObserverOption
         strict: configuredOptions.strict ?? false,
         journal: evidence
       };
+      const errors = [
+        ...iosCaptureErrors(evidence),
+        ...(configuredOptions.strict && findings.length
+          ? [{ name: "IosStrictError", message: `iOS hierarchy checks recorded ${findings.length} potential finding(s).` }]
+          : [])
+      ];
       return immutableSnapshot({
         id: configuredOptions.reportId,
         kind: iosAccessibilityKind,
         measurements,
         evidence: recorded,
-        errors:
-          configuredOptions.strict && findings.length
-            ? [{ name: "IosStrictError", message: `iOS hierarchy checks recorded ${findings.length} potential finding(s).` }]
-            : []
+        errors
       });
     }
   };
+}
+
+function iosCaptureErrors(evidence: readonly IosAccessibilityEvidence[]): { name: string; message: string }[] {
+  const errors: { name: string; message: string }[] = [];
+  for (const fact of evidence) {
+    if (fact.kind !== "operation-observed") continue;
+    const { operation, hierarchy, metrics, screenshot } = fact.evidence;
+    for (const [kind, item] of [["hierarchy", hierarchy], ["metrics", metrics], ["screenshot", screenshot]] as const) {
+      if (item?.kind === "failed") {
+        errors.push({ name: "IosCaptureError", message: `iOS ${kind} capture failed for ${operation.id}: ${item.error.message}` });
+      }
+    }
+  }
+  return errors;
 }
 
 async function collectIosEvidence(

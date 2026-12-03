@@ -189,7 +189,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   ) {
     this.context = input.context;
     this.execution = executionDescriptor(input.context);
-    this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], this.execution);
+    this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], this.execution, input.context);
   }
 
   async start(): Promise<void> {

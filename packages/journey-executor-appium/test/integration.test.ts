@@ -201,10 +201,7 @@ test("an Appium startup failure is reported once and not relabeled as cleanup fa
     profiles: [{ id: "startup-failure" }],
     executor: appiumExecutor({
       ...options(new Session()),
-      executionObservers: [{
-        name: "failing-start-observer",
-        onExecutionStarted() { throw new Error("Appium startup failed"); }
-      }]
+      async prepare() { throw new Error("Appium startup failed"); }
     })
   });
   assert.equal(result.ok, false);
@@ -303,4 +300,39 @@ test("declared materializations are refused, not tapped past", async () => {
   assert.match(result.errors[0]!.message, /Appium does not perform TransitionMaterialization urn:material:touch yet/);
   // The fixture's platform-prompt handling may tap during the state check; the transition itself must not type.
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
+});
+
+test("crashing or hanging Android observers never abort execution or suppress later observers", async () => {
+  const seen: string[] = [];
+  const session = new Session();
+  const result = await runJourney({
+    plan: { id: "android-observer-isolation", operations: [state, transition] },
+    profiles: [{ id: "touch", selectInputModality: () => ({ profileId: "touch", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    observerTimeoutMs: 30,
+    executor: appiumExecutor({
+      ...options(session),
+      executionObservers: [
+        {
+          name: "broken-android",
+          onExecutionStarted() { throw new Error("start failed"); },
+          onAction() { throw new Error("action log failed"); },
+          observeOperation(obs) {
+            if (obs.stage === "state-asserted") throw new Error("capture failed");
+            return new Promise(() => {});
+          }
+        },
+        {
+          name: "healthy-android",
+          onExecutionStarted() { seen.push("started"); },
+          onAction(action) { seen.push(`action:${action.status}`); },
+          observeOperation(obs) { seen.push(`observe:${obs.stage}`); }
+        }
+      ]
+    })
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(seen, ["started", "observe:state-asserted", "observe:transition-ready", "action:attempted", "action:completed"]);
+  assert.ok((result.observerErrors?.length ?? 0) >= 4);
+  assert.ok(result.observerErrors!.some((error) => /broken-android \(observeOperation:state-asserted\): capture failed/.test(error.message)));
+  assert.ok(result.observerErrors!.some((error) => /broken-android \(observeOperation:transition-ready\) exceeded its 30ms timeout/.test(error.message)));
 });

@@ -1,4 +1,5 @@
 import type { JourneyArtifactStore, RuntimeObserver } from "@openuji/journey-plugin";
+import { withDeadline } from "@openuji/journey-runner";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
 import type { LoadedSuiteConfig } from "./config/load.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
@@ -7,12 +8,18 @@ import { createRuntimeObservable, type RuntimeObservationFailure } from "./runti
 
 /** The host wires observers; neither topic payloads nor collector implementations are inspected here. */
 export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly LoadedPlugin<"runtime-observer">[], outputDir: string) {
-  const observable = createRuntimeObservable(loaded.config.runtimeObserverTimeoutMs);
+  const timeoutMs = loaded.config.runtimeObserverTimeoutMs;
+  const observable = createRuntimeObservable(timeoutMs);
   const active: { componentId: string; observer: RuntimeObserver }[] = [];
   const stores: JourneyArtifactStore[] = [];
   const failures: RuntimeObservationFailure[] = [];
   const failure = (observer: string, error: unknown) => failures.push({ topic: "runtime-observer-lifecycle", source: "suite", observer,
     message: error instanceof Error ? error.message : String(error) });
+  const closeBounded = async (componentId: string, observer: RuntimeObserver) => {
+    try {
+      await withDeadline(() => observer.close(), { label: `${componentId} close`, timeoutMs });
+    } catch (error) { failure(componentId, error); }
+  };
   return {
     observable,
     get files() { return stores.flatMap((store) => store.files); },
@@ -23,19 +30,22 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
         stores.push(artifacts);
         let observer: RuntimeObserver | undefined;
         try {
-          observer = await recipe.create(undefined, pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", componentId, artifacts }));
-          await observer.start(observable.source);
+          observer = await withDeadline(
+            () => recipe.create(undefined, pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", componentId, artifacts })),
+            { label: `${componentId} create`, timeoutMs }
+          );
+          await withDeadline(() => observer!.start(observable.source), { label: `${componentId} start`, timeoutMs });
           active.push({ componentId, observer });
         } catch (error) {
           failure(componentId, error);
-          try { await observer?.close(); } catch (cleanup) { failure(componentId, cleanup); }
+          if (observer) await closeBounded(componentId, observer);
         }
       }
     },
     async close() {
       try {
         for (const { componentId, observer } of [...active].reverse()) {
-          try { await observer.close(); } catch (error) { failure(componentId, error); }
+          await closeBounded(componentId, observer);
         }
         const all = [...failures, ...observable.failures];
         if (all.length) {

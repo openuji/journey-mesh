@@ -42,4 +42,6 @@ export type RunResult = Readonly<{
   executions: readonly ExecutionResult[];
   evidence: Readonly<{ executions: readonly JourneyExecutionEvidence[] }>;
   errors: readonly JourneyRunError[];
+  /** Isolated observer hook failures and timeouts; never alter functional execution outcomes. */
+  observerErrors?: readonly JourneyRunError[];
 }>;

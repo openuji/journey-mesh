@@ -102,3 +102,24 @@ test("a partially started observer is detached immediately and does not affect o
     ["observer-created", "observer-closed", "observer-created", "captured", "disposed", "observer-closed"]);
   assert.deepEqual(run.files.map((file) => file.href), ["diagnostics/observer-02/fixture.json", "diagnostics/errors.json"]);
 });
+
+test("hanging runtime observer start and close are bounded by runtimeObserverTimeoutMs and never fail the suite", async () => {
+  const f = await fixture();
+  await writeFile(f.path, stringify({
+    ...f.config,
+    runtimeObserverTimeoutMs: 40,
+    runtimeObservers: [
+      { use: plugin("runtime-observer"), options: { hangStart: true } },
+      { use: plugin("runtime-observer"), options: { hangClose: true } },
+      ...f.config.runtimeObservers
+    ]
+  }));
+  const started = Date.now();
+  const run = await runSuite(f.path);
+  assert.ok(Date.now() - started < 5_000, "suite hung waiting for runtime observer lifecycle");
+  assert.equal(run.ok, true, JSON.stringify(run.errors));
+  assert.ok(run.files.some((file) => file.href === "diagnostics/observer-03/fixture.json"));
+  const errors = JSON.parse(await readFile(join(f.directory, "test-results", "diagnostics", "errors.json"), "utf8"));
+  assert.ok(errors.some((item: { message: string }) => /runtimeObservers\[0\] start exceeded its 40ms timeout/.test(item.message)));
+  assert.ok(errors.some((item: { message: string }) => /runtimeObservers\[1\] close exceeded its 40ms timeout/.test(item.message)));
+});

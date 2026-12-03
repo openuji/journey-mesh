@@ -2,6 +2,7 @@ import type { JourneyInputAction } from "@openuji/journey-core";
 import type { ResolvedTransitionMaterialization, TransitionPlanOperation } from "@openuji/journey-execution-model";
 import { type IosJourneyClient } from "@openuji/journey-platform-ios";
 import {
+  dispatchObservers,
   executionDescriptor,
   type JourneyExecutor,
   type JourneyExecutorSession,
@@ -199,9 +200,16 @@ class AppiumIosExecution implements JourneyExecutorSession {
     try {
       await this.options.prepare?.(this.input.context.signal);
       this.input.context.signal?.throwIfAborted();
-      for (const observer of this.options.executionObservers ?? []) {
-        await observer.onExecutionStarted?.({ execution: this.execution });
-      }
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+        {
+          hook: "onExecutionStarted",
+          signal: this.input.context.signal,
+          timeoutMs: this.input.context.observerTimeoutMs,
+          reportError: this.input.context.reportObserverError
+        }
+      );
       this.input.context.signal?.throwIfAborted();
       this.state = reduceIosAppiumLifecycle(this.state, { type: "started" });
     } catch (error) {
@@ -317,7 +325,17 @@ class AppiumIosExecution implements JourneyExecutorSession {
       status: "attempted"
     });
     const notify = async (event: JourneyInputAction) => {
-      for (const observer of this.options.executionObservers ?? []) await observer.onAction?.(Object.freeze(event));
+      const frozen = Object.freeze(event);
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onAction?.(frozen),
+        {
+          hook: "onAction",
+          ...(event.status === "failed" ? {} : { signal: this.input.context.signal }),
+          timeoutMs: this.input.context.observerTimeoutMs,
+          reportError: this.input.context.reportObserverError
+        }
+      );
     };
     await notify(action);
     try {
@@ -430,10 +448,16 @@ class AppiumIosExecution implements JourneyExecutorSession {
   }
 
   private async observe(observation: IosAppiumOperationObservation): Promise<void> {
-    for (const observer of this.options.executionObservers ?? []) {
-      this.input.context.signal?.throwIfAborted();
-      await observer.observeOperation?.(observation);
-    }
+    await dispatchObservers(
+      this.options.executionObservers ?? [],
+      (observer) => observer.observeOperation?.(observation),
+      {
+        hook: `observeOperation:${observation.stage}`,
+        signal: this.input.context.signal,
+        timeoutMs: this.input.context.observerTimeoutMs,
+        reportError: this.input.context.reportObserverError
+      }
+    );
   }
 
   private requireStarted(): void {

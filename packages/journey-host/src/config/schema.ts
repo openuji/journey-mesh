@@ -45,6 +45,10 @@ export type SuiteConfig = Readonly<{
   runtimeObservers: readonly ComponentConfig[];
   /** The longest a resource owner waits for any runtime observer per event; observers may only ask for less. */
   runtimeObserverTimeoutMs: number;
+  /** Per-hook and output-collection deadline for journey and executor observers. */
+  observerTimeoutMs: number;
+  /** Per-phase deadline for executor close and environment teardown. */
+  cleanupTimeoutMs: number;
   /** In YAML declaration order. */
   tests: readonly TestConfig[];
 }>;
@@ -55,6 +59,8 @@ export type SuiteConfig = Readonly<{
  */
 const reportingSection = "report";
 export const defaultRuntimeObserverTimeoutMs = 30_000;
+export const defaultObserverTimeoutMs = 30_000;
+export const defaultCleanupTimeoutMs = 30_000;
 
 const known = (value: Record<string, unknown>, keys: readonly string[], label: string) => {
   for (const key of Object.keys(value)) if (!keys.includes(key)) throw new Error(`Unknown setting ${label}.${key}`);
@@ -134,7 +140,7 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
 /** The only place raw YAML becomes typed configuration; every unknown key is rejected. */
 export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readonly string[]): SuiteConfig {
   renamed(raw, { adapters: "executors" }, "");
-  known(raw, ["kind", "label", "outputDir", "envFiles", "model", "executors", "profiles", "services", "runtimeObservers", "runtimeObserverTimeoutMs", "tests", "target", reportingSection], "configuration");
+  known(raw, ["kind", "label", "outputDir", "envFiles", "model", "executors", "profiles", "services", "runtimeObservers", "runtimeObserverTimeoutMs", "observerTimeoutMs", "cleanupTimeoutMs", "tests", "target", reportingSection], "configuration");
   if (raw.kind !== "suite") throw new Error("Configuration kind must be suite");
   const executors = record(raw.executors, "executors", (value, name): ExecutorConfig => {
     renamed(optionsObject(value, `executors.${name}`), { driver: "client" }, `executors.${name}`);
@@ -173,6 +179,8 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
     return { ...(item.path !== undefined ? { path: requiredString(item.path, "envFiles.path") } : {}), ...(item.env !== undefined ? { env: requiredString(item.env, "envFiles.env") } : {}), ...(item.optional === true ? { optional: true } : {}) };
   });
   const runtimeObserverTimeoutMs = timeoutMs(raw.runtimeObserverTimeoutMs, defaultRuntimeObserverTimeoutMs, "runtimeObserverTimeoutMs");
+  const observerTimeoutMs = timeoutMs(raw.observerTimeoutMs, defaultObserverTimeoutMs, "observerTimeoutMs");
+  const cleanupTimeoutMs = timeoutMs(raw.cleanupTimeoutMs, defaultCleanupTimeoutMs, "cleanupTimeoutMs");
   const suite = { executors, profiles, services };
   const tests = testOrder.map((id) => {
     try { return test(id, (raw.tests as Record<string, unknown>)[id], suite); }
@@ -182,7 +190,7 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
   return Object.freeze({
     kind: "suite", ...(target ? { target } : {}), envFiles, model: component(raw.model, "model"), executors, profiles, services, tests,
     runtimeObservers: list(raw.runtimeObservers, "runtimeObservers").map((entry, index) => component(entry, `runtimeObservers[${index}]`)),
-    runtimeObserverTimeoutMs,
+    runtimeObserverTimeoutMs, observerTimeoutMs, cleanupTimeoutMs,
     ...(raw.label !== undefined ? { label: requiredString(raw.label, "label") } : {}),
     ...(raw.outputDir !== undefined ? { outputDir: optionalString(raw.outputDir, "outputDir") } : {})
   });

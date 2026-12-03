@@ -56,3 +56,57 @@ test("308 audits are captured once as raw evidence files; the recorded output st
   for (const file of rawAudits) passingNodes += ((await readFile(join(directory, file.href), "utf8")).match(/raw-only-/g) ?? []).length;
   assert.equal(passingNodes, 153_252);
 });
+
+test("axe audit, artifact write, and screenshot capture failures are recorded in output errors without throwing during execution", async () => {
+  const operations = [0, 1, 2].map((index) => ({
+    id: `state-${index}`, sequence: index, kind: "state" as const, actorId: "actor", touchpointId: "app",
+    entry: { id: "entry", stateId: "state-0" }, state: { id: `state-${index}` }, surface: { id: "surface" },
+    target: { expectedMatchCount: 1, bindings: [], observation: { stateId: `state-${index}`, surfaceId: "surface", expectedMatchCount: 1, bindings: [] } }
+  }));
+  const plan: JourneyPlan = { id: "capture-failures", operations };
+  const emptyScan = (): AxeResults => ({ url: "https://example.test/", violations: [], incomplete: [], inapplicable: [], passes: [] }) as unknown as AxeResults;
+  let writes = 0;
+  const observer = axeObserver({
+    reportId: "capture-errors",
+    sourceScreenshots: { states: true },
+    artifacts: {
+      files: [],
+      async write(input) {
+        writes++;
+        if (input.name.includes("state-1") && input.contentType === "application/json") throw new Error("disk full");
+        return { name: input.name, href: `files/${input.name}`, contentType: input.contentType };
+      },
+      async read() { throw new Error("unused"); }
+    },
+    async auditRunner(input) {
+      if (input.auditId.includes("state-0")) throw new Error("axe eval failed");
+      return buildAxeAuditReport({ auditId: input.auditId, metadata: input.metadata, url: "https://example.test/", createdAt: "now", strict: false }, [], { pageState: emptyScan(), matchedSurface: emptyScan() });
+    }
+  });
+  const execution = executionDescriptor({ plan, profile: { id: "default" }, runId: "run", executionId: "default-01" });
+  observer.onExecutionStarted!({ execution });
+  for (const operation of operations) {
+    await observer.observeOperation!({
+      stage: "state-asserted", execution, operation, expectedMatchCount: 1, locator: {} as never,
+      page: {
+        async screenshot() {
+          if (operation.id === "state-2") throw new Error("screenshot timed out");
+          return Buffer.from("png");
+        }
+      } as never
+    });
+  }
+  const result: RunResult = {
+    ok: true, runId: "run", plan: { id: plan.id }, errors: [],
+    assessments: [{ kind: "applicable", profile: { id: "default" } }],
+    executions: [{ executionId: "default-01", profileId: "default", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "default-01", profileId: "default", operations: operations.map((op) => ({ operationId: op.id, operationKind: "state", outcome: { kind: "passed" } })) }] }
+  };
+  const output = observer.output(result);
+  assert.ok(writes > 0);
+  assert.equal(output.measurements[0]!.status, "partial");
+  assert.deepEqual(output.errors.map((error) => error.name), ["AxeCaptureError", "AxeCaptureError", "AxeCaptureError"]);
+  assert.match(output.errors[0]!.message, /state-0.*axe eval failed/);
+  assert.match(output.errors[1]!.message, /state-1.*disk full/);
+  assert.match(output.errors[2]!.message, /state-2.*screenshot timed out/);
+});
