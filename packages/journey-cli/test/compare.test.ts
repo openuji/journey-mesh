@@ -81,11 +81,12 @@ test("a failed subject keeps its evidence; a missing subject is reported without
 
 test("a run record with an escaping evidence reference is refused and the previous publication is kept", async () => {
   const suite = await setup(); await suite.runAll();
+  await compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output });
+  await writeFile(join(suite.output, "retained.txt"), "previous valid publication");
   const record = join(suite.run("baseline"), "tests/task/run.json");
   const saved = JSON.parse(await readFile(record, "utf8"));
   saved.files.push({ name: "escape", href: "../secret", contentType: "text/plain" });
   await writeFile(record, JSON.stringify(saved));
-  await mkdir(suite.output); await writeFile(join(suite.output, "retained.txt"), "previous valid publication");
   await assert.rejects(compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output }), /Invalid run record reference/);
   assert.equal(await readFile(join(suite.output, "retained.txt"), "utf8"), "previous valid publication");
   await assert.rejects(compareRuns({ baseline: suite.run("candidate"), candidate: suite.run("candidate"), outputDir: suite.run("candidate") }), /contains its source/);

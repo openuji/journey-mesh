@@ -90,7 +90,7 @@
     "depth": 4
   },
   "packages/journey-host/src/execute.ts#runSuiteInWorkspace": {
-    "complexity": 22
+    "complexity": 21
   },
   "packages/journey-host/src/plugins/loader.ts#load": {
     "booleanFlags": 1

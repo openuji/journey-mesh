@@ -32,9 +32,10 @@ Keep fixes from eroding modularity or inflating complexity:
   into small, single-purpose composable functions.
 - **Low complexity & expressivity:** Keep functions under the `pnpm lint`
   complexity, nesting-depth, and length limits (`scripts/complexity.mjs`).
-  Avoid `try/catch` for control flow, extract factories when wiring repeats,
-  and never take shortcuts that weaken invariants (e.g., treating shallow
-  `Object.isFrozen` as deep immutability).
+  Avoid `try/catch` for ordinary validation control flow (explicit `try/catch`
+  at filesystem, transaction, and cleanup boundaries is fine), extract
+  factories when wiring repeats, and never take shortcuts that weaken
+  invariants (e.g., treating shallow `Object.isFrozen` as deep immutability).
 - **Mandatory diff audit:** Before finishing a change, inspect `git diff` from
   the perspective of cyclomatic complexity, expressivity, composability, and
   loose coupling. Refactor any violation before running the final verification

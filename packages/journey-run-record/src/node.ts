@@ -1,4 +1,4 @@
-import { access, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { access, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { JourneyArtifact, JourneyArtifactStore } from "@openuji/journey-plugin";
 import { testRecordHref, validateHref } from "./paths.js";
@@ -35,6 +35,7 @@ async function assertNoSymlinksBelow(root: string, target: string): Promise<void
  * Nothing is created until written, so validation never touches the output directory.
  */
 export function fileEvidenceStore(root: string, prefix = ""): JourneyArtifactStore {
+  if (prefix !== "") validateHref(prefix);
   const base = resolve(root);
   const directory = resolve(base, prefix);
   if (directory !== base && !inside(base, directory)) throw new Error("Evidence store prefix must stay inside its root");
@@ -88,12 +89,40 @@ export async function readRunRecord(path: string): Promise<SuiteRun> {
   return loadSuiteRun(runReader(await runDirectory(path)));
 }
 
-async function assertPublishableDirectory(target: string): Promise<void> {
+const reportModelFormats = new Set(["journey-mesh/report-model", "journey-mesh/json-document"]);
+const ownedMarkers: readonly Readonly<{ href: string; formats: ReadonlySet<string> }>[] = [
+  { href: "run.json", formats: new Set([runRecordFormat]) },
+  { href: "report.json", formats: reportModelFormats },
+  { href: "report/report.json", formats: reportModelFormats }
+];
+const inPlaceEvidenceRoots = new Set(["tests", "services", "files", "diagnostics"]);
+
+async function hasOwnedFormatMarker(target: string): Promise<boolean> {
+  for (const marker of ownedMarkers) {
+    const raw = await ignoreMissing(readFile(resolve(target, marker.href), "utf8"));
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as { format?: unknown } | null;
+      if (typeof parsed?.format === "string" && marker.formats.has(parsed.format)) return true;
+    } catch { /* ignore invalid JSON */ }
+  }
+  return false;
+}
+
+const removeBestEffort = (path: string, onError?: (error: unknown) => void) =>
+  rm(path, { recursive: true, force: true }).catch((error) => { onError?.(error); });
+
+async function assertPublishableDirectory(target: string, options: Readonly<{ allowInPlaceEvidence?: boolean }> = {}): Promise<void> {
   for (const marker of ["package.json", ".git"]) {
     if (await access(resolve(target, marker)).then(() => true, () => false)) {
       throw new Error("Publication cannot replace a source workspace");
     }
   }
+  const entries = await ignoreMissing(readdir(target));
+  if (!entries || entries.length === 0) return;
+  if (await hasOwnedFormatMarker(target)) return;
+  if (options.allowInPlaceEvidence && entries.every((name) => inPlaceEvidenceRoots.has(name))) return;
+  throw new Error("Publication cannot replace a non-empty directory that is not owned by Journey Mesh");
 }
 
 /**
@@ -105,20 +134,24 @@ export async function publishAtomically<T>(destination: string, sources: readonl
   for (const source of sources.map((item) => resolve(item))) {
     if ((!replaceSource && source === target) || inside(target, source)) throw new Error("Publication cannot replace a directory that contains its source");
   }
-  await assertPublishableDirectory(target);
+  await assertPublishableDirectory(target, { allowInPlaceEvidence: replaceSource });
   await mkdir(dirname(target), { recursive: true });
   const staging = await mkdtemp(join(dirname(target), ".journey-staging-"));
   const backup = `${staging}.previous`;
   let moved = false;
+  let committed = false;
   try {
     const result = await build(staging);
     try { await rename(target, backup); moved = true; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    try { await rename(staging, target); }
+    try { await rename(staging, target); committed = true; }
     catch (error) { if (moved) await rename(backup, target); throw error; }
-    if (moved) await rm(backup, { recursive: true, force: true });
+    if (moved) await removeBestEffort(backup);
     return result;
-  } catch (error) { await rm(staging, { recursive: true, force: true }); throw error; }
+  } catch (error) {
+    if (!committed) await removeBestEffort(staging);
+    throw error;
+  }
 }
 
 /** Copy registered files between run directories. Unregistered files are never published. */
@@ -150,6 +183,11 @@ export async function writeRunFiles(target: string, run: SuiteRun, source: strin
   await writeJson(target, "run.json", record);
 }
 
+export type PublishRunOptions = Readonly<{
+  /** Called if removing the temporary workspace fails; never masks a primary failure or post-commit result. */
+  onCleanupError?: (error: unknown) => void;
+}>;
+
 /**
  * Run `produce` against a private sibling workspace and publish the resulting run record and
  * registered evidence into `outputDir`, removing the workspace in `finally`.
@@ -158,7 +196,7 @@ export async function writeRunFiles(target: string, run: SuiteRun, source: strin
  * Because replacement uses two directory renames and stores are not yet sealed against detached
  * callbacks, this is not crash-atomic across the swap or safe for concurrent publishers.
  */
-export async function publishRun(outputDir: string, produce: (workDir: string) => Promise<SuiteRun>): Promise<SuiteRun> {
+export async function publishRun(outputDir: string, produce: (workDir: string) => Promise<SuiteRun>, options: PublishRunOptions = {}): Promise<SuiteRun> {
   const target = resolve(outputDir);
   await assertPublishableDirectory(target);
   await mkdir(dirname(target), { recursive: true });
@@ -168,7 +206,7 @@ export async function publishRun(outputDir: string, produce: (workDir: string) =
     await publishAtomically(target, [workDir], (staging) => writeRunFiles(staging, run, workDir), false);
     return run;
   } finally {
-    await rm(workDir, { recursive: true, force: true });
+    await removeBestEffort(workDir, options.onCleanupError);
   }
 }
 

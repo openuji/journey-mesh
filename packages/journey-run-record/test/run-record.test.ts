@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdir, mkdtemp, readdir, readFile, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { openRunRecord, testFailures, testPassed, testRecordFormat, testRecordHref, validateHref, type SuiteRun, type TestRecord } from "../src/index.js";
+import { openRunRecord, serviceFilesPrefix, testFailures, testPassed, testRecordFormat, testRecordHref, validateHref, type SuiteRun, type TestRecord } from "../src/index.js";
 import { fileEvidenceStore, publishRun, readRunRecord, runReader, writeRunRecord } from "../src/node.js";
 
-const temporary = () => mkdtemp(join(tmpdir(), "run-record-"));
+const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-")).then((dir) => {
+  t?.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+});
 function record(id: string, overrides: Partial<TestRecord> = {}): TestRecord {
   return { format: testRecordFormat, version: 2, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
     result: { ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [], evidence: { executions: [] } }, ...overrides };
@@ -29,14 +32,15 @@ test("a run record round-trips as plain JSON with run-relative evidence", async 
   assert.equal(await readFile(join(directory, file.href), "utf8"), "{}");
 });
 
-test("publishing replaces the directory atomically and drops unregistered output", async () => {
-  const directory = await temporary();
+test("publishing replaces an owned directory atomically and drops unregistered output", async (t) => {
+  const directory = await temporary(t);
+  await writeRunRecord(directory, run([record("previous")]));
   await mkdir(join(directory, "report"), { recursive: true });
   await writeFile(join(directory, "report/report.json"), "{}");
   await writeFile(join(directory, "stray.txt"), "not registered");
   await writeRunRecord(directory, run([record("a")]));
   for (const stale of ["report/report.json", "stray.txt"]) await assert.rejects(access(join(directory, stale)));
-  const workspace = await temporary();
+  const workspace = await temporary(t);
   await writeFile(join(workspace, "package.json"), "{}");
   await assert.rejects(writeRunRecord(workspace, run([])), /source workspace/);
 });
@@ -157,4 +161,25 @@ test("fileEvidenceStore enforces prefix scoping and symlink containment on both 
   await assert.rejects(intermediateStore.write({ name: "write.txt", data: "nope", contentType: "text/plain" }), /escapes/);
   await assert.rejects(access(join(linkedParent, "files/write.txt")));
   await assert.rejects(intermediateStore.read({ href: "tests/a/files/inside.txt" }), /escapes/);
+});
+
+test("publishRun and writeRunRecord refuse unowned non-empty directories without git or npm markers", async (t) => {
+  const project = await temporary(t);
+  await writeFile(join(project, "mesh.yaml"), "kind: suite\n");
+  await writeFile(join(project, "model.json"), "{}");
+  await assert.rejects(publishRun(project, async () => run([])), /not owned by Journey Mesh/);
+  await assert.rejects(writeRunRecord(project, run([])), /not owned by Journey Mesh/);
+  assert.equal(await readFile(join(project, "mesh.yaml"), "utf8"), "kind: suite\n");
+  assert.equal(await readFile(join(project, "model.json"), "utf8"), "{}");
+});
+
+test("service prefixes encode traversal characters and fileEvidenceStore rejects raw traversal prefixes", async (t) => {
+  const root = await temporary(t);
+  const encodedPrefix = serviceFilesPrefix("../tests/check/files");
+  assert.equal(encodedPrefix, "services/%2E%2E%2Ftests%2Fcheck%2Ffiles");
+  const serviceStore = fileEvidenceStore(root, encodedPrefix);
+  const written = await serviceStore.write({ name: "info.json", data: "{}", contentType: "application/json" });
+  assert.equal(written.href, "services/%2E%2E%2Ftests%2Fcheck%2Ffiles/info.json");
+  await assert.rejects(access(join(root, "tests/check/files/info.json")));
+  assert.throws(() => fileEvidenceStore(root, "services/../tests/check/files"), /Invalid run record reference/);
 });

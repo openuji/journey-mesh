@@ -1,3 +1,4 @@
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
 import { releaseService, startService, serviceOutputs } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
@@ -139,11 +140,20 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
   });
 }
 
+function assertOutputExcludesConfig(outputDir: string, configPath: string): void {
+  const target = resolve(outputDir);
+  const rel = relative(target, resolve(configPath));
+  if (rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))) {
+    throw new Error("Publication cannot replace a directory containing the suite configuration");
+  }
+}
+
 /**
  * Start the services, run every test in order, stop the services (also after failures and
- * cancellation), then publish the run record atomically once. Nothing here derives reports.
+ * cancellation), then publish the run record once. Nothing here derives reports.
  */
 export async function executeSuite(prepared: PreparedSuite, options: ExecuteOptions = {}): Promise<SuiteRun> {
   const outputDir = options.outputDir ?? prepared.outputDir;
+  assertOutputExcludesConfig(outputDir, prepared.loaded.path);
   return publishRun(outputDir, (workDir) => runSuiteInWorkspace(prepared, workDir, options));
 }

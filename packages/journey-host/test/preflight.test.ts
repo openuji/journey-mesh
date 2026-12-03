@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,8 +9,9 @@ import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/inde
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
 
-async function createTimeoutSuite(timeoutMs: unknown, extra: Record<string, unknown> = {}) {
+async function createTimeoutSuite(t: test.TestContext, timeoutMs: unknown, extra: Record<string, unknown> = {}) {
   const directory = await mkdtemp(join(tmpdir(), "journey-preflight-timeout-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "mesh.yaml");
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
   await writeFile(path, stringify({
@@ -32,22 +33,23 @@ async function createTimeoutSuite(timeoutMs: unknown, extra: Record<string, unkn
   return { directory, path };
 }
 
-test("invalid test timeoutMs fails preflight before any service starts", async () => {
+test("invalid test timeoutMs fails preflight before any service starts", async (t) => {
   for (const invalid of [-10, 0, 1.5, "not-a-number", 2_147_483_648, "${MISSING_TIMEOUT}"]) {
-    const suite = await createTimeoutSuite(invalid);
+    const suite = await createTimeoutSuite(t, invalid);
     await assert.rejects(validateSuite(suite.path), /timeout|positive|Missing environment variable/i);
     await assert.rejects(runSuite(suite.path), /timeout|positive|Missing environment variable/i);
     await assert.rejects(access(join(suite.directory, "events.jsonl")));
   }
 });
 
-test("runtimeObserverTimeoutMs exceeding 32-bit timer range fails preflight", async () => {
-  const suite = await createTimeoutSuite(5_000, { runtimeObserverTimeoutMs: 2_147_483_648 });
+test("runtimeObserverTimeoutMs exceeding 32-bit timer range fails preflight", async (t) => {
+  const suite = await createTimeoutSuite(t, 5_000, { runtimeObserverTimeoutMs: 2_147_483_648 });
   await assert.rejects(validateSuite(suite.path), /runtimeObserverTimeoutMs/);
 });
 
-test("operation-aware executor parse() receives consistent scoped operations and runs once across prepare and repeated executions", async () => {
+test("operation-aware executor parse() receives consistent scoped operations and runs once across prepare and repeated executions", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "journey-preflight-recipe-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
   const pluginPath = join(directory, "op-aware-executor.mjs");
   const counterKey = "__journeyMeshPreflightCounts";
   const counts = { parse: 0, create: 0 };

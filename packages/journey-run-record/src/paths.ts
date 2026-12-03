@@ -1,11 +1,13 @@
+/** Encode an identifier as one path segment. Dots are encoded so no name is `.` or `..`. */
+const pathSegment = (id: string) => encodeURIComponent(id).replace(/\./g, "%2E");
 /** Directory name of one test below `tests/`. Dots are encoded so no name is `.` or `..`. */
-export const testDirectory = (id: string) => encodeURIComponent(id).replace(/\./g, "%2E");
+export const testDirectory = pathSegment;
 /** The test record of one test, relative to the run directory. */
 export const testRecordHref = (id: string) => `tests/${testDirectory(id)}/run.json`;
 /** Where a test's evidence files are written, relative to the run directory. */
 export const testFilesPrefix = (id: string) => `tests/${testDirectory(id)}/files`;
 /** Where a service's evidence files are written, relative to the run directory. */
-export const serviceFilesPrefix = (key: string) => `services/${key}`;
+export const serviceFilesPrefix = (key: string) => `services/${pathSegment(key)}`;
 /** Where suite-level evidence files are written, relative to the run directory. */
 export const suiteFilesPrefix = "files";
 /** Top-level names owned by the run record or by consumers deriving from it. */

@@ -5,7 +5,7 @@
  * regressions fail lint; values may only decrease.
  */
 import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import ts from "typescript";
 
 export const complexityLimits = Object.freeze({
@@ -154,7 +154,7 @@ export async function analyzeComplexity(root) {
     for (const file of files) {
       const text = await readFile(file, "utf8");
       const sourceFile = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-      const rel = relative(root, file);
+      const rel = relative(root, file).split(sep).join("/");
       const seenNames = new Map();
 
       function visit(node) {
@@ -188,8 +188,19 @@ export async function checkComplexity(root, baselinePath) {
     const allowed = baseline[key];
     for (const [metric, actual] of Object.entries(metrics)) {
       const cap = allowed?.[metric] ?? complexityLimits[metric];
-      if (actual > cap) {
-        violations.push(`${key}: ${metric} is ${actual} (limit ${cap})`);
+      if (actual > cap) violations.push(`${key}: ${metric} is ${actual} (limit ${cap})`);
+    }
+  }
+  for (const [key, allowed] of Object.entries(baseline)) {
+    const actualMetrics = offenders.get(key);
+    if (!actualMetrics) {
+      violations.push(`${key}: stale baseline entry — remove from scripts/complexity-baseline.json`);
+      continue;
+    }
+    for (const [metric, cap] of Object.entries(allowed)) {
+      const actual = actualMetrics[metric];
+      if (actual === undefined || actual < cap) {
+        violations.push(`${key}: ${metric} improved to ${actual ?? `<= ${complexityLimits[metric]}`} (baseline ${cap}) — tighten scripts/complexity-baseline.json`);
       }
     }
   }
