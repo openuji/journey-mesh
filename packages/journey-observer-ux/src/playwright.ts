@@ -1,4 +1,4 @@
-import { toPlaywrightObservationLocator, type PlaywrightExecutionObserver, type PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
+import { toPlaywrightObservationLocator, type PlaywrightObservationLocator, type PlaywrightExecutionObserver, type PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
 import type { JourneyInputAction, JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore } from "@openuji/journey-plugin";
 import type { RunResult } from "@openuji/journey-runner";
@@ -8,7 +8,7 @@ import { deriveUXOutput, immutableSnapshot, unmetExpectation, uxGeometryFormat, 
 const stabilization = Object.freeze({ reads: 10, intervalMs: 100 });
 
 type Page = Extract<PlaywrightOperationObservation, { page: unknown }>["page"];
-type Locator = Awaited<ReturnType<typeof toPlaywrightObservationLocator>>;
+type Locator = PlaywrightObservationLocator;
 
 /**
  * One read of the target, the viewport and the page scroll. Every call is read-only: no scrolling,

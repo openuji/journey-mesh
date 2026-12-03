@@ -352,3 +352,59 @@ test("observer revocation drains cooperative commands and isolates ordinary fail
   assert.deepEqual(seen, ["cooperative", "later"]);
   assert.deepEqual(errors, ["cooperative (capture): capture failed"]);
 });
+
+test("same-named routed children own complete independent cleanup windows before environment teardown", async () => {
+  let secondEntered!: () => void;
+  let releaseSecond!: () => void;
+  const entered = new Promise<void>((done) => { secondEntered = done; });
+  const secondClose = new Promise<void>((done) => { releaseSecond = done; });
+  let teardown = false;
+  const child = (close: () => Promise<void>): JourneyExecutor => ({ name: "same implementation", createSession: () => ({
+    start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close
+  }) });
+  const first = child(() => { secondEntered(); return secondClose; });
+  const second = child(() => new Promise(() => {}));
+  const pending = runJourney({ plan: plan(state, { ...state, id: "other" }), profiles: [{ id: "default" }],
+    cleanupTimeoutMs: 50, executor: routedExecutor((operation) => operation.id === "other" ? second : first),
+    environment: { teardown() { teardown = true; } }
+  });
+  await entered;
+  await new Promise<void>((done) => setImmediate(done));
+  assert.equal(teardown, false, "the parent must not abandon its composite during a child's cleanup window");
+  releaseSecond();
+  const result = await pending;
+  assert.equal(teardown, true);
+  assert.equal(result.resourceDisposition.kind, "unknown");
+});
+
+test("nested routed cleanup accepts the maximum timer budget without multiplication or timer overflow", async () => {
+  let closes = 0;
+  const child = (): JourneyExecutor => ({ name: "same", createSession: () => ({
+    start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() { closes++; }
+  }) });
+  const a = child(), b = child();
+  const nested = routedExecutor((operation) => operation.id === "other" ? b : a);
+  const result = await runJourney({ plan: plan(state, { ...state, id: "other" }), profiles: [{ id: "default" }],
+    executor: routedExecutor(() => nested), cleanupTimeoutMs: 2_147_483_647 });
+  assert.equal(result.ok, true);
+  assert.equal(closes, 2);
+});
+
+test("repeated routed close awaits the same owned cleanup rather than returning while children still close", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((done) => { release = done; });
+  let closes = 0;
+  const child: JourneyExecutor = { name: "child", createSession: () => ({
+    start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {},
+    close() { closes++; return gate; }
+  }) };
+  const session = routedExecutor(() => child).createSession({ context: {
+    runId: "run", executionId: "execution", profile: { id: "profile" }, plan: plan(state)
+  } });
+  await session.start();
+  const first = session.close({ executionFailed: false, timeoutMs: 1000 });
+  const second = session.close({ executionFailed: false, timeoutMs: 1000 });
+  assert.equal(first, second);
+  release(); await Promise.all([first, second]);
+  assert.equal(closes, 1);
+});

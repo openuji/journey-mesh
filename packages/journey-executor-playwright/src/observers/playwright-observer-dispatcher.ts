@@ -1,7 +1,6 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
 import {
   dispatchObservers,
-  guardObject,
   type InvocationGuard,
   type JourneyExecutionContext,
   type JourneyExecutionDescriptor
@@ -12,11 +11,8 @@ import type {
   PlaywrightOperationObservation
 } from "./contracts.js";
 
-const playwrightChildMethods = new Set([
-  "locator", "getByRole", "getByText", "getByLabel", "getByPlaceholder",
-  "getByAltText", "getByTitle", "getByTestId", "first", "last", "nth",
-  "filter", "and", "or", "frameLocator", "mainFrame"
-]);
+import { observationCapabilities } from "./capabilities.js";
+import type { Page, Locator } from "playwright";
 
 type DispatcherContext = Pick<
   JourneyExecutionContext,
@@ -66,7 +62,7 @@ export class PlaywrightObserverDispatcher {
     );
   }
 
-  async observe(observation: PlaywrightOperationObservation): Promise<void> {
+  async observe(observation: NativeObservation): Promise<void> {
     await dispatchObservers(
       this.observers,
       (observer, guard) => observer.observeOperation?.(scopedObservation(observation, guard)),
@@ -83,15 +79,17 @@ export class PlaywrightObserverDispatcher {
   }
 }
 
+type NativeObservation = PlaywrightOperationObservation extends infer O
+  ? O extends { page: unknown } ? Omit<O, "page" | "locator"> & { page: Page; locator: Locator } : O : never;
+
 function scopedObservation(
-  observation: PlaywrightOperationObservation,
+  observation: NativeObservation,
   guard: InvocationGuard
 ): PlaywrightOperationObservation {
   if ("page" in observation) {
     return Object.freeze({
       ...observation,
-      page: guardObject(observation.page, guard, { childMethods: playwrightChildMethods }),
-      locator: guardObject(observation.locator, guard, { childMethods: playwrightChildMethods }),
+      ...observationCapabilities(observation.page, observation.locator, guard),
       signal: guard.signal
     });
   }

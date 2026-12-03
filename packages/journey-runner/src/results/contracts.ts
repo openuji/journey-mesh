@@ -33,7 +33,9 @@ export type JourneyExecutionEvidence = Readonly<{
   operations: readonly JourneyOperationEvidence[];
 }>;
 
-/** Confirmation from runner-owned cleanup contracts, not termination of detached plugin tasks. */
+/** Cleanup succeeded with no known abandoned resource-producing or unsafe observer work.
+ * Unknown disposal never authorizes reuse, even if a late acquisition subsequently compensates.
+ */
 export type ResourceDisposition =
   | Readonly<{ kind: "released" }>
   | Readonly<{ kind: "unknown"; errors: readonly JourneyRunError[] }>;

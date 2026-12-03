@@ -1,4 +1,4 @@
-import type { PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
+import { withTrustedPlaywrightAudit, type PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
 import { errorToJourneyRunError } from "@openuji/journey-runner";
 
 import { createAxeJourneyItem } from "../journey/journey-item.js";
@@ -55,13 +55,13 @@ export async function collectAxeEvidence(
   const screenshot = await captureStateSourceScreenshot(options, observation, journeyItem);
   observation.signal?.throwIfAborted();
   const audit = target.expectedMatchCount === 1
-    ? await collectAudit(() => auditRunner({
+    ? await collectAudit(() => withTrustedPlaywrightAudit(page, locator, (page, resolvedLocator) => auditRunner({
       ...auditOptions,
       page,
-      resolvedLocator: locator,
+      resolvedLocator,
       auditId: journeyItem.auditId,
       metadata: journeyItem.metadata
-    }), observation.signal)
+    })), observation.signal)
     : { kind: "not-requested" as const };
   observation.signal?.throwIfAborted();
   return immutableSnapshot({

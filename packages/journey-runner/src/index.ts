@@ -48,6 +48,7 @@ export type {
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
+export type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 export type { FunctionalBudget, FunctionalBudgetOptions } from "./clock.js";
 export type { DeadlineOptions } from "./deadlines.js";
 export type { JourneyRunError } from "./errors.js";

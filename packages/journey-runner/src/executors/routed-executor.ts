@@ -12,7 +12,7 @@ import type {
   JourneyExecutorSession,
   JourneyExecutorSessionInput
 } from "./contracts.js";
-import { withDeadline } from "../deadlines.js";
+import { closeExecutorSession, compositeCleanup } from "./cleanup.js";
 import { componentDescriptor } from "../observers/contracts.js";
 
 /** Route operations without introducing runtime or model-specific configuration. */
@@ -30,12 +30,13 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
       const executor = select(operation);
       return componentDescriptor(executor.describeOperation?.(operation) ?? executor);
     },
-    createSession(input) { return new RoutedExecutorSession(input, select); }
+    createSession(input) { return compositeCleanup(new RoutedExecutorSession(input, select)); }
   };
 }
 
 class RoutedExecutorSession implements JourneyExecutorSession {
   private readonly executions = new Map<JourneyExecutor, JourneyExecutorSession>();
+  private closing: Promise<void> | undefined;
   private lifecycle: "created" | "starting" | "started" | "closing" | "closed" = "created";
 
   constructor(
@@ -83,17 +84,20 @@ class RoutedExecutorSession implements JourneyExecutorSession {
     await this.executionForOperation(operation).recordControlFlow(operation);
   }
 
-  async close(input: JourneyExecutorCloseInput): Promise<void> {
-    if (this.lifecycle === "closing" || this.lifecycle === "closed") return;
-    this.lifecycle = "closing";
+  close(input: JourneyExecutorCloseInput): Promise<void> {
+    if (!this.closing) {
+      this.lifecycle = "closing";
+      this.closing = Promise.resolve().then(() => this.closeChildren(input));
+    }
+    return this.closing;
+  }
+
+  private async closeChildren(input: JourneyExecutorCloseInput): Promise<void> {
     const failures: unknown[] = [];
 
     for (const [executor, execution] of [...this.executions.entries()].reverse()) {
       try {
-        await withDeadline(
-          () => execution.close(input),
-          { label: `Executor ${executor.name} cleanup`, timeoutMs: input.timeoutMs }
-        );
+        await closeExecutorSession(execution, input, `Executor ${executor.name} cleanup`);
       } catch (error) {
         failures.push(error);
       }

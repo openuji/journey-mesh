@@ -247,6 +247,7 @@ test("a session allocated after cancellation is transactionally closed", async (
     })
   });
   assert.equal(result.ok, false);
+  assert.equal(result.resourceDisposition.kind, "unknown");
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);

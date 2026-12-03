@@ -14,7 +14,7 @@ export type ObserverDispatchOptions = Readonly<{
   signal?: AbortSignal;
   timeoutMs?: number;
   reportError?: (error: JourneyRunError) => void;
-  /** Preserve integrity failures when outer functional cancellation has already stopped awaiting this invocation. */
+  /** Report unsafe session work even if outer functional cancellation has stopped awaiting this invocation. */
   reportSessionIntegrityError?: (error: JourneyRunError) => void;
   /** Runs observation outside the functional execution budget clock. */
   withoutExecutionTimer?: <T>(work: () => Promise<T> | T) => Promise<T>;
@@ -74,7 +74,7 @@ async function dispatchOne<O extends NamedObserver>(
     try {
       await assertSessionClean(guard, label, completion, (error) => {
         options.disabled?.add(observer);
-        if (options.signal?.aborted) options.reportSessionIntegrityError?.(errorToJourneyRunError(error));
+        options.reportSessionIntegrityError?.(errorToJourneyRunError(error));
       });
     } finally { guard.dispose(); }
   }

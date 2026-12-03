@@ -102,7 +102,13 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   perform what the model declares and never invent a path, step or locator.
 - **Observers only observe.** They own no session and start no interaction;
   native observation handles are read-only and all observation handles are
-  scoped and revocable per invocation. Capture failures, unexpected observer
+  scoped and revocable per invocation. Playwright exposes explicit inspection
+  facades, including guarded asynchronous locator results; browser/context,
+  input devices and action methods are not observation capabilities. Inspection
+  evaluation callbacks must not mutate or interact with the application. Trusted
+  integrations such as axe explicitly borrow native handles for an entire audit,
+  including instrumentation restoration; the audit remains tracked until it
+  settles, even after revocation. Capture failures, unexpected observer
   hook throws, and hook/output timeouts are isolated from functional execution
   and never suppress later observers; a timed-out observer is revoked and
   disabled for the rest of the execution, affecting verdicts through
@@ -118,12 +124,16 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   best-effort progress sinks (which disable on timeout). External cancellation
   interrupts functional work; cleanup and evidence draining have independent
   bounded windows. Observer/output completion retains its own lifecycle deadline.
-  Routed executors attempt cleanup on every child independently. Any cleanup
-  failure makes resource disposition unknown, quarantining subsequent profiles
-  and tests across the suite. Successful cleanup confirms the runner-owned
-  cleanup contracts, not termination of every detached plugin task. (Service
-  startup/release and environment setup remain cooperatively cancelled until
-  consolidated under a shared resource scope.)
+  Routed executors own their aggregate cleanup: every actual child gets its
+  own bounded cleanup attempt, including nested routes and identically named
+  executors, before environment teardown. Parents do not estimate child topology
+  or multiply deadlines. Any cleanup failure, abandoned startup/operation, or
+  unconfirmed observer session work makes resource disposition unknown,
+  quarantining subsequent profiles and tests across the suite. A successful
+  close alone cannot authorize reuse while resource-producing work may still
+  acquire or compensate resources. Late settlement never retroactively clears
+  quarantine. (Service startup/release and environment setup remain
+  cooperatively cancelled until consolidated under a shared resource scope.)
 - **Effects are verified by the environment**, not by observers, and effect
   checks never mutate the application.
 - **Services own their effects.** Effects start at `start()`, which returns
@@ -136,9 +146,13 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   or late-started observers are compensated rather than leaked, and failed
   observers have their subscriptions revoked by the host immediately. They
   cannot change a verdict or hold back execution or disposal longer than the
-  suite's `runtimeObserverTimeoutMs`. Accepted evidence I/O belongs to the
-  workspace's separate cleanup deadline; a storage-integrity failure prevents
-  publication without rewriting computed test verdicts.
+  suite's `runtimeObserverTimeoutMs`. Awaited delivery pauses the functional
+  budget for executor, environment and profile publishers. Each subscription
+  has at most one active callback; concurrent events share that delivery, and
+  failures or timeouts disable it. Revocation aborts active delivery and releases
+  its publisher without waiting for uncooperative callbacks. Accepted evidence
+  I/O belongs to the workspace's separate cleanup deadline; a storage-integrity
+  failure prevents publication without rewriting computed test verdicts.
 - **No secrets on disk.** Provenance and the run record carry no credentials,
   and no runtime paths or connection metadata.
 

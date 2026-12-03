@@ -206,3 +206,79 @@ export const journeyMeshPlugin = {
     delete (globalThis as Record<string, unknown>)[stateKey];
   }
 });
+
+for (const phase of ["environment", "executor", "profile"] as const) {
+  test(`${phase} diagnostic publication cannot spend the functional execution budget`, async () => {
+    const f = await fixture();
+    const producer = join(f.directory, "functional-producer.mjs");
+    const observer = join(f.directory, "diagnostic-consumer.mjs");
+    const publish = `await context.observations.publish(topic, { value: 1 }); await context.observations.publish(topic, { value: 2 });`;
+    const implementation = phase === "environment"
+      ? `{ setup: async () => { ${publish} } }`
+      : phase === "profile"
+        ? `{ id: "diagnostic-profile", async appliesTo(_operation, execution) { if (execution.runId !== "preflight") { ${publish} } return true; } }`
+        : `{ name: "diagnostic-executor", createSession() { return { async start() { ${publish} }, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} }; } }`;
+    await writeFile(producer, `const topic = Object.freeze({ id: "test/functional-diagnostics" });
+      export const journeyMeshPlugin = { kind: "${phase}", parse: options => options,
+        create(_options, context) { return ${implementation}; } };`);
+    await writeFile(observer, `const topic = Object.freeze({ id: "test/functional-diagnostics" });
+      export const journeyMeshPlugin = { kind: "runtime-observer", parse: options => options,
+        create(_options, context) { let calls = 0; let aborted = false; let healthy = 0;
+          return { start(source) {
+            source.subscribe(topic, (_event, signal) => { calls++; signal.addEventListener("abort", () => { aborted = true; }); return new Promise(() => {}); }, { name: "hanging-diagnostic" });
+            source.subscribe(topic, () => { healthy++; }, { name: "healthy-diagnostic" });
+          }, async close() { await context.artifacts.write({ name: "delivery.json", data: JSON.stringify({ calls, aborted, healthy }), contentType: "application/json" }); } };
+        } };`);
+    const config = structuredClone(f.config);
+    Object.assign(config, { runtimeObserverTimeoutMs: 250, runtimeObservers: [{ use: observer }] });
+    Object.assign(config.tests.task, { timeoutMs: 100 });
+    if (phase === "environment") Object.assign(config.tests.task, { environment: { use: producer } });
+    if (phase === "executor") Object.assign(config.executors.web, { use: producer });
+    if (phase === "profile") Object.assign(config.profiles.default, { use: producer });
+    await writeFile(f.path, stringify(config));
+    const run = await runSuite(f.path);
+    assert.equal(run.ok, true, JSON.stringify(run));
+    assert.equal(run.tests[0].result.ok, true);
+    const delivery = JSON.parse(await readFile(join(f.directory, "test-results/diagnostics/observer-01/delivery.json"), "utf8"));
+    assert.deepEqual(delivery, { calls: 1, aborted: true, healthy: 2 });
+    const errors = JSON.parse(await readFile(join(f.directory, "test-results/diagnostics/errors.json"), "utf8"));
+    assert.equal(errors.filter((error: { observer: string }) => error.observer === "hanging-diagnostic").length, 1);
+  });
+}
+
+for (const compensationFails of [false, true]) {
+  test(`abandoned acquisition quarantines the next test before late compensation ${compensationFails ? "fails" : "succeeds"}`, async () => {
+    const f = await fixture();
+    let release!: () => void;
+    const state = { gate: new Promise<void>((done) => { release = done; }), laterStarts: 0, compensations: 0 };
+    const stateKey = "__journeyAbandonedAcquisition";
+    (globalThis as Record<string, unknown>)[stateKey] = state;
+    const producer = join(f.directory, "pending-executor.mjs");
+    await writeFile(producer, `export const journeyMeshPlugin = {
+      kind: "executor", parse: options => options,
+      create(_options, context) { return { name: "pending-resource", createSession({ context: execution }) {
+        return { async start() {
+          const state = globalThis.${stateKey};
+          if (context.testId === "task") { await state.gate; state.compensations++; if (${compensationFails}) throw new Error("late compensation failed"); }
+          else state.laterStarts++;
+        }, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} };
+      } }; }
+    };`);
+    const config = structuredClone(f.config);
+    Object.assign(config.executors.web, { use: producer });
+    Object.assign(config.tests.task, { timeoutMs: 40 });
+    Object.assign(config.tests, { later: structuredClone(config.tests.task) });
+    await writeFile(f.path, stringify(config));
+    try {
+      const run = await runSuite(f.path);
+      assert.deepEqual(run.tests.map((test) => test.id), ["task"]);
+      assert.equal(run.tests[0].result.resourceDisposition.kind, "unknown");
+      assert.equal(state.laterStarts, 0);
+      assert.equal(state.compensations, 0);
+      assert.match(JSON.stringify(run.tests[0].result.resourceDisposition), /AbandonedExecutionWorkError/);
+      release(); await new Promise<void>((done) => setImmediate(done));
+      assert.equal(state.compensations, 1);
+      assert.equal(state.laterStarts, 0);
+    } finally { release(); delete (globalThis as Record<string, unknown>)[stateKey]; }
+  });
+}

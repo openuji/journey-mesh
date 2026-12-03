@@ -6,7 +6,7 @@ import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
-import { defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
+import { defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
 import type { LoadedService, ActiveService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
@@ -96,10 +96,10 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
 
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
 
-async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions): Promise<TestRecord> {
+async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery): Promise<TestRecord> {
   const result = await runJourney({
     plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
-    signal: options.signal, progress: options.progress,
+    signal: options.signal, progress: options.progress, diagnosticDelivery,
     executionTimeoutMs: test.timeoutMs, executionTimeoutLabel: `Test ${test.id}`,
     observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs
   });
@@ -109,17 +109,17 @@ async function executeTest(test: AssembledTest, deadlines: TestDeadlines, option
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
 
-async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: TestDeadlines, options: ExecuteOptions) {
+async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery) {
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
   try {
     for (const test of runtimeTests) {
       if (options.signal?.aborted) break;
-      const record = await executeTest(test, deadlines, options);
+      const record = await executeTest(test, deadlines, options, diagnosticDelivery);
       tests.push(record);
       if (record.result.resourceDisposition.kind === "unknown") {
         errors.push(Object.freeze({ name: "CleanupQuarantineError",
-          message: `Suite stopped after test ${test.id}: cleanup failed; shared resource state is unknown` }));
+          message: `Suite stopped after test ${test.id}: resource disposal is unknown; shared resources cannot be reused` }));
         break;
       }
     }
@@ -166,7 +166,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
   };
   try {
     if (ready) {
-      const completed = await executeTests(runtimeTests, deadlines, options);
+      const completed = await executeTests(runtimeTests, deadlines, options, observation.observable);
       tests.push(...completed.tests);
       errors.push(...completed.errors);
     }

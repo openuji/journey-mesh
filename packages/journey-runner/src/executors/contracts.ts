@@ -19,7 +19,7 @@ export type JourneyExecutionContext = {
   readonly signal?: AbortSignal;
   /** External cancellation signal only (never fires from functional budget exhaustion). */
   readonly externalSignal?: AbortSignal;
-  /** Preserve session-integrity failures discovered while functional cancellation unwinds. */
+  /** Report unconfirmed session safety, including when functional cancellation is already unwinding. */
   readonly reportSessionIntegrityError?: (error: JourneyRunError) => void;
   /** Report isolated executor-observer failures without aborting functional execution. */
   readonly reportObserverError?: (error: JourneyRunError) => void;
@@ -47,6 +47,7 @@ export type JourneyExecutor = {
   readonly version?: string;
   /** Describe the child before setup; may reject unsupported model targets without allocating handles. */
   describeOperation?(operation: JourneyPlanOperation): JourneyComponentDescriptor;
+  /** Return the cleanup handle before allocating runtime resources; acquisition begins in start/operations. */
   createSession(input: JourneyExecutorSessionInput): JourneyExecutorSession;
 };
 

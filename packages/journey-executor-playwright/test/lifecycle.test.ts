@@ -69,6 +69,7 @@ test("a browser allocated after cancellation is transactionally closed", async (
     })
   });
   assert.equal(result.ok, false);
+  assert.equal(result.resourceDisposition.kind, "unknown");
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);
@@ -348,3 +349,61 @@ for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
     } finally { release(); }
   });
 }
+
+test("Playwright observation exposes only read capabilities and revokes synchronous and asynchronous child locators", async () => {
+  let reads = 0;
+  const locator = {
+    async count() { reads++; return 1; }, first() { return this; }, last() { return this; }, nth() { return this; },
+    async waitFor() {}, async all() { return [this]; }, locator() { return this; }, getByRole() { return this; },
+    page() { throw new Error("native locator page escaped"); }, click() { throw new Error("native click escaped"); }
+  };
+  const page = {
+    getByRole() { return locator; }, locator() { return locator; }, async goto() {}, async close() {},
+    context() { throw new Error("native context escaped"); },
+    get keyboard() { throw new Error("native keyboard escaped"); }, get mouse() { throw new Error("native mouse escaped"); }
+  };
+  const retained: import("../src/observation.js").PlaywrightObservationLocator[] = [];
+  const result = await runJourney({ plan, profiles: [{ id: "default" }], executor: playwrightExecutor({
+    client, browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
+    executionObservers: [{ name: "reader", async observeOperation(obs) {
+      if (!("page" in obs)) return;
+      for (const name of ["context", "keyboard", "mouse", "goto", "close", "evaluateHandle"]) assert.equal(name in obs.page, false);
+      for (const name of ["page", "click", "fill", "elementHandle"]) assert.equal(name in obs.locator, false);
+      retained.push(obs.page.locator("main"), obs.locator.first(), obs.locator.nth(0), ...await obs.locator.all());
+      assert.ok(Object.isFrozen(obs.page) && Object.isFrozen(obs.locator));
+    } }]
+  }) });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const before = reads;
+  for (const handle of retained) assert.throws(() => handle.count(), { name: "ObservationRevokedError" });
+  assert.equal(reads, before, "retained handles must not touch the live automation session");
+});
+
+test("trusted Playwright audit owns temporary instrumentation through timeout and restoration", async () => {
+  const { withTrustedPlaywrightAudit } = await import("../src/observation.js");
+  let release!: () => void;
+  let restored!: () => void;
+  const gate = new Promise<void>((done) => { release = done; });
+  const cleanup = new Promise<void>((done) => { restored = done; });
+  let instrumented = false;
+  const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+  const page = { getByRole() { return locator; }, async goto() {}, async close() {} };
+  const result = await runJourney({ plan: { ...plan, operations: [operation, { ...operation, id: "later", sequence: 1 }] },
+    observerTimeoutMs: 20, profiles: [{ id: "default" }], executor: playwrightExecutor({ client,
+      browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
+      executionObservers: [{ name: "trusted-audit", async observeOperation(obs) {
+        if (!("page" in obs)) return;
+        await withTrustedPlaywrightAudit(obs.page, obs.locator, async (nativePage) => {
+          assert.equal(nativePage, page);
+          instrumented = true;
+          try { await gate; }
+          finally { instrumented = false; restored(); }
+        });
+      } }]
+    }) });
+  assert.equal(result.evidence.executions[0].operations.length, 1);
+  assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.equal(instrumented, true);
+  release(); await cleanup;
+  assert.equal(instrumented, false);
+});

@@ -5,7 +5,9 @@ export type RuntimeObservation<T> = Readonly<{ topic: string; source: string; ti
 export type ObservationPublisher = {
   /**
    * Await bounded delivery before the producer proceeds, including resource disposal. The host stamps
-   * the source and caps every subscriber's deadline; with no subscribers, publishing does nothing.
+   * the source and caps every subscriber's deadline. Concurrent events share a busy subscriber's
+   * active delivery; failed subscribers are disabled. Delivery is excluded from functional time.
+   * With no subscribers, publishing does nothing.
    */
   publish<T>(topic: Contract<T>, value: T): Promise<void>;
 };

@@ -76,3 +76,68 @@ test("subscriptions detach and never leak across observable instances or a close
   assert.throws(() => first.source.subscribe(topic, () => {}, { name: "late" }), /closed/);
   second.close();
 });
+
+test("timed-out subscriptions are disabled and concurrent publications never overlap callbacks", async () => {
+  const observable = createRuntimeObservable(20);
+  let calls = 0;
+  let aborted = false;
+  observable.source.subscribe(topic, (_event, signal) => {
+    calls++;
+    signal.addEventListener("abort", () => { aborted = true; }, { once: true });
+    return new Promise(() => {});
+  }, { name: "uncooperative" });
+  const publisher = observable.publisher("functional-plugin");
+  await Promise.all([publisher.publish(topic, { values: ["first"] }), publisher.publish(topic, { values: ["concurrent"] })]);
+  await publisher.publish(topic, { values: ["later"] });
+  assert.equal(calls, 1);
+  assert.equal(aborted, true);
+  assert.equal(observable.failures.length, 1);
+  observable.close();
+});
+
+test("scoped revocation aborts active delivery and releases publishers without waiting for its timeout", async () => {
+  const observable = createRuntimeObservable(60_000);
+  const scoped = observable.scopedSource();
+  let entered!: () => void;
+  const started = new Promise<void>((done) => { entered = done; });
+  let signal!: AbortSignal;
+  scoped.source.subscribe(topic, (_event, deliverySignal) => {
+    signal = deliverySignal; entered(); return new Promise(() => {});
+  }, { name: "revocable" });
+  const pending = observable.publisher("plugin").publish(topic, { values: [] });
+  await started;
+  scoped.revoke();
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(observable.failures, []);
+  assert.throws(() => scoped.source.subscribe(topic, () => {}, { name: "late" }), /revoked/);
+  observable.close();
+});
+
+test("ordinary delivery failures revoke the callback's signal and prevent later invocations", async () => {
+  const observable = createRuntimeObservable(1000);
+  const failure = new Error("capture failed");
+  let signal!: AbortSignal;
+  let calls = 0;
+  observable.source.subscribe(topic, (_event, current) => {
+    signal = current; calls++; throw failure;
+  }, { name: "broken" });
+  await observable.publisher("plugin").publish(topic, { values: [] });
+  assert.equal(signal.aborted, true);
+  assert.equal(signal.reason, failure);
+  await observable.publisher("plugin").publish(topic, { values: [] });
+  assert.equal(calls, 1);
+  observable.close();
+});
+
+test("successful deliveries use separate cancellation scopes without retaining signals from prior events", async () => {
+  const observable = createRuntimeObservable(1000);
+  const signals: AbortSignal[] = [];
+  observable.source.subscribe(topic, (_event, signal) => { signals.push(signal); }, { name: "healthy" });
+  const publisher = observable.publisher("plugin");
+  await publisher.publish(topic, { values: ["first"] });
+  await publisher.publish(topic, { values: ["second"] });
+  assert.equal(signals.length, 2);
+  assert.notEqual(signals[0], signals[1]);
+  observable.close();
+});

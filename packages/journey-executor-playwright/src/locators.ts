@@ -1,23 +1,25 @@
 import type { Locator, Page } from "playwright";
 import type { AccessibleFeature, ResolvedAccessibleLocator, ResolvedObservationBinding } from "@openuji/journey-runner";
 
+type LocatorQuery<L> = { locator(selector: string): L; getByRole(...args: Parameters<Page["getByRole"]>): L };
+type ComposableLocator<L> = LocatorQuery<L> & { and(other: L): L; or(other: L): L };
 export type LocatorRoot = Page | Locator;
 
 const roleOptionFeatureNames = Object.freeze(["expanded", "accessible-name-exact"] as const);
 
-export async function toPlaywrightObservationLocator(
-  root: LocatorRoot,
+export async function toPlaywrightObservationLocator<L extends ComposableLocator<L>>(
+  root: LocatorQuery<L>,
   bindings: readonly ResolvedObservationBinding[]
-): Promise<Locator> {
+): Promise<L> {
   if (bindings.length === 0) throw new Error("Expected at least one ObservationBinding");
   const locators = await Promise.all(bindings.map((binding) => toPlaywrightBindingLocator(root, binding)));
-  return locators.reduce((left, right) => left.or(right));
+  return locators.slice(1).reduce<L>((left, right) => left.or(right), locators[0]!);
 }
 
-export async function toPlaywrightLocator(
-  root: LocatorRoot,
+export async function toPlaywrightLocator<L extends ComposableLocator<L>>(
+  root: LocatorQuery<L>,
   locator: ResolvedAccessibleLocator
-): Promise<Locator> {
+): Promise<L> {
   if (locator.extensions) return root.locator(customCssSelector(locator));
   const scopedRoot = await locator.contexts.reduce(
     async (currentRoot, contextLocator) => toPlaywrightLocator(await currentRoot, contextLocator),
@@ -39,19 +41,19 @@ function customCssSelector(locator: ResolvedAccessibleLocator): string {
   return selector;
 }
 
-async function toPlaywrightBindingLocator(
-  root: LocatorRoot,
+async function toPlaywrightBindingLocator<L extends ComposableLocator<L>>(
+  root: LocatorQuery<L>,
   binding: ResolvedObservationBinding
-): Promise<Locator> {
+): Promise<L> {
   if (binding.surfaceInstanceResolver && binding.surfaceInstanceResolver.instanceKeyFeature.value !== "*") {
     throw new Error(`Playwright does not support SurfaceInstanceResolver ${binding.surfaceInstanceResolver.id}`);
   }
   if (binding.locators.length === 0) throw new Error(`ObservationBinding ${binding.id} must define at least one locator`);
   const locators = await Promise.all(binding.locators.map((locator) => toPlaywrightLocator(root, locator)));
-  return locators.reduce((left, right) => left.and(right));
+  return locators.slice(1).reduce<L>((left, right) => left.and(right), locators[0]!);
 }
 
-function getRoleLocator(root: LocatorRoot, locator: ResolvedAccessibleLocator): Locator {
+function getRoleLocator<L extends ComposableLocator<L>>(root: LocatorQuery<L>, locator: ResolvedAccessibleLocator): L {
   if (!locator.role) throw new Error(`AccessibleLocator ${locator.id} does not declare a role`);
   if (locator.accessibleDescription) {
     throw new Error(`AccessibleLocator ${locator.id} uses accessibleDescriptionRef, which this executor does not yet support`);
@@ -64,7 +66,7 @@ function getRoleLocator(root: LocatorRoot, locator: ResolvedAccessibleLocator): 
   });
 }
 
-function applyFeature(locator: Locator, feature: AccessibleFeature): Locator {
+function applyFeature<L>(locator: L, feature: AccessibleFeature): L {
   if (feature.value === "*") return locator;
   throw new Error(`No Playwright executor for AccessibleFeature ${feature.name}`);
 }
