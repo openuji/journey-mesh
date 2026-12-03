@@ -125,4 +125,36 @@ test("fileEvidenceStore enforces prefix scoping and symlink containment on both 
   await writeFile(join(outside, "secret.txt"), "secret");
   await symlink(join(outside, "secret.txt"), join(root, "tests/a/files/link.txt"));
   await assert.rejects(storeA.read({ href: "tests/a/files/link.txt" }), /escapes|inside its store/);
+
+  // A symlink replacing the store prefix and pointing outside the run root is rejected on write and read.
+  const externalPrefixRoot = await temporary();
+  await mkdir(join(externalPrefixRoot, "tests/a"), { recursive: true });
+  await symlink(outside, join(externalPrefixRoot, "tests/a/files"));
+  const externalStore = fileEvidenceStore(externalPrefixRoot, "tests/a/files");
+  await assert.rejects(externalStore.write({ name: "leak.txt", data: "nope", contentType: "text/plain" }), /escapes/);
+  await assert.rejects(access(join(outside, "leak.txt")));
+  await assert.rejects(externalStore.read({ href: "tests/a/files/secret.txt" }), /escapes/);
+
+  // A symlink replacing the store prefix and pointing into another component's store is rejected on write and read.
+  const crossPrefixRoot = await temporary();
+  const siblingStore = fileEvidenceStore(crossPrefixRoot, "tests/b/files");
+  await siblingStore.write({ name: "sibling.txt", data: "from-b", contentType: "text/plain" });
+  await mkdir(join(crossPrefixRoot, "tests/a"), { recursive: true });
+  await symlink(join(crossPrefixRoot, "tests/b/files"), join(crossPrefixRoot, "tests/a/files"));
+  const crossStore = fileEvidenceStore(crossPrefixRoot, "tests/a/files");
+  await assert.rejects(crossStore.write({ name: "clobber.txt", data: "nope", contentType: "text/plain" }), /escapes/);
+  await assert.rejects(access(join(crossPrefixRoot, "tests/b/files/clobber.txt")));
+  await assert.rejects(crossStore.read({ href: "tests/a/files/sibling.txt" }), /escapes/);
+
+  // An intermediate prefix directory that is itself a symlink is rejected on write and read.
+  const intermediateRoot = await temporary();
+  const linkedParent = await temporary();
+  await mkdir(join(linkedParent, "files"), { recursive: true });
+  await writeFile(join(linkedParent, "files/inside.txt"), "hidden");
+  await mkdir(join(intermediateRoot, "tests"), { recursive: true });
+  await symlink(linkedParent, join(intermediateRoot, "tests/a"));
+  const intermediateStore = fileEvidenceStore(intermediateRoot, "tests/a/files");
+  await assert.rejects(intermediateStore.write({ name: "write.txt", data: "nope", contentType: "text/plain" }), /escapes/);
+  await assert.rejects(access(join(linkedParent, "files/write.txt")));
+  await assert.rejects(intermediateStore.read({ href: "tests/a/files/inside.txt" }), /escapes/);
 });

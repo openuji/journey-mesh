@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdtemp, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,12 +119,23 @@ export const journeyMeshPlugin = {
     assert.equal(prepared.tests[0].timeoutMs, 5_000);
     assert.equal("artifacts" in prepared, false);
 
-    const first = await executeSuite(prepared, { outputDir: join(directory, "run-1") });
-    const second = await executeSuite(prepared, { outputDir: join(directory, "run-2") });
+    const firstDir = join(directory, "run-1");
+    const secondDir = join(directory, "run-2");
+    const first = await executeSuite(prepared, { outputDir: firstDir });
+    const second = await executeSuite(prepared, { outputDir: secondDir });
     assert.equal(first.ok, true, JSON.stringify(first.errors));
     assert.equal(second.ok, true, JSON.stringify(second.errors));
     assert.equal(counts.parse, 1);
     assert.equal(counts.create, 2);
+    const expectedTargetId = "check/task/same-operation-id";
+    assert.deepEqual(
+      JSON.parse(await readFile(join(firstDir, first.tests[0].files[0].href), "utf8")),
+      { runNumber: 1, targetId: expectedTargetId }
+    );
+    assert.deepEqual(
+      JSON.parse(await readFile(join(secondDir, second.tests[0].files[0].href), "utf8")),
+      { runNumber: 2, targetId: expectedTargetId }
+    );
   } finally {
     delete (globalThis as Record<string, unknown>)[counterKey];
   }

@@ -25,11 +25,9 @@ export type AssembledTest = Readonly<{
 }>;
 
 export type RuntimeAssemblyInput = Readonly<{
-  loaded: LoadedSuiteConfig;
   artifacts: JourneyArtifactStore;
   values: ServiceValues;
   observations?: RuntimeObservable;
-  discovery?: SuiteDiscovery;
 }>;
 
 /** Immutable prepared test recipe; runtime components and evidence stores are never retained here. */
@@ -205,7 +203,7 @@ async function assembleExecutors(
       : await recipe.component.create(dependencies, context));
   }
   const executor = routedExecutor((operation) => executors.get(segmentOf(compiled, operation).executor)!);
-  // Unsupported operations fail here, before any fixture or automation is started.
+  // Defense-in-depth after runtime construction: catches output-dependent or undeclared operation errors before test fixtures or sessions start.
   for (const operation of compiled.plan.operations) executor.describeOperation?.(operation);
   return { executor, observers };
 }
@@ -235,8 +233,8 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
       }
     },
     async assemble(runtime: RuntimeAssemblyInput): Promise<AssembledTest> {
-      const runtimeContextFor = makeContextFactory(runtime.loaded, test.id, compiled, runtime.artifacts, runtime.discovery, runtime.observations);
-      const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, runtime.discovery);
+      const runtimeContextFor = makeContextFactory(loaded, test.id, compiled, runtime.artifacts, discovery, runtime.observations);
+      const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, discovery);
       const profiles = await buildProfiles(compiled, test.profiles, profileRecipes, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.profiles`));
       const environment = environmentRecipe
         ? await environmentRecipe.create(undefined, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.environment`))

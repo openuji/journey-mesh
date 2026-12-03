@@ -88,7 +88,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
   const errors: JourneyRunError[] = [];
   const active: ActiveService[] = [];
   const attempts: JourneyArtifactStore[] = [];
-  const provenance: Record<string, unknown> = {};
+  const provenance = new Map<string, unknown>();
   let values: ServiceValues = Object.freeze({});
   const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], workDir);
   const runtimeTests: AssembledTest[] = [];
@@ -104,14 +104,13 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
       const acquired = await startService(entry, prepared.loaded, values, workDir, options.signal, artifacts, observation.observable.publisher(`services.${entry.key}`));
       active.push(acquired);
       values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, acquired.lease) });
-      if (acquired.lease.provenance !== undefined) provenance[entry.key] = immutableSnapshot(acquired.lease.provenance);
+      if (acquired.lease.provenance !== undefined) provenance.set(entry.key, immutableSnapshot(acquired.lease.provenance));
       options.signal?.throwIfAborted();
     }
     if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
     for (const test of prepared.tests) {
       runtimeTests.push(await test.assemble({
-        loaded: prepared.loaded, values, artifacts: fileEvidenceStore(workDir, testFilesPrefix(test.id)), observations: observation.observable,
-        ...(prepared.discovery ? { discovery: prepared.discovery } : {})
+        values, artifacts: fileEvidenceStore(workDir, testFilesPrefix(test.id)), observations: observation.observable
       }));
     }
   } catch (error) { ready = false; errors.push(errorToJourneyRunError(error)); }
@@ -136,7 +135,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
   const ok = !errors.length && !options.signal?.aborted && tests.length === prepared.tests.length && tests.every((test) => test.ok);
   return immutableSnapshot({
     ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}), ok,
-    startedAt, finishedAt: new Date().toISOString(), errors, provenance, files, tests
+    startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests
   });
 }
 

@@ -18,20 +18,15 @@ const ignoreMissing = <T>(work: Promise<T>): Promise<T | undefined> =>
     throw error;
   });
 
-async function assertContainedPath(boundary: string, target: string): Promise<void> {
-  const realBoundary = await ignoreMissing(realpath(boundary));
-  const rel = realBoundary ? relative(boundary, target) : "";
-  if (!realBoundary || !rel) return;
-  let current = boundary;
+async function assertNoSymlinksBelow(root: string, target: string): Promise<void> {
+  const rel = relative(root, target);
+  if (!rel) return;
+  let current = root;
   for (const part of rel.split(sep)) {
     current = join(current, part);
     const info = await ignoreMissing(lstat(current));
     if (!info) return;
-    if (!info.isSymbolicLink()) continue;
-    const resolved = await ignoreMissing(realpath(current));
-    if (!resolved || (resolved !== realBoundary && !inside(realBoundary, resolved))) {
-      throw new Error("Evidence path escapes its store");
-    }
+    if (info.isSymbolicLink()) throw new Error("Evidence path escapes its store (symlinks are not allowed)");
   }
 }
 
@@ -51,8 +46,7 @@ export function fileEvidenceStore(root: string, prefix = ""): JourneyArtifactSto
       const path = resolve(directory, name);
       if (!inside(directory, path)) throw new Error("Evidence path must stay inside its store");
       validateHref(href(path));
-      await assertContainedPath(base, directory);
-      await assertContainedPath(directory, path);
+      await assertNoSymlinksBelow(base, path);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, data);
       const artifact: JourneyArtifact = Object.freeze({ name, href: href(path), contentType,
@@ -64,9 +58,8 @@ export function fileEvidenceStore(root: string, prefix = ""): JourneyArtifactSto
       validateHref(artifact.href);
       const path = resolve(base, artifact.href);
       if (!inside(directory, path)) throw new Error("Evidence path must stay inside its store");
-      const [realDirectory, realSource] = await Promise.all([realpath(directory), realpath(path)]);
-      if (!inside(realDirectory, realSource)) throw new Error("Evidence path escapes its store");
-      return readFile(realSource);
+      await assertNoSymlinksBelow(base, path);
+      return readFile(path);
     }
   };
 }
@@ -158,9 +151,12 @@ export async function writeRunFiles(target: string, run: SuiteRun, source: strin
 }
 
 /**
- * Run `produce` against a private sibling workspace and atomically publish the resulting run
- * record and registered evidence into `outputDir`. The workspace is always removed afterward,
- * and an existing `outputDir` stays untouched if `produce` or publication fails.
+ * Run `produce` against a private sibling workspace and publish the resulting run record and
+ * registered evidence into `outputDir`, removing the workspace in `finally`.
+ *
+ * Isolates live writes so pre-publication failures leave an existing `outputDir` untouched.
+ * Because replacement uses two directory renames and stores are not yet sealed against detached
+ * callbacks, this is not crash-atomic across the swap or safe for concurrent publishers.
  */
 export async function publishRun(outputDir: string, produce: (workDir: string) => Promise<SuiteRun>): Promise<SuiteRun> {
   const target = resolve(outputDir);
