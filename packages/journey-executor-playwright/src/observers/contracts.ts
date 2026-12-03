@@ -20,6 +20,8 @@ export type PlaywrightOperationObservation =
       readonly page: Page;
       readonly locator: Locator;
       readonly expectedMatchCount: number;
+      /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+      readonly signal?: AbortSignal;
     }
   | {
       readonly stage: "transition-ready";
@@ -29,17 +31,21 @@ export type PlaywrightOperationObservation =
       readonly locator: Locator;
       readonly expectedMatchCount: 1;
       readonly decision: InputModalityDecision;
+      /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+      readonly signal?: AbortSignal;
     }
   | {
       /** A no-input transition completed without resolving a UI target. */
       readonly stage: "transition-completed";
       readonly execution: JourneyExecutionDescriptor;
       readonly operation: TransitionPlanOperation;
+      readonly signal?: AbortSignal;
     }
   | {
       readonly stage: "control-flow-recorded";
       readonly execution: JourneyExecutionDescriptor;
       readonly operation: ControlFlowPlanOperation;
+      readonly signal?: AbortSignal;
     };
 
 export type PlaywrightExecutionObserver = {

@@ -15,11 +15,16 @@ export type JourneyExecutionContext = {
   readonly executionId: string;
   readonly profile: JourneyProfile;
   readonly plan: JourneyPlan;
+  /** Functional cancellation signal (fires on external abort or functional budget exhaustion). */
   readonly signal?: AbortSignal;
+  /** External cancellation signal only (never fires from functional budget exhaustion). */
+  readonly externalSignal?: AbortSignal;
   /** Report isolated executor-observer failures without aborting functional execution. */
   readonly reportObserverError?: (error: JourneyRunError) => void;
   /** Per-hook deadline for executor observer callbacks. */
   readonly observerTimeoutMs?: number;
+  /** Runs observation outside the functional execution budget clock. */
+  readonly withoutExecutionTimer?: <T>(work: () => Promise<T> | T) => Promise<T>;
 };
 
 /** @deprecated Use JourneyExecutionContext. */
@@ -27,6 +32,8 @@ export type ExecutorSessionContext = JourneyExecutionContext;
 
 export type JourneyExecutorCloseInput = {
   readonly executionFailed: boolean;
+  /** Per-child cleanup deadline when closing composite/routed executors. */
+  readonly timeoutMs?: number;
 };
 
 /**

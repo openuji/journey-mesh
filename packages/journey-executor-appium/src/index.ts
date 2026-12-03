@@ -24,6 +24,7 @@ import {
   appiumSupportsModality,
   touchInputModalityId
 } from "./queries.js";
+import { guardedAndroidSession } from "./guarded-session.js";
 import { createWebdriverIoSession } from "./session.js";
 import {
   initialAppiumLifecycleState,
@@ -109,6 +110,7 @@ export function appiumExecutor(options: AppiumExecutorOptions): JourneyExecutor 
 class AppiumExecution implements JourneyExecutorSession {
   private actionSequence = 0;
   private state: AppiumLifecycleState = initialAppiumLifecycleState();
+  private readonly disabledObservers = new Set<AppiumExecutionObserver>();
   private readonly execution;
 
   constructor(
@@ -128,9 +130,11 @@ class AppiumExecution implements JourneyExecutorSession {
         (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
         {
           hook: "onExecutionStarted",
-          signal: this.input.context.signal,
+          signal: this.input.context.externalSignal,
           timeoutMs: this.input.context.observerTimeoutMs,
-          reportError: this.input.context.reportObserverError
+          reportError: this.input.context.reportObserverError,
+          withoutExecutionTimer: this.input.context.withoutExecutionTimer,
+          disabled: this.disabledObservers
         }
       );
       this.input.context.signal?.throwIfAborted();
@@ -187,9 +191,11 @@ class AppiumExecution implements JourneyExecutorSession {
         (observer) => observer.onAction?.(frozen),
         {
           hook: "onAction",
-          ...(event.status === "failed" ? {} : { signal: this.input.context.signal }),
+          ...(event.status === "failed" ? {} : { signal: this.input.context.externalSignal }),
           timeoutMs: this.input.context.observerTimeoutMs,
-          reportError: this.input.context.reportObserverError
+          reportError: this.input.context.reportObserverError,
+          withoutExecutionTimer: this.input.context.withoutExecutionTimer,
+          disabled: this.disabledObservers
         }
       );
     };
@@ -307,12 +313,18 @@ class AppiumExecution implements JourneyExecutorSession {
   private async observe(observation: AppiumOperationObservation): Promise<void> {
     await dispatchObservers(
       this.options.executionObservers ?? [],
-      (observer) => observer.observeOperation?.(observation),
+      (observer, guard) => observer.observeOperation?.(
+        "session" in observation
+          ? Object.freeze({ ...observation, session: guardedAndroidSession(observation.session, guard), signal: guard.signal })
+          : Object.freeze({ ...observation, signal: guard.signal })
+      ),
       {
         hook: `observeOperation:${observation.stage}`,
-        signal: this.input.context.signal,
+        signal: this.input.context.externalSignal,
         timeoutMs: this.input.context.observerTimeoutMs,
-        reportError: this.input.context.reportObserverError
+        reportError: this.input.context.reportObserverError,
+        withoutExecutionTimer: this.input.context.withoutExecutionTimer,
+        disabled: this.disabledObservers
       }
     );
   }

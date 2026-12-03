@@ -104,3 +104,32 @@ test("Android capture failures do not throw during observation and surface as An
   assert.equal(output.errors[0]!.name, "AndroidCaptureError");
   assert.match(output.errors[0]!.message, /screenshot capture failed for state-1: screenshot failed/);
 });
+
+test("aborted Android observation stops subsequent sequential captures and appends nothing to the journal", async () => {
+  const operation = { id: "state-1", sequence: 0, kind: "state" as const, actorId: "actor", touchpointId: "device", entry: { id: "entry", stateId: "state" }, state: { id: "state" }, surface: { id: "surface" }, target: { bindings: [], expectedMatchCount: 0, observation: { bindings: [], stateId: "state", surfaceId: "surface", expectedMatchCount: 0 } } };
+  const plan = { id: "abort-plan", operations: [operation] };
+  const controller = new AbortController();
+  let metricsCalls = 0;
+  let screenshotCalls = 0;
+  const observer = androidAccessibilityObserver({
+    reportId: "android-abort",
+    screenshots: true,
+    async writeArtifact() { return { href: "tests/native/files/mock" }; }
+  });
+  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  observer.onExecutionStarted!({ execution });
+  await assert.rejects(
+    async () => observer.observeOperation!({
+      stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [], signal: controller.signal,
+      session: {
+        async source() { controller.abort(new Error("observation timed out")); return "<hierarchy/>"; },
+        async deviceMetrics() { metricsCalls++; return { densityDpi: 160 }; },
+        async screenshot() { screenshotCalls++; return ""; }
+      }
+    } as never),
+    /observation timed out/
+  );
+  assert.equal(metricsCalls, 0);
+  assert.equal(screenshotCalls, 0);
+  assert.equal(observer.evidence.length, 1, "only execution-started should be in journal");
+});

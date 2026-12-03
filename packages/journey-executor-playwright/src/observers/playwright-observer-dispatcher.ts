@@ -1,6 +1,8 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
 import {
   dispatchObservers,
+  guardObject,
+  type InvocationGuard,
   type JourneyExecutionContext,
   type JourneyExecutionDescriptor
 } from "@openuji/journey-runner";
@@ -10,11 +12,24 @@ import type {
   PlaywrightOperationObservation
 } from "./contracts.js";
 
+const playwrightChildMethods = new Set([
+  "locator", "getByRole", "getByText", "getByLabel", "getByPlaceholder",
+  "getByAltText", "getByTitle", "getByTestId", "first", "last", "nth",
+  "filter", "and", "or", "frameLocator", "mainFrame"
+]);
+
+type DispatcherContext = Pick<
+  JourneyExecutionContext,
+  "externalSignal" | "observerTimeoutMs" | "reportObserverError" | "withoutExecutionTimer"
+>;
+
 export class PlaywrightObserverDispatcher {
+  private readonly disabled = new Set<PlaywrightExecutionObserver>();
+
   constructor(
     private readonly observers: readonly PlaywrightExecutionObserver[],
     private readonly execution: JourneyExecutionDescriptor,
-    private readonly context?: Pick<JourneyExecutionContext, "signal" | "observerTimeoutMs" | "reportObserverError">
+    private readonly context?: DispatcherContext
   ) {}
 
   async executionStarted(): Promise<void> {
@@ -23,9 +38,11 @@ export class PlaywrightObserverDispatcher {
       (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
       {
         hook: "onExecutionStarted",
-        signal: this.context?.signal,
+        signal: this.context?.externalSignal,
         timeoutMs: this.context?.observerTimeoutMs,
-        reportError: this.context?.reportObserverError
+        reportError: this.context?.reportObserverError,
+        withoutExecutionTimer: this.context?.withoutExecutionTimer,
+        disabled: this.disabled
       }
     );
   }
@@ -38,9 +55,11 @@ export class PlaywrightObserverDispatcher {
       {
         hook: "onAction",
         // Keep failed-action delivery decoupled from cancellation so it cannot mask the primary action failure.
-        ...(action.status === "failed" ? {} : { signal: this.context?.signal }),
+        ...(action.status === "failed" ? {} : { signal: this.context?.externalSignal }),
         timeoutMs: this.context?.observerTimeoutMs,
-        reportError: this.context?.reportObserverError
+        reportError: this.context?.reportObserverError,
+        withoutExecutionTimer: this.context?.withoutExecutionTimer,
+        disabled: this.disabled
       }
     );
   }
@@ -48,13 +67,30 @@ export class PlaywrightObserverDispatcher {
   async observe(observation: PlaywrightOperationObservation): Promise<void> {
     await dispatchObservers(
       this.observers,
-      (observer) => observer.observeOperation?.(observation),
+      (observer, guard) => observer.observeOperation?.(scopedObservation(observation, guard)),
       {
         hook: `observeOperation:${observation.stage}`,
-        signal: this.context?.signal,
+        signal: this.context?.externalSignal,
         timeoutMs: this.context?.observerTimeoutMs,
-        reportError: this.context?.reportObserverError
+        reportError: this.context?.reportObserverError,
+        withoutExecutionTimer: this.context?.withoutExecutionTimer,
+        disabled: this.disabled
       }
     );
   }
+}
+
+function scopedObservation(
+  observation: PlaywrightOperationObservation,
+  guard: InvocationGuard
+): PlaywrightOperationObservation {
+  if ("page" in observation) {
+    return Object.freeze({
+      ...observation,
+      page: guardObject(observation.page, guard, { childMethods: playwrightChildMethods }),
+      locator: guardObject(observation.locator, guard, { childMethods: playwrightChildMethods }),
+      signal: guard.signal
+    });
+  }
+  return Object.freeze({ ...observation, signal: guard.signal });
 }

@@ -34,7 +34,11 @@ export type IosAppiumApplicationConfig = Readonly<{
   bundleId: string;
 }>;
 
-export type IosAppiumOperationObservation = Readonly<{ execution: JourneyExecutionDescriptor }> & (
+export type IosAppiumOperationObservation = Readonly<{
+  execution: JourneyExecutionDescriptor;
+  /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+  signal?: AbortSignal;
+}> & (
   | Readonly<{
       stage: "state-asserted" | "transition-ready";
       operation: StatePlanOperation | TransitionPlanOperation;

@@ -230,3 +230,86 @@ test("crashing or hanging Playwright observers never abort execution or suppress
   assert.match(result.observerErrors![1]!.message, /broken-observer \(observeOperation:state-asserted\): screenshot failed/);
   assert.match(result.observerErrors![2]!.message, /broken-observer \(observeOperation:state-asserted\) exceeded its 30ms timeout/);
 });
+
+test("deferred Playwright observer resume after timeout is revoked and circuit-broken; in-flight command taints session", async () => {
+  const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+  let livePageReads = 0;
+  let releaseIdle!: () => void;
+  const idleGate = new Promise<void>((resolve) => { releaseIdle = resolve; });
+  let lateError: unknown;
+  let observerInvocations = 0;
+  const second = { ...operation, id: "state-2", sequence: 1 };
+
+  const cleanPage = {
+    getByRole() { return locator; },
+    async goto() {},
+    async close() {},
+    async evaluate() { livePageReads++; return "ok"; }
+  };
+  const cleanBrowser = { async newContext() { return { async newPage() { return cleanPage; }, async close() {} }; } };
+
+  const cleanResult = await runJourney({
+    plan: { id: "deferred-revocation", operations: [operation, second] },
+    profiles: [{ id: "clean" }],
+    observerTimeoutMs: 30,
+    executor: playwrightExecutor({
+      client,
+      browser: cleanBrowser as never,
+      executionObservers: [{
+        name: "deferred-idle",
+        async observeOperation(obs) {
+          observerInvocations++;
+          if (obs.stage !== "state-asserted") return;
+          await idleGate;
+          try { await obs.page.evaluate(() => true); }
+          catch (error) { lateError = error; }
+        }
+      }]
+    })
+  });
+  releaseIdle();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(cleanResult.ok, true, JSON.stringify(cleanResult.errors));
+  assert.equal(observerInvocations, 1, "timed-out observer must be disabled for state-2");
+  assert.equal(livePageReads, 0, "revoked observer must not reach the live page");
+  assert.ok(lateError instanceof Error && lateError.name === "ObservationRevokedError");
+
+  // Now test an active in-flight page command when timeout fires: session is tainted and state-2 must not run.
+  let state2Runs = 0;
+  let releaseInFlight!: () => void;
+  const inFlightGate = new Promise<Buffer>((resolve) => { releaseInFlight = () => resolve(Buffer.from("png")); });
+  const taintedPage = {
+    getByRole() { return locator; },
+    async goto() {},
+    async close() {},
+    screenshot() { return inFlightGate; }
+  };
+  const taintedBrowser = { async newContext() { return { async newPage() { return taintedPage; }, async close() {} }; } };
+  const taintedResult = await runJourney({
+    plan: { id: "tainted-session", operations: [operation, second] },
+    profiles: [{ id: "tainted" }],
+    observerTimeoutMs: 30,
+    executor: playwrightExecutor({
+      client,
+      browser: taintedBrowser as never,
+      executionObservers: [
+        {
+          name: "stuck-screenshot",
+          async observeOperation(obs) {
+            if (obs.stage === "state-asserted") await obs.page.screenshot();
+          }
+        },
+        {
+          name: "watcher",
+          observeOperation(obs) { if (obs.operation.id === second.id) state2Runs++; }
+        }
+      ]
+    })
+  });
+  releaseInFlight();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(taintedResult.ok, false);
+  assert.equal(state2Runs, 0, "state-2 must not run on a session tainted by an active in-flight observer command");
+  assert.equal(taintedResult.errors[0]!.name, "ObserverSessionIntegrityError");
+  assert.match(taintedResult.observerErrors![0]!.message, /stuck-screenshot.*exceeded its 30ms timeout/);
+});

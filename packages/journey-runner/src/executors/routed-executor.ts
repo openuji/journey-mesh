@@ -12,6 +12,7 @@ import type {
   JourneyExecutorSession,
   JourneyExecutorSessionInput
 } from "./contracts.js";
+import { withDeadline } from "../deadlines.js";
 import { componentDescriptor } from "../observers/contracts.js";
 
 /** Route operations without introducing runtime or model-specific configuration. */
@@ -87,9 +88,12 @@ class RoutedExecutorSession implements JourneyExecutorSession {
     this.lifecycle = "closing";
     const failures: unknown[] = [];
 
-    for (const execution of [...this.executions.values()].reverse()) {
+    for (const [executor, execution] of [...this.executions.entries()].reverse()) {
       try {
-        await execution.close(input);
+        await withDeadline(
+          () => execution.close(input),
+          { label: `Executor ${executor.name} cleanup`, timeoutMs: input.timeoutMs }
+        );
       } catch (error) {
         failures.push(error);
       }

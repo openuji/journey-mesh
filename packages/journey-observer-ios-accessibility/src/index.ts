@@ -41,7 +41,9 @@ export function iosAccessibilityObserver(options: IosAccessibilityObserverOption
       append(immutableSnapshot({ kind: "execution-started", execution }));
     },
     async observeOperation(observation) {
+      observation.signal?.throwIfAborted();
       const collected = await collectIosEvidence(observation, configuredOptions, facts.length);
+      observation.signal?.throwIfAborted();
       append({ kind: "operation-observed", evidence: collected });
     },
     output(result) {
@@ -137,11 +139,14 @@ async function collectIosEvidence(
   if (observation.stage === "transition-completed" || observation.stage === "control-flow-recorded") {
     return immutableSnapshot({ ...target, checks: [] });
   }
+  const signal = observation.signal;
+  signal?.throwIfAborted();
   const targets = Object.freeze(observation.targets.map((element) => element.elementId));
   const expectedMatchCount = observation.expectedMatchCount;
   const prefix = `ios-${identityHash(JSON.stringify([target.runId, target.executionId, target.operation.id]))}-${index}`;
   const hierarchy = await capture(async () => {
     const xml = redactIosHierarchy(await observation.session.source());
+    signal?.throwIfAborted();
     const nodes = parseIosHierarchy(xml);
     const { href } = await options.writeArtifact({
       name: `${prefix}.hierarchy.xml`,
@@ -155,11 +160,14 @@ async function collectIosEvidence(
       }
     });
     return { nodes, artifact: { href } };
-  });
-  const metrics = await capture(() => observation.session.deviceMetrics());
+  }, signal);
+  signal?.throwIfAborted();
+  const metrics = await capture(() => observation.session.deviceMetrics(), signal);
+  signal?.throwIfAborted();
   const screenshot = options.screenshots
     ? await capture(async () => {
         const data = Buffer.from(await observation.session.screenshot(), "base64");
+        signal?.throwIfAborted();
         if (!data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
           throw new Error("Native screenshot is not a PNG image");
         }
@@ -175,8 +183,9 @@ async function collectIosEvidence(
           }
         });
         return { href };
-      })
+      }, signal)
     : { kind: "not-requested" as const };
+  signal?.throwIfAborted();
   const checks =
     hierarchy.kind === "captured"
       ? checkIosHierarchy(hierarchy.value.nodes, metrics.kind === "captured" ? metrics.value : {})
@@ -189,10 +198,12 @@ function operationPhaseId(operation: IosAppiumOperationObservation["operation"])
   return typeof value === "string" ? value : undefined;
 }
 
-async function capture<T>(read: () => Promise<T>): Promise<IosCapture<T>> {
+async function capture<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<IosCapture<T>> {
   try {
+    signal?.throwIfAborted();
     return { kind: "captured", value: await read() };
   } catch (error) {
+    if (signal?.aborted) throw error;
     return { kind: "failed", error: errorToJourneyRunError(error) };
   }
 }

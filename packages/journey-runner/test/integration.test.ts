@@ -156,11 +156,11 @@ test("failing or hanging journey observers never abort execution or suppress lat
   assert.equal(result.ok, true);
   assert.equal(executed, 1);
   assert.deepEqual(seen, ["run-started", "execution-started", "execution-completed", "run-completed"]);
-  assert.equal(result.observerErrors?.length, 4);
+  // Ordinary throws keep the observer active, while a timeout disables it for subsequent hooks (skipping onRunCompleted).
+  assert.equal(result.observerErrors?.length, 3);
   assert.match(result.observerErrors![0]!.message, /broken \(onRunStarted\): run-start crash/);
   assert.match(result.observerErrors![1]!.message, /broken \(onExecutionStarted\): exec-start crash/);
   assert.match(result.observerErrors![2]!.message, /broken \(onExecutionCompleted\) exceeded its 30ms timeout/);
-  assert.match(result.observerErrors![3]!.message, /broken \(onRunCompleted\): run-complete crash/);
 });
 
 test("hanging progress sinks, cleanup phases, and profile assessment respect deadlines and cancellation", async () => {
@@ -201,4 +201,115 @@ test("hanging progress sinks, cleanup phases, and profile assessment respect dea
   assert.equal(aborted.ok, false);
   assert.equal(aborted.assessments[0]?.kind, "failed");
   assert.match(aborted.errors[0]!.message, /Assessment cancelled/);
+});
+
+test("functional budget pauses during observer and progress hooks so observer timeouts exceeding executionTimeoutMs do not fail functional execution", async () => {
+  let hangingCalls = 0;
+  let progressCalls = 0;
+  const result = await runJourney({
+    plan: plan(state),
+    profiles: [{ id: "first" }, { id: "second" }],
+    executionTimeoutMs: 60,
+    observerTimeoutMs: 110,
+    progressTimeoutMs: 30,
+    observers: [{
+      name: "slow-observer",
+      onExecutionStarted() {
+        hangingCalls++;
+        return new Promise(() => {});
+      }
+    }],
+    progress: [{
+      publish() {
+        progressCalls++;
+        return new Promise(() => {});
+      }
+    }],
+    executor: {
+      name: "fast-executor",
+      createSession: () => ({
+        start() {}, openEntry() {}, assertState() {},
+        performTransition() {}, recordControlFlow() {}, close() {}
+      })
+    }
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.equal(hangingCalls, 1, "timed-out observer should be circuit-broken after its first timeout");
+  assert.equal(progressCalls, 1, "timed-out progress sink should be disabled after its first timeout");
+  assert.equal(result.observerErrors?.length, 1);
+  assert.match(result.observerErrors![0]!.message, /slow-observer \(onExecutionStarted\) exceeded its 110ms timeout/);
+});
+
+test("already-aborted signal prevents execution, and functional timer stops before final runCompleted notifications", async () => {
+  const preAborted = new AbortController();
+  preAborted.abort(new Error("Already cancelled"));
+  let started = 0;
+  const aborted = await runJourney({
+    plan: plan(state),
+    profiles: [{ id: "profile" }],
+    signal: preAborted.signal,
+    executionTimeoutMs: 5_000,
+    executor: {
+      name: "unused",
+      createSession: () => { started++; throw new Error("must not create session"); }
+    }
+  });
+  assert.equal(aborted.ok, false);
+  assert.equal(started, 0);
+  assert.match(aborted.errors[0]!.message, /Already cancelled/);
+
+  const slowFinal = await runJourney({
+    plan: plan(state),
+    profiles: [{ id: "profile" }],
+    executionTimeoutMs: 40,
+    observerTimeoutMs: 200,
+    observers: [{
+      name: "slow-final",
+      async onRunCompleted() { await new Promise((resolve) => setTimeout(resolve, 70)); }
+    }],
+    executor: {
+      name: "fast",
+      createSession: () => ({
+        start() {}, openEntry() {}, assertState() {},
+        performTransition() {}, recordControlFlow() {}, close() {}
+      })
+    }
+  });
+  assert.equal(slowFinal.ok, true, JSON.stringify(slowFinal.errors));
+  assert.deepEqual(slowFinal.observerErrors, []);
+});
+
+test("routed cleanup still closes remaining children when one hangs, and cleanup timeout quarantines subsequent profiles", async () => {
+  const closed: string[] = [];
+  let secondProfileStarts = 0;
+  const child = (name: string, hangClose: boolean): JourneyExecutor => ({
+    name,
+    createSession: () => ({
+      start() { if (closed.length > 0) secondProfileStarts++; },
+      openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {},
+      close() {
+        if (hangClose) return new Promise(() => {});
+        closed.push(name);
+      }
+    })
+  });
+  const first = child("first", false);
+  const second = child("second", true);
+  const firstState = { ...state, id: "first", touchpointId: "first" };
+  const secondState = { ...state, id: "second", touchpointId: "second", sequence: 1 };
+  const executor = routedExecutor((operation) => operation.touchpointId === "first" ? first : second);
+  const result = await runJourney({
+    plan: plan(firstState, secondState),
+    profiles: [{ id: "profile-1" }, { id: "profile-2" }],
+    cleanupTimeoutMs: 30,
+    executor
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(closed, ["first"], "first child must still be closed after second child hangs");
+  assert.equal(secondProfileStarts, 0, "second profile must be quarantined after first profile cleanup timed out");
+  assert.equal(result.executions.length, 2);
+  assert.equal(result.executions[1]!.outcome.kind, "failed");
+  if (result.executions[1]!.outcome.kind === "failed") {
+    assert.equal(result.executions[1]!.outcome.error.name, "CleanupQuarantineError");
+  }
 });

@@ -332,7 +332,78 @@ test("crashing or hanging Android observers never abort execution or suppress la
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.deepEqual(seen, ["started", "observe:state-asserted", "observe:transition-ready", "action:attempted", "action:completed"]);
-  assert.ok((result.observerErrors?.length ?? 0) >= 4);
+  // After timing out on transition-ready, broken-android is disabled so onAction is skipped.
+  assert.equal(result.observerErrors?.length, 3);
   assert.ok(result.observerErrors!.some((error) => /broken-android \(observeOperation:state-asserted\): capture failed/.test(error.message)));
   assert.ok(result.observerErrors!.some((error) => /broken-android \(observeOperation:transition-ready\) exceeded its 30ms timeout/.test(error.message)));
+});
+
+test("Appium observation sessions are read-only, revoked on deferred resume, and stop execution on in-flight timeout", async () => {
+  let releaseIdle!: () => void;
+  const idleGate = new Promise<void>((resolve) => { releaseIdle = resolve; });
+  let lateError: unknown;
+  let invocations = 0;
+  const session = new Session();
+  const secondState = { ...state, id: "state-2", sequence: 1 };
+  const cleanResult = await runJourney({
+    plan: { id: "appium-revocation", operations: [state, secondState] },
+    profiles: [{ id: "touch" }],
+    observerTimeoutMs: 30,
+    executor: appiumExecutor({
+      ...options(session),
+      executionObservers: [
+        {
+          name: "mutating-observer",
+          async observeOperation(obs) {
+            if ("session" in obs) await obs.session.setValue("target", "injected");
+          }
+        },
+        {
+          name: "deferred-idle",
+          async observeOperation(obs) {
+            invocations++;
+            if (!("session" in obs)) return;
+            await idleGate;
+            try { await obs.session.source(); }
+            catch (error) { lateError = error; }
+          }
+        }
+      ]
+    })
+  });
+  releaseIdle();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(cleanResult.ok, true, JSON.stringify(cleanResult.errors));
+  assert.equal(invocations, 1, "timed-out observer must be disabled for state-2");
+  assert.equal(session.calls.some((call) => call.startsWith("type:")), false, "read-only facade must block mutating session.setValue");
+  assert.equal(session.calls.includes("source"), false, "revoked observer must not call session.source");
+  assert.ok(lateError instanceof Error && lateError.name === "ObservationRevokedError");
+  assert.ok(cleanResult.observerErrors!.some((error) => /cannot invoke mutating Appium method setValue/.test(error.message)));
+
+  // Active in-flight screenshot command during timeout taints the shared Appium session.
+  let releaseScreenshot!: () => void;
+  const screenshotGate = new Promise<string>((resolve) => { releaseScreenshot = () => resolve(""); });
+  class SlowScreenshotSession extends Session {
+    override screenshot() { return screenshotGate; }
+  }
+  const slowSession = new SlowScreenshotSession();
+  const tainted = await runJourney({
+    plan: { id: "appium-tainted", operations: [state, secondState] },
+    profiles: [{ id: "touch" }],
+    observerTimeoutMs: 30,
+    executor: appiumExecutor({
+      ...options(slowSession),
+      executionObservers: [{
+        name: "stuck-native-screenshot",
+        async observeOperation(obs) {
+          if ("session" in obs) await obs.session.screenshot();
+        }
+      }]
+    })
+  });
+  releaseScreenshot();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(tainted.ok, false);
+  assert.equal(tainted.errors[0]!.name, "ObserverSessionIntegrityError");
+  assert.equal(tainted.evidence.executions[0]!.operations.length, 1, "state-2 must not run on a tainted Appium session");
 });

@@ -35,7 +35,9 @@ export function androidAccessibilityObserver(options: AndroidAccessibilityObserv
     get evidence() { return facts; },
     onExecutionStarted({ execution }) { append(immutableSnapshot({ kind: "execution-started", execution })); },
     async observeOperation(observation) {
+      observation.signal?.throwIfAborted();
       const collected = await collectAndroidEvidence(observation, configuredOptions, facts.length);
+      observation.signal?.throwIfAborted();
       append({ kind: "operation-observed", evidence: collected });
     },
     output(result) {
@@ -70,22 +72,29 @@ async function collectAndroidEvidence(observation: AppiumOperationObservation, o
     });
   }
   if (observation.stage === "transition-completed" || observation.stage === "control-flow-recorded") return immutableSnapshot({ ...target, checks: [] });
+  const signal = observation.signal;
+  signal?.throwIfAborted();
   const targets = Object.freeze(observation.targets.map((element) => element.elementId));
   const expectedMatchCount = observation.expectedMatchCount;
   const prefix = `android-${identityHash(JSON.stringify([target.runId, target.executionId, target.operation.id]))}-${index}`;
   const hierarchy = await capture(async () => {
     const xml = redactAndroidHierarchy(await observation.session.source());
+    signal?.throwIfAborted();
     const nodes = parseAndroidHierarchy(xml);
     const { href } = await options.writeArtifact({ name: `${prefix}.hierarchy.xml`, data: xml, contentType: "application/xml", scope: { runId: target.runId, executionId: target.executionId, profileId: target.profileId, operationId: target.operation.id } });
     return { nodes, artifact: { href } };
-  });
-  const metrics = await capture(() => observation.session.deviceMetrics());
+  }, signal);
+  signal?.throwIfAborted();
+  const metrics = await capture(() => observation.session.deviceMetrics(), signal);
+  signal?.throwIfAborted();
   const screenshot = options.screenshots ? await capture(async () => {
     const data = Buffer.from(await observation.session.screenshot(), "base64");
+    signal?.throwIfAborted();
     if (!data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error("Native screenshot is not a PNG image");
     const { href } = await options.writeArtifact({ name: `${prefix}.png`, data, contentType: "image/png", scope: { runId: target.runId, executionId: target.executionId, profileId: target.profileId, operationId: target.operation.id } });
     return { href };
-  }) : { kind: "not-requested" as const };
+  }, signal) : { kind: "not-requested" as const };
+  signal?.throwIfAborted();
   const checks = hierarchy.kind === "captured" ? checkAndroidHierarchy(hierarchy.value.nodes, metrics.kind === "captured" ? metrics.value : {}) : [];
   return immutableSnapshot({ ...target, expectedMatchCount, targets, hierarchy, metrics, screenshot, checks });
 }
@@ -109,9 +118,14 @@ function androidCaptureErrors(evidence: readonly AndroidAccessibilityEvidence[])
   return errors;
 }
 
-async function capture<T>(read: () => Promise<T>): Promise<AndroidCapture<T>> {
-  try { return { kind: "captured", value: await read() }; }
-  catch (error) { return { kind: "failed", error: errorToJourneyRunError(error) }; }
+async function capture<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<AndroidCapture<T>> {
+  try {
+    signal?.throwIfAborted();
+    return { kind: "captured", value: await read() };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { kind: "failed", error: errorToJourneyRunError(error) };
+  }
 }
 function identityHash(value: string): string {
   return [...value].reduce((hash, char) => BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0)!)) * 1099511628211n), 14695981039346656037n).toString(16);

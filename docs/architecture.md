@@ -100,17 +100,27 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **The model is the script.** A model binding lowers into the runner's existing
   operation kinds; unsupported source features fail explicitly. Executors
   perform what the model declares and never invent a path, step or locator.
-- **Observers only observe.** They own no session and start no interaction.
-  Capture failures, unexpected observer hook throws, and hook/output timeouts
-  are isolated from functional execution and never suppress later observers;
-  they affect a verdict only through `observerErrors` and `errors` in observer
-  output (for example a strict accessibility policy) via `testPassed`.
-- **Bounded lifecycle phases.** Execution (`timeoutMs`), observer hooks and
-  output collection (`observerTimeoutMs`), executor/environment cleanup
-  (`cleanupTimeoutMs`), runtime observer lifecycle and delivery
-  (`runtimeObserverTimeoutMs`), and best-effort progress publishing carry
-  separate wall-clock deadlines so a hanging hook or cleanup phase cannot stall
-  a suite indefinitely.
+- **Observers only observe.** They own no session and start no interaction;
+  native observation handles are read-only and all observation handles are
+  scoped and revocable per invocation. Capture failures, unexpected observer
+  hook throws, and hook/output timeouts are isolated from functional execution
+  and never suppress later observers; a timed-out observer is revoked and
+  disabled for the rest of the execution, affecting verdicts through
+  `observerErrors` and `errors` in observer output via `testPassed`. When an
+  uncooperative observer times out while an automation command is still active
+  on the shared browser or device session, execution stops explicitly with a
+  session-integrity failure rather than racing functional steps against a
+  tainted session.
+- **Separate lifecycle clocks and cleanup quarantine.** Functional execution
+  (`timeoutMs`) is tracked separately from observer hooks/outputs
+  (`observerTimeoutMs`), executor/environment cleanup (`cleanupTimeoutMs`),
+  runtime observer lifecycle/delivery (`runtimeObserverTimeoutMs`), and
+  best-effort progress sinks (which disable on timeout); external cancellation
+  interrupts any phase immediately. Routed executors attempt cleanup on every
+  child independently, and a cleanup timeout quarantines subsequent profiles
+  rather than reusing an environment in an unknown disposal state. (Service
+  startup/release and environment setup remain cooperatively cancelled until
+  consolidated under a shared resource scope.)
 - **Effects are verified by the environment**, not by observers, and effect
   checks never mutate the application.
 - **Services own their effects.** Effects start at `start()`, which returns
@@ -119,23 +129,26 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   failure or cancellation. A service compensates its own partial acquisition,
   and automatic release frees only what was acquired, never borrowed resources.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
-  and shutdown failures and timeouts are recorded as diagnostics; they cannot
-  change a verdict or hold back execution or disposal longer than the suite's
-  `runtimeObserverTimeoutMs`.
+  and shutdown failures and timeouts are recorded as diagnostics; late-created
+  or late-started observers are compensated rather than leaked, and failed
+  observers have their subscriptions revoked by the host immediately. They
+  cannot change a verdict or hold back execution or disposal longer than the
+  suite's `runtimeObserverTimeoutMs`.
 - **No secrets on disk.** Provenance and the run record carry no credentials,
   and no runtime paths or connection metadata.
 
 ### Run record
 
-- The host stages live evidence in a private workspace and publishes the run
-  record once per run — JSON plus the evidence files components registered — so
-  pre-publication failures leave an existing run untouched, and refuses to
-  replace unowned non-empty directories (publications carry a format-independent
-  ownership marker). Explicit service management writes its diagnostics outside
-  the run output directory so it never alters or blocks run publication. No
-  presentation data, size policy or chunking. (Directory replacement uses two
-  renames, so it is not crash-atomic across the swap or safe for concurrent
-  publishers.)
+- The host stages live evidence in a private workspace, seals every workspace
+  evidence store before publication and cleanup so detached callbacks cannot
+  mutate or recreate it, and publishes the run record once per run — JSON plus
+  the evidence files components registered — so pre-publication failures leave
+  an existing run untouched, and refuses to replace unowned non-empty
+  directories (publications carry a format-independent ownership marker).
+  Explicit service management writes its diagnostics outside the run output
+  directory so it never alters or blocks run publication. No presentation data,
+  size policy or chunking. (Directory replacement uses two renames, so it is
+  not crash-atomic across the swap or safe for concurrent publishers.)
 - **One verdict rule**, `testPassed` in
   [`verdict.ts`](../packages/journey-run-record/src/verdict.ts): execution
   passed, no invalid observer output, no observer errors. Nothing downstream

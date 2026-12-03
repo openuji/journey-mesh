@@ -2,10 +2,18 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import type { Contract, ObservationPublisher, RuntimeObservation, RuntimeObservationSource } from "@openuji/journey-plugin";
 
 export type RuntimeObservationFailure = Readonly<{ topic: string; source: string; observer: string; message: string }>;
+export type ScopedObservationSource = Readonly<{
+  /** A subscribe-only source owned by one runtime observer; revoked automatically on failure or close. */
+  source: RuntimeObservationSource;
+  /** Detach all subscriptions registered through `source` and reject future registrations. */
+  revoke(): void;
+}>;
 /** Host-only. Plugins receive a publisher or the subscribe-only `source`, never this object. */
 export type RuntimeObservable = Readonly<{
   /** A frozen facade exposing nothing but `subscribe`. */
   source: RuntimeObservationSource;
+  /** Create an owner-scoped, revocable subscription facade for a single runtime observer. */
+  scopedSource(): ScopedObservationSource;
   publisher(source: string): ObservationPublisher;
   readonly failures: readonly RuntimeObservationFailure[];
   close(): void;
@@ -39,6 +47,28 @@ export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservabl
   });
   return Object.freeze({
     source,
+    scopedSource(): ScopedObservationSource {
+      let revoked = false;
+      const unsubscribes = new Set<() => void>();
+      const scoped: RuntimeObservationSource = Object.freeze({
+        subscribe<T>(topic: Contract<T>, observe: (event: RuntimeObservation<T>, signal: AbortSignal) => Promise<void> | void,
+          options: Readonly<{ name: string; timeoutMs?: number }>) {
+          if (revoked) throw new Error("Runtime observer subscription source is revoked");
+          const unsubscribe = source.subscribe(topic, observe, options);
+          const detach = () => { unsubscribes.delete(detach); unsubscribe(); };
+          unsubscribes.add(detach);
+          return detach;
+        }
+      });
+      return Object.freeze({
+        source: scoped,
+        revoke() {
+          if (revoked) return;
+          revoked = true;
+          for (const detach of [...unsubscribes]) detach();
+        }
+      });
+    },
     publisher(name: string): ObservationPublisher {
       return Object.freeze({
         async publish<T>(topic: Contract<T>, value: T) {

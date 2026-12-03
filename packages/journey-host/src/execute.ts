@@ -5,7 +5,7 @@ import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
-import { fileEvidenceStore, publishRun } from "@openuji/journey-run-record/node";
+import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
 import { defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
 import type { LoadedService, ActiveService } from "./services.js";
@@ -97,27 +97,19 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
 
 async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions): Promise<TestRecord> {
-  const controller = new AbortController();
-  const abort = () => controller.abort(options.signal?.reason ?? new Error("Journey test interrupted"));
-  options.signal?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(() => controller.abort(new Error(`Test ${test.id} exceeded its ${test.timeoutMs}ms timeout`)), test.timeoutMs);
-  let result: RunResult;
-  try {
-    result = await runJourney({
-      plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
-      signal: controller.signal, progress: options.progress,
-      observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs
-    });
-  } finally {
-    clearTimeout(timer); options.signal?.removeEventListener("abort", abort);
-  }
+  const result = await runJourney({
+    plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
+    signal: options.signal, progress: options.progress,
+    executionTimeoutMs: test.timeoutMs, executionTimeoutLabel: `Test ${test.id}`,
+    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs
+  });
   const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs });
   const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
   return immutableSnapshot({ format: testRecordFormat, version: runRecordVersion, id: test.id, ok: testPassed(verdict), ...journeySegments(test),
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
 
-async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, options: ExecuteOptions): Promise<SuiteRun> {
+async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, workspace: RunWorkspace, options: ExecuteOptions): Promise<SuiteRun> {
   const startedAt = new Date().toISOString();
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
@@ -134,7 +126,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
     await observation.start();
     for (const entry of prepared.services) {
       options.signal?.throwIfAborted();
-      const artifacts = fileEvidenceStore(workDir, serviceFilesPrefix(entry.key));
+      const artifacts = workspace.evidenceStore(serviceFilesPrefix(entry.key));
       attempts.push(artifacts);
       const acquired = await startService(entry, prepared.loaded, values, workDir, options.signal, artifacts, observation.observable.publisher(`services.${entry.key}`));
       active.push(acquired);
@@ -145,7 +137,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, opt
     if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
     for (const test of prepared.tests) {
       runtimeTests.push(await test.assemble({
-        values, artifacts: fileEvidenceStore(workDir, testFilesPrefix(test.id)), observations: observation.observable
+        values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
       }));
     }
   } catch (error) { ready = false; errors.push(errorToJourneyRunError(error)); }
@@ -196,5 +188,5 @@ export async function executeSuite(prepared: PreparedSuite, options: ExecuteOpti
   const onCleanupError = options.onCleanupError ?? ((error: unknown) => {
     console.warn(`Warning: failed to remove temporary run workspace: ${error instanceof Error ? error.message : String(error)}`);
   });
-  return publishRun(outputDir, (workDir) => runSuiteInWorkspace(prepared, workDir, options), { onCleanupError });
+  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options), { onCleanupError });
 }

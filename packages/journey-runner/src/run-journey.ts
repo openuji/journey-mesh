@@ -5,6 +5,7 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 
+import { createFunctionalBudget } from "./clock.js";
 import { abortable, withDeadline } from "./deadlines.js";
 import type {
   JourneyExecutor,
@@ -26,6 +27,7 @@ import type {
   JourneyExecutionEvidence,
   JourneyOperationEvidence,
   JourneyOutcome,
+  JourneyProfileAssessment,
   RunResult
 } from "./results/contracts.js";
 import { combineOutcomes, failedOutcome, passedOutcome } from "./results/outcomes.js";
@@ -41,10 +43,15 @@ export type RunJourneyOptions = {
   observers?: readonly JourneyObserver[];
   progress?: readonly JourneyProgressSink[];
   runId?: string;
+  /** External cancellation signal (e.g. user interrupt). Interrupts any phase immediately. */
   signal?: AbortSignal;
+  /** Pausable wall-clock budget for functional execution only (paused during observation/progress/cleanup). */
+  executionTimeoutMs?: number;
+  /** Human-readable label for functional budget timeout errors. */
+  executionTimeoutLabel?: string;
   /** Per-hook deadline for journey and executor observer callbacks. */
   observerTimeoutMs?: number;
-  /** Per-phase deadline for executor close and environment teardown. */
+  /** Per-phase (and per routed child) deadline for executor close and environment teardown. */
   cleanupTimeoutMs?: number;
   /** Per-event deadline for best-effort progress sinks. */
   progressTimeoutMs?: number;
@@ -53,11 +60,13 @@ export type RunJourneyOptions = {
 type ProfileExecutionOutcome = Readonly<{
   execution: ExecutionResult;
   evidence: JourneyExecutionEvidence;
+  cleanupTimedOut: boolean;
 }>;
 
 type ExecutionBatch = Readonly<{
   outcome: JourneyOutcome;
   operations: readonly JourneyOperationEvidence[];
+  cleanupTimedOut?: boolean;
 }>;
 
 type EntryMap = ReadonlyMap<string, string>;
@@ -80,13 +89,22 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   const observerTimeoutMs = options.observerTimeoutMs ?? defaultObserverTimeoutMs;
   const cleanupTimeoutMs = options.cleanupTimeoutMs ?? defaultCleanupTimeoutMs;
   const progressTimeoutMs = options.progressTimeoutMs ?? defaultProgressTimeoutMs;
+  const budget = createFunctionalBudget({
+    timeoutMs: options.executionTimeoutMs,
+    label: options.executionTimeoutLabel ?? `Journey ${options.plan.id}`,
+    externalSignal: options.signal
+  });
   const observerErrors: JourneyRunError[] = [];
   const reportObserverError = (error: JourneyRunError) => { observerErrors.push(Object.freeze({ ...error })); };
   const observerDispatcher = new JourneyObserverDispatcher(options.observers ?? [], {
     timeoutMs: observerTimeoutMs,
-    reportError: reportObserverError
+    reportError: reportObserverError,
+    withoutExecutionTimer: budget.withoutBudget
   });
-  const progress = new JourneyProgressDispatcher(options.progress ?? [], progressTimeoutMs);
+  const progress = new JourneyProgressDispatcher(options.progress ?? [], {
+    timeoutMs: progressTimeoutMs,
+    withoutExecutionTimer: budget.withoutBudget
+  });
 
   await progress.publish({
     type: "run-started",
@@ -97,36 +115,40 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   });
   const runStartedAt = performance.now();
 
-  const candidates = await assessProfiles(options.profiles.map((profile, profileIndex) => Object.freeze({
-    runId,
-    executionId: `${safeSegment(profile.id)}-${String(profileIndex + 1).padStart(2, "0")}`,
-    profile,
-    plan: options.plan,
-    signal: options.signal,
-    reportObserverError,
-    observerTimeoutMs
-  })));
-  const assessments = Object.freeze(candidates.map((candidate) => candidate.assessment));
-  await progress.publish({ type: "profiles-assessed", runId, assessments });
-
-  await observerDispatcher.runStarted({
-    executor: componentDescriptor(options.executor),
-    plan: options.plan,
-    profiles: Object.freeze(options.profiles.map(profileDescriptor)),
-    assessments,
-    runId
-  });
+  let assessments: readonly JourneyProfileAssessment[] = [];
   const outcomes: ProfileExecutionOutcome[] = [];
-  for (const candidate of candidates) {
-    if (candidate.assessment.kind !== "applicable") continue;
-    outcomes.push(await runProfileExecution({
+  try {
+    const candidates = await assessProfiles(options.profiles.map((profile, profileIndex) => Object.freeze({
+      runId,
+      executionId: `${safeSegment(profile.id)}-${String(profileIndex + 1).padStart(2, "0")}`,
+      profile,
+      plan: options.plan,
+      signal: budget.signal,
+      externalSignal: options.signal,
+      reportObserverError,
+      observerTimeoutMs,
+      withoutExecutionTimer: budget.withoutBudget
+    })));
+    assessments = Object.freeze(candidates.map((candidate) => candidate.assessment));
+    await progress.publish({ type: "profiles-assessed", runId, assessments });
+
+    await observerDispatcher.runStarted({
+      executor: componentDescriptor(options.executor),
+      plan: options.plan,
+      profiles: Object.freeze(options.profiles.map(profileDescriptor)),
+      assessments,
+      runId
+    });
+    outcomes.push(...await runApplicableProfiles(candidates, {
       executor: options.executor,
-      context: candidate.context,
       environment: options.environment,
       observerDispatcher,
       progress,
       cleanupTimeoutMs
     }));
+  } finally {
+    // Functional budget ends once profile execution ends so final observer/progress phases cannot trigger it.
+    budget.stop();
   }
 
   const completed = {
@@ -151,6 +173,43 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
     durationMs: performance.now() - runStartedAt
   });
   return finalResult;
+}
+
+async function runApplicableProfiles(
+  candidates: Awaited<ReturnType<typeof assessProfiles>>,
+  shared: Omit<ProfileExecutionInput, "context">
+): Promise<ProfileExecutionOutcome[]> {
+  const outcomes: ProfileExecutionOutcome[] = [];
+  let quarantineReason: string | undefined;
+  for (const candidate of candidates) {
+    if (candidate.assessment.kind !== "applicable") continue;
+    const outcome = quarantineReason
+      ? await quarantinedProfileOutcome(candidate.context, quarantineReason, shared.observerDispatcher, shared.progress)
+      : await runProfileExecution({ ...shared, context: candidate.context });
+    outcomes.push(outcome);
+    if (outcome.cleanupTimedOut && !quarantineReason) {
+      quarantineReason = `Previous profile ${candidate.context.profile.id} cleanup timed out; shared environment/session state is unknown`;
+    }
+  }
+  return outcomes;
+}
+
+async function quarantinedProfileOutcome(
+  context: JourneyExecutionContext,
+  reason: string,
+  observerDispatcher: JourneyObserverDispatcher,
+  progress: JourneyProgressDispatcher
+): Promise<ProfileExecutionOutcome> {
+  const descriptor = executionDescriptor(context);
+  const error = Object.assign(new Error(reason), { name: "CleanupQuarantineError" });
+  const execution = executionResult(context, failedOutcome(error));
+  await observerDispatcher.executionCompleted(descriptor, execution);
+  await progress.publish({ type: "execution-completed", result: execution, durationMs: 0 });
+  return Object.freeze({
+    execution,
+    evidence: Object.freeze({ executionId: context.executionId, profileId: context.profile.id, operations: Object.freeze([]) }),
+    cleanupTimedOut: true
+  });
 }
 
 async function runProfileExecution(input: ProfileExecutionInput): Promise<ProfileExecutionOutcome> {
@@ -178,7 +237,8 @@ async function runProfileExecution(input: ProfileExecutionInput): Promise<Profil
       executionId: context.executionId,
       profileId: context.profile.id,
       operations: batch.operations
-    })
+    }),
+    cleanupTimedOut: Boolean(batch.cleanupTimedOut)
   });
 }
 
@@ -188,7 +248,7 @@ async function runProfileBody(
 ): Promise<ExecutionBatch> {
   try {
     input.context.signal?.throwIfAborted();
-    await input.observerDispatcher.executionStarted(descriptor, input.context.signal);
+    await input.observerDispatcher.executionStarted(descriptor, input.context.externalSignal);
     // Routing is resolved before shared fixture setup can change service state.
     const executors = new Map(input.context.plan.operations.map((operation) => [
       operation,
@@ -213,11 +273,17 @@ async function withEnvironment(
     context.signal?.throwIfAborted();
   });
   const batch = setup.kind === "failed" ? emptyBatch(setup) : await attemptBatch(execute);
-  const cleanup = await attempt(() => withDeadline(
+  const runTeardown = () => withDeadline(
     () => environment.teardown?.({ context, executionFailed: batch.outcome.kind === "failed" }),
     { label: "Environment teardown", timeoutMs: cleanupTimeoutMs }
-  ));
-  return Object.freeze({ ...batch, outcome: combineOutcomes(batch.outcome, cleanup, "cleanup") });
+  );
+  const cleanup = await attemptCleanup(() =>
+    context.withoutExecutionTimer ? context.withoutExecutionTimer(runTeardown) : runTeardown());
+  return Object.freeze({
+    ...batch,
+    outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
+    cleanupTimedOut: Boolean(batch.cleanupTimedOut || cleanup.timedOut)
+  });
 }
 
 async function withExecutor(
@@ -228,18 +294,26 @@ async function withExecutor(
     const execution = input.executor.createSession({ context: input.context });
     // Closing on cancellation also interrupts pending browser/device commands.
     let closing: Promise<void> | undefined;
-    const close = (executionFailed: boolean) => closing ??= Promise.resolve().then(() => execution.close({ executionFailed }));
+    const close = (executionFailed: boolean) => closing ??= Promise.resolve().then(() =>
+      execution.close({ executionFailed, timeoutMs: input.cleanupTimeoutMs }));
     const onAbort = () => { void close(true).catch(() => {}); };
     input.context.signal?.addEventListener("abort", onAbort, { once: true });
     const startup = await attempt(() => abortable(() => execution.start(), input.context.signal));
     const batch = startup.kind === "failed" ? emptyBatch(startup) :
       await attemptBatch(() => runOperations(input, execution, executors));
     input.context.signal?.removeEventListener("abort", onAbort);
-    const cleanup = await attempt(() => withDeadline(
+    const childCount = Math.max(1, new Set([...executors.values()].map((item) => item.name)).size);
+    const runClose = () => withDeadline(
       () => close(batch.outcome.kind === "failed"),
-      { label: "Executor cleanup", timeoutMs: input.cleanupTimeoutMs }
-    ));
-    return Object.freeze({ ...batch, outcome: combineOutcomes(batch.outcome, cleanup, "cleanup") });
+      { label: "Executor cleanup", timeoutMs: input.cleanupTimeoutMs * childCount }
+    );
+    const cleanup = await attemptCleanup(() =>
+      input.context.withoutExecutionTimer ? input.context.withoutExecutionTimer(runClose) : runClose());
+    return Object.freeze({
+      ...batch,
+      outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
+      cleanupTimedOut: cleanup.timedOut
+    });
   } catch (error) {
     // createSession failed before returning a handle that could be closed.
     return emptyBatch(failedOutcome(error));
@@ -347,6 +421,23 @@ async function attempt(work: () => Promise<void> | void): Promise<JourneyOutcome
   } catch (error) {
     return failedOutcome(error);
   }
+}
+
+async function attemptCleanup(
+  work: () => Promise<void> | void
+): Promise<Readonly<{ outcome: JourneyOutcome; timedOut: boolean }>> {
+  try {
+    await work();
+    return { outcome: passedOutcome, timedOut: false };
+  } catch (error) {
+    return { outcome: failedOutcome(error), timedOut: hasTimeoutFailure(error) };
+  }
+}
+
+function hasTimeoutFailure(error: unknown): boolean {
+  if (error instanceof Error && error.name === "TimeoutError") return true;
+  if (error instanceof AggregateError) return error.errors.some(hasTimeoutFailure);
+  return false;
 }
 
 async function attemptBatch(work: () => Promise<ExecutionBatch>): Promise<ExecutionBatch> {

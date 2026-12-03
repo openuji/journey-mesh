@@ -123,3 +123,86 @@ test("hanging runtime observer start and close are bounded by runtimeObserverTim
   assert.ok(errors.some((item: { message: string }) => /runtimeObservers\[0\] start exceeded its 40ms timeout/.test(item.message)));
   assert.ok(errors.some((item: { message: string }) => /runtimeObservers\[1\] close exceeded its 40ms timeout/.test(item.message)));
 });
+
+test("late-created runtime observers are compensated and failed-start subscriptions are revoked without relying on close()", async () => {
+  const f = await fixture();
+  const stateKey = "__journeyRuntimeObserverLateTest";
+  let releaseCreate!: () => void;
+  let releaseStart!: () => void;
+  const state = {
+    createGate: new Promise<void>((resolve) => { releaseCreate = resolve; }),
+    startGate: new Promise<void>((resolve) => { releaseStart = resolve; }),
+    lateCreateClosed: 0,
+    lateStartClosed: 0,
+    revokedDeliveries: 0,
+    lateSubscribeRejected: false
+  };
+  (globalThis as Record<string, unknown>)[stateKey] = state;
+
+  const lateCreatePlugin = join(f.directory, "late-create-observer.mjs");
+  await writeFile(lateCreatePlugin, `
+export const journeyMeshPlugin = {
+  kind: "runtime-observer",
+  parse() { return {}; },
+  async create() {
+    await globalThis.${stateKey}.createGate;
+    return {
+      start() {},
+      close() { globalThis.${stateKey}.lateCreateClosed++; }
+    };
+  }
+};
+`);
+
+  const lateStartPlugin = join(f.directory, "late-start-observer.mjs");
+  const topicUrl = new URL("./fixtures/runtime-topic.mjs", import.meta.url).href;
+  await writeFile(lateStartPlugin, `
+import { topic } from ${JSON.stringify(topicUrl)};
+export const journeyMeshPlugin = {
+  kind: "runtime-observer",
+  parse() { return {}; },
+  create() {
+    return {
+      async start(source) {
+        source.subscribe(topic, () => { globalThis.${stateKey}.revokedDeliveries++; }, { name: "zombie" });
+        await globalThis.${stateKey}.startGate;
+        try {
+          source.subscribe(topic, () => {}, { name: "after-revoke" });
+        } catch {
+          globalThis.${stateKey}.lateSubscribeRejected = true;
+        }
+      },
+      close() {
+        globalThis.${stateKey}.lateStartClosed++;
+        throw new Error("uncooperative close");
+      }
+    };
+  }
+};
+`);
+
+  try {
+    await writeFile(f.path, stringify({
+      ...f.config,
+      runtimeObserverTimeoutMs: 35,
+      runtimeObservers: [
+        { use: lateCreatePlugin },
+        { use: lateStartPlugin },
+        ...f.config.runtimeObservers
+      ]
+    }));
+    const run = await runSuite(f.path);
+    assert.equal(run.ok, true, JSON.stringify(run.errors));
+    assert.equal(state.revokedDeliveries, 0, "failed-start observer subscription must be revoked before service events publish");
+    assert.equal(state.lateStartClosed, 1, "initial close attempt must run after start timeout");
+
+    releaseCreate();
+    releaseStart();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.equal(state.lateCreateClosed, 1, "late-created runtime observer must be compensated via close()");
+    assert.equal(state.lateSubscribeRejected, true, "revoked source must reject late subscribe() calls");
+    assert.equal(state.lateStartClosed, 2, "late-finishing start() must trigger compensation close()");
+  } finally {
+    delete (globalThis as Record<string, unknown>)[stateKey];
+  }
+});

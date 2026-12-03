@@ -457,7 +457,8 @@ test("crashing or hanging iOS observers never abort execution or suppress later 
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.deepEqual(seen, ["started", "observe:state-asserted", "observe:transition-ready", "action:attempted", "action:completed"]);
-  assert.ok((result.observerErrors?.length ?? 0) >= 4);
+  // After timing out on transition-ready, broken-ios is disabled so onAction is skipped.
+  assert.equal(result.observerErrors?.length, 3);
   assert.ok(result.observerErrors!.some((error) => /broken-ios \(observeOperation:state-asserted\): ios capture failed/.test(error.message)));
   assert.ok(result.observerErrors!.some((error) => /broken-ios \(observeOperation:transition-ready\) exceeded its 30ms timeout/.test(error.message)));
 });

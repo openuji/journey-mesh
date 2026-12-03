@@ -74,19 +74,26 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
     onAction(action) { actions = Object.freeze([...actions, immutableSnapshot(action)]); },
     async observeOperation(observation) {
       if (observation.stage !== "state-asserted") return;
+      const signal = observation.signal;
+      signal?.throwIfAborted();
       for (const probe of config.probes.filter((item) => item.at === observation.operation.id)) {
+        signal?.throwIfAborted();
         try {
           const target = config.operations.find((op) => op.id === probe.target)!;
           if (target.kind === "control-flow") throw new Error(`Probe target is not observable: ${probe.target}`);
           const locator = await toPlaywrightObservationLocator(observation.page, target.kind === "state" ? target.target.bindings : target.activation.bindings);
+          signal?.throwIfAborted();
           const { visible, ...geometry } = await observeGeometry(observation.page, locator, !!probe.expect?.length);
+          signal?.throwIfAborted();
           const base = {
             runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id,
             operationId: observation.operation.id, probeId: probe.id, targetOperationId: target.id, visible, inViewport: visible && contained(geometry), geometry
           };
           const files = await record(observation, probe, base);
+          signal?.throwIfAborted();
           facts = Object.freeze([...facts, immutableSnapshot({ ...base, ...(files.length ? { files } : {}) })]);
         } catch (error) {
+          if (signal?.aborted) throw error;
           captureErrors.push(Object.freeze({
             runId: observation.execution.runId,
             executionId: observation.execution.executionId,

@@ -289,3 +289,74 @@ export const journeyMeshPlugin = {
   assert.match(run.tests[0]!.observerErrors[0]!.message, /crashing \(observeOperation:state-asserted\): observer hook exploded/);
   assert.match(run.tests[0]!.observerErrors[1]!.message, /hanging \(observeOperation:state-asserted\) exceeded its 40ms timeout/);
 });
+
+test("an observer timeout exceeding test.timeoutMs does not cause functional execution to fail", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-observer-budget-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
+  const executorPath = join(directory, "observing-executor.mjs");
+  const observerPath = join(directory, "slow-observer.mjs");
+  const runnerEntry = import.meta.resolve("@openuji/journey-runner");
+  await writeFile(executorPath, `
+import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
+export const journeyMeshPlugin = {
+  kind: "executor",
+  observationContract: { id: "inline" },
+  parse() { return {}; },
+  create(_settings, _context, { observers }) {
+    return {
+      name: "inline-executor",
+      createSession({ context }) {
+        return {
+          start() {}, openEntry() {},
+          async assertState(operation) {
+            await dispatchObservers(observers, (obs) => obs.observeOperation?.(operation), {
+              hook: "observeOperation:state-asserted",
+              signal: context.externalSignal,
+              timeoutMs: context.observerTimeoutMs,
+              reportError: context.reportObserverError,
+              withoutExecutionTimer: context.withoutExecutionTimer
+            });
+          },
+          performTransition() {}, recordControlFlow() {}, close() {}
+        };
+      }
+    };
+  }
+};
+`);
+  await writeFile(observerPath, `
+export const journeyMeshPlugin = {
+  kind: "executor-observer",
+  observationContract: { id: "inline" },
+  parse() { return {}; },
+  create() {
+    return {
+      observer: { name: "slow", observeOperation() { return new Promise(() => {}); } },
+      output() { return { id: "slow", kind: "inline", measurements: [], evidence: {}, errors: [] }; }
+    };
+  }
+};
+`);
+  const configPath = join(directory, "mesh.yaml");
+  await writeFile(configPath, stringify({
+    kind: "suite",
+    outputDir: "results",
+    observerTimeoutMs: 110,
+    model: { use: fixture("model") },
+    profiles: { default: { use: fixture("profile") } },
+    executors: { web: { use: executorPath, observers: [{ use: observerPath }] } },
+    tests: {
+      task: {
+        timeoutMs: 60,
+        journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
+        profiles: [{ id: "default", journeys: { task: "default" } }]
+      }
+    }
+  }));
+  const run = await runSuite(configPath);
+  assert.equal(run.ok, false);
+  assert.equal(run.tests[0]!.result.ok, true, "functional journey must pass even when observerTimeoutMs > test.timeoutMs");
+  assert.equal(run.tests[0]!.ok, false);
+  assert.match(run.tests[0]!.observerErrors[0]!.message, /slow \(observeOperation:state-asserted\) exceeded its 110ms timeout/);
+});
