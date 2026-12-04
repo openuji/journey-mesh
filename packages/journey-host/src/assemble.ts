@@ -1,4 +1,4 @@
-import { timeoutMs, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
+import { assertContract, timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
 import { declaredEffectIds, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
@@ -69,16 +69,36 @@ function makeContextFactory(
   });
 }
 
+function validateCapability<T>(
+  value: T,
+  producerContract: Contract<unknown>,
+  consumerContract: Contract<unknown>,
+  label: string
+): T {
+  const producer = assertContract(producerContract, label);
+  const consumer = assertContract(consumerContract, label);
+  try {
+    const parsed = producer.parse(value);
+    return (consumer === producer ? parsed : consumer.parse(parsed)) as T;
+  } catch (error) {
+    throw new Error(`${label} failed contract ${consumer.id}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+}
+
 function compatible(executor: ExecutorPlugin, child: ClientPlugin | ExecutorObserverPlugin, label: string): void {
   if (child.kind === "client") {
     if (!executor.clientContract) throw new Error(`${label} cannot be used because the executor declares no client contract`);
-    if (child.clientContract?.id !== executor.clientContract.id) {
-      throw new Error(`${label} client contract ${child.clientContract?.id ?? "unspecified"} is incompatible with ${executor.clientContract.id}`);
+    const childContract = assertContract(child.clientContract, `${label}.clientContract`);
+    const executorContract = assertContract(executor.clientContract, `executor.clientContract`);
+    if (childContract.id !== executorContract.id) {
+      throw new Error(`${label} client contract ${childContract.id} is incompatible with ${executorContract.id}`);
     }
     return;
   }
-  if (child.observationContract?.id !== executor.observationContract?.id) {
-    throw new Error(`${label} observation contract ${child.observationContract?.id ?? "unspecified"} is incompatible with executor observation contract ${executor.observationContract?.id ?? "unspecified"}`);
+  const childContract = assertContract(child.observationContract, `${label}.observationContract`);
+  const executorContract = assertContract(executor.observationContract, `executor.observationContract`);
+  if (childContract.id !== executorContract.id) {
+    throw new Error(`${label} observation contract ${childContract.id} is incompatible with executor observation contract ${executorContract.id}`);
   }
 }
 
@@ -106,7 +126,10 @@ async function prepareExecutor(
   const client = definition.client
     ? await load("client", definition.client, clientLabel, context, (plugin) => compatible(component.plugin, plugin, clientLabel))
     : undefined;
-  component.validate(client ? await client.create(undefined, context) : undefined);
+  const preflightClient = client
+    ? validateCapability(await client.create(undefined, context), client.plugin.clientContract, component.plugin.clientContract!, clientLabel)
+    : undefined;
+  component.validate(preflightClient);
   const observers: LoadedPlugin<"executor-observer">[] = [];
   if (!discovery) {
     for (const [index, observer] of definition.observers.entries()) {
@@ -191,11 +214,31 @@ async function assembleExecutors(
   const observers: JourneyObserverComponent[] = [];
   for (const recipe of recipes) {
     const context = contextFor(recipe.operations, `tests.${testId}.executors.${recipe.name}`);
-    const client = recipe.client ? await recipe.client.create(undefined, context) : undefined;
+    const client = recipe.client
+      ? validateCapability(
+        await recipe.client.create(undefined, context),
+        recipe.client.plugin.clientContract,
+        recipe.component.plugin.clientContract!,
+        `executors.${recipe.name}.client`
+      )
+      : undefined;
     const components: JourneyObserverComponent[] = [];
-    for (const observer of recipe.observers) components.push(await observer.create(undefined, context));
+    for (const [index, observer] of recipe.observers.entries()) {
+      const created = await observer.create(undefined, context);
+      const validObserver = validateCapability(
+        created.observer,
+        observer.plugin.observationContract,
+        recipe.component.plugin.observationContract,
+        `executors.${recipe.name}.observers[${index}]`
+      );
+      components.push(validObserver === created.observer ? created : { observer: validObserver, output: (input) => created.output(input) });
+    }
     observers.push(...components);
-    const dependencies = { client, observers: components.map((component) => component.observer), inputs: resolveInputs(recipe.definition.inputs, values) };
+    const dependencies = {
+      client,
+      observers: components.map((component) => component.observer),
+      inputs: resolveInputs(recipe.component.plugin, recipe.definition.inputs, values, `executors.${recipe.name}`)
+    };
     executors.set(recipe.name, discovery
       ? await recipe.component.createDiscovery(dependencies, discoveryInput(testId, discovery), context)
       : await recipe.component.create(dependencies, context));

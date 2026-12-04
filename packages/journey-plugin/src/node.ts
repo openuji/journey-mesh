@@ -28,6 +28,20 @@ async function placeJsonRecord(path: string, value: unknown, place: (temporary: 
 }
 export async function removeOwnership(path: string): Promise<void> { await rm(path, { force: true }); }
 
+/** Subprocess failure that keeps raw stdout/stderr off Error.message so persisted run records stay bounded and clean. */
+export class OwnedProcessError extends Error {
+  readonly command: string;
+  readonly exitCode: number | null;
+  readonly output: string;
+  constructor(command: string, exitCode: number | null, output: string) {
+    super(`${command} exited with ${exitCode}`);
+    this.name = "OwnedProcessError";
+    this.command = command;
+    this.exitCode = exitCode;
+    this.output = output;
+  }
+}
+
 export type ProcessOptions = Readonly<{ cwd?: string; env?: NodeJS.ProcessEnv; signal?: AbortSignal; timeoutMs?: number; graceMs?: number; killWaitMs?: number; input?: string; stdoutOnly?: boolean; onOutput?: (data: string) => void }>;
 /** Own a detached process group. Cancellation is bounded even when the child ignores SIGTERM. */
 export async function runOwnedProcess(command: string, args: readonly string[], options: ProcessOptions = {}): Promise<string> {
@@ -52,7 +66,7 @@ export async function runOwnedProcess(command: string, args: readonly string[], 
   try {
     if (options.signal?.aborted) abort();
     const code = await Promise.race([closed, stopped]);
-    if (code !== 0) throw new Error(`${command} exited with ${code}: ${output.slice(-8000)}`);
+    if (code !== 0) throw new OwnedProcessError(command, code, output.slice(-8000));
     return (options.stdoutOnly ? stdout : output).trim();
   } catch (error) {
     if (controller.signal.aborted) {

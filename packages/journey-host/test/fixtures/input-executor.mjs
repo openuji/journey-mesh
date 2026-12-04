@@ -1,9 +1,10 @@
 import { sourceIdentityContract } from "@openuji/journey-plugin";
 import { appendFile } from "node:fs/promises";
+import { fixtureObservationContract } from "./executor.mjs";
 
 /** Parsing sees names; the constructor receives a frozen input snapshot. */
 export const journeyMeshPlugin = {
-  kind: "executor", observationContract: { id: "fixture" }, optionalInputs: { installed: sourceIdentityContract },
+  kind: "executor", observationContract: fixtureObservationContract, optionalInputs: { installed: sourceIdentityContract },
   parse(options, context, metadata) {
     if ("inputs" in context || "artifacts" in context) throw new Error("Runtime ports leaked into parsing");
     return { ...options, configured: metadata.names };

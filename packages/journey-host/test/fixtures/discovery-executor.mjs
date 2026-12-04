@@ -1,3 +1,5 @@
+import { fixtureObservationContract } from "./executor.mjs";
+
 // An executor with a discovery mode: in a discovery run every state it reaches is reported as a finding.
 const executor = (name, onState) => ({
   name,
@@ -10,7 +12,7 @@ const executor = (name, onState) => ({
 });
 
 export const journeyMeshPlugin = {
-  kind: "executor", observationContract: { id: "fixture" },
+  kind: "executor", observationContract: fixtureObservationContract,
   parse(options) { return options; },
   create(options) { return executor(options.name); },
   discovery: {

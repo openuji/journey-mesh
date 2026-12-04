@@ -1,5 +1,6 @@
 import { validateHref } from "@openuji/journey-run-record";
-import { reportModelFormat, testModelFormat, type ReportModel, type TestModel } from "./types.js";
+import type { ReportModel, TestModel } from "./types.js";
+import { validateReportModel, validateTestModel } from "./validate.js";
 
 /** Reads bytes of a file; `href` is relative to the directory being read (a run or a comparison). */
 export type ByteReader = (href: string) => Promise<Uint8Array>;
@@ -25,15 +26,16 @@ export type LoadedReport = Readonly<{
 /** Open `report/report.json` of a run or comparison directory. Tests and subjects load on demand. */
 export async function loadReportModel(read: JsonReader, base = ""): Promise<LoadedReport> {
   const json = async <T>(href: string) => { validateHref(href); return await read(base + href) as T; };
-  const model = await json<ReportModel>("report/report.json");
-  if (model?.format !== reportModelFormat || model.version !== 1) throw new Error("Expected a Journey Mesh report model (report/report.json, version 1). Build it with `journey-mesh report <run>`.");
+  const model = validateReportModel(await json<unknown>("report/report.json"));
   return {
     model, base, readJson: json,
     async loadTest(id) {
       const entry = model.tests.find((item) => item.id === id);
       if (!entry) throw new Error(`Unknown report test ${id}`);
-      const test = await json<TestModel>(entry.href);
-      if (test?.format !== testModelFormat || test.version !== 1 || test.id !== id) throw new Error(`Invalid test model for ${id}`);
+      const test = validateTestModel(await json<unknown>(entry.href), id);
+      if (test.ok !== entry.ok) {
+        throw new Error(`Test model ${id} verdict (${String(test.ok)}) does not match report.json (${String(entry.ok)})`);
+      }
       return test;
     },
     async loadSubject(side) {

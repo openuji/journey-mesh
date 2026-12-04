@@ -280,10 +280,12 @@ for (const phase of ["environment", "executor", "modality-selector"] as const) {
       : phase === "modality-selector"
         ? `{ id: "diagnostic-input-mode", async appliesTo(_operation, execution) { if (execution.runId !== "preflight") { ${publish} } return true; } }`
         : `{ name: "diagnostic-executor", createSession() { return { async start() { ${publish} }, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} }; } }`;
-    await writeFile(producer, `const topic = Object.freeze({ id: "test/functional-diagnostics" });
-      export const journeyMeshPlugin = { kind: "${phase}", parse: options => options,
+    await writeFile(producer, `const topic = Object.freeze({ id: "test/functional-diagnostics", parse: (v) => v });
+      export const journeyMeshPlugin = { kind: "${phase}",
+        ${phase === "executor" ? 'observationContract: { id: "fixture", parse: (v) => v },' : ""}
+        parse: options => options,
         create(_options, context) { return ${implementation}; } };`);
-    await writeFile(observer, `const topic = Object.freeze({ id: "test/functional-diagnostics" });
+    await writeFile(observer, `const topic = Object.freeze({ id: "test/functional-diagnostics", parse: (v) => v });
       export const journeyMeshPlugin = { kind: "runtime-observer", parse: options => options,
         create(_options, context) { let calls = 0; let aborted = false; let healthy = 0;
           return { start(source) {
@@ -317,7 +319,7 @@ for (const compensationFails of [false, true]) {
     (globalThis as Record<string, unknown>)[stateKey] = state;
     const producer = join(f.directory, "pending-executor.mjs");
     await writeFile(producer, `export const journeyMeshPlugin = {
-      kind: "executor", parse: options => options,
+      kind: "executor", observationContract: { id: "fixture", parse: (v) => v }, parse: options => options,
       create(_options, context) { return { name: "pending-resource", createSession({ context: execution }) {
         return { async start() {
           const state = globalThis.${stateKey};
@@ -348,7 +350,7 @@ for (const compensationFails of [false, true]) {
 test("hanging release diagnostics pause the cleanup window and never fail service cleanup", async () => {
   const f = await fixture();
   const observer = join(f.directory, "hanging-release-observer.mjs");
-  await writeFile(observer, `const topic = Object.freeze({ id: ${JSON.stringify(serviceLifecycle.id)} });
+  await writeFile(observer, `const topic = Object.freeze({ id: ${JSON.stringify(serviceLifecycle.id)}, parse: (v) => v });
 export const journeyMeshPlugin = {
   kind: "runtime-observer",
   parse: (options) => options,

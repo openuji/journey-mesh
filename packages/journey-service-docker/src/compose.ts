@@ -10,7 +10,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { contract, startedService, type ObservationPublisher, type StartedService } from "@openuji/journey-plugin";
+import { arrayOf, contract, knownFields, nonemptyString, plainObject, startedService, type ObservationPublisher, type StartedService } from "@openuji/journey-plugin";
 import { createJsonRecord, lineReader, readJsonRecord, removeOwnership, runOwnedProcess, writeJsonRecord } from "@openuji/journey-plugin/node";
 import { composeLifecycle, composeProgress, type ComposeResource } from "./observations.js";
 
@@ -24,7 +24,19 @@ export const executeComposeCommand: ComposeExecutor = (command, args, options) =
  * importing fixtures) take it as an input. Runtime connection metadata only, never provenance.
  */
 export type ComposeStack = Readonly<{ project: string; composeFiles: readonly string[]; envFile: string; services: readonly string[] }>;
-export const composeStackContract = contract<ComposeStack>("@openuji/docker-compose-stack/v1");
+const parseComposeFiles = arrayOf(nonemptyString, "ComposeStack.composeFiles");
+const parseComposeServices = arrayOf(nonemptyString, "ComposeStack.services");
+function parseComposeStack(value: unknown): ComposeStack {
+  const item = plainObject(value, "ComposeStack");
+  knownFields(item, ["project", "composeFiles", "envFile", "services"], "ComposeStack");
+  return Object.freeze({
+    project: nonemptyString(item.project, "ComposeStack.project"),
+    composeFiles: parseComposeFiles(item.composeFiles),
+    envFile: nonemptyString(item.envFile, "ComposeStack.envFile"),
+    services: parseComposeServices(item.services)
+  });
+}
+export const composeStackContract = contract<ComposeStack>("@openuji/docker-compose-stack/v1", parseComposeStack);
 
 /** `docker` arguments that address a stack's own Compose project; append the Compose command. */
 export function composeCommand(stack: Pick<ComposeStack, "project" | "envFile" | "composeFiles">): string[] {

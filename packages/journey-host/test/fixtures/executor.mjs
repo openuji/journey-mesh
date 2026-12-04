@@ -1,7 +1,10 @@
+import { contract, interfaceContract } from "@openuji/journey-plugin";
 import { appendFile } from "node:fs/promises";
 
+export const fixtureObservationContract = contract("fixture", interfaceContract("FixtureObserver", {}));
+
 export const journeyMeshPlugin = {
-  kind: "executor", observationContract: { id: "fixture" },
+  kind: "executor", observationContract: fixtureObservationContract,
   parse(options) { if (!options.name || !options.log) throw new Error("Fixture executor needs name and log"); return options; },
   validateOperations(options, context) {
     for (const operation of context.operations) if (options.unsupported === operation.segment) throw new Error("Unsupported fixture target");

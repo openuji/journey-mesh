@@ -6,12 +6,21 @@ import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMateri
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
 
 /**
- * A named compatibility contract between plugins. The host only compares `id`s;
- * the type parameter types what crosses the contract, so executors receive typed clients and observers.
+ * A named compatibility contract between plugins. Preflight checks `id` equality;
+ * runtime wiring invokes `parse()` to enforce the value or capability shape at the boundary.
  */
-export type Contract<T> = Readonly<{ id: string; readonly __type?: T }>;
-export function contract<T>(id: string): Contract<T> {
-  return Object.freeze({ id });
+export type Contract<T> = Readonly<{ id: string; parse(value: unknown): T }>;
+export function contract<T>(id: string, parse: (value: unknown) => T): Contract<T> {
+  if (typeof id !== "string" || !id.trim()) throw new Error("Contract id must be a nonempty string");
+  if (typeof parse !== "function") throw new Error(`Contract ${id} must provide a parse function`);
+  return Object.freeze({ id, parse });
+}
+export function assertContract(value: unknown, label: string): Contract<unknown> {
+  const item = value as Partial<Contract<unknown>> | null;
+  if (!item || typeof item !== "object" || typeof item.id !== "string" || !item.id.trim() || typeof item.parse !== "function") {
+    throw new Error(`${label} must be a valid Contract with a nonempty id and parse() function`);
+  }
+  return item as Contract<unknown>;
 }
 
 /** Configuration-only context. Parsing cannot write evidence or access runtime inputs. */

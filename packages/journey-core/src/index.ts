@@ -10,4 +10,5 @@ export interface JourneyPlan<
   readonly id: string;
   readonly operations: readonly TOperation[];
 }
+export * from "./json.js";
 export * from "./observations.js";

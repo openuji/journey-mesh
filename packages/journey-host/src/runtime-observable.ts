@@ -1,6 +1,6 @@
 import { immutableSnapshot } from "@openuji/journey-core";
 import { withDeadline, type JourneyDiagnosticDelivery, type FunctionalBudget } from "@openuji/journey-runner";
-import type { Contract, ObservationPublisher, RuntimeObservation, RuntimeObservationSource } from "@openuji/journey-plugin";
+import { assertContract, type Contract, type ObservationPublisher, type RuntimeObservation, type RuntimeObservationSource } from "@openuji/journey-plugin";
 
 export type RuntimeObservationFailure = Readonly<{ topic: string; source: string; observer: string; message: string }>;
 export type ScopedObservationSource = Readonly<{
@@ -19,12 +19,14 @@ export type RuntimeObservable = JourneyDiagnosticDelivery & Readonly<{
 
 type Subscription = Readonly<{
   topic: string;
-  deliver(event: RuntimeObservation<unknown>): Promise<void>;
+  parse: (value: unknown) => unknown;
+  deliver(event: RuntimeObservation<unknown>, publisherParse: (value: unknown) => unknown): Promise<void>;
   close(): void;
 }>;
 
 type SubscriptionInput = Readonly<{
   topic: string; name: string; timeoutMs: number; capped: boolean;
+  parse: (value: unknown) => unknown;
   observe: (event: RuntimeObservation<unknown>, signal: AbortSignal) => Promise<void> | void;
   remove(subscription: Subscription): void;
   report(failure: RuntimeObservationFailure): void;
@@ -42,16 +44,20 @@ function runtimeSubscription(input: SubscriptionInput): Subscription {
   const close = () => disable(new Error("Runtime observation subscription revoked"));
   const subscription: Subscription = Object.freeze({
     topic: input.topic,
+    parse: input.parse,
     close,
-    deliver(event) {
+    deliver(event, publisherParse) {
       if (!active) return Promise.resolve();
       // Best-effort concurrent events share the current delivery; callbacks never overlap.
       pending ??= Promise.resolve().then(() => {
         if (!active) return;
+        const delivered = input.parse === publisherParse
+          ? event
+          : immutableSnapshot({ ...event, value: input.parse(event.value) });
         const controller = new AbortController();
         delivery = controller;
         return withDeadline(
-          () => input.observe(event, controller.signal),
+          () => input.observe(delivered, controller.signal),
           { label: "Observation", timeoutMs: input.timeoutMs, signal: controller.signal }
         );
       }).catch((error: unknown) => {
@@ -105,9 +111,10 @@ export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservabl
     subscribe<T>(topic: Contract<T>, observe: (event: RuntimeObservation<T>, signal: AbortSignal) => Promise<void> | void,
       options: Readonly<{ name: string; timeoutMs?: number }>) {
       if (closed) throw new Error("Runtime observable is closed");
+      const validTopic = assertContract(topic, "Runtime observation topic");
       const requested = options.timeoutMs ?? maxDeliveryMs;
       if (!Number.isFinite(requested) || requested <= 0) throw new Error("Observation timeout must be positive");
-      const subscription = runtimeSubscription({ topic: topic.id, name: options.name, timeoutMs: Math.min(requested, maxDeliveryMs),
+      const subscription = runtimeSubscription({ topic: validTopic.id, parse: validTopic.parse, name: options.name, timeoutMs: Math.min(requested, maxDeliveryMs),
         capped: requested > maxDeliveryMs, observe: observe as SubscriptionInput["observe"],
         remove: (entry) => { subscriptions.delete(entry); }, report: (failure) => { failures.push(Object.freeze(failure)); } });
       subscriptions.add(subscription);
@@ -128,15 +135,23 @@ export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservabl
         publish<T>(topic: Contract<T>, value: T): Promise<void> {
           return outsideBudget(async () => {
             if (closed) return;
-            const listeners = [...subscriptions].filter((subscription) => subscription.topic === topic.id);
-            if (!listeners.length) return;
-            let event: RuntimeObservation<unknown>;
-            try { event = immutableSnapshot({ topic: topic.id, source: name, timestamp: new Date().toISOString(), value }); }
+            let validTopic: Contract<unknown>;
+            try { validTopic = assertContract(topic, "Runtime observation topic"); }
             catch (error) {
-              failures.push(Object.freeze({ topic: topic.id, source: name, observer: "publisher", message: `Invalid observation: ${String(error)}` }));
+              failures.push(Object.freeze({ topic: String((topic as { id?: unknown } | null)?.id ?? "unknown"), source: name, observer: "publisher", message: `Invalid observation topic: ${error instanceof Error ? error.message : String(error)}` }));
               return;
             }
-            await Promise.all(listeners.map((subscription) => subscription.deliver(event)));
+            const listeners = [...subscriptions].filter((subscription) => subscription.topic === validTopic.id);
+            if (!listeners.length) return;
+            let event: RuntimeObservation<unknown>;
+            try {
+              const parsed = validTopic.parse(value);
+              event = immutableSnapshot({ topic: validTopic.id, source: name, timestamp: new Date().toISOString(), value: parsed });
+            } catch (error) {
+              failures.push(Object.freeze({ topic: validTopic.id, source: name, observer: "publisher", message: `Invalid observation: ${error instanceof Error ? error.message : String(error)}` }));
+              return;
+            }
+            await Promise.all(listeners.map((subscription) => subscription.deliver(event, validTopic.parse)));
           });
         }
       });

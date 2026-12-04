@@ -6,3 +6,4 @@ export type * from "./types.js";
 export { reportModelFormat, testModelFormat } from "./types.js";
 export { jsonReader, loadReportModel } from "./load.js";
 export type { ByteReader, JsonReader, LoadedReport } from "./load.js";
+export { validateReportModel, validateTestModel } from "./validate.js";

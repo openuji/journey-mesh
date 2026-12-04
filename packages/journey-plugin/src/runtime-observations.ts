@@ -1,4 +1,5 @@
 import type { Immutable } from "@openuji/journey-core";
+import { knownFields, oneOf, plainObject } from "./contract-parsers.js";
 import { contract, type Contract } from "./plugins.js";
 
 export type RuntimeObservation<T> = Readonly<{ topic: string; source: string; timestamp: string; value: Immutable<T> }>;
@@ -23,7 +24,13 @@ export type RuntimeObservationSource = {
  * `failed` ends whichever of starting or releasing was under way.
  */
 export type ServiceLifecycleObservation = Readonly<{ phase: "starting" | "ready" | "failed" | "releasing" | "released" }>;
-export const serviceLifecycle = contract<ServiceLifecycleObservation>("@openuji/service-lifecycle/v1");
+const serviceLifecyclePhase = oneOf(["starting", "ready", "failed", "releasing", "released"] as const, "serviceLifecycle.phase");
+function parseServiceLifecycle(value: unknown): ServiceLifecycleObservation {
+  const record = plainObject(value, "serviceLifecycle");
+  knownFields(record, ["phase"], "serviceLifecycle");
+  return Object.freeze({ phase: serviceLifecyclePhase(record.phase) });
+}
+export const serviceLifecycle = contract<ServiceLifecycleObservation>("@openuji/service-lifecycle/v1", parseServiceLifecycle);
 
 /** Capture infrastructure evidence and report progress, independently of journey assessment and policy observers. */
 export type RuntimeObserver = {

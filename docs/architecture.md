@@ -207,8 +207,26 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   its publisher without waiting for uncooperative callbacks. Accepted evidence
   I/O belongs to the workspace's separate cleanup deadline; a storage-integrity
   failure prevents publication without rewriting computed test verdicts.
+- **Runtime-enforced plugin contracts and strict JSON snapshots.** Every
+  `Contract<T>` carries both a compatibility `id` and a runtime `parse()`
+  validator; preflight fails closed if any plugin exports a contract without
+  `parse()`. Service outputs (rejecting undeclared keys), service and executor
+  inputs, client and executor-observer instances, and runtime observation topics
+  are validated through `parse()` at runtime, and `journey-runner` validates the
+  `JourneyExecutorSession` protocol returned by `createSession()`. Every
+  persisted or cross-boundary data snapshot (`immutableSnapshot` / `jsonSnapshot`)
+  enforces the strict JSON-value domain: plain objects omit `undefined`-valued
+  own keys, and non-JSON values (`BigInt`, non-finite numbers, `undefined` in
+  arrays or at top level, `Map`, `Set`, `Date`, `RegExp`, typed arrays,
+  non-plain class instances, accessors, symbol keys, functions, and circular
+  references) are rejected.
 - **No secrets on disk.** Provenance and the run record carry no credentials,
-  and no runtime paths or connection metadata.
+  and no runtime paths or connection metadata. Subprocess failures keep raw
+  captured output on `OwnedProcessError.output` rather than `Error.message`.
+  The run-record publication boundary strips `stack` from persisted errors,
+  redacts host-known local roots and unambiguous credentials/URIs, bounds error
+  message length, and rejects provenance containing forbidden secret or
+  runtime-connection keys, credentials, or absolute local paths.
 
 ### Run record
 
@@ -235,9 +253,12 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - Every `href` is a relative path inside the run directory; readers reject
   references that escape it, including through symlinks. A run directory can be
   moved or published as is.
-- Readers validate format and version on both `run.json` and individual test
-  records, accepting only the current version and rejecting older, newer, or
-  mixed-version records without silent compatibility normalization.
+- Readers and writers validate format, version, structure, cross-references
+  (views, segments, operations, executions, measurements, and `test.ok === testPassed(test)`
+  plus `run.json` verdict agreement), and absence of persisted error stack traces
+  on both `run.json` and individual test records, accepting only the current
+  version and rejecting older, newer, or mixed-version records without silent
+  compatibility normalization.
 
 ### Reporting and rendering
 
@@ -248,8 +269,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   pairs executions by test and input mode ID unless pairings are given. Numeric
   deltas require the same metric identity, method, unit and aggregation.
 - Rendering reads the report model and evidence files, never run records.
-  Publication concerns (static sites, file-size limits, splitting) belong to the
-  app; run directories are never split.
+  `loadReportModel` validates `report/report.json` and test model structure,
+  relative `href`s, view cross-references, finite comparison deltas, and verdict
+  agreement at the load boundary. Publication concerns (static sites, file-size
+  limits, splitting) belong to the app; run directories are never split.
 
 ### Command-line contract
 

@@ -14,6 +14,7 @@ import type {
   JourneyExecutionContext,
   JourneyInputMode
 } from "./executors/contracts.js";
+import { assertExecutorSession } from "./executors/validate-session.js";
 import type { JourneyEnvironment } from "./environment/contracts.js";
 import { declaredEffectIds } from "./environment/effects.js";
 import { errorToJourneyRunError, type JourneyRunError } from "./errors.js";
@@ -320,7 +321,10 @@ async function executeSession(
 ): Promise<ExecutionBatch> {
   const { context, environment } = input;
   await resources.run("environment setup", () => environment?.setup?.(context, resources));
-  const session = input.executor.createSession({ context: sessionContext(context, resources), resources });
+  const session = assertExecutorSession(
+    input.executor.createSession({ context: sessionContext(context, resources), resources }),
+    input.executor.name
+  );
   // Registered before start, so a partially started session is closed too.
   resources.defer("Executor cleanup", () => session.close?.());
   await resources.run("executor startup", () => session.start());

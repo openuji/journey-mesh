@@ -11,6 +11,9 @@
   ],
   "references": [
     {
+      "path": "../journey-core/tsconfig.json"
+    },
+    {
       "path": "../journey-execution-model/tsconfig.json"
     },
     {

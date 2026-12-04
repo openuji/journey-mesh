@@ -1,7 +1,7 @@
 import { access, cp, mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { errorToJourneyRunError, type JourneyRunError } from "@openuji/journey-runner";
-import type { SuiteRun } from "@openuji/journey-run-record";
+import { RunRecordReferenceError, type SuiteRun } from "@openuji/journey-run-record";
 import { publishAtomically, readRunRecord, runDirectory, writeRunFiles } from "@openuji/journey-run-record/node";
 import { compareMeasurements, inferPairings, validatePairings } from "./comparison.js";
 import type { ReportConfig } from "./config.js";
@@ -36,7 +36,10 @@ export async function compareRuns(input: CompareRunsInput): Promise<ReportModel>
   for (const side of sides) {
     const path = resolve(input[side]);
     try { const directory = await runDirectory(path); loaded[side] = { path: directory, run: await readRunRecord(directory), errors: [] }; }
-    catch (error) { loaded[side] = { path, run: null, errors: [errorToJourneyRunError(error)] }; }
+    catch (error) {
+      if (error instanceof RunRecordReferenceError) throw error;
+      loaded[side] = { path, run: null, errors: [errorToJourneyRunError(error)] };
+    }
   }
   const runs = { baseline: loaded.baseline.run, candidate: loaded.candidate.run };
   const pairings = input.pairings ? validatePairings(input.pairings, runs) : inferPairings(runs.baseline, runs.candidate);

@@ -68,7 +68,7 @@ test("operation-aware executor parse() receives consistent scoped operations and
   await writeFile(pluginPath, `
 export const journeyMeshPlugin = {
   kind: "executor",
-  observationContract: { id: "fixture" },
+  observationContract: { id: "fixture", parse: (v) => v },
   parse(options, context) {
     globalThis.${counterKey}.parse++;
     const resolved = context.resolveOperation(options.target);

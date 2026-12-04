@@ -2,7 +2,7 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import { dirname, resolve } from "node:path";
 import { serviceFilesPrefix } from "@openuji/journey-run-record";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
-import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation } from "@openuji/journey-plugin";
+import { assertContract, plainObject, serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation } from "@openuji/journey-plugin";
 import { withAcquisitionScope, type ResourceOwner } from "@openuji/journey-runner";
 import { loadSuiteConfig, JourneyConfigError, type LoadedSuiteConfig } from "./config/load.js";
 import type { ServiceConfig } from "./config/schema.js";
@@ -87,10 +87,19 @@ export async function startServices(owner: ResourceOwner, entries: readonly Load
       },
       (started) => releaseWithBarrier(entry, started, owner, acquisition, states, dependents)
     );
+    const outputs = serviceOutputs(entry, service.lease);
     acquisition.started?.(service);
-    values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, service.lease) });
+    values = Object.freeze({ ...values, [entry.key]: outputs });
   }
   return values;
+}
+
+function assertLeaseHandle(key: string, lease: unknown): StartedService {
+  const item = lease as Partial<StartedService> | null;
+  if (!item || typeof item !== "object" || typeof item.release !== "function" || !item.outputs || typeof item.outputs !== "object" || Array.isArray(item.outputs)) {
+    throw new Error(`services.${key} did not return an acquisition handle`);
+  }
+  return item as StartedService;
 }
 
 /** Acquires a handle for `startServices`, which owns it before outputs are inspected. */
@@ -98,8 +107,9 @@ export async function startService(entry: LoadedService, loaded: LoadedSuiteConf
   await publishPhase(observations, "starting");
   let lease: StartedService;
   try {
-    const service = await entry.component.create({ inputs: resolveInputs(entry.definition.inputs, values) }, serviceContext(loaded, entry.key, artifacts, observations));
-    try { lease = await service.start({ signal }); } catch (error) { throw new Error(`services.${entry.key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
+    const inputs = resolveInputs(entry.component.plugin, entry.definition.inputs, values, `services.${entry.key}`);
+    const service = await entry.component.create({ inputs }, serviceContext(loaded, entry.key, artifacts, observations));
+    try { lease = assertLeaseHandle(entry.key, await service.start({ signal })); } catch (error) { throw new Error(`services.${entry.key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
   } catch (error) { await publishPhase(observations, "failed"); throw error; }
   await publishPhase(observations, "ready");
   return Object.freeze({ key: entry.key, lease, artifacts });
@@ -116,9 +126,23 @@ export async function releaseService(service: ActiveService, observations?: Obse
 }
 
 export function serviceOutputs(entry: LoadedService, lease: StartedService): Readonly<Record<string, unknown>> {
-  if (!lease || typeof lease.release !== "function" || !lease.outputs || typeof lease.outputs !== "object") throw new Error(`services.${entry.key} did not return an acquisition handle`);
-  for (const name of Object.keys(entry.component.plugin.outputs ?? {})) if (!Object.hasOwn(lease.outputs, name)) throw new Error(`services.${entry.key} did not produce output ${name}`);
-  return immutableSnapshot(lease.outputs);
+  const validLease = assertLeaseHandle(entry.key, lease);
+  const rawOutputs = plainObject(validLease.outputs, `services.${entry.key}.outputs`);
+  const declared = entry.component.plugin.outputs ?? {};
+  for (const name of Object.keys(rawOutputs)) {
+    if (!Object.hasOwn(declared, name)) throw new Error(`services.${entry.key} produced undeclared output ${name}`);
+  }
+  const parsed: Record<string, unknown> = {};
+  for (const [name, rawContract] of Object.entries(declared)) {
+    if (!Object.hasOwn(rawOutputs, name)) throw new Error(`services.${entry.key} did not produce output ${name}`);
+    const contract = assertContract(rawContract, `services.${entry.key}.outputs.${name}`);
+    try {
+      parsed[name] = contract.parse(rawOutputs[name]);
+    } catch (error) {
+      throw new Error(`services.${entry.key}.outputs.${name} (${contract.id}): ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+  }
+  return immutableSnapshot(parsed);
 }
 
 /** Pure dependency ordering. `keys` omitted selects every service. */

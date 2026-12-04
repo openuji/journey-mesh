@@ -13,9 +13,17 @@ export const suiteFilesPrefix = "files";
 /** Top-level names owned by the run record or by consumers deriving from it. */
 export const reservedNames = Object.freeze(["run.json", "files", "tests", "services", "report"]);
 
+/** Thrown when a run-record path reference is malformed or escapes the run directory. */
+export class RunRecordReferenceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RunRecordReferenceError";
+  }
+}
+
 /** Hrefs are relative paths below the run directory: no empty, `.` or `..` segments, no URL syntax. */
 export function validateHref(href: string): void {
   if (typeof href !== "string" || !href || /[\\:?#\u0000]/.test(href) || href.split("/").some((part) => !part || part === "." || part === "..")) {
-    throw new Error(`Invalid run record reference: ${String(href)}`);
+    throw new RunRecordReferenceError(`Invalid run record reference: ${String(href)}`);
   }
 }

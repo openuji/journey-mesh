@@ -2,9 +2,11 @@ import { access, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, stat, 
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { timeoutMs } from "@openuji/journey-plugin";
 import { createRunWorkspace, type RunWorkspace } from "./workspace.js";
-import { testRecordHref, validateHref } from "./paths.js";
+import { RunRecordReferenceError, testRecordHref, validateHref } from "./paths.js";
 import { loadSuiteRun, type RunReader } from "./read.js";
+import { sanitizeSuiteRun } from "./sanitize.js";
 import { runRecordFormat, runRecordVersion, type EvidenceFile, type RunRecord, type SuiteRun } from "./types.js";
+import { validateSuiteRun } from "./validate.js";
 
 export * from "./index.js";
 
@@ -30,7 +32,7 @@ export function runReader(directory: string): RunReader {
     validateHref(href);
     const base = await (root ??= realpath(directory));
     const source = await realpath(resolve(directory, href));
-    if (!inside(base, source)) throw new Error("Reference escapes the run directory");
+    if (!inside(base, source)) throw new RunRecordReferenceError("Reference escapes the run directory");
     return readFile(source);
   };
 }
@@ -144,9 +146,10 @@ async function writeJson(directory: string, href: string, value: unknown): Promi
 
 /** Write the records into `target` next to copies of the registered evidence in `source`. `run.json` is written last. */
 export async function writeRunFiles(target: string, run: SuiteRun, source: string): Promise<void> {
-  await copyEvidence([...run.files, ...run.tests.flatMap((test) => test.files)], source, target);
-  for (const test of run.tests) await writeJson(target, testRecordHref(test.id), test);
-  const { tests, ...summary } = run;
+  const publishable = validateSuiteRun(sanitizeSuiteRun(run));
+  await copyEvidence([...publishable.files, ...publishable.tests.flatMap((test) => test.files)], source, target);
+  for (const test of publishable.tests) await writeJson(target, testRecordHref(test.id), test);
+  const { tests, ...summary } = publishable;
   const record: RunRecord = { format: runRecordFormat, version: runRecordVersion, ...summary,
     tests: tests.map((test) => ({ id: test.id, ok: test.ok, href: testRecordHref(test.id) })) };
   await writeJson(target, "run.json", record);

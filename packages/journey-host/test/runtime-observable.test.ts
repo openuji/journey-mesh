@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contract } from "@openuji/journey-plugin";
+import { arrayOf, contract, plainObject } from "@openuji/journey-plugin";
 import { createRuntimeObservable } from "../src/runtime-observable.js";
 
-const topic = contract<{ values: string[] }>("test/runtime");
+const parseStrings = arrayOf((value, label) => {
+  if (typeof value !== "string") throw new Error(`${label} must be a string`);
+  return value;
+}, "values");
+const topic = contract<{ values: readonly string[] }>("test/runtime", (value) => {
+  const item = plainObject(value, "test/runtime");
+  return Object.freeze({ values: parseStrings(item.values) });
+});
 
 test("delivery is awaited, scoped, immutable, and independent of caller-owned values", async () => {
   const observable = createRuntimeObservable(1000);

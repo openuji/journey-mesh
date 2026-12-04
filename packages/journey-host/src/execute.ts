@@ -1,10 +1,11 @@
-import { isAbsolute, relative, resolve, sep } from "node:path";
-import { sourceIdentity } from "@openuji/journey-plugin";
+import { homedir, tmpdir } from "node:os";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { nonemptyString, oneOf, plainObject, sourceIdentity } from "@openuji/journey-plugin";
 import { releaseService, startService, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
-import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { assertPublishableProvenance, runRecordVersion, sanitizeSuiteRun, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
 import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type LateCompensationFailure, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
@@ -40,23 +41,56 @@ export type CollectObserverOutputsOptions = Readonly<{
   quarantine?: ObserverQuarantine;
 }>;
 
+const parseMeasurementStatus = oneOf(["available", "partial", "unavailable", "not-applicable"] as const, "measurement.status");
+
 function validateMeasurement(metric: JourneyObserverOutput["measurements"][number], keys: Set<string>, result: RunResult): void {
-  const key = JSON.stringify([metric.id, metric.scope.executionId]);
-  if (keys.has(key)) throw new Error(`Duplicate measurement ${metric.id}`);
+  const item = plainObject(metric, "measurement");
+  const id = nonemptyString(item.id, "measurement.id");
+  nonemptyString(item.label, "measurement.label");
+  nonemptyString(item.method, "measurement.method");
+  nonemptyString(item.unit, "measurement.unit");
+  nonemptyString(item.aggregation, "measurement.aggregation");
+  parseMeasurementStatus(item.status);
+  const scope = plainObject(item.scope, `measurement ${id}.scope`);
+  const executionId = nonemptyString(scope.executionId, `measurement ${id}.scope.executionId`);
+  const inputModeId = nonemptyString(scope.inputModeId, `measurement ${id}.scope.inputModeId`);
+  if (!Array.isArray(scope.operationIds) || scope.operationIds.some((op) => typeof op !== "string" || !op.trim())) {
+    throw new Error(`Measurement ${id} scope.operationIds must be nonempty strings`);
+  }
+  const key = JSON.stringify([id, executionId]);
+  if (keys.has(key)) throw new Error(`Duplicate measurement ${id}`);
   keys.add(key);
-  const matched = metric.scope.runId === result.runId
-    && result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.inputModeId === metric.scope.inputModeId);
-  if (!matched) throw new Error(`Measurement ${metric.id} does not match the execution`);
-  if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
+  const matched = scope.runId === result.runId
+    && result.executions.some((execution) => execution.executionId === executionId && execution.inputModeId === inputModeId);
+  if (!matched) throw new Error(`Measurement ${id} does not match the execution`);
+  const value = item.value;
+  if (typeof value === "number" && !Number.isFinite(value)) throw new Error("Measurements must be finite");
+  if (value !== null && typeof value !== "boolean" && typeof value !== "string" && typeof value !== "number") {
+    throw new Error("Measurements must be finite numbers, booleans, strings, or null");
+  }
+}
+
+function validateObserverErrorEntry(error: unknown, observerId: string): void {
+  const entry = plainObject(error, `observer ${observerId} error`);
+  if (typeof entry.name !== "string" || typeof entry.message !== "string") {
+    throw new Error("Invalid observer error entry");
+  }
+}
+
+function hasObserverOutputShape(value: unknown): value is JourneyObserverOutput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const item = value as Record<string, unknown>;
+  return typeof item.id === "string" && item.id.trim().length > 0
+    && typeof item.kind === "string" && item.kind.trim().length > 0
+    && Array.isArray(item.measurements) && Array.isArray(item.errors);
 }
 
 function validateObserverOutput(output: JourneyObserverOutput, seenIds: ReadonlySet<string>, result: RunResult): JourneyObserverOutput {
-  if (!output || typeof output.id !== "string" || typeof output.kind !== "string" || !Array.isArray(output.measurements) || !Array.isArray(output.errors)) {
-    throw new Error("Invalid observer output");
-  }
+  if (!hasObserverOutputShape(output)) throw new Error("Invalid observer output");
   if (seenIds.has(output.id)) throw new Error(`Duplicate observer output ${output.id}`);
   const keys = new Set<string>();
   for (const metric of output.measurements) validateMeasurement(metric, keys, result);
+  for (const error of output.errors) validateObserverErrorEntry(error, output.id);
   return immutableSnapshot({ id: output.id, kind: output.kind, measurements: output.measurements, evidence: output.evidence, errors: output.errors });
 }
 
@@ -86,7 +120,7 @@ export async function collectObserverOutputs(
         signal?.throwIfAborted();
         return component.output({ result });
       }, { label, timeoutMs });
-      const validated = validateObserverOutput(immutableSnapshot(raw), seenIds, result);
+      const validated = validateObserverOutput(raw, seenIds, result);
       seenIds.add(validated.id);
       outputs.push(validated);
     } catch (error) { errors.push(errorToJourneyRunError(error)); }
@@ -157,10 +191,13 @@ async function runSuiteInWorkspace(
   prepared: PreparedSuite,
   workDir: string,
   workspace: RunWorkspace,
+  outputDir: string,
   options: ExecuteOptions,
   onLateCompensationError: LateCompensationHandler
 ): Promise<SuiteRun> {
   const startedAt = new Date().toISOString();
+  const redactPaths = [dirname(prepared.loaded.path), workDir, resolve(outputDir), homedir(), tmpdir()];
+  const sanitizeOptions = { redactPaths };
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
   const attempts: JourneyArtifactStore[] = [];
@@ -189,7 +226,9 @@ async function runSuiteInWorkspace(
         },
         release: (service) => releaseService(service, publisher(service.key)),
         started(service) {
-          if (service.lease.provenance !== undefined) provenance.set(service.key, immutableSnapshot(service.lease.provenance));
+          if (service.lease.provenance !== undefined) {
+            provenance.set(service.key, assertPublishableProvenance(service.lease.provenance, `services.${service.key}.provenance`, sanitizeOptions));
+          }
         }
       });
       if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
@@ -217,10 +256,10 @@ async function runSuiteInWorkspace(
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];
   if (options.signal?.aborted) errors.push(errorToJourneyRunError(options.signal.reason ?? new Error("Suite cancelled")));
   const ok = !errors.length && !options.signal?.aborted && tests.length === prepared.tests.length && tests.every((test) => test.ok);
-  return immutableSnapshot({
+  return sanitizeSuiteRun({
     ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}), ok,
     startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests: finalizedTests
-  });
+  }, sanitizeOptions);
 }
 
 function assertOutputExcludesConfig(outputDir: string, configPath: string): void {
@@ -244,5 +283,5 @@ export async function executeSuite(prepared: PreparedSuite, options: ExecuteOpti
   const onLateCompensationError: LateCompensationHandler = (failure) => {
     onCleanupError(new Error(`Late compensation failed for ${failure.label}: ${failure.error.message}`));
   };
-  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options, onLateCompensationError), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
+  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, outputDir, options, onLateCompensationError), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
 }

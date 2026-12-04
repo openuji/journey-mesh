@@ -1,5 +1,5 @@
 import { immutableSnapshot } from "@openuji/journey-core";
-import type { Contract, InputDeclarations, ResolvedInputs } from "@openuji/journey-plugin";
+import { assertContract, type Contract, type InputDeclarations, type ResolvedInputs } from "@openuji/journey-plugin";
 import type { ServiceOutputRef } from "./config/schema.js";
 
 export type ServiceValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -9,18 +9,33 @@ export type ServiceContracts = Readonly<Record<string, Readonly<Record<string, C
 export function validateInputs(plugin: InputDeclarations, refs: Readonly<Record<string, ServiceOutputRef>>, contracts: ServiceContracts, label: string): void {
   for (const name of Object.keys(plugin.inputs ?? {})) if (!Object.hasOwn(refs, name)) throw new Error(`${label}.inputs.${name} is required`);
   for (const [name, ref] of Object.entries(refs)) {
-    const expected = plugin.inputs?.[name] ?? plugin.optionalInputs?.[name];
-    if (!expected) throw new Error(`${label}.inputs.${name} is not an input of this plugin`);
-    const provided = contracts[ref.service]?.[ref.output];
-    if (!provided || expected.id !== provided.id) throw new Error(`Invalid or incompatible ${label.startsWith("executors.") ? "executor" : "service"} input ${label}.inputs.${name}`);
+    const rawExpected = plugin.inputs?.[name] ?? plugin.optionalInputs?.[name];
+    if (!rawExpected) throw new Error(`${label}.inputs.${name} is not an input of this plugin`);
+    const expected = assertContract(rawExpected, `${label}.inputs.${name}`);
+    const rawProvided = contracts[ref.service]?.[ref.output];
+    if (!rawProvided) throw new Error(`Invalid or incompatible ${label.startsWith("executors.") ? "executor" : "service"} input ${label}.inputs.${name}`);
+    const provided = assertContract(rawProvided, `services.${ref.service}.outputs.${ref.output}`);
+    if (expected.id !== provided.id) throw new Error(`Invalid or incompatible ${label.startsWith("executors.") ? "executor" : "service"} input ${label}.inputs.${name}`);
   }
 }
 
-/** No binding, lookup accessor, registry update, or captured phase-dependent state. */
-export function resolveInputs(refs: Readonly<Record<string, ServiceOutputRef>>, values: ServiceValues): ResolvedInputs {
-  return immutableSnapshot(Object.fromEntries(Object.entries(refs).map(([name, ref]) => {
+/** Resolve and validate every bound input against the consumer's declared Contract.parse(). */
+export function resolveInputs(
+  plugin: InputDeclarations,
+  refs: Readonly<Record<string, ServiceOutputRef>>,
+  values: ServiceValues,
+  label = "component"
+): ResolvedInputs {
+  const resolved: Record<string, unknown> = {};
+  for (const [name, ref] of Object.entries(refs)) {
     const outputs = values[ref.service];
     if (!outputs || !Object.hasOwn(outputs, ref.output)) throw new Error(`Missing service output ${ref.service}.${ref.output}`);
-    return [name, outputs[ref.output]];
-  })));
+    const expected = assertContract(plugin.inputs?.[name] ?? plugin.optionalInputs?.[name], `${label}.inputs.${name}`);
+    try {
+      resolved[name] = expected.parse(outputs[ref.output]);
+    } catch (error) {
+      throw new Error(`Invalid ${label}.inputs.${name} (${expected.id}): ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+  }
+  return immutableSnapshot(resolved);
 }

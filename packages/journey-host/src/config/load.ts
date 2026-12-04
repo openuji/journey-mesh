@@ -23,7 +23,7 @@ export async function loadSuiteConfig(path: string, environment: Record<string, 
     const tests = document.get("tests", true);
     const testOrder = isMap(tests) ? tests.items.map((pair) => requiredString(isScalar(pair.key) ? pair.key.value : undefined, "test ID")) : [];
     const config = immutableSnapshot(parseSuiteConfig(raw, testOrder));
-    const env = readEnvFiles ? await readEnvironment(config.envFiles, dirname(absolutePath), environment) : immutableSnapshot(environment);
+    const env = readEnvFiles ? await readEnvironment(config.envFiles, dirname(absolutePath), environment) : immutableSnapshot({ ...environment });
     return Object.freeze({ config, path: absolutePath, env });
   } catch (error) {
     if (error instanceof JourneyConfigError) throw error;

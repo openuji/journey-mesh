@@ -3,10 +3,17 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 
-import { contract } from "@openuji/journey-plugin";
+import { contract, interfaceContract } from "@openuji/journey-plugin";
 
 /** Executors and clients that both declare this contract can be combined. */
-export const webClientContract = contract<WebJourneyClient>("@openuji/journey-platform-web/client/v1");
+export const webClientContract = contract<WebJourneyClient>(
+  "@openuji/journey-platform-web/client/v1",
+  interfaceContract<WebJourneyClient>("WebJourneyClient", {
+    requiredStrings: ["name"],
+    optionalStrings: ["version"],
+    requiredMethods: ["resolveEntry", "resolveTransitionValue"]
+  })
+);
 
 export type WebEntryTarget = Readonly<{
   kind: "url";
