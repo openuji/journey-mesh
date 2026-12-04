@@ -1,0 +1,1704 @@
+{
+  "executor": {
+    "journey": {
+      "ok": true,
+      "outcomes": [
+        [
+          "mode-01",
+          "passed"
+        ]
+      ],
+      "errors": [],
+      "observerErrors": [],
+      "disposition": "released",
+      "calls": [
+        "prepare",
+        "open {\"hostname\":\"127.0.0.1\",\"port\":4799,\"path\":\"/\",\"capabilities\":{\"appium:noSign\":true,\"appium:udid\":\"device-1\",\"appium:app\":\"/application.apk\",\"appium:appPackage\":\"test.application\",\"appium:appActivity\":\"test.Activity\",\"appium:noReset\":false,\"appium:fullReset\":true,\"appium:autoGrantPermissions\":true,\"appium:language\":\"en\",\"appium:locale\":\"US\",\"appium:newCommandTimeout\":180}}",
+        "verify device-1",
+        "terminate com.android.chrome 5000",
+        "clear com.android.chrome",
+        "activate test.application",
+        "find //*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
+        "tap prompt",
+        "find //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+        "source",
+        "find //*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
+        "find //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+        "source",
+        "type target alice",
+        "find //*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
+        "find //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+        "source",
+        "tap target",
+        "close"
+      ],
+      "events": [
+        {
+          "hook": "onExecutionStarted",
+          "runId": "run",
+          "executionId": "mode-01",
+          "inputModeId": "mode"
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "state-asserted",
+          "operation": "state",
+          "targets": [
+            "target"
+          ],
+          "expectedMatchCount": 1,
+          "source": "<hierarchy/>",
+          "mutation": "Observers cannot invoke mutating Appium method tap"
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "transition-ready",
+          "operation": "typed",
+          "targets": [
+            "target"
+          ],
+          "expectedMatchCount": 1,
+          "modality": "urn:openuji:input-modality:keyboard-text-entry",
+          "source": "<hierarchy/>",
+          "mutation": "Observers cannot invoke mutating Appium method tap"
+        },
+        {
+          "hook": "onAction",
+          "action": {
+            "id": "mode-01/action/0",
+            "runId": "run",
+            "executionId": "mode-01",
+            "inputModeId": "mode",
+            "operationId": "typed",
+            "modalityId": "urn:openuji:input-modality:keyboard-text-entry",
+            "command": "type",
+            "unit": "adapter-command",
+            "status": "attempted"
+          }
+        },
+        {
+          "hook": "onAction",
+          "action": {
+            "id": "mode-01/action/0",
+            "runId": "run",
+            "executionId": "mode-01",
+            "inputModeId": "mode",
+            "operationId": "typed",
+            "modalityId": "urn:openuji:input-modality:keyboard-text-entry",
+            "command": "type",
+            "unit": "adapter-command",
+            "status": "completed",
+            "gesture": "type"
+          }
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "transition-ready",
+          "operation": "tapped",
+          "targets": [
+            "target"
+          ],
+          "expectedMatchCount": 1,
+          "modality": "urn:openuji:input:touch-tap",
+          "source": "<hierarchy/>",
+          "mutation": "Observers cannot invoke mutating Appium method tap"
+        },
+        {
+          "hook": "onAction",
+          "action": {
+            "id": "mode-01/action/1",
+            "runId": "run",
+            "executionId": "mode-01",
+            "inputModeId": "mode",
+            "operationId": "tapped",
+            "modalityId": "urn:openuji:input:touch-tap",
+            "command": "tap",
+            "unit": "adapter-command",
+            "status": "attempted"
+          }
+        },
+        {
+          "hook": "onAction",
+          "action": {
+            "id": "mode-01/action/1",
+            "runId": "run",
+            "executionId": "mode-01",
+            "inputModeId": "mode",
+            "operationId": "tapped",
+            "modalityId": "urn:openuji:input:touch-tap",
+            "command": "tap",
+            "unit": "adapter-command",
+            "status": "completed",
+            "gesture": "tap"
+          }
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "transition-completed",
+          "operation": "pass-through"
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "control-flow-recorded",
+          "operation": "flow"
+        }
+      ]
+    },
+    "deepLink": {
+      "ok": true,
+      "outcomes": [
+        [
+          "mode-01",
+          "passed"
+        ]
+      ],
+      "errors": [],
+      "observerErrors": [],
+      "disposition": "released",
+      "calls": [
+        "prepare",
+        "open {\"hostname\":\"127.0.0.1\",\"port\":4799,\"path\":\"/\",\"capabilities\":{\"appium:noSign\":true,\"appium:udid\":\"device-1\",\"appium:app\":\"/application.apk\",\"appium:appPackage\":\"test.application\",\"appium:appActivity\":\"test.Activity\",\"appium:noReset\":false,\"appium:fullReset\":true,\"appium:autoGrantPermissions\":true,\"appium:language\":\"en\",\"appium:locale\":\"US\",\"appium:newCommandTimeout\":180}}",
+        "verify device-1",
+        "terminate com.android.chrome 5000",
+        "clear com.android.chrome",
+        "deep-link app://open test.application",
+        "find //*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
+        "tap prompt",
+        "find //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+        "source",
+        "close"
+      ],
+      "events": [
+        {
+          "hook": "onExecutionStarted",
+          "runId": "run",
+          "executionId": "mode-01",
+          "inputModeId": "mode"
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "state-asserted",
+          "operation": "state",
+          "targets": [
+            "target"
+          ],
+          "expectedMatchCount": 1,
+          "source": "<hierarchy/>",
+          "mutation": "Observers cannot invoke mutating Appium method tap"
+        }
+      ]
+    },
+    "failedTap": {
+      "ok": false,
+      "outcomes": [
+        [
+          "mode-01",
+          "failed"
+        ]
+      ],
+      "errors": [
+        {
+          "name": "stale element reference",
+          "message": "Modeled target is stale"
+        }
+      ],
+      "observerErrors": [],
+      "disposition": "released",
+      "calls": [
+        "prepare",
+        "open {\"hostname\":\"127.0.0.1\",\"port\":4799,\"path\":\"/\",\"capabilities\":{\"appium:noSign\":true,\"appium:udid\":\"device-1\",\"appium:app\":\"/application.apk\",\"appium:appPackage\":\"test.application\",\"appium:appActivity\":\"test.Activity\",\"appium:noReset\":false,\"appium:fullReset\":true,\"appium:autoGrantPermissions\":true,\"appium:language\":\"en\",\"appium:locale\":\"US\",\"appium:newCommandTimeout\":180}}",
+        "verify device-1",
+        "terminate com.android.chrome 5000",
+        "clear com.android.chrome",
+        "activate test.application",
+        "find //*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
+        "tap prompt",
+        "find //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+        "source",
+        "tap target",
+        "close"
+      ],
+      "events": [
+        {
+          "hook": "onExecutionStarted",
+          "runId": "run",
+          "executionId": "mode-01",
+          "inputModeId": "mode"
+        },
+        {
+          "hook": "observeOperation",
+          "stage": "transition-ready",
+          "operation": "tapped",
+          "targets": [
+            "target"
+          ],
+          "expectedMatchCount": 1,
+          "modality": "urn:openuji:input:touch-tap",
+          "source": "<hierarchy/>",
+          "mutation": "Observers cannot invoke mutating Appium method tap"
+        },
+        {
+          "hook": "onAction",
+          "action": {
+            "id": "mode-01/action/0",
+            "runId": "run",
+            "executionId": "mode-01",
+            "inputModeId": "mode",
+            "operationId": "tapped",
+            "modalityId": "urn:openuji:input:touch-tap",
+            "command": "tap",
+            "unit": "adapter-command",
+            "status": "attempted"
+          }
+        },
+        {
+          "hook": "onAction",
+          "action": {
+            "id": "mode-01/action/0",
+            "runId": "run",
+            "executionId": "mode-01",
+            "inputModeId": "mode",
+            "operationId": "tapped",
+            "modalityId": "urn:openuji:input:touch-tap",
+            "command": "tap",
+            "unit": "adapter-command",
+            "status": "failed",
+            "gesture": "tap",
+            "error": {
+              "name": "stale element reference",
+              "message": "Modeled target is stale"
+            }
+          }
+        }
+      ]
+    },
+    "locatorTimeout": {
+      "ok": false,
+      "outcomes": [
+        [
+          "mode-01",
+          "failed"
+        ]
+      ],
+      "errors": [
+        {
+          "name": "Error",
+          "message": "Native locator expected 1 matches, found 0: //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']"
+        }
+      ],
+      "observerErrors": [],
+      "disposition": "released",
+      "calls": [
+        "prepare",
+        "open {\"hostname\":\"127.0.0.1\",\"port\":4799,\"path\":\"/\",\"capabilities\":{\"appium:noSign\":true,\"appium:udid\":\"device-1\",\"appium:app\":\"/application.apk\",\"appium:appPackage\":\"test.application\",\"appium:appActivity\":\"test.Activity\",\"appium:noReset\":false,\"appium:fullReset\":true,\"appium:autoGrantPermissions\":true,\"appium:language\":\"en\",\"appium:locale\":\"US\",\"appium:newCommandTimeout\":180}}",
+        "verify device-1",
+        "terminate com.android.chrome 5000",
+        "clear com.android.chrome",
+        "activate test.application",
+        "find //*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
+        "tap prompt",
+        "find //*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+        "close"
+      ],
+      "events": [
+        {
+          "hook": "onExecutionStarted",
+          "runId": "run",
+          "executionId": "mode-01",
+          "inputModeId": "mode"
+        }
+      ]
+    },
+    "touchMaterialization": {
+      "ok": false,
+      "outcomes": [
+        [
+          "mode-01",
+          "failed"
+        ]
+      ],
+      "errors": [
+        {
+          "name": "Error",
+          "message": "Transition refresh: Appium does not perform urn:openuji:input:touch yet"
+        }
+      ],
+      "observerErrors": [],
+      "disposition": "released",
+      "calls": [],
+      "events": []
+    },
+    "describe": {
+      "state": "accepted",
+      "typed": "accepted",
+      "tapped": "accepted",
+      "passThrough": "accepted",
+      "flow": "accepted",
+      "refreshed": "Transition refresh: Appium does not perform urn:openuji:input:touch yet",
+      "unknownTouchpoint": "No Appium device for touchpoint unknown",
+      "negativeCount": "Invalid native match count -1",
+      "touchOnly": "Transition touch-only: Appium does not perform urn:openuji:input:touch yet",
+      "tapMaterialization": "Transition typed: Appium does not perform TransitionMaterialization urn:material:tap (urn:openuji:input:touch-tap) yet",
+      "startLocator": "Transition refresh: Appium does not perform urn:openuji:input:touch yet",
+      "shortcutStep": "Transition refresh: Appium does not perform urn:openuji:input:touch yet",
+      "unsupportedMove": "Transition refresh: Appium does not perform urn:openuji:input:touch yet"
+    },
+    "session": {
+      "outcomes": [
+        "Appium execution is not started",
+        "Appium device device-1 is already allocated to another actor/touchpoint session",
+        "No Appium device for touchpoint unknown"
+      ],
+      "opened": 1,
+      "closed": 1
+    },
+    "construction": {
+      "noDevices": "Appium requires at least one device",
+      "noUdid": "Appium device for touchpoint has no UDID",
+      "sharedDevice": "Each touchpoint needs its own Appium device",
+      "missingIdentity": "Appium requires package and activity configuration",
+      "missingArtifact": "Appium requires an APK"
+    }
+  },
+  "queries": {
+    "locators": {
+      "named": "//*[(@class='android.widget.EditText') and (@content-desc='Account' or @text='Account') and @displayed='true']",
+      "quoted": "//*[(@content-desc=concat('It', \"'\", 's \"quoted\"') or @text=concat('It', \"'\", 's \"quoted\"')) and @displayed='true']",
+      "scoped": "//*[(@class='android.widget.Button' or @class='android.widget.ImageButton') and (@content-desc='Share' or @text='Share') and ancestor::*[(@class='androidx.recyclerview.widget.RecyclerView' or @class='android.widget.ListView') and ancestor::*[(@content-desc='Report' or @text='Report') and ancestor::*[(@class='androidx.recyclerview.widget.RecyclerView' or @class='android.widget.ListView')]]] and @displayed='true']",
+      "booleans": "//*[(@class='android.widget.CheckBox') and @enabled='true' and @displayed='true']",
+      "nonBoolean": "error: Appium requires a boolean value for enabled",
+      "unsupportedFeature": "error: Appium does not support AccessibleFeature bogus",
+      "unsupportedRole": "error: Appium does not support role slider on unsupported-role",
+      "androidRole": "//*[(@class='android.view.ViewGroup') and @displayed='true']",
+      "iosRole": "error: Appium does not support role row on ios-role",
+      "description": "error: Appium does not support accessibleDescription on description",
+      "unconstrained": "error: AccessibleLocator unconstrained has no executable native constraints"
+    },
+    "bindings": {
+      "union": "//*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and ((@class='android.widget.CheckBox') and @enabled='true') and @displayed='true'] | //*[((@content-desc=concat('It', \"'\", 's \"quoted\"') or @text=concat('It', \"'\", 's \"quoted\"'))) and @displayed='true']",
+      "none": "error: Expected at least one native ObservationBinding",
+      "noLocators": "error: ObservationBinding empty must define a locator",
+      "unboundResolver": "//*[((@class='android.widget.EditText') and (@content-desc='Account' or @text='Account')) and @displayed='true']",
+      "boundResolver": "error: Appium does not support SurfaceInstanceResolver resolver"
+    }
+  },
+  "plugin": {
+    "parsed": {
+      "pinned": {
+        "value": {
+          "application": {
+            "package": "com.example",
+            "activity": "Main",
+            "source": {
+              "kind": "pinned",
+              "url": "https://example.test/app.apk",
+              "sha256": "abc",
+              "apk": "<dir>/.android/app.apk"
+            }
+          },
+          "devices": {
+            "touchpoint": {
+              "udid": "emulator-5554",
+              "capabilities": {
+                "appium:x": 1
+              }
+            }
+          },
+          "endpoint": "http://127.0.0.1:4723/",
+          "assertionTimeoutMs": 60000,
+          "pollIntervalMs": 200
+        }
+      },
+      "artifactOption": {
+        "value": {
+          "application": {
+            "package": "com.example",
+            "activity": "Main",
+            "source": {
+              "kind": "pinned",
+              "url": "https://example.test/app.apk",
+              "sha256": "abc",
+              "apk": "<dir>/abs/app.apk"
+            }
+          },
+          "devices": {
+            "touchpoint": {
+              "udid": "emulator-5554",
+              "capabilities": {
+                "appium:x": 1
+              }
+            }
+          },
+          "endpoint": "http://127.0.0.1:4723/",
+          "assertionTimeoutMs": 60000,
+          "pollIntervalMs": 200
+        }
+      },
+      "tuned": {
+        "value": {
+          "application": {
+            "package": "com.example",
+            "activity": "Main",
+            "source": {
+              "kind": "pinned",
+              "url": "https://example.test/app.apk",
+              "sha256": "abc",
+              "apk": "<dir>/.android/app.apk"
+            }
+          },
+          "devices": {
+            "touchpoint": {
+              "udid": "emulator-5554",
+              "capabilities": {
+                "appium:x": 1
+              }
+            }
+          },
+          "endpoint": "https://appium.example:8443/wd/hub",
+          "assertionTimeoutMs": 5000,
+          "pollIntervalMs": 50
+        }
+      },
+      "replacedByInputs": {
+        "value": {
+          "application": {
+            "package": "com.example",
+            "activity": "Main",
+            "source": {
+              "kind": "input"
+            }
+          },
+          "devices": {
+            "touchpoint": {
+              "device": "alice",
+              "capabilities": {}
+            }
+          },
+          "assertionTimeoutMs": 60000,
+          "pollIntervalMs": 200
+        }
+      },
+      "unknownOption": {
+        "error": "Unknown option bogus"
+      },
+      "unknownApplicationKey": {
+        "error": "Unknown option extra"
+      },
+      "artifactConflictsWithInput": {
+        "error": "application.sha256 conflicts with the application input"
+      },
+      "endpointConflictsWithServer": {
+        "error": "endpoint conflicts with the server input"
+      },
+      "deviceWithoutDevicesInput": {
+        "error": "device touchpoint.device requires the devices input"
+      },
+      "udidAndDevice": {
+        "error": "device touchpoint needs exactly one of udid or device"
+      },
+      "nonHttpEndpoint": {
+        "error": "Appium endpoint must be an HTTP(S) URL without credentials, query or fragment"
+      },
+      "credentialedEndpoint": {
+        "error": "Appium endpoint must be an HTTP(S) URL without credentials, query or fragment"
+      },
+      "missingTouchpoint": {
+        "error": "Missing device for touchpoint other"
+      },
+      "missingIdentity": {
+        "error": "application.package must be a nonempty string"
+      }
+    },
+    "validateWithoutClient": {
+      "error": "Appium requires a client"
+    },
+    "created": {
+      "withInputs": {
+        "value": "@openuji/journey-executor-appium"
+      },
+      "withoutClient": {
+        "error": "Appium requires a client"
+      },
+      "otherApplication": {
+        "error": "The application input is com.other, not com.example"
+      },
+      "missingApplication": {
+        "error": "Missing application input"
+      },
+      "missingPoolDevice": {
+        "error": "The devices input has no device alice for touchpoint"
+      },
+      "remoteServer": {
+        "error": "Built APK verification requires local Appium and the managed devices input"
+      }
+    }
+  },
+  "server": {
+    "lifecycle": {
+      "sequence": {
+        "start": {
+          "value": {
+            "pid": 222,
+            "port": 4723,
+            "url": "http://127.0.0.1:4723/",
+            "logPath": "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log",
+            "appiumHome": "<root>/lifecycle/.tmp/appium-3.9.0-8.7.3",
+            "owned": true
+          },
+          "calls": [
+            {
+              "capture": [
+                "<root>/sdk/platform-tools/adb",
+                "-s",
+                "emulator-5554",
+                "get-state"
+              ],
+              "options": {
+                "optional": true
+              }
+            },
+            {
+              "portAvailable": 4723
+            },
+            {
+              "capture": [
+                "<node>",
+                "<appium>",
+                "driver",
+                "list",
+                "--installed",
+                "--json"
+              ],
+              "options": {
+                "timeout": 60000
+              }
+            },
+            {
+              "foreground": [
+                "<node>",
+                "<appium>",
+                "driver",
+                "install",
+                "--source=local",
+                "<driver>"
+              ]
+            },
+            {
+              "background": [
+                "<node>",
+                "<appium>",
+                "--address",
+                "127.0.0.1",
+                "--port",
+                "4723",
+                "--log-level",
+                "warn:debug",
+                "--log",
+                "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log"
+              ],
+              "env": {
+                "ANDROID_HOME": "<root>/sdk",
+                "KEPT": "kept",
+                "ANDROID_SDK_ROOT": "<root>/sdk",
+                "APPIUM_HOME": "<root>/lifecycle/.tmp/appium-3.9.0-8.7.3"
+              },
+              "cwd": "<root>/lifecycle",
+              "logPath": "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log"
+            },
+            {
+              "ready": "http://127.0.0.1:4723/"
+            }
+          ],
+          "logs": [
+            "[appium:up] Ready: http://127.0.0.1:4723/; log: <root>/lifecycle/.tmp/appium-runtime/appium-<time>.log"
+          ],
+          "state": {
+            "pid": 222,
+            "port": 4723,
+            "url": "http://127.0.0.1:4723/",
+            "logPath": "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log",
+            "appiumHome": "<root>/lifecycle/.tmp/appium-3.9.0-8.7.3"
+          }
+        },
+        "reuse": {
+          "value": {
+            "pid": 222,
+            "port": 4723,
+            "url": "http://127.0.0.1:4723/",
+            "logPath": "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log",
+            "appiumHome": "<root>/lifecycle/.tmp/appium-3.9.0-8.7.3",
+            "owned": false
+          },
+          "calls": [
+            {
+              "capture": [
+                "<root>/sdk/platform-tools/adb",
+                "-s",
+                "emulator-5554",
+                "get-state"
+              ],
+              "options": {
+                "optional": true
+              }
+            },
+            {
+              "ready": "http://127.0.0.1:4723/"
+            }
+          ],
+          "logs": [
+            "[appium:up] Reuse http://127.0.0.1:4723/ (pid 222)"
+          ],
+          "state": {
+            "pid": 222,
+            "port": 4723,
+            "url": "http://127.0.0.1:4723/",
+            "logPath": "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log",
+            "appiumHome": "<root>/lifecycle/.tmp/appium-3.9.0-8.7.3"
+          }
+        },
+        "otherPort": {
+          "error": "Recorded Appium port differs from configuration",
+          "calls": [
+            {
+              "capture": [
+                "<root>/sdk/platform-tools/adb",
+                "-s",
+                "emulator-5554",
+                "get-state"
+              ],
+              "options": {
+                "optional": true
+              }
+            },
+            {
+              "ready": "http://127.0.0.1:4723/"
+            }
+          ],
+          "logs": [
+            "[appium:up] Reuse http://127.0.0.1:4723/ (pid 222)"
+          ],
+          "state": {
+            "pid": 222,
+            "port": 4723,
+            "url": "http://127.0.0.1:4723/",
+            "logPath": "<root>/lifecycle/.tmp/appium-runtime/appium-<time>.log",
+            "appiumHome": "<root>/lifecycle/.tmp/appium-3.9.0-8.7.3"
+          }
+        },
+        "stop": {
+          "value": null,
+          "calls": [
+            {
+              "capture": [
+                "ps",
+                "-p",
+                "222",
+                "-o",
+                "command="
+              ],
+              "options": {
+                "optional": true
+              }
+            },
+            {
+              "signal": [
+                222,
+                "SIGTERM"
+              ]
+            }
+          ],
+          "logs": [
+            "[appium:down] Stop http://127.0.0.1:4723/ (pid 222)"
+          ],
+          "state": null
+        },
+        "stopAgain": {
+          "value": null,
+          "calls": [],
+          "logs": [
+            "[appium:down] Appium is not running"
+          ],
+          "state": null
+        }
+      },
+      "recordedNotReady": {
+        "error": "Recorded Appium process 111 is running but not ready; run pnpm appium:down before retrying",
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "ready": "http://127.0.0.1:4799/"
+          }
+        ],
+        "logs": [],
+        "state": {
+          "pid": 111,
+          "port": 4799,
+          "url": "http://127.0.0.1:4799/"
+        }
+      },
+      "recordedDead": {
+        "value": {
+          "pid": 222,
+          "port": 4723,
+          "url": "http://127.0.0.1:4723/",
+          "logPath": "<root>/recorded-dead/.tmp/appium-runtime/appium-<time>.log",
+          "appiumHome": "<root>/recorded-dead/.tmp/appium-3.9.0-8.7.3",
+          "owned": true
+        },
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4723
+          },
+          {
+            "capture": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "list",
+              "--installed",
+              "--json"
+            ],
+            "options": {
+              "timeout": 60000
+            }
+          },
+          {
+            "foreground": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "install",
+              "--source=local",
+              "<driver>"
+            ]
+          },
+          {
+            "background": [
+              "<node>",
+              "<appium>",
+              "--address",
+              "127.0.0.1",
+              "--port",
+              "4723",
+              "--log-level",
+              "warn:debug",
+              "--log",
+              "<root>/recorded-dead/.tmp/appium-runtime/appium-<time>.log"
+            ],
+            "env": {
+              "ANDROID_HOME": "<root>/sdk",
+              "KEPT": "kept",
+              "ANDROID_SDK_ROOT": "<root>/sdk",
+              "APPIUM_HOME": "<root>/recorded-dead/.tmp/appium-3.9.0-8.7.3"
+            },
+            "cwd": "<root>/recorded-dead",
+            "logPath": "<root>/recorded-dead/.tmp/appium-runtime/appium-<time>.log"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          }
+        ],
+        "logs": [
+          "[appium:up] Ready: http://127.0.0.1:4723/; log: <root>/recorded-dead/.tmp/appium-runtime/appium-<time>.log"
+        ],
+        "state": {
+          "pid": 222,
+          "port": 4723,
+          "url": "http://127.0.0.1:4723/",
+          "logPath": "<root>/recorded-dead/.tmp/appium-runtime/appium-<time>.log",
+          "appiumHome": "<root>/recorded-dead/.tmp/appium-3.9.0-8.7.3"
+        }
+      },
+      "portInUse": {
+        "error": "Port 4700 is already in use; stop that service or pass --port <port>",
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4700
+          }
+        ],
+        "logs": [],
+        "state": null
+      },
+      "deviceOffline": {
+        "error": "Android device emulator-5554 is not online; start the Android service first",
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          }
+        ],
+        "logs": [],
+        "state": null
+      },
+      "noDevices": {
+        "error": "Appium needs at least one Android device",
+        "calls": [],
+        "logs": [],
+        "state": null
+      },
+      "invalidPort": {
+        "error": "Appium port must be an integer from 1 through 65535",
+        "calls": [],
+        "logs": [],
+        "state": null
+      },
+      "aborted": {
+        "error": "This operation was aborted",
+        "calls": [],
+        "logs": [],
+        "state": null
+      },
+      "driverInstalled": {
+        "value": {
+          "pid": 222,
+          "port": 4723,
+          "url": "http://127.0.0.1:4723/",
+          "logPath": "<root>/driver-installed/.tmp/appium-runtime/appium-<time>.log",
+          "appiumHome": "<root>/driver-installed/.tmp/appium-3.9.0-8.7.3",
+          "owned": true
+        },
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4723
+          },
+          {
+            "capture": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "list",
+              "--installed",
+              "--json"
+            ],
+            "options": {
+              "timeout": 60000
+            }
+          },
+          {
+            "background": [
+              "<node>",
+              "<appium>",
+              "--address",
+              "127.0.0.1",
+              "--port",
+              "4723",
+              "--log-level",
+              "warn:debug",
+              "--log",
+              "<root>/driver-installed/.tmp/appium-runtime/appium-<time>.log"
+            ],
+            "env": {
+              "ANDROID_HOME": "<root>/sdk",
+              "KEPT": "kept",
+              "ANDROID_SDK_ROOT": "<root>/sdk",
+              "APPIUM_HOME": "<root>/driver-installed/.tmp/appium-3.9.0-8.7.3"
+            },
+            "cwd": "<root>/driver-installed",
+            "logPath": "<root>/driver-installed/.tmp/appium-runtime/appium-<time>.log"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          }
+        ],
+        "logs": [
+          "[appium:up] Ready: http://127.0.0.1:4723/; log: <root>/driver-installed/.tmp/appium-runtime/appium-<time>.log"
+        ],
+        "state": {
+          "pid": 222,
+          "port": 4723,
+          "url": "http://127.0.0.1:4723/",
+          "logPath": "<root>/driver-installed/.tmp/appium-runtime/appium-<time>.log",
+          "appiumHome": "<root>/driver-installed/.tmp/appium-3.9.0-8.7.3"
+        }
+      },
+      "driverMismatch": {
+        "error": "APPIUM_HOME contains UiAutomator2 0.0.0; expected 8.7.3",
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4723
+          },
+          {
+            "capture": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "list",
+              "--installed",
+              "--json"
+            ],
+            "options": {
+              "timeout": 60000
+            }
+          }
+        ],
+        "logs": [],
+        "state": null
+      },
+      "exitedBeforeReady": {
+        "error": "Appium exited before becoming ready; see <root>/exited-before-ready/.tmp/appium-runtime/appium-<time>.log",
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4723
+          },
+          {
+            "capture": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "list",
+              "--installed",
+              "--json"
+            ],
+            "options": {
+              "timeout": 60000
+            }
+          },
+          {
+            "foreground": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "install",
+              "--source=local",
+              "<driver>"
+            ]
+          },
+          {
+            "background": [
+              "<node>",
+              "<appium>",
+              "--address",
+              "127.0.0.1",
+              "--port",
+              "4723",
+              "--log-level",
+              "warn:debug",
+              "--log",
+              "<root>/exited-before-ready/.tmp/appium-runtime/appium-<time>.log"
+            ],
+            "env": {
+              "ANDROID_HOME": "<root>/sdk",
+              "KEPT": "kept",
+              "ANDROID_SDK_ROOT": "<root>/sdk",
+              "APPIUM_HOME": "<root>/exited-before-ready/.tmp/appium-3.9.0-8.7.3"
+            },
+            "cwd": "<root>/exited-before-ready",
+            "logPath": "<root>/exited-before-ready/.tmp/appium-runtime/appium-<time>.log"
+          }
+        ],
+        "logs": [
+          "[appium:down] Appium is not running"
+        ],
+        "state": null
+      },
+      "startupTimeout": {
+        "error": "Appium startup timed out; see <root>/startup-timeout/.tmp/appium-runtime/appium-<time>.log",
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4723
+          },
+          {
+            "capture": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "list",
+              "--installed",
+              "--json"
+            ],
+            "options": {
+              "timeout": 60000
+            }
+          },
+          {
+            "foreground": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "install",
+              "--source=local",
+              "<driver>"
+            ]
+          },
+          {
+            "background": [
+              "<node>",
+              "<appium>",
+              "--address",
+              "127.0.0.1",
+              "--port",
+              "4723",
+              "--log-level",
+              "warn:debug",
+              "--log",
+              "<root>/startup-timeout/.tmp/appium-runtime/appium-<time>.log"
+            ],
+            "env": {
+              "ANDROID_HOME": "<root>/sdk",
+              "KEPT": "kept",
+              "ANDROID_SDK_ROOT": "<root>/sdk",
+              "APPIUM_HOME": "<root>/startup-timeout/.tmp/appium-3.9.0-8.7.3"
+            },
+            "cwd": "<root>/startup-timeout",
+            "logPath": "<root>/startup-timeout/.tmp/appium-runtime/appium-<time>.log"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "capture": [
+              "ps",
+              "-p",
+              "222",
+              "-o",
+              "command="
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "signal": [
+              222,
+              "SIGTERM"
+            ]
+          }
+        ],
+        "logs": [
+          "[appium:down] Stop http://127.0.0.1:4723/ (pid 222)"
+        ],
+        "pauses": {
+          "1000": 60
+        },
+        "state": null
+      },
+      "cleanupFails": {
+        "error": {
+          "message": "Appium startup and cleanup failed",
+          "errors": [
+            "Appium startup timed out; see <root>/cleanup-fails/.tmp/appium-runtime/appium-<time>.log",
+            "Appium process 222 did not stop"
+          ]
+        },
+        "calls": [
+          {
+            "capture": [
+              "<root>/sdk/platform-tools/adb",
+              "-s",
+              "emulator-5554",
+              "get-state"
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "portAvailable": 4723
+          },
+          {
+            "capture": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "list",
+              "--installed",
+              "--json"
+            ],
+            "options": {
+              "timeout": 60000
+            }
+          },
+          {
+            "foreground": [
+              "<node>",
+              "<appium>",
+              "driver",
+              "install",
+              "--source=local",
+              "<driver>"
+            ]
+          },
+          {
+            "background": [
+              "<node>",
+              "<appium>",
+              "--address",
+              "127.0.0.1",
+              "--port",
+              "4723",
+              "--log-level",
+              "warn:debug",
+              "--log",
+              "<root>/cleanup-fails/.tmp/appium-runtime/appium-<time>.log"
+            ],
+            "env": {
+              "ANDROID_HOME": "<root>/sdk",
+              "KEPT": "kept",
+              "ANDROID_SDK_ROOT": "<root>/sdk",
+              "APPIUM_HOME": "<root>/cleanup-fails/.tmp/appium-3.9.0-8.7.3"
+            },
+            "cwd": "<root>/cleanup-fails",
+            "logPath": "<root>/cleanup-fails/.tmp/appium-runtime/appium-<time>.log"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "ready": "http://127.0.0.1:4723/"
+          },
+          {
+            "capture": [
+              "ps",
+              "-p",
+              "222",
+              "-o",
+              "command="
+            ],
+            "options": {
+              "optional": true
+            }
+          },
+          {
+            "signal": [
+              222,
+              "SIGTERM"
+            ]
+          },
+          {
+            "signal": [
+              222,
+              "SIGKILL"
+            ]
+          }
+        ],
+        "logs": [
+          "[appium:down] Stop http://127.0.0.1:4723/ (pid 222)"
+        ],
+        "pauses": {
+          "100": 100,
+          "1000": 60
+        },
+        "state": {
+          "pid": 222,
+          "port": 4723,
+          "url": "http://127.0.0.1:4723/",
+          "logPath": "<root>/cleanup-fails/.tmp/appium-runtime/appium-<time>.log",
+          "appiumHome": "<root>/cleanup-fails/.tmp/appium-3.9.0-8.7.3"
+        }
+      },
+      "stopForeign": {
+        "value": null,
+        "calls": [
+          {
+            "capture": [
+              "ps",
+              "-p",
+              "111",
+              "-o",
+              "command="
+            ],
+            "options": {
+              "optional": true
+            }
+          }
+        ],
+        "logs": [
+          "[appium:down] Recorded pid 111 no longer belongs to this Appium runtime"
+        ],
+        "state": null
+      }
+    },
+    "service": {
+      "name": "appium",
+      "inputs": [],
+      "optionalInputs": {
+        "devices": "@openuji/android-devices/v1"
+      },
+      "outputs": {
+        "server": "@openuji/appium-server/v1"
+      },
+      "parsed": {
+        "empty": {
+          "value": {
+            "root": "<root>/service"
+          }
+        },
+        "numberPort": {
+          "value": {
+            "root": "<root>/service",
+            "port": 4799
+          }
+        },
+        "stringPort": {
+          "value": {
+            "root": "<root>/service",
+            "port": 4799
+          }
+        },
+        "emptyPort": {
+          "value": {
+            "root": "<root>/service"
+          }
+        },
+        "invalidPort": {
+          "error": "port must be an integer from 1 through 65535"
+        },
+        "unknownOption": {
+          "error": "Unknown option bogus"
+        }
+      },
+      "started": {
+        "withoutLegacy": {
+          "error": "ENOENT: no such file or directory, open '<root>/service/.runtime/android.env'"
+        },
+        "withoutLegacyKey": {
+          "error": "Android service did not provide a device"
+        },
+        "withLegacy": {
+          "error": "This operation was aborted"
+        },
+        "deviceWithoutUdid": {
+          "error": "Android service did not provide a device"
+        },
+        "withDevices": {
+          "error": "This operation was aborted"
+        }
+      },
+      "stopConfigured": "function"
+    }
+  }
+}

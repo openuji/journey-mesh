@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -65,4 +65,13 @@ test("failed Appium shutdown retains its ownership record for a later retry", as
     ready: async () => true, isPortAvailable: async () => true, pause: async () => {}, log: () => {} });
   await assert.rejects(appiumDown({ root: setup.example, capture: setup.capture, alive: () => true, signal: () => {}, pause: async () => {}, log: () => {} }), /did not stop/);
   assert.equal(JSON.parse(await readFile(join(setup.example, ".runtime/appium.json"), "utf8")).pid, 222);
+});
+
+test("the Android device check reads only standard output, so adb diagnostics on stderr do not hide an online device", async (t) => {
+  const setup = await fixture(t);
+  const adb = join(setup.sdk, "platform-tools/adb");
+  await writeFile(adb, "#!/bin/sh\necho '* daemon not running; starting now' >&2\necho device\n");
+  await chmod(adb, 0o755);
+  // The port check follows the device check, so reaching it proves the device was accepted.
+  await assert.rejects(appiumUp({ devices: ["emulator-5554"], root: setup.example, environment: { ANDROID_HOME: setup.sdk }, isPortAvailable: async () => false, log: () => {} }), /already in use/);
 });

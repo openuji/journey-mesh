@@ -85,6 +85,12 @@ test("pinned options conflict with the inputs that replace them", async () => {
   await assert.rejects(parse({ ...base, devices: { t: { udid: "x", device: "alice" } } }), /exactly one of udid or device/);
 });
 
+test("the executor plugin rejects unknown application keys", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-executor-appium-plugin-"));
+  const options = { application: { package: "p", activity: "a", bundleId: "b" }, devices: { t: { udid: "emulator-5554" } } };
+  await assert.rejects(async () => { await journeyMeshPlugin.parse(options, await context(directory), { names: ["application"] }); }, /Unknown option bundleId/);
+});
+
 test("the executor plugin rejects an application config missing required fields", async () => {
   const directory = await mkdtemp(join(tmpdir(), "journey-executor-appium-plugin-"));
   const options = { application: { apk: "app.apk" }, apkDirectory: "./.android", devices: {} };

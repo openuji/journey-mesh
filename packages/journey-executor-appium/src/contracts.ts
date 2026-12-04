@@ -10,20 +10,24 @@ import type {
 export type AppiumElement = Readonly<{ elementId: string }>;
 export type AndroidDeviceMetrics = Readonly<{ densityDpi?: number; platformVersion?: string }>;
 
-/** Runtime port. Raw mobile command execution is intentionally not public. */
-export type AppiumSession = {
+/** The commands every native runtime port has, with the platform's device metrics. Raw mobile command execution is intentionally not public. */
+export type NativeAppiumSession<Metrics> = {
   readonly id: string;
   findElements(xpath: string): Promise<readonly AppiumElement[]>;
   tap(elementId: string): Promise<void>;
   setValue(elementId: string, value: string): Promise<void>;
   source(): Promise<string>;
   screenshot(): Promise<string>;
-  deviceMetrics(): Promise<AndroidDeviceMetrics>;
+  deviceMetrics(): Promise<Metrics>;
   activateApplication(applicationId: string): Promise<void>;
-  terminateApplication(applicationId: string, timeoutMs?: number): Promise<void>;
-  clearApplication(applicationId: string): Promise<void>;
   openDeepLink(url: string, applicationId: string): Promise<void>;
   close(): Promise<void>;
+};
+
+/** Android runtime port. */
+export type AppiumSession = NativeAppiumSession<AndroidDeviceMetrics> & {
+  terminateApplication(applicationId: string, timeoutMs?: number): Promise<void>;
+  clearApplication(applicationId: string): Promise<void>;
 };
 
 export type AppiumConnection = Readonly<{
@@ -45,7 +49,8 @@ export type AppiumDeviceConfig = Readonly<{
   capabilities?: Readonly<Record<string, unknown>>;
 }>;
 
-export type AppiumOperationObservation = Readonly<{
+/** What an executor observer receives for each operation; the session is the platform's read-only port. */
+export type AppiumObservationOf<Session> = Readonly<{
   execution: JourneyExecutionDescriptor;
   /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
   signal?: AbortSignal;
@@ -53,7 +58,7 @@ export type AppiumOperationObservation = Readonly<{
   | Readonly<{
       stage: "state-asserted" | "transition-ready";
       operation: StatePlanOperation | TransitionPlanOperation;
-      session: AppiumSession;
+      session: Session;
       targets: readonly AppiumElement[];
       expectedMatchCount: number;
       decision?: InputModalityDecision;
@@ -62,10 +67,13 @@ export type AppiumOperationObservation = Readonly<{
   | Readonly<{ stage: "control-flow-recorded"; operation: ControlFlowPlanOperation }>
 );
 
-export type AppiumExecutionObserver = {
+export type AppiumExecutionObserverOf<Session> = {
   readonly name: string;
   readonly version?: string;
   onExecutionStarted?(input: { readonly execution: JourneyExecutionDescriptor }): Promise<void> | void;
   onAction?(action: JourneyInputAction): Promise<void> | void;
-  observeOperation?(observation: AppiumOperationObservation): Promise<void> | void;
+  observeOperation?(observation: AppiumObservationOf<Session>): Promise<void> | void;
 };
+
+export type AppiumOperationObservation = AppiumObservationOf<AppiumSession>;
+export type AppiumExecutionObserver = AppiumExecutionObserverOf<AppiumSession>;

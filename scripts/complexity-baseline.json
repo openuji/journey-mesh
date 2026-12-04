@@ -5,21 +5,6 @@
   "packages/journey-environment-http/src/plugin.ts#parseSteps.<callback:map>": {
     "complexity": 26
   },
-  "packages/journey-executor-appium/src/ios-plugin.ts#create": {
-    "complexity": 15
-  },
-  "packages/journey-executor-appium/src/plugin.ts#create": {
-    "complexity": 15
-  },
-  "packages/journey-executor-appium/src/runtime/appium-ios.ts#appiumIosUp": {
-    "complexity": 24
-  },
-  "packages/journey-executor-appium/src/runtime/appium.ts#appiumDown": {
-    "complexity": 17
-  },
-  "packages/journey-executor-appium/src/runtime/appium.ts#appiumUp": {
-    "complexity": 23
-  },
   "packages/journey-executor-playwright/src/discovery.ts#PlaywrightPathFinder.aroundCycle": {
     "complexity": 13
   },
