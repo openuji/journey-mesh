@@ -1,8 +1,9 @@
 /** The command-line contract of journey-service-android; CI workflows and third-party tools rely on it. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
@@ -29,4 +30,24 @@ test("exit 2 for argument errors, exit 1 when the configuration fails the check"
   await fails(["android", "check", "mesh.yaml", "--service"], 2, /^Missing value for --service\./);
   await fails(["android", "check", "mesh.yaml", "--locale", "en-US"], 2, /^Unknown option --locale for android check\./);
   await fails(["android", "check", fileURLToPath(new URL("./missing.yaml", import.meta.url))], 1, /missing\.yaml/);
+});
+
+test("android check defaults to android, supports another service and locale, and writes deviceProfile", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "android-contract-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "mesh.yaml"), output = join(directory, "github-output");
+  const component = { use: "unused" };
+  const service = { ...component, options: { api: 35, avd: "test", image: "system-images;android-35;google_apis;x86_64", deviceProfile: "pixel_6" } };
+  await writeFile(path, JSON.stringify({
+    kind: "suite", model: component, executors: { stub: component }, profiles: { default: component },
+    services: { android: service, localized: { ...service, options: { ...service.options, locale: "en-US" } } },
+    tests: { task: { journeys: [{ id: "task", source: "unused", select: "task", executor: "stub" }],
+      profiles: [{ id: "default", journeys: { task: "default" } }] } }
+  }));
+  const { stdout } = await exec(process.execPath, [bin, "android", "check", path]);
+  assert.equal(stdout, "Android target's API level and system image agree (services.android).\n");
+  await exec(process.execPath, [bin, "android", "check", path, "--service", "localized", "--require-locale", "en-US", "--github-output"],
+    { env: { ...process.env, GITHUB_OUTPUT: output } });
+  assert.equal(await readFile(output, "utf8"), "api-level=35\ntarget=google_apis\narch=x86_64\ndeviceProfile=pixel_6\n");
+  await fails(["android", "check", path, "--require-locale", "en-US"], 1, /^services.android.options.locale is unset; expected en-US/);
 });

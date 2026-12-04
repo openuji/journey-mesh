@@ -107,7 +107,7 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   const execute = () => runJourneyInBudget(options, budget);
   try {
     return await (options.diagnosticDelivery
-      ? options.diagnosticDelivery.pausing(budget.withoutBudget, execute) : execute());
+      ? options.diagnosticDelivery.duringExecution(budget.withoutBudget, execute) : execute());
   } finally { budget.stop(); }
 }
 

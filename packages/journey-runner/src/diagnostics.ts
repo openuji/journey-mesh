@@ -5,5 +5,5 @@ import type { FunctionalBudget } from "./clock.js";
  * clock that `work` would otherwise use (the functional budget, or a disposal window).
  */
 export type JourneyDiagnosticDelivery = Readonly<{
-  pausing<T>(pause: FunctionalBudget["withoutBudget"], work: () => Promise<T>): Promise<T>;
+  duringExecution<T>(pause: FunctionalBudget["withoutBudget"], work: () => Promise<T>): Promise<T>;
 }>;

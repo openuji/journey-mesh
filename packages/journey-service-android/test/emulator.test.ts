@@ -4,7 +4,7 @@ import { parseAndroidPool } from "@openuji/journey-toolkit-android";
 
 const pins = {
   api: 35, image: "system-images;android-35;google_apis;x86_64",
-  localImages: { "darwin-arm64": "system-images;android-35;google_apis;arm64-v8a" }, profile: "pixel_6"
+  localImages: { "darwin-arm64": "system-images;android-35;google_apis;arm64-v8a" }, deviceProfile: "pixel_6"
 };
 
 test("partial pool startup releases only acquired devices in reverse order", async (t) => {
@@ -42,6 +42,7 @@ test("a pool lease restores prior ownership and environment without stopping bor
     up: async ({ target }) => ({ serial: "emulator-5554", avd: target.avd, sdk: "/sdk", image: target.image, reversePorts: [] }),
     release: async (device) => { releases.push(device.avd); assert.equal(device.pid, undefined); }
   }).start({});
+  assert.deepEqual(lease.provenance, { default: { avd: "borrowed", api: 35, deviceProfile: "pixel_6" } });
   assert.match(await readFile(join(root, ".runtime/android.env"), "utf8"), /emulator-5554/);
   await lease.release(); await lease.release();
   assert.deepEqual(releases, ["borrowed"]);

@@ -1,15 +1,16 @@
 import { immutableSnapshot } from "@openuji/journey-core";
-import { withDeadline, type JourneyDiagnosticDelivery, type FunctionalBudget } from "@openuji/journey-runner";
+import { withDeadline } from "@openuji/journey-runner";
 import type { Contract, ObservationPublisher, RuntimeObservation, RuntimeObservationSource } from "@openuji/journey-plugin";
 
 export type RuntimeObservationFailure = Readonly<{ topic: string; source: string; observer: string; message: string }>;
+export type DeliveryWrapper = <T>(work: () => Promise<T>) => Promise<T>;
 export type ScopedObservationSource = Readonly<{
   source: RuntimeObservationSource;
   /** Detach subscriptions, abort active delivery and reject future registrations. */
   revoke(): void;
 }>;
 /** Host-only. Plugins receive a publisher or the subscribe-only source. */
-export type RuntimeObservable = JourneyDiagnosticDelivery & Readonly<{
+export type RuntimeObservable = Readonly<{
   source: RuntimeObservationSource;
   scopedSource(): ScopedObservationSource;
   publisher(source: string): ObservationPublisher;
@@ -95,12 +96,11 @@ function scopedSource(source: RuntimeObservationSource): ScopedObservationSource
 }
 
 /** Awaited, bounded diagnostics; busy subscriptions coalesce events and failures disable delivery. */
-export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservable {
+export function createRuntimeObservable(maxDeliveryMs: number, aroundDelivery: DeliveryWrapper = (work) => work()): RuntimeObservable {
   if (!Number.isFinite(maxDeliveryMs) || maxDeliveryMs <= 0) throw new Error("Observation deadline must be positive");
   const subscriptions = new Set<Subscription>();
   const failures: RuntimeObservationFailure[] = [];
   let closed = false;
-  let outsideBudget: FunctionalBudget["withoutBudget"] = async (work) => work();
   const source: RuntimeObservationSource = Object.freeze({
     subscribe<T>(topic: Contract<T>, observe: (event: RuntimeObservation<T>, signal: AbortSignal) => Promise<void> | void,
       options: Readonly<{ name: string; timeoutMs?: number }>) {
@@ -117,16 +117,10 @@ export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservabl
   return Object.freeze({
     source,
     scopedSource() { return scopedSource(source); },
-    async pausing<T>(pause: FunctionalBudget["withoutBudget"], work: () => Promise<T>): Promise<T> {
-      const previous = outsideBudget;
-      outsideBudget = pause;
-      try { return await work(); }
-      finally { outsideBudget = previous; }
-    },
     publisher(name: string): ObservationPublisher {
       return Object.freeze({
         publish<T>(topic: Contract<T>, value: T): Promise<void> {
-          return outsideBudget(async () => {
+          return aroundDelivery(async () => {
             if (closed) return;
             const listeners = [...subscriptions].filter((subscription) => subscription.topic === topic.id);
             if (!listeners.length) return;

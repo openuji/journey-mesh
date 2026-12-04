@@ -4,7 +4,7 @@ import type { SealableEvidenceStore } from "@openuji/journey-run-record/node";
 import type { LoadedSuiteConfig } from "./config/load.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
 import { pluginContext } from "./plugins/context.js";
-import { createRuntimeObservable, type RuntimeObservationFailure, type ScopedObservationSource } from "./runtime-observable.js";
+import { createRuntimeObservable, type DeliveryWrapper, type RuntimeObservationFailure, type ScopedObservationSource } from "./runtime-observable.js";
 
 type ActiveRuntimeObserver = Readonly<{
   componentId: string;
@@ -32,9 +32,9 @@ function serialClose(observer: RuntimeObserver): () => Promise<void> {
  * observers have their subscriptions detached immediately without relying on `close()`.
  * Compensation still pending when diagnostics are written is recorded as unconfirmed disposal.
  */
-export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly LoadedPlugin<"runtime-observer">[], createStore: (prefix: string) => SealableEvidenceStore) {
+export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly LoadedPlugin<"runtime-observer">[], createStore: (prefix: string) => SealableEvidenceStore, aroundDelivery?: DeliveryWrapper) {
   const timeoutMs = loaded.config.runtimeObserverTimeoutMs;
-  const observable = createRuntimeObservable(timeoutMs);
+  const observable = createRuntimeObservable(timeoutMs, aroundDelivery);
   const active: ActiveRuntimeObserver[] = [];
   const stores: SealableEvidenceStore[] = [];
   const failures: RuntimeObservationFailure[] = [];

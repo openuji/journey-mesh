@@ -141,7 +141,7 @@ services:
         darwin-arm64: system-images;android-35;google_apis;arm64-v8a
         darwin-x64: system-images;android-35;google_apis;x86_64
         linux-x64: system-images;android-35;google_apis;x86_64
-      profile: pixel_6
+      deviceProfile: pixel_6
       locale: en-US
       requiredPackages:
         - com.android.chrome

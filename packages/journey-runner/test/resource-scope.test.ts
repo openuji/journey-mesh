@@ -223,7 +223,7 @@ test("an acquisition that rejects after cancellation abandoned its wait leaves d
 test("diagnostic delivery during a disposal step pauses that step's cleanup window", async () => {
   let pause: (<T>(work: () => Promise<T> | T) => Promise<T>) = async (work) => work();
   const diagnosticDelivery: JourneyDiagnosticDelivery = {
-    async pausing(withoutBudget, work) {
+    async duringExecution(withoutBudget, work) {
       const previous = pause;
       pause = withoutBudget;
       try { return await work(); }

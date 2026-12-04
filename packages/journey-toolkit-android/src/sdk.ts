@@ -12,7 +12,7 @@ export type AndroidRuntimeTarget = {
   avd: string;
   image: string;
   localImages?: Readonly<Record<string, string>>;
-  profile: string;
+  deviceProfile: string;
   locale?: string;
   /** Packages the booted image must already include (e.g. a companion browser). */
   requiredPackages?: readonly string[];
@@ -25,13 +25,18 @@ function requireString(value: unknown, label: string): string {
   return value;
 }
 
+function parseDeviceProfile(options: Record<string, unknown>): string {
+  if (Object.hasOwn(options, "profile")) throw new Error("android target `profile` was renamed to `deviceProfile`");
+  return requireString(options.deviceProfile, "deviceProfile");
+}
+
 /** Validates presence/type only; see validateAndroidTarget for cross-field consistency. */
 export function parseAndroidTarget(options: Record<string, unknown>): AndroidRuntimeTarget {
   const api = options.api;
   if (typeof api !== "number" || !Number.isInteger(api) || api <= 0) throw new Error("android target requires a positive integer api");
   const avd = requireString(options.avd, "avd");
   const image = requireString(options.image, "image");
-  const profile = requireString(options.profile, "profile");
+  const deviceProfile = parseDeviceProfile(options);
   let localImages: Record<string, string> | undefined;
   if (options.localImages !== undefined) {
     if (!options.localImages || typeof options.localImages !== "object" || Array.isArray(options.localImages)) {
@@ -59,7 +64,7 @@ export function parseAndroidTarget(options: Record<string, unknown>): AndroidRun
     });
   }
   return {
-    api, avd, image, ...(localImages ? { localImages } : {}), profile,
+    api, avd, image, ...(localImages ? { localImages } : {}), deviceProfile,
     ...(locale !== undefined ? { locale } : {}), ...(requiredPackages ? { requiredPackages } : {}), ...(reversePorts ? { reversePorts } : {})
   };
 }
@@ -185,7 +190,7 @@ export async function validateAvd({ avd, avdHome, target, image }: {
   if (config.target !== expectedPlatform) mismatches.push(`target=${config.target || "missing"}`);
   if (config["tag.id"] !== expectedTarget) mismatches.push(`tag=${config["tag.id"] || "missing"}`);
   if (config["abi.type"] !== expectedAbi) mismatches.push(`abi=${config["abi.type"] || "missing"}`);
-  if (config["hw.device.name"] !== target.profile) mismatches.push(`device=${config["hw.device.name"] || "missing"}`);
+  if (config["hw.device.name"] !== target.deviceProfile) mismatches.push(`device=${config["hw.device.name"] || "missing"}`);
   if (mismatches.length) throw new Error(`AVD ${avd} is incompatible (${mismatches.join(", ")}); remove it explicitly or choose another name`);
 }
 
@@ -289,7 +294,7 @@ export async function androidUp({
   if (configured.includes(avd)) await validateAvd({ avd, avdHome, target, image });
   else {
     log(`[android:up] Create ${avd}`);
-    await foreground(avdmanager, ["create", "avd", "--name", avd, "--path", resolve(avdHome, `${avd}.avd`), "--package", image, "--device", target.profile], { input: "no\n" });
+    await foreground(avdmanager, ["create", "avd", "--name", avd, "--path", resolve(avdHome, `${avd}.avd`), "--package", image, "--device", target.deviceProfile], { input: "no\n" });
     await validateAvd({ avd, avdHome, target, image });
   }
   await capture(emulator, ["-accel-check"]);

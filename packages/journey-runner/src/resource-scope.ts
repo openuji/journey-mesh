@@ -99,7 +99,7 @@ async function disposeWithin(step: DisposalStep, options: ResourceScopeOptions):
   const run = () => abortable(() => step.dispose(window.signal), window.signal);
   try {
     await (options.diagnosticDelivery
-      ? options.diagnosticDelivery.pausing(window.withoutBudget, run)
+      ? options.diagnosticDelivery.duringExecution(window.withoutBudget, run)
       : run());
   } finally {
     window.stop();
