@@ -195,25 +195,34 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   a failed start. `services down` stops what each selected service persisted
   under the same policy: dependents first, each stop in its own
   `cleanupTimeoutMs` window, and a dependency deferred and reported unconfirmed
-  while a dependent's stop still runs. A service compensates its own partial acquisition, and
-  automatic release frees only what was acquired, never borrowed resources.
-  Every service whose resource outlives a run (a device pool, a server, a
-  Compose stack) follows one ownership protocol: it claims an ownership record
-  exclusively before it starts anything or changes a shared runtime file; only
-  the claimant completes that record, and nothing replaces it; a release holds
-  an exclusive release lock, re-verifies the record, and removes it only after
-  the resource is confirmed stopped. A release that finds the record gone or
-  naming another acquisition fails instead of skipping, and so does a release
-  that cannot confirm a stop; a confirmed release stays confirmed, and a failed
-  one can be retried. A device pool or server that finds its record with
-  every part running borrows it, leaving the record alone, and its release does
-  nothing; a record with no part running is stale and is released before it is
-  claimed again; a record with only some parts running, or still being
-  acquired, fails the start. Compose refuses an existing project instead of
-  borrowing it, claims the Docker engine and project rather than the
-  configuration, records the engine identity, and its release also re-verifies
-  the engine identity and the project's containers, failing on a different
-  engine.
+  while a dependent's stop still runs. Automatic release frees only what was
+  started, never a reused resource.
+  Every device pool or server whose resource outlives a run follows one
+  ownership protocol ([`ownership.ts`](../packages/journey-plugin/src/ownership.ts)).
+  Its record is in one of three states: `starting`, written before anything
+  starts and updated as each part starts or a file is published, so it always
+  names everything that may run; `ready`, once the start finished, the only
+  state a run may reuse; and `unconfirmed`, after a stop failed. A stop removes
+  the record only after what it names is confirmed stopped. A failed stop,
+  including the stop of a failed start, keeps the record as `unconfirmed`; it is
+  never reused, and the next start or `services down` stops it first. One run
+  at a time uses a resource: a start or a reuse holds the record's use lock
+  until its release ends, every change to the record happens under that lock,
+  and another live process, `services down` included, fails as in use; a lock
+  whose process is gone is taken over, by one process at a time. A `ready`
+  record is reused only when it was started with an equal configuration and
+  every part runs. A probe that cannot tell whether a part runs fails the
+  start, and so does a changed configuration; any other `ready` record is
+  stopped and started fresh. A release that finds the record gone or naming
+  another start fails instead of skipping. Each physical device (an AVD, a
+  simulator) has one owner: a device pool claims it machine-wide before it
+  starts anything, another configuration's start fails and names the record
+  that holds it, and the claim is removed only with that record. Compose keeps
+  its own rule: it refuses an existing project instead of reusing it, claims
+  the Docker engine and project rather than the configuration, records the
+  engine identity, keeps its record when `down` fails, and its release also
+  re-verifies the engine identity and the project's containers, failing on a
+  different engine.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed
@@ -275,16 +284,20 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   observer errors. Execution passed is derived from the executions themselves
   by the runner's `runResultPassed` (no error, confirmed disposal, at least one
   execution, each passed), never taken from a stored `ok`. A suite passes by
-  `suitePassed`: no suite error (cancellation is one), every selected test
-  recorded, and every recorded test passed; the run record keeps the selected
-  test IDs so a reader can tell. Nothing downstream changes either verdict.
+  `suitePassed`: no suite error (cancellation is one), the same test IDs
+  selected and recorded, each once, and every recorded test passed; the run
+  record keeps the selected test IDs so a reader can tell. The writer and the
+  reader check a record with the same two functions, `checkTestVerdict` and
+  `checkRunVerdict`, so neither accepts what the other refuses: a stored
+  `result.ok`, `ok` or `run.ok` that contradicts its derivation, or a test ID
+  selected or recorded twice. Nothing downstream changes either verdict.
 - Every `href` is a relative path inside the run directory; readers reject
   references that escape it, including through symlinks. A run directory can be
   moved or published as is.
 - Readers and writers validate format, version, relative `href` containment, and
   verdict agreement (`result.ok === runResultPassed(result)`,
-  `test.ok === testPassed(test)`, the `run.json` index match, and
-  `run.ok === suitePassed(run)`) on both `run.json` and individual test
+  `test.ok === testPassed(test)`, the `run.json` index match, unique test IDs,
+  and `run.ok === suitePassed(run)`) on both `run.json` and individual test
   records, accepting only the current
   version and rejecting older, newer, or mixed-version records without silent
   compatibility normalization.

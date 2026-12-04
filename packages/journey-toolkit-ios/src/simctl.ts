@@ -1,4 +1,4 @@
-import { runOwnedProcess } from "@openuji/journey-plugin/node";
+import { runOwnedProcess, type PartState } from "@openuji/journey-plugin/node";
 import { platform } from "node:os";
 
 /** The simulator pins a caller supplies directly in YAML `services.<key>.options`. */
@@ -134,6 +134,8 @@ export type IosUpOptions = {
   log?: (message: string) => void;
   /** Cancels provisioning and boot, compensating acquired resources. */
   signal?: AbortSignal;
+  /** Awaited with the simulator before its boot is requested, so the caller can record it. */
+  onStarted?: (device: IosAcquisition) => Promise<void>;
 };
 
 /** Immutable acquisition accounting. `owned: false` denotes a borrowed simulator that was already booted. */
@@ -153,7 +155,8 @@ export async function iosUp({
   hostPlatform = platform(),
   capture: suppliedCapture,
   log = console.log,
-  signal
+  signal,
+  onStarted = async () => {}
 }: IosUpOptions): Promise<IosAcquisition> {
   if (hostPlatform !== "darwin") throw new Error("ios:up requires macOS (darwin)");
   validateIosTarget(target);
@@ -199,16 +202,17 @@ export async function iosUp({
     if (!udid) throw new Error(`xcrun simctl create did not return a UDID for ${target.simulator}`);
   }
 
+  const acquisition = (owned: boolean): IosAcquisition => Object.freeze({
+    udid,
+    simulator: target.simulator,
+    deviceType: resolvedDeviceType.identifier,
+    runtime: resolvedRuntime.identifier,
+    platformVersion: resolvedRuntime.version,
+    owned
+  });
   if (alreadyBooted) {
     log(`[ios:up] Reuse ${target.simulator} (${udid})`);
-    return Object.freeze({
-      udid,
-      simulator: target.simulator,
-      deviceType: resolvedDeviceType.identifier,
-      runtime: resolvedRuntime.identifier,
-      platformVersion: resolvedRuntime.version,
-      owned: false
-    });
+    return acquisition(false);
   }
 
   // Shutdown is attempted from the boot request on: a boot that hangs may still leave a booting device behind.
@@ -225,6 +229,7 @@ export async function iosUp({
     }
   };
   try {
+    await onStarted(acquisition(true));
     bootedByUs = true;
     await phase("requesting boot (simctl boot)", () => capture("xcrun", ["simctl", "boot", udid], { timeout: 300_000 }));
     await phase("waiting until the simulator is ready (simctl bootstatus)", () => capture("xcrun", ["simctl", "bootstatus", udid, "-b"], {
@@ -242,25 +247,11 @@ export async function iosUp({
       });
     }
     log(`[ios:up] Ready: ${target.simulator} (${udid})`);
-    return Object.freeze({
-      udid,
-      simulator: target.simulator,
-      deviceType: resolvedDeviceType.identifier,
-      runtime: resolvedRuntime.identifier,
-      platformVersion: resolvedRuntime.version,
-      owned: true
-    });
+    return acquisition(true);
   } catch (error) {
     if (bootedByUs) {
       try {
-        await releaseIosDevice({
-          udid,
-          simulator: target.simulator,
-          deviceType: resolvedDeviceType.identifier,
-          runtime: resolvedRuntime.identifier,
-          platformVersion: resolvedRuntime.version,
-          owned: true
-        }, { capture: suppliedCapture });
+        await releaseIosDevice(acquisition(true), { capture: suppliedCapture });
       } catch (cleanup) {
         throw new AggregateError([error, cleanup], "iOS simulator startup and cleanup failed");
       }
@@ -275,9 +266,12 @@ async function simulatorState(udid: string, capture: IosCapture): Promise<string
   return Object.values(list.devices ?? {}).flat().find((device) => device.udid === udid)?.state;
 }
 
-/** Whether the acquired simulator is booted. A simctl that does not answer throws. */
-export async function iosSimulatorBooted(device: IosAcquisition, options: { capture?: IosCapture } = {}): Promise<boolean> {
-  return await simulatorState(device.udid, options.capture ?? defaultCapture(process.env, process.cwd())) === "Booted";
+/** The acquired simulator's state: running when booted, absent when shut down or gone, unknown in any other state. A simctl that does not answer throws. */
+export async function iosSimulatorState(device: IosAcquisition, options: { capture?: IosCapture } = {}): Promise<PartState> {
+  const state = await simulatorState(device.udid, options.capture ?? defaultCapture(process.env, process.cwd()));
+  if (state === "Booted") return "running";
+  if (state === undefined || state === "Shutdown") return "absent";
+  return { unknown: `iOS simulator ${device.simulator} (${device.udid}) is ${state}` };
 }
 
 /** Shuts down a simulator this acquisition booted and confirms it is shut down or gone; a borrowed one is left alone. */

@@ -7,7 +7,7 @@ import {
 } from "@openuji/journey-plugin/node";
 import { appiumServerContract } from "../server.js";
 import {
-  appiumDevicesUp, appiumDown, appiumReady, appiumRunning, appiumServerUp,
+  appiumDevicesUp, appiumDown, appiumReady, appiumServerUp, appiumState,
   type AppiumDownOptions, type AppiumRuntime, type AppiumState, type AppiumUpOptions
 } from "./server-lifecycle.js";
 
@@ -26,11 +26,11 @@ export type AppiumService<D extends Devices> = Readonly<{
   publication: RuntimeFileEntry;
 }>;
 
-/** The recorded server and the publication of its URL. */
-type AppiumResource = Readonly<{ server: AppiumState; publication: TextPublication }>;
+/** The recorded server and the publication of its URL, which a server still starting has not made yet. */
+type AppiumResource = Readonly<{ server: AppiumState; publication?: TextPublication }>;
 
 /** How a server start runs its processes and checks; tests replace them. */
-export type AppiumPorts = Omit<AppiumUpOptions, "root" | "port" | "devices" | "abortSignal">;
+export type AppiumPorts = Omit<AppiumUpOptions, "root" | "port" | "devices" | "abortSignal" | "onStarted">;
 
 function optionPort(value: unknown): number | undefined {
   if (value === undefined || value === "") return undefined;
@@ -74,8 +74,8 @@ export function appiumServicePlugin<D extends Devices>(service: AppiumService<D>
 
 /**
  * Starts one platform's Appium server under the ownership protocol of the record at `path`: a recorded server that
- * still runs as Appium is borrowed when it listens on the configured port and answers; otherwise a server is started,
- * recorded and its URL published.
+ * still runs as Appium is reused when it was started on the same port for the same devices and answers; otherwise a
+ * server is started, recorded and its URL published.
  */
 export async function startAppiumServer(
   runtime: AppiumRuntime,
@@ -86,8 +86,9 @@ export async function startAppiumServer(
 ): Promise<StartedService> {
   const options: AppiumUpOptions & { root: string; port: number } = { ...ports, ...start, port: start.port ?? runtime.defaultPort };
   return startOwnedResource(path, appiumResource(runtime, options), {
-    borrow: (resource) => borrowServer(runtime, resource.server, options),
-    acquire: () => acquireServer(runtime, publication, options)
+    config: { port: options.port, devices: start.devices },
+    reuse: (resource) => reuseServer(runtime, resource.server, options),
+    acquire: (note) => acquireServer(runtime, publication, options, note)
   });
 }
 
@@ -100,33 +101,33 @@ function appiumResource(runtime: AppiumRuntime, options: Omit<AppiumDownOptions,
   return Object.freeze({
     label: runtime.label,
     decode: decodeAppium,
-    running: async ({ server }: AppiumResource) => [await appiumRunning(server, options)],
+    running: async ({ server }: AppiumResource) => [await appiumState(server, options)],
     release: async ({ server, publication }: AppiumResource) => {
       await appiumDown({ ...options, state: server });
-      await releaseText(publication);
+      if (publication) await releaseText(publication);
     }
   });
 }
 
-async function borrowServer(runtime: AppiumRuntime, server: AppiumState, options: AppiumUpOptions & { port: number }): Promise<ServiceOutputs> {
-  if (server.port !== options.port) {
-    throw new Error(`Recorded ${runtime.label} listens on port ${server.port}, not the configured ${options.port}; stop it with journey-mesh services down`);
-  }
+async function reuseServer(runtime: AppiumRuntime, server: AppiumState, options: AppiumUpOptions): Promise<ServiceOutputs> {
   await appiumDevicesUp(runtime, options);
   if (!await (options.ready ?? appiumReady)(server.url)) throw new Error(`Recorded ${runtime.label} process ${server.pid} is running but not ready; ${runtime.notReadyHint}`);
   (options.log ?? console.log)(`[${runtime.logTag}:up] Reuse ${server.url} (pid ${server.pid})`);
   return serverOutputs(server);
 }
 
-async function acquireServer(runtime: AppiumRuntime, publication: RuntimeFileEntry, options: AppiumUpOptions & { root: string }): Promise<OwnedStart<AppiumResource>> {
-  const server = await appiumServerUp(runtime, options);
-  try {
-    const published = await publishText(resolve(options.root, ".runtime", publication.file), `${publication.key}=${server.url}\n`);
-    return Object.freeze({ resource: Object.freeze({ server, publication: published }), ...serverOutputs(server) });
-  } catch (error) {
-    try { await appiumDown({ ...options, state: server }); } catch (cleanup) { throw new AggregateError([error, cleanup], `${runtime.label} publication and cleanup failed`); }
-    throw error;
-  }
+/** Starts the server, noting it as soon as its process is spawned, then publishes its URL and notes that. */
+async function acquireServer(
+  runtime: AppiumRuntime,
+  publication: RuntimeFileEntry,
+  options: AppiumUpOptions & { root: string },
+  note: (resource: AppiumResource) => Promise<void>
+): Promise<OwnedStart<AppiumResource>> {
+  const server = await appiumServerUp(runtime, { ...options, onStarted: (started) => note({ server: started }) });
+  const published = await publishText(resolve(options.root, ".runtime", publication.file), `${publication.key}=${server.url}\n`);
+  const resource = Object.freeze({ server, publication: published });
+  await note(resource);
+  return Object.freeze({ resource, ...serverOutputs(server) });
 }
 
 /** The same outputs and provenance whoever owns the server. */
@@ -134,8 +135,8 @@ const serverOutputs = (server: AppiumState): ServiceOutputs => Object.freeze({ o
 
 function decodeAppium(value: unknown): AppiumResource | undefined {
   const { server, publication } = (value ?? {}) as { server?: unknown; publication?: unknown };
-  const published = textPublication(publication);
+  const published = publication === undefined ? undefined : textPublication(publication);
   const { pid, port, url, logPath, appiumHome } = (server ?? {}) as Partial<Record<keyof AppiumState, unknown>>;
-  if (!published || !Number.isInteger(pid) || !Number.isInteger(port) || ![url, logPath, appiumHome].every((field) => typeof field === "string")) return undefined;
-  return Object.freeze({ server: Object.freeze({ pid, port, url, logPath, appiumHome } as AppiumState), publication: published });
+  if ((publication !== undefined && !published) || !Number.isInteger(pid) || !Number.isInteger(port) || ![url, logPath, appiumHome].every((field) => typeof field === "string")) return undefined;
+  return Object.freeze({ server: Object.freeze({ pid, port, url, logPath, appiumHome } as AppiumState), ...(published ? { publication: published } : {}) });
 }

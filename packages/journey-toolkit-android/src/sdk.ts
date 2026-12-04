@@ -1,4 +1,4 @@
-import { processAlive, runOwnedProcess, spawnOwnedProcess, stopProcessGroup } from "@openuji/journey-plugin/node";
+import { processAlive, runOwnedProcess, spawnOwnedProcess, stopProcessGroup, type PartState } from "@openuji/journey-plugin/node";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -155,22 +155,39 @@ function javaHome(environment: NodeJS.ProcessEnv, hostPlatform: string): string 
 
 type Device = { serial: string; state: string };
 
+/** Every device `adb devices` lists (`<serial>\t<state>`), whatever its state. */
 function parseDevices(output: string): Device[] {
   return output.split(/\r?\n/).flatMap((line) => {
-    const match = /^(\S+)\s+(device|offline|unauthorized)\b/.exec(line);
+    const match = /^(\S+)\t+(\S+)/.exec(line);
     return match ? [{ serial: match[1]!, state: match[2]! }] : [];
   });
 }
 
-async function matchingDevices(adb: string, avd: string, capture: Capture): Promise<{ devices: Device[]; matches: string[] }> {
-  const devices = parseDevices((await capture(adb, ["devices"])).stdout);
+/**
+ * Whether the device ADB listed runs `avd`: absent when it is not listed or names another AVD, running when it is online
+ * and names `avd`, and unknown when it is listed in another state or cannot name its AVD.
+ */
+async function emulatorState(adb: string, listed: Device | undefined, avd: string, capture: Capture): Promise<PartState> {
+  if (!listed) return "absent";
+  if (listed.state !== "device") return { unknown: `ADB lists ${listed.serial} as ${listed.state}` };
+  const name = await capture(adb, ["-s", listed.serial, "emu", "avd", "name"], { optional: true });
+  if (name.failed) return { unknown: `ADB cannot name the AVD ${listed.serial} runs: ${name.stderr}` };
+  return name.stdout.split(/\r?\n/)[0]!.trim() === avd ? "running" : "absent";
+}
+
+async function deviceState(adb: string, device: Pick<AndroidAcquisition, "serial" | "avd">, capture: Capture): Promise<PartState> {
+  const listed = parseDevices((await capture(adb, ["devices"])).stdout).find((item) => item.serial === device.serial);
+  return emulatorState(adb, listed, device.avd, capture);
+}
+
+/** The online emulators known to run `avd`, which a start may reuse. One ADB cannot name is not reused. */
+async function matchingDevices(adb: string, avd: string, capture: Capture): Promise<string[]> {
   const matches: string[] = [];
-  for (const device of devices) {
+  for (const device of parseDevices((await capture(adb, ["devices"])).stdout)) {
     if (!device.serial.startsWith("emulator-") || device.state !== "device") continue;
-    const result = await capture(adb, ["-s", device.serial, "emu", "avd", "name"], { optional: true });
-    if (result.stdout.split(/\r?\n/)[0]!.trim() === avd) matches.push(device.serial);
+    if (await emulatorState(adb, device, avd, capture) === "running") matches.push(device.serial);
   }
-  return { devices, matches };
+  return matches;
 }
 
 function parseIni(source: string): Record<string, string> {
@@ -254,6 +271,8 @@ export type AndroidUpOptions = {
   avdHome?: string;
   /** Cancels provisioning and boot, with compensation for acquired resources. */
   signal?: AbortSignal;
+  /** Awaited with the emulator as soon as it is spawned, before it boots, so the caller can record it. A failure stops it. */
+  onStarted?: (device: AndroidAcquisition) => Promise<void>;
 };
 
 export async function androidUp({
@@ -269,7 +288,8 @@ export async function androidUp({
   pause = delay,
   log = console.log,
   avdHome: suppliedAvdHome,
-  signal
+  signal,
+  onStarted = async () => {}
 }: AndroidUpOptions): Promise<AndroidAcquisition> {
   if (!["darwin", "linux"].includes(hostPlatform)) throw new Error("android:up supports macOS and Linux");
   validateAndroidTarget(target);
@@ -299,8 +319,8 @@ export async function androidUp({
   }
   await capture(emulator, ["-accel-check"]);
   await capture(adb, ["start-server"]);
-  const found = await matchingDevices(adb, avd, capture);
-  let serial = environment.ANDROID_UDID && found.matches.includes(environment.ANDROID_UDID) ? environment.ANDROID_UDID : found.matches[0];
+  const matches = await matchingDevices(adb, avd, capture);
+  let serial = environment.ANDROID_UDID && matches.includes(environment.ANDROID_UDID) ? environment.ANDROID_UDID : matches[0];
   let owned: { pid: number } | undefined;
   let logPath: string | undefined;
   if (!serial) {
@@ -312,8 +332,10 @@ export async function androidUp({
     log(`[android:up] Boot ${avd} as ${serial}; log: ${logPath}`);
     owned = await (background ?? spawnOwnedProcess)(emulator, ["-avd", avd, "-port", String(port), "-no-snapshot", "-no-boot-anim", "-no-window", "-no-audio", "-gpu", "swiftshader", "-feature", "-Vulkan"], { env, cwd: root, logPath });
   } else log(`[android:up] Reuse ${serial}`);
+  const ownedPid = owned ? { pid: owned.pid } : {};
   let reversePorts: readonly number[] = Object.freeze([]);
   try {
+    if (owned) await onStarted(Object.freeze({ serial, avd, image, sdk, pid: owned.pid, reversePorts }));
     let booted = false;
     for (let attempt = 0; attempt < 150; attempt++) {
       const boot = await capture(adb, ["-s", serial, "shell", "getprop", "sys.boot_completed"], { optional: true, timeout: 5_000 });
@@ -341,9 +363,9 @@ export async function androidUp({
       reversePorts = [...reversePorts, port];
     }
     log(`[android:up] Ready: ${serial}`);
-    return Object.freeze({ serial, avd, image, ...(owned ? { pid: owned.pid } : {}), reversePorts, sdk });
+    return Object.freeze({ serial, avd, image, ...ownedPid, reversePorts, sdk });
   } catch (error) {
-    try { await releaseAndroidDevice({ serial, avd, image, sdk, ...(owned ? { pid: owned.pid } : {}), reversePorts }, { capture: suppliedCapture }); }
+    try { await releaseAndroidDevice({ serial, avd, image, sdk, ...ownedPid, reversePorts }, { capture: suppliedCapture }); }
     catch (cleanup) { throw new AggregateError([error, cleanup], "Android startup and cleanup failed"); }
     throw error;
   }
@@ -353,11 +375,12 @@ export async function androidUp({
 export type AndroidAcquisition = Readonly<{ serial: string; avd: string; image: string; sdk: string; pid?: number; reversePorts: readonly number[] }>;
 export type AndroidReleaseOptions = { capture?: Capture; stop?: (pid: number) => Promise<void>; alive?: (pid: number) => boolean; log?: (message: string) => void };
 
-/** Whether the acquired emulator is online under its serial and runs its AVD. ADB that does not answer throws. */
-export async function androidDeviceRunning(device: AndroidAcquisition, options: { capture?: Capture } = {}): Promise<boolean> {
-  const capture = options.capture ?? defaultCapture(process.env, process.cwd());
-  const { matches } = await matchingDevices(resolve(device.sdk, "platform-tools/adb"), device.avd, capture);
-  return matches.includes(device.serial);
+/**
+ * The acquired emulator's state: running when ADB lists its serial online as its AVD, absent when ADB does not list it
+ * or it runs another AVD, and unknown when ADB lists it in another state or cannot name its AVD. ADB that does not answer throws.
+ */
+export async function androidDeviceState(device: AndroidAcquisition, options: { capture?: Capture } = {}): Promise<PartState> {
+  return deviceState(resolve(device.sdk, "platform-tools/adb"), device, options.capture ?? defaultCapture(process.env, process.cwd()));
 }
 
 /** Removes this acquisition's reverse ports and stops the emulator it started. Anything it cannot confirm fails the release. */
@@ -370,9 +393,12 @@ export async function releaseAndroidDevice(device: AndroidAcquisition, options: 
   if (failures.length) throw new AggregateError(failures, `Android cleanup failed: ${failures.map(String).join("; ")}`);
 }
 
+/** Only a device that is gone keeps no reverse ports to remove; one whose state ADB cannot tell fails the release. */
 async function removeReversePorts(device: AndroidAcquisition, capture: Capture): Promise<void> {
   const adb = resolve(device.sdk, "platform-tools/adb");
-  if (!(await matchingDevices(adb, device.avd, capture)).matches.includes(device.serial)) return;
+  const state = await deviceState(adb, device, capture);
+  if (state === "absent") return;
+  if (state !== "running") throw new Error(`Cannot tell whether ${device.serial} still runs ${device.avd}, so its reverse ports cannot be removed: ${state.unknown}`);
   const mappings = (await capture(adb, ["-s", device.serial, "reverse", "--list"])).stdout.split(/\r?\n/).map((line) => line.trim().split(/\s+/));
   for (const port of device.reversePorts) if (mappings.some((fields) => fields[1] === `tcp:${port}` && fields[2] === `tcp:${port}`)) {
     await capture(adb, ["-s", device.serial, "reverse", "--remove", `tcp:${port}`]);

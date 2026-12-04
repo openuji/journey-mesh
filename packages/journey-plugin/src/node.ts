@@ -8,6 +8,8 @@ import { setTimeout as delay } from "node:timers/promises";
 
 export * from "./records.js";
 export * from "./ownership.js";
+export { deviceClaim, type DeviceClaim } from "./claims.js";
+export { processAlive } from "./process-alive.js";
 
 /** Subprocess failure that keeps raw stdout/stderr off Error.message so persisted run records stay bounded and clean. */
 export class OwnedProcessError extends Error {
@@ -77,12 +79,6 @@ export function lineReader(onLine: (line: string) => void): Readonly<{ write(chu
 }
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
-
-/** Whether a process with `pid` exists. EPERM means it exists but belongs to someone else. */
-export function processAlive(pid: number): boolean {
-  try { process.kill(pid, 0); return true; }
-  catch (error) { if (errorCode(error) === "ESRCH") return false; if (errorCode(error) === "EPERM") return true; throw error; }
-}
 
 /** EPERM means the group exists but a member cannot be signalled (macOS reports this for a zombie member), so it counts as alive. */
 function processGroupAlive(pid: number): boolean {

@@ -1,4 +1,4 @@
-import { runOwnedProcess, spawnOwnedProcess } from "@openuji/journey-plugin/node";
+import { runOwnedProcess, spawnOwnedProcess, type PartState } from "@openuji/journey-plugin/node";
 import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
 import { resolve } from "node:path";
@@ -30,6 +30,8 @@ export type AppiumUpOptions = {
   log?: (message: string) => void;
   /** Device UDIDs that must be up; the service passes its devices input or its recorded device. */
   devices?: readonly string[];
+  /** Awaited with the server as soon as its process is spawned, so the caller can record it. A failure stops it. */
+  onStarted?: (state: AppiumState) => Promise<void>;
 };
 
 export type AppiumDownOptions = {
@@ -108,7 +110,7 @@ function cancellable(capture: Capture, abortSignal?: AbortSignal): Capture {
 
 /** Starts the platform's local Appium server; the devices must already be up. Whether one already runs is the service's ownership record to decide. */
 export async function appiumServerUp(runtime: AppiumRuntime, options: AppiumUpOptions = {}): Promise<AppiumState> {
-  const { root = process.cwd(), port = runtime.defaultPort, log = console.log } = options;
+  const { root = process.cwd(), port = runtime.defaultPort, log = console.log, onStarted = async () => {} } = options;
   options.abortSignal?.throwIfAborted();
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Appium port must be an integer from 1 through 65535");
   const { env, appiumHome, capture, foreground } = await serverHost(runtime, root, options);
@@ -117,6 +119,7 @@ export async function appiumServerUp(runtime: AppiumRuntime, options: AppiumUpOp
   await ensureAutomationDriver(runtime.driver, { appiumHome, capture, foreground });
   const state = await startServer(runtime, { root, port, env, appiumHome }, options.background);
   try {
+    await onStarted(state);
     await awaitReady(runtime, state, options);
     return state;
   } catch (error) {
@@ -176,21 +179,27 @@ async function awaitReady(runtime: AppiumRuntime, state: AppiumState, options: A
   throw new Error(`${runtime.label} startup timed out; see ${state.logPath}`);
 }
 
-/** Whether the server's process is alive and `ps` names it as Appium on its port. A `ps` that fails on a live process throws. */
-export async function appiumRunning(state: AppiumState, options: Omit<AppiumDownOptions, "state"> = {}): Promise<boolean> {
+/**
+ * The server's state: absent when its process is gone or `ps` names another program, running when `ps` names Appium on
+ * its port, and unknown when `ps` cannot name a live process.
+ */
+export async function appiumState(state: AppiumState, options: Omit<AppiumDownOptions, "state"> = {}): Promise<PartState> {
   const { root = process.cwd(), alive = pidAlive } = options;
-  if (!alive(state.pid)) return false;
-  const command = await (options.capture ?? defaultCapture(process.env, root))("ps", ["-p", String(state.pid), "-o", "command="]);
-  return command.stdout.includes("appium") && command.stdout.includes(String(state.port));
+  if (!alive(state.pid)) return "absent";
+  const command = await (options.capture ?? defaultCapture(process.env, root))("ps", ["-p", String(state.pid), "-o", "command="], { optional: true });
+  if (command.failed) return alive(state.pid) ? { unknown: `ps cannot name process ${state.pid}: ${command.stderr}` } : "absent";
+  return command.stdout.includes("appium") && command.stdout.includes(String(state.port)) ? "running" : "absent";
 }
 
-/** Stops the server if it still runs as this Appium; a process that is gone or now another program's is left alone. */
+/** Stops the server if it still runs as this Appium; a process that is gone or now another program's is left alone. One `ps` cannot name fails. */
 export async function appiumDown(options: AppiumDownOptions): Promise<void> {
   const { state, alive = pidAlive, log = console.log } = options;
-  if (!await appiumRunning(state, options)) {
+  const running = await appiumState(state, options);
+  if (running === "absent") {
     log(`[appium:down] Appium ${state.url} (pid ${state.pid}) no longer runs`);
     return;
   }
+  if (running !== "running") throw new Error(`Cannot tell whether Appium ${state.url} (pid ${state.pid}) still runs: ${running.unknown}`);
   log(`[appium:down] Stop ${state.url} (pid ${state.pid})`);
   await stopProcessGroup(state.pid, alive, options.signal ?? killGroup, options.pause ?? delay);
 }

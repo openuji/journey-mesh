@@ -1,13 +1,22 @@
 /**
  * One ownership protocol for every service that starts something that outlives a run, such as a device pool or a server.
- * The record at `path` names the one acquisition that owns the resource. The record is created exclusively before
- * anything starts, completed only by its claimant, and removed only after a release under the release lock has stopped
- * what it names.
+ * The record at `path` names what one start started, in one of three states:
+ * - `starting`: written before anything starts and updated as each part starts, so it names all that may run;
+ * - `ready`: the start finished; only a ready resource is reused;
+ * - `unconfirmed`: a stop failed; the record keeps what it names until a stop succeeds.
+ * One run at a time uses the resource: a start or reuse holds the record's use lock until its release ends, and every
+ * change to the record happens under that lock.
  */
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type { StartedService } from "./plugins.js";
 import { startedService } from "./started-service.js";
-import { createJsonRecord, readJsonRecord, removeOwnership, withReleaseLock, writeJsonRecord } from "./records.js";
+import { createClaims, releaseClaims, type DeviceClaim } from "./claims.js";
+import { createJsonRecord, readJsonRecord, removeOwnership, writeJsonRecord } from "./records.js";
+import { dropUseLock, holdUseLock, withUseLock } from "./use-lock.js";
+
+/** What a probe found of one part of a resource: it runs, it is gone, or the probe cannot tell, and why. */
+export type PartState = "running" | "absent" | Readonly<{ unknown: string }>;
 
 /** How a service reads, probes and stops the resource it records. */
 export type OwnedResource<R> = Readonly<{
@@ -15,49 +24,53 @@ export type OwnedResource<R> = Readonly<{
   label: string;
   /** The recorded resource, or undefined when the record holds something this service did not write. */
   decode(value: unknown): R | undefined;
-  /** Whether each part of the resource (a device, a process) runs. A probe that cannot tell throws. */
-  running(resource: R): Promise<readonly boolean[]>;
-  /** Stops what the resource names and confirms it, or throws. */
+  /** The state of each part of the resource (a device, a process). A probe that throws cannot tell. */
+  running(resource: R): Promise<readonly PartState[]>;
+  /** Stops what the resource names and confirms it, or throws. Stopping a part that already stopped succeeds. */
   release(resource: R): Promise<void>;
 }>;
 
-/** What a start gives its dependents. It does not depend on who owns the resource. */
+/** What a start gives its dependents. It does not depend on who started the resource. */
 export type ServiceOutputs = Readonly<{ outputs: Readonly<Record<string, unknown>>; provenance?: unknown }>;
 export type OwnedStart<R> = ServiceOutputs & Readonly<{ resource: R }>;
 
 export type OwnedResourceStart<R> = Readonly<{
-  /** The outputs of a resource another acquisition recorded and that runs whole; throws when it does not fit this configuration. */
-  borrow(resource: R): Promise<ServiceOutputs>;
-  /** Starts the resource; compensates its own partial failures before it throws. */
-  acquire(): Promise<OwnedStart<R>>;
+  /** The configuration this start runs with, as JSON. A ready resource is reused only when it was started with an equal one. */
+  config: unknown;
+  /** The physical devices this start claims machine-wide before it starts anything. */
+  claims?: readonly DeviceClaim[];
+  /** The outputs of a ready resource that runs whole under this configuration; throws when it cannot serve, e.g. does not answer. */
+  reuse(resource: R): Promise<ServiceOutputs>;
+  /** Starts the resource. `note` records all it has started so far: call it as each part starts and after each file it publishes. */
+  acquire(note: (resource: R) => Promise<void>): Promise<OwnedStart<R>>;
 }>;
 
-/** A record without `resource` is a claim: its acquisition is still starting the resource. */
-type Recorded<R> = Readonly<{ token: string; resource?: R }>;
+const states = ["starting", "ready", "unconfirmed"] as const;
+type Recorded<R> = Readonly<{
+  state: (typeof states)[number];
+  token: string;
+  config: unknown;
+  claims: readonly string[];
+  resource?: R;
+  reason?: string;
+}>;
 
 /**
- * Start a resource under the ownership protocol.
- * - A recorded resource whose parts all run is borrowed. Its record is not touched, and the borrower's release does nothing.
- * - A recorded resource of which no part runs is stale. It is released, and the record is claimed again.
- * - A recorded resource of which only some parts run, or that is still being acquired, fails.
- * - Without a record, the record is claimed exclusively, the resource acquired, and the record completed. The release
- *   then stops what this acquisition recorded, or fails when the record is gone or names another acquisition.
+ * Start a resource under the ownership protocol, holding the use lock until the returned release ends.
+ * - A `ready` record is reused when every part runs under an equal configuration; its release only drops the lock.
+ *   A part whose state is unknown, or a changed configuration, fails. Otherwise it is stopped, and a fresh start follows.
+ * - A `starting` record belongs to a start that died, and an `unconfirmed` one to a stop that failed: it is stopped first.
+ * - A fresh start records itself and claims its devices before anything starts. A failed one stops what it recorded.
+ *   Its release stops the resource, or fails when the record is gone or names another start.
  */
 export async function startOwnedResource<R>(path: string, owned: OwnedResource<R>, start: OwnedResourceStart<R>): Promise<StartedService> {
-  const recorded = await readOwnership(path, owned);
-  const borrowed = recorded && await borrowOrReclaim(path, owned, recorded, start.borrow);
-  if (borrowed) return startedService(borrowed.outputs, borrowed.provenance);
   const token = randomUUID();
-  await createJsonRecord(path, { token }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-    throw new Error(`${owned.label} is already owned by another acquisition (record: ${path}); release it with journey-mesh services down`, { cause: error });
+  return holdUseLock(path, owned.label, token, async () => {
+    const reused = await reuseOrStop(path, owned, start);
+    if (reused) return startedService(reused.outputs, reused.provenance, releaseOnce(() => dropUseLock(path, token)));
+    const acquired = await acquireRecorded(path, owned, start, token);
+    return startedService(acquired.outputs, acquired.provenance, releaseOnce(() => withUseLock(path, owned.label, token, () => releaseOwn(path, owned, token))));
   });
-  const acquired = await start.acquire().catch((error: unknown) => abandonClaim(path, owned, token, error));
-  await writeJsonRecord(path, { token, resource: acquired.resource })
-    .catch((error: unknown) => abandonAcquisition(path, owned, token, acquired.resource, error));
-  return startedService(acquired.outputs, acquired.provenance, releaseOnce(async () => {
-    if (!await releaseIfOwned(path, owned, token)) throw new Error(`${owned.label} ownership record ${path} is gone; this acquisition's release cannot be confirmed`);
-  }));
 }
 
 /**
@@ -72,68 +85,114 @@ export function releaseOnce(release: () => Promise<void>): () => Promise<void> {
   });
 }
 
-/** Explicit shutdown (`journey-mesh services down`): release whatever acquisition the record at `path` names. No record is nothing to release. */
+/** Explicit shutdown (`journey-mesh services down`): under the use lock, stop whatever the record at `path` names. No record is nothing to stop. */
 export async function releaseRecorded<R>(path: string, owned: OwnedResource<R>): Promise<void> {
-  const recorded = await readOwnership(path, owned);
-  if (recorded) await releaseIfOwned(path, owned, recorded.token);
-}
-
-async function borrowOrReclaim<R>(
-  path: string,
-  owned: OwnedResource<R>,
-  recorded: Recorded<R>,
-  borrow: OwnedResourceStart<R>["borrow"]
-): Promise<ServiceOutputs | undefined> {
-  const resource = completed(path, owned, recorded);
-  const running = await owned.running(resource);
-  if (running.length > 0 && running.every(Boolean)) return borrow(resource);
-  if (running.some(Boolean)) throw new Error(`${owned.label} recorded in ${path} runs only in part; stop it with journey-mesh services down`);
-  await releaseIfOwned(path, owned, recorded.token);
-  return undefined;
-}
-
-/** Under the release lock, release the record at `path` if `token` still owns it. False when no record remains. */
-async function releaseIfOwned<R>(path: string, owned: OwnedResource<R>, token: string): Promise<boolean> {
-  return withReleaseLock(`${path}.release.lock`, { label: owned.label, token }, async () => {
-    const current = await readOwnership(path, owned);
-    if (!current) return false;
-    if (current.token !== token) throw new Error(`${owned.label} is now owned by another acquisition; this release cannot be confirmed (record: ${path})`);
-    await owned.release(completed(path, owned, current));
-    await removeOwnership(path);
-    return true;
+  await withUseLock(path, owned.label, randomUUID(), async () => {
+    const recorded = await readOwnership(path, owned);
+    if (recorded) await stopRecorded(path, owned, recorded);
   });
 }
 
-function completed<R>(path: string, owned: OwnedResource<R>, recorded: Recorded<R>): R {
-  if (recorded.resource === undefined) throw new Error(`${owned.label} is still being acquired (record: ${path}); if no acquisition runs, remove that file`);
-  return recorded.resource;
+/** The outputs of a reusable `ready` record. Any other record is stopped, and nothing is returned. */
+async function reuseOrStop<R>(path: string, owned: OwnedResource<R>, start: OwnedResourceStart<R>): Promise<ServiceOutputs | undefined> {
+  const recorded = await readOwnership(path, owned);
+  if (!recorded) return undefined;
+  const reused = recorded.state === "ready" ? await reuseReady(path, owned, recorded, start) : undefined;
+  if (!reused) await stopRecorded(path, owned, recorded);
+  return reused;
 }
 
-/** A failed acquisition leaves nothing behind: it drops its own claim, never another's. */
-async function abandonClaim<R>(path: string, owned: OwnedResource<R>, token: string, error: unknown): Promise<never> {
+/** In order: a part whose state is unknown fails, a changed configuration fails, and a resource that runs whole is reused. */
+async function reuseReady<R>(path: string, owned: OwnedResource<R>, recorded: Recorded<R>, start: OwnedResourceStart<R>): Promise<ServiceOutputs | undefined> {
+  const resource = recorded.resource as R;
+  const found = await probe(owned, resource);
+  const unknown = found.flatMap((state) => typeof state === "object" ? [state.unknown] : []);
+  if (unknown.length) throw new Error(`Cannot tell whether ${owned.label} recorded in ${path} still runs: ${unknown.join("; ")}`);
+  if (!isDeepStrictEqual(recorded.config, jsonValue(start.config))) {
+    throw new Error(`${owned.label} recorded in ${path}: its configuration changed since it was started; stop it with journey-mesh services down`);
+  }
+  return found.length > 0 && found.every((state) => state === "running") ? start.reuse(resource) : undefined;
+}
+
+/** Each part's state; a probe that throws cannot tell. */
+async function probe<R>(owned: OwnedResource<R>, resource: R): Promise<readonly PartState[]> {
+  return owned.running(resource).catch((error: unknown) => [{ unknown: reason(error) }]);
+}
+
+/** Record the start, claim its devices, start the resource as it notes each part, and mark it ready. A failure stops what was noted. */
+async function acquireRecorded<R>(path: string, owned: OwnedResource<R>, start: OwnedResourceStart<R>, token: string): Promise<OwnedStart<R>> {
+  const claims = start.claims ?? [];
+  let recorded: Recorded<R> = Object.freeze({ state: "starting", token, config: jsonValue(start.config), claims: claims.map((claim) => claim.path) });
+  await createJsonRecord(path, recorded).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(`${owned.label} was recorded by another start meanwhile (record: ${path}); stop it with journey-mesh services down`, { cause: error });
+  });
+  const note = async (resource: R) => {
+    await writeJsonRecord(path, { ...recorded, resource });
+    recorded = Object.freeze({ ...recorded, resource });
+  };
   try {
-    if ((await readOwnership(path, owned))?.token === token) await removeOwnership(path);
-  } catch (cleanup) {
-    throw new AggregateError([error, cleanup], `${owned.label} startup failed, and its claim ${path} could not be dropped`);
+    await createClaims(claims, path, token);
+    const acquired = await start.acquire(note);
+    recorded = Object.freeze({ ...recorded, resource: acquired.resource });
+    await writeJsonRecord(path, { ...recorded, state: "ready" });
+    return acquired;
+  } catch (error) {
+    return abandonStart(path, owned, recorded, error);
+  }
+}
+
+/** A failed start stops what it recorded. When that stop fails too, the record stays, unconfirmed, for `services down`. */
+async function abandonStart<R>(path: string, owned: OwnedResource<R>, recorded: Recorded<R>, error: unknown): Promise<never> {
+  try { await stopRecorded(path, owned, recorded); } catch (cleanup) {
+    throw new AggregateError([error, cleanup], `${owned.label} startup failed, and stopping what it started failed; it stays recorded in ${path} until journey-mesh services down stops it`);
   }
   throw error;
 }
 
-/** An acquisition whose record cannot be completed stops what it started, then drops its claim. */
-async function abandonAcquisition<R>(path: string, owned: OwnedResource<R>, token: string, resource: R, error: unknown): Promise<never> {
-  try { await owned.release(resource); } catch (cleanup) {
-    throw new AggregateError([error, cleanup], `${owned.label} startup and cleanup failed`);
+/** A start's own release: it stops the resource while the record still names this start. */
+async function releaseOwn<R>(path: string, owned: OwnedResource<R>, token: string): Promise<void> {
+  const current = await readOwnership(path, owned);
+  if (!current) throw new Error(`${owned.label} ownership record ${path} is gone; this acquisition's release cannot be confirmed`);
+  if (current.token !== token) throw new Error(`${owned.label} is now owned by another acquisition; this release cannot be confirmed (record: ${path})`);
+  await stopRecorded(path, owned, current);
+}
+
+/** Stop what the record names, then remove its device claims and the record. A stop that fails keeps both, the record as unconfirmed. */
+async function stopRecorded<R>(path: string, owned: OwnedResource<R>, recorded: Recorded<R>): Promise<void> {
+  if (recorded.resource !== undefined) {
+    await owned.release(recorded.resource).catch(async (error: unknown) => {
+      await writeJsonRecord(path, { ...recorded, state: "unconfirmed", reason: reason(error) }).catch((write: unknown) => {
+        throw new AggregateError([error, write], `${owned.label} did not stop, and its record ${path} could not be kept as unconfirmed`);
+      });
+      throw error;
+    });
   }
-  return abandonClaim(path, owned, token, error);
+  await releaseClaims(recorded.claims, recorded.token);
+  await removeOwnership(path);
 }
 
 async function readOwnership<R>(path: string, owned: OwnedResource<R>): Promise<Recorded<R> | undefined> {
   const value = await readJsonRecord<unknown>(path);
   if (value === undefined) return undefined;
-  const { token, resource } = (value ?? {}) as { token?: unknown; resource?: unknown };
-  const decoded = resource === undefined ? undefined : owned.decode(resource);
-  if (typeof token !== "string" || (resource !== undefined && decoded === undefined)) {
-    throw new Error(`${owned.label} ownership record ${path} was not written by this version of journey-mesh; stop what it names, then remove it`);
-  }
-  return Object.freeze({ token, ...(decoded === undefined ? {} : { resource: decoded }) });
+  const recorded = decodeRecord(value, owned.decode);
+  if (!recorded) throw new Error(`${owned.label} ownership record ${path} was not written by this version of journey-mesh; stop what it names, then remove it`);
+  return recorded;
 }
+
+/** A record of a known state whose resource decodes; a `ready` record names its resource. */
+function decodeRecord<R>(value: unknown, decode: OwnedResource<R>["decode"]): Recorded<R> | undefined {
+  const { state, token, config, claims, resource, reason } = (value ?? {}) as Partial<Record<keyof Recorded<R>, unknown>>;
+  const decoded = resource === undefined ? undefined : decode(resource);
+  const valid = states.includes(state as Recorded<R>["state"]) && typeof token === "string"
+    && Array.isArray(claims) && claims.every((claim) => typeof claim === "string")
+    && (decoded !== undefined || (resource === undefined && state !== "ready"));
+  if (!valid) return undefined;
+  return Object.freeze({
+    state: state as Recorded<R>["state"], token: token as string, config, claims: claims as string[],
+    ...(decoded === undefined ? {} : { resource: decoded }), ...(typeof reason === "string" ? { reason } : {})
+  });
+}
+
+const jsonValue = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+const reason = (error: unknown) => error instanceof Error ? error.message : String(error);

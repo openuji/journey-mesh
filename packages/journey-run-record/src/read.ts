@@ -1,7 +1,6 @@
 import { validateHref } from "./paths.js";
 import { runRecordFormat, runRecordVersion, testRecordFormat, type RunRecord, type SuiteRun, type TestRecord } from "./types.js";
-import { runResultPassed } from "@openuji/journey-runner";
-import { suitePassed, testPassed } from "./verdict.js";
+import { checkRunVerdict, checkTestVerdict } from "./verdict.js";
 
 /** Reads the bytes of a file of a run directory; `href` is relative to the run directory. */
 export type RunReader = (href: string) => Promise<Uint8Array>;
@@ -37,19 +36,16 @@ function checkRunRecord(raw: unknown): RunRecord {
   checkFileHrefs(item.files, "run.json");
   checkTestEntries(item.tests);
   const run = item as RunRecord;
-  if (run.ok !== suitePassed(run)) throw new Error(`run.json stored ok (${String(run.ok)}) contradicts suitePassed()`);
+  checkRunVerdict(run, "run.json");
   return run;
 }
 
 function checkTestEntries(entries: readonly unknown[]): void {
-  const seen = new Set<string>();
   for (const entry of entries) {
     const test = entry as { id?: unknown; ok?: unknown; href?: unknown } | null;
     if (!test || typeof test.id !== "string" || !test.id || typeof test.ok !== "boolean") {
       throw new Error("Invalid test entry in run.json");
     }
-    if (seen.has(test.id)) throw new Error(`Duplicate test entry ${test.id} in run.json`);
-    seen.add(test.id);
     validateHref(test.href as string);
   }
 }
@@ -67,12 +63,7 @@ function checkTestRecord(raw: unknown, id: string, expectedOk: boolean): TestRec
   }
   checkFileHrefs(item.files, `test record ${id}`);
   const test = item as TestRecord;
-  if (test.result.ok !== runResultPassed(test.result)) {
-    throw new Error(`Test record ${id} stored result.ok (${String(test.result.ok)}) contradicts runResultPassed()`);
-  }
-  if (test.ok !== testPassed(test)) {
-    throw new Error(`Test record ${id} stored ok (${String(test.ok)}) contradicts testPassed()`);
-  }
+  checkTestVerdict(test);
   if (test.ok !== expectedOk) {
     throw new Error(`Test record ${id} verdict (${String(test.ok)}) does not match run.json (${String(expectedOk)})`);
   }

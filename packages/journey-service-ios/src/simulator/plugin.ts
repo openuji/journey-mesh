@@ -1,18 +1,18 @@
 import { dirname, resolve } from "node:path";
 import { defineServicePlugin, type JourneyPluginContext, type JourneyService } from "@openuji/journey-plugin";
 import {
-  ownershipPath, publishText, releaseRecorded, releaseText, startOwnedResource, textPublication,
+  deviceClaim, ownershipPath, publishText, releaseRecorded, releaseText, startOwnedResource, textPublication,
   type OwnedResource, type OwnedStart, type ServiceOutputs, type TextPublication
 } from "@openuji/journey-plugin/node";
 import { iosDevicesContract, type IosDevice } from "@openuji/journey-platform-ios";
-import { iosSimulatorBooted, iosUp, parseIosPool, releaseIosDevice, type IosAcquisition, type IosPool } from "@openuji/journey-toolkit-ios";
+import { iosSimulatorState, iosUp, parseIosPool, releaseIosDevice, type IosAcquisition, type IosPool } from "@openuji/journey-toolkit-ios";
 
 /** Each configured simulator name with what was acquired for it, in acquisition order. */
 type PoolDevices = readonly (readonly [name: string, device: IosAcquisition])[];
 type PoolResource = Readonly<{ devices: PoolDevices; publication?: TextPublication }>;
-type PoolPorts = Readonly<{ up: typeof iosUp; release: typeof releaseIosDevice; running: typeof iosSimulatorBooted }>;
+type PoolPorts = Readonly<{ up: typeof iosUp; release: typeof releaseIosDevice; running: typeof iosSimulatorState }>;
 
-const toolkit: PoolPorts = Object.freeze({ up: iosUp, release: releaseIosDevice, running: iosSimulatorBooted });
+const toolkit: PoolPorts = Object.freeze({ up: iosUp, release: releaseIosDevice, running: iosSimulatorState });
 
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service",
@@ -22,15 +22,27 @@ export const journeyMeshPlugin = defineServicePlugin({
   stopConfigured: (context: JourneyPluginContext) => releaseRecorded(ownershipPath(context.configPath, context.componentId), poolResource(toolkit))
 });
 
-/** The iOS simulator pool, under the ownership protocol: a pool another acquisition runs is borrowed, never rebooted. */
-export function iosPoolService(root: string, pool: IosPool, context: JourneyPluginContext, ports: Partial<PoolPorts> = {}): JourneyService {
+/**
+ * The iOS simulator pool, under the ownership protocol: a pool that runs under the same configuration is reused, never
+ * rebooted. Each simulator is claimed machine-wide by name in `claimsDirectory` (by default `~/.journey-mesh/claims`),
+ * because its UDID is known only once `iosUp` runs.
+ */
+export function iosPoolService(
+  root: string,
+  pool: IosPool,
+  context: JourneyPluginContext,
+  ports: Partial<PoolPorts> = {},
+  claimsDirectory?: string
+): JourneyService {
   const use: PoolPorts = { ...toolkit, ...ports };
   const path = ownershipPath(context.configPath, context.componentId);
   return Object.freeze({
     name: "ios",
     start: ({ signal }) => startOwnedResource(path, poolResource(use), {
-      borrow: async (resource) => poolOutputs(pool, recordedFor(pool, resource.devices, path)),
-      acquire: () => acquirePool(root, pool, use, signal)
+      config: pool,
+      claims: Object.values(pool.targets).map(({ simulator }) => deviceClaim(`Simulator ${simulator}`, `ios-simulator:${simulator}`, claimsDirectory)),
+      reuse: async (resource) => poolOutputs(pool, resource.devices),
+      acquire: (note) => acquirePool(root, pool, use, signal, note)
     })
   });
 }
@@ -44,24 +56,33 @@ function poolResource(ports: PoolPorts): OwnedResource<PoolResource> {
   });
 }
 
-async function acquirePool(root: string, pool: IosPool, ports: PoolPorts, signal: AbortSignal | undefined): Promise<OwnedStart<PoolResource>> {
+/** Starts each simulator in turn, noting each before its boot is requested and once it is up, then the environment file it publishes. */
+async function acquirePool(
+  root: string,
+  pool: IosPool,
+  ports: PoolPorts,
+  signal: AbortSignal | undefined,
+  note: (resource: PoolResource) => Promise<void>
+): Promise<OwnedStart<PoolResource>> {
   let devices: PoolDevices = Object.freeze([]);
-  let publication: TextPublication | undefined;
-  try {
-    for (const [name, target] of Object.entries(pool.targets)) {
-      signal?.throwIfAborted();
-      devices = Object.freeze([...devices, Object.freeze([name, await ports.up({ root, target, signal })] as const)]);
-    }
-    if (pool.environmentFile) publication = await publishText(resolve(root, ".runtime/ios.env"), `IOS_UDID=${devices[0]![1].udid}\n`);
-    return Object.freeze({ resource: Object.freeze({ devices, ...(publication ? { publication } : {}) }), ...poolOutputs(pool, devices) });
-  } catch (error) {
-    try { await releasePool({ devices, ...(publication ? { publication } : {}) }, ports.release); }
-    catch (cleanup) { throw new AggregateError([error, cleanup], "iOS simulator pool startup and cleanup failed"); }
-    throw error;
+  const add = (name: string, device: IosAcquisition): PoolDevices => Object.freeze([...devices, Object.freeze([name, device] as const)]);
+  for (const [name, target] of Object.entries(pool.targets)) {
+    signal?.throwIfAborted();
+    const device = await ports.up({ root, target, signal, onStarted: (started) => note({ devices: add(name, started) }) });
+    devices = add(name, device);
+    await note({ devices });
   }
+  const resource: PoolResource = Object.freeze({ devices });
+  if (!pool.environmentFile) return Object.freeze({ resource, ...poolOutputs(pool, devices) });
+  const publication = await publishText(resolve(root, ".runtime/ios.env"), `IOS_UDID=${devices[0]![1].udid}\n`);
+  await note({ devices, publication });
+  return Object.freeze({ resource: Object.freeze({ devices, publication }), ...poolOutputs(pool, devices) });
 }
 
-/** Outputs and provenance come from the configuration and the recorded simulators alike, whoever owns them. */
+/**
+ * Outputs and provenance come from the configuration the pool was started with and its recorded simulators. A reuse has
+ * checked that configuration equals this one.
+ */
 function poolOutputs(pool: IosPool, devices: PoolDevices): ServiceOutputs {
   const output = ({ udid, simulator, deviceType, runtime, platformVersion }: IosAcquisition): IosDevice =>
     Object.freeze({ udid, simulator, deviceType, runtime, platformVersion });
@@ -72,14 +93,6 @@ function poolOutputs(pool: IosPool, devices: PoolDevices): ServiceOutputs {
       { simulator: target.simulator, deviceType: target.deviceType, runtime: target.runtime }
     ]))
   });
-}
-
-/** A recorded pool serves this configuration only when it holds the same simulators under the same names. */
-function recordedFor(pool: IosPool, devices: PoolDevices, path: string): PoolDevices {
-  const configured = Object.entries(pool.targets).map(([name, target]) => `${name}=${target.simulator}`).join(", ");
-  const recorded = devices.map(([name, device]) => `${name}=${device.simulator}`).join(", ");
-  if (recorded !== configured) throw new Error(`The iOS simulator pool recorded in ${path} runs ${recorded}, not the configured ${configured}; stop it with journey-mesh services down`);
-  return devices;
 }
 
 async function releasePool(pool: PoolResource, release: PoolPorts["release"]): Promise<void> {

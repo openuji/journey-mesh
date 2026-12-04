@@ -97,7 +97,7 @@ test("verdicts are derived at the record boundary, never trusted: a failed execu
 
   // A stored result.ok that a failed execution contradicts, kept consistent everywhere else.
   const claimed = validTest();
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...claimed, result: { ...claimed.result, executions: [failedExecution] } }])), /contradicts testPassed/);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...claimed, result: { ...claimed.result, executions: [failedExecution] } }])), /Test record task stored result\.ok \(true\) contradicts runResultPassed\(\)/);
   await writeRunRecord(dir, validSuiteRun());
   const testPath = join(dir, "tests/task/run.json");
   const testJson = JSON.parse(await readFile(testPath, "utf8")) as { result: { executions: unknown[] } };
@@ -121,4 +121,32 @@ test("verdicts are derived at the record boundary, never trusted: a failed execu
   const { selectedTests: _omitted, ...withoutSelection } = runJson;
   await writeFile(runPath, JSON.stringify(withoutSelection));
   await assert.rejects(readRunRecord(dir), /selectedTests must be an array of test IDs/);
+});
+
+test("the writer checks result.ok against the executions, as the reader does", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "run-record-result-ok-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  // Every execution passed, so the test passes; only the stored result.ok says otherwise.
+  const contradicted = validTest();
+  await assert.rejects(
+    writeRunRecord(dir, validSuiteRun([{ ...contradicted, result: { ...contradicted.result, ok: false } }])),
+    /Test record task stored result\.ok \(false\) contradicts runResultPassed\(\)/
+  );
+  await assert.rejects(readRunRecord(dir), /ENOENT/);
+});
+
+test("a test ID selected or recorded twice is refused, on write and on read", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "run-record-duplicates-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  // A failing verdict is the one suitePassed() derives, so only the repeated ID is wrong.
+  await assert.rejects(writeRunRecord(dir, { ...validSuiteRun(), ok: false, selectedTests: ["task", "task"] }), /Run selects test task more than once/);
+  await assert.rejects(writeRunRecord(dir, { ...validSuiteRun([validTest(), validTest()]), ok: false, selectedTests: ["task"] }), /Run records test task more than once/);
+
+  await writeRunRecord(dir, validSuiteRun());
+  const runPath = join(dir, "run.json");
+  const runJson = JSON.parse(await readFile(runPath, "utf8")) as { ok: boolean; selectedTests: string[]; tests: unknown[] };
+  await writeFile(runPath, JSON.stringify({ ...runJson, ok: false, selectedTests: ["task", "task"] }));
+  await assert.rejects(readRunRecord(dir), /run\.json selects test task more than once/);
+  await writeFile(runPath, JSON.stringify({ ...runJson, ok: false, tests: [...runJson.tests, ...runJson.tests] }));
+  await assert.rejects(readRunRecord(dir), /run\.json records test task more than once/);
 });

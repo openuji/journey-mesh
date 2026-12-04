@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
-  releaseAndroidDevice, androidAvdHome, androidDeviceRunning, androidUp, parseAndroidTarget, selectSystemImage, validateAndroidTarget, type AndroidRuntimeTarget
+  releaseAndroidDevice, androidAvdHome, androidDeviceState, androidUp, parseAndroidTarget, selectSystemImage, validateAndroidTarget, type AndroidRuntimeTarget
 } from "../src/sdk.js";
 
 const target: AndroidRuntimeTarget = {
@@ -134,7 +134,7 @@ test("a release fails when it cannot confirm the owned emulator stopped or its r
   };
   const psFails = async (command: string, args: readonly string[]) => await online(command, args)
     ?? (command === "ps" ? { stdout: "", stderr: "ps: operation not permitted", failed: true } : { stdout: "", stderr: "" });
-  assert.equal(await androidDeviceRunning(device, { capture: psFails }), true);
+  assert.equal(await androidDeviceState(device, { capture: psFails }), "running");
   const stopped: number[] = [];
   const stop = async (pid: number) => { stopped.push(pid); };
   await assert.rejects(releaseAndroidDevice(device, { capture: psFails, stop, alive: () => true }), /pid 4242\) still runs, but ps cannot confirm it: ps: operation not permitted/);
@@ -147,6 +147,33 @@ test("a release fails when it cannot confirm the owned emulator stopped or its r
   };
   await assert.rejects(releaseAndroidDevice(device, { capture: removalFails, stop }), /reverse removal failed/);
   assert.deepEqual(stopped, [4242], "the emulator is still stopped");
+});
+
+test("a listed device ADB cannot name is unknown: the release then fails instead of skipping its reverse ports", async () => {
+  const device = { serial: "emulator-5556", avd: target.avd, image: target.image, sdk: "/sdk", reversePorts: [18446] };
+  const calls: string[][] = [];
+  const adb = (devices: string, name: (args: readonly string[]) => { stdout: string; stderr: string; failed?: boolean }) => async (_command: string, args: readonly string[]) => {
+    calls.push([...args]);
+    if (args[0] === "devices") return { stdout: `List of devices attached\n${devices}`, stderr: "" };
+    if (args.includes("name")) return name(args);
+    return { stdout: "", stderr: "" };
+  };
+  const nameFails = adb("emulator-5556\tdevice", () => ({ stdout: "", stderr: "adb: connection reset", failed: true }));
+  assert.deepEqual(await androidDeviceState(device, { capture: nameFails }), { unknown: "ADB cannot name the AVD emulator-5556 runs: adb: connection reset" });
+  await assert.rejects(releaseAndroidDevice(device, { capture: nameFails }),
+    /Cannot tell whether emulator-5556 still runs journey-mesh-api35, so its reverse ports cannot be removed: ADB cannot name the AVD emulator-5556 runs/);
+  assert.ok(!calls.some((args) => args.includes("reverse")), "nothing is removed from a device whose state is unknown");
+
+  for (const state of ["offline", "unauthorized", "authorizing"]) {
+    assert.deepEqual(await androidDeviceState(device, { capture: adb(`emulator-5556\t${state}`, () => ({ stdout: "", stderr: "" })) }), { unknown: `ADB lists emulator-5556 as ${state}` });
+  }
+  const gone = adb("emulator-5554\tdevice", () => ({ stdout: "other\nOK\n", stderr: "" }));
+  assert.equal(await androidDeviceState(device, { capture: gone }), "absent");
+  const renamed = adb("emulator-5556\tdevice", () => ({ stdout: "other\nOK\n", stderr: "" }));
+  assert.equal(await androidDeviceState(device, { capture: renamed }), "absent");
+  calls.length = 0;
+  await releaseAndroidDevice(device, { capture: gone });
+  assert.ok(!calls.some((args) => args.includes("reverse")), "a device that is gone keeps no reverse ports");
 });
 
 test("android lifecycle refuses an incompatible pre-existing AVD", async (t) => {

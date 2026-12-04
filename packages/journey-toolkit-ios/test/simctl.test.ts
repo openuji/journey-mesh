@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { iosSimulatorBooted, iosUp, parseIosTarget, releaseIosDevice, validateIosTarget } from "../src/simctl.js";
+import { iosSimulatorState, iosUp, parseIosTarget, releaseIosDevice, validateIosTarget } from "../src/simctl.js";
 
 const simctlJson = (state: "Shutdown" | "Booted" = "Shutdown", exists = true) => JSON.stringify({
   runtimes: [{ identifier: "com.apple.CoreSimulator.SimRuntime.iOS-26-2", name: "iOS 26.2", version: "26.2", isAvailable: true }],
@@ -89,9 +89,17 @@ test("a release confirms the simulator shut down, and fails while it still runs"
     if (args[1] === "list") return { stdout: simctlJson(state), stderr: "" };
     return { stdout: "", stderr: "Unable to shutdown device", failed: true };
   };
-  assert.equal(await iosSimulatorBooted(device, { capture }), true);
+  assert.equal(await iosSimulatorState(device, { capture }), "running");
   await assert.rejects(releaseIosDevice(device, { capture }), /journey-mesh-ios \(SIM-UDID-1\) did not shut down; it is Booted: Unable to shutdown device/);
   state = "Shutdown";
-  assert.equal(await iosSimulatorBooted(device, { capture }), false);
+  assert.equal(await iosSimulatorState(device, { capture }), "absent");
   await releaseIosDevice(device, { capture });
+});
+
+test("a simulator in neither Booted nor Shutdown state is unknown, and one simctl no longer lists is absent", async () => {
+  const device = { udid: "SIM-UDID-1", simulator: "journey-mesh-ios", deviceType: "iPhone-17", runtime: "iOS-26-2", platformVersion: "26.2", owned: true };
+  const listing = (devices: object) => async () => ({ stdout: JSON.stringify({ devices }), stderr: "" });
+  assert.deepEqual(await iosSimulatorState(device, { capture: listing({ "iOS-26-2": [{ udid: "SIM-UDID-1", name: "journey-mesh-ios", state: "Shutting Down" }] }) }),
+    { unknown: "iOS simulator journey-mesh-ios (SIM-UDID-1) is Shutting Down" });
+  assert.equal(await iosSimulatorState(device, { capture: listing({}) }), "absent");
 });

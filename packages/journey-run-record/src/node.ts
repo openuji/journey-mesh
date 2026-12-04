@@ -6,7 +6,7 @@ import { RunRecordReferenceError, testRecordHref, validateHref } from "./paths.j
 import { loadSuiteRun, type RunReader } from "./read.js";
 import { sanitizeSuiteRun } from "./sanitize.js";
 import { runRecordFormat, runRecordVersion, type EvidenceFile, type RunRecord, type SuiteRun } from "./types.js";
-import { suitePassed, testPassed } from "./verdict.js";
+import { checkRunVerdict, checkTestVerdict } from "./verdict.js";
 
 export * from "./index.js";
 
@@ -147,10 +147,8 @@ async function writeJson(directory: string, href: string, value: unknown): Promi
 /** Write the records into `target` next to copies of the registered evidence in `source`. `run.json` is written last. */
 export async function writeRunFiles(target: string, run: SuiteRun, source: string): Promise<void> {
   const publishable = sanitizeSuiteRun(run);
-  for (const test of publishable.tests) {
-    if (test.ok !== testPassed(test)) throw new Error(`Test record ${test.id} stored ok (${String(test.ok)}) contradicts testPassed()`);
-  }
-  if (publishable.ok !== suitePassed(publishable)) throw new Error(`Run stored ok (${String(publishable.ok)}) contradicts suitePassed()`);
+  for (const test of publishable.tests) checkTestVerdict(test);
+  checkRunVerdict(publishable, "Run");
   await copyEvidence([...publishable.files, ...publishable.tests.flatMap((test) => test.files)], source, target);
   for (const test of publishable.tests) await writeJson(target, testRecordHref(test.id), test);
   const { tests, ...summary } = publishable;

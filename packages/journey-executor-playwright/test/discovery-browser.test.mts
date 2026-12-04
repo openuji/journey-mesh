@@ -204,11 +204,12 @@ test("in discovery mode the executor reaches an undeclared transition, takes it,
   });
   assert.equal(strict.ok, false, "a test run never discovers a path");
 
-  // Rediscovery measures a declared path again and names the one it replaces.
+  // Rediscovery measures a declared path again and names the one it replaces. The model declares it on the transition.
   const declared: ResolvedTransitionMaterialization = { ...replay(["operability:nextStop"], tab("Home")), id: "urn:material:stale" };
+  const declaring = { ...plan, operations: [plan.operations[0]!, { ...transition, materializations: [declared] }, plan.operations[2]!] } as JourneyPlan;
   const again: DiscoveryFinding[] = [];
   const rediscovered = await runJourney({
-    plan,
+    plan: declaring,
     inputModes: [{ id: "keyboard-only", selectInputModality: () => ({ inputModeId: "keyboard-only", inputModalityProfile: inputModalityProfiles[0]!, modality: { id: keyboard }, materialization: declared }) }],
     executor: playwrightDiscoveryExecutor({ client, browser, assertionTimeoutMs: 2_000 }, { settleMs: 10, rediscover: true, record(entry) { again.push(entry); } })
   });
