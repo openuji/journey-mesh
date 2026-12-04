@@ -96,4 +96,5 @@ test("the executor plugin rejects an application config missing required fields"
   const options = { application: { apk: "app.apk" }, apkDirectory: "./.android", devices: {} };
   const ctx = await context(directory);
   await assert.rejects(async () => { await journeyMeshPlugin.parse(options, ctx); }, /application\.(url|sha256|package|activity)/);
+  assert.throws(() => journeyMeshPlugin.validateOperations?.(undefined as never, ctx, {}), /^Error: Appium requires a client$/);
 });

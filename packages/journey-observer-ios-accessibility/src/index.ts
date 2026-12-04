@@ -3,7 +3,7 @@ import {
   nativeAccessibilityObserver, type NativeAccessibilityObserver, type NativeAccessibilityObserverOptions
 } from "@openuji/journey-observer-native-accessibility";
 import { checkIosHierarchy, parseIosHierarchy, redactIosHierarchy, type IosHierarchy } from "./hierarchy.js";
-import { iosPlatform } from "./platform.js";
+import { iosPlatform } from "./evidence-entry.js";
 
 export * from "./evidence-entry.js";
 export { checkIosHierarchy, parseIosHierarchy, redactIosHierarchy } from "./hierarchy.js";

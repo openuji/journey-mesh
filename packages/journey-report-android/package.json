@@ -14,8 +14,7 @@
   },
   "devDependencies": {
     "tsx": "^4.20.3",
-    "@openuji/journey-run-record": "workspace:*",
-    "@openuji/journey-runner": "workspace:*"
+    "@openuji/journey-run-record": "workspace:*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

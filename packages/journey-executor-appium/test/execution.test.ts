@@ -155,6 +155,20 @@ for (const platform of nativePlatforms) describe(platform.label, () => {
     assert.match(JSON.stringify(result.errors), /installed application mismatch/);
   });
 
+  test("a transition that needs no input modality and control flow are observed without device input", async () => {
+    const seen: string[] = [];
+    const session = new NativeSession();
+    const passThrough = { ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [] } };
+    const flow = { ...state, id: "flow", sequence: 2, kind: "control-flow" as const, transition: { id: "flow", from: "state", to: "state" } };
+    const result = await runJourney({
+      plan: { id: "unmodaled", operations: [passThrough, flow] }, inputModes: [{ id: "inputMode" }],
+      executor: platform.executor(session, { executionObservers: [{ name: "stages", observeOperation(obs) { seen.push(obs.stage); } }] })
+    });
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    assert.deepEqual(seen, ["transition-completed", "control-flow-recorded"]);
+    assert.ok(!session.calls.some((call) => /tap|type/.test(call)));
+  });
+
   test("crashing or hanging observers never abort execution or suppress later observers", async () => {
     const seen: string[] = [];
     const result = await runJourney({

@@ -6,7 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./evidence": "./src/evidence-entry.ts"
+    "./evidence": "./src/evidence.ts"
   },
   "types": "./src/index.ts",
   "dependencies": {

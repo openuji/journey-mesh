@@ -5,11 +5,12 @@ import {
   appiumExecutor,
   appiumCommandForModality,
   appiumLocatorQuery,
+  appiumObservationQuery,
   touchInputModalityId,
   touchTapInputModalityId
 } from "../src/index.js";
 import { runJourney } from "@openuji/journey-runner";
-import { client, inputModalityProfile, locator, NativeSession, plan, selecting, state, transition } from "./native-harness.js";
+import { binding, client, inputModalityProfile, locator, NativeSession, plan, selecting, state, transition } from "./native-harness.js";
 
 const options = (session: NativeSession) => ({
   client,
@@ -35,6 +36,13 @@ test("native queries support Android hint attributes exposed for web form contro
     features: [{ id: "account-hint", name: "hint", value: "Account name or email" }],
     contexts: []
   }), "//*[(@class='android.widget.EditText') and @hint='Account name or email' and @displayed='true']");
+});
+
+test("native queries quote apostrophes and refuse non-boolean flags and keyed surface instances", () => {
+  assert.equal(appiumLocatorQuery({ id: "quoted", features: [{ id: "text", name: "text", value: "Don't" }], contexts: [] }), `//*[@text="Don't" and @displayed='true']`);
+  assert.throws(() => appiumLocatorQuery({ id: "flag", features: [{ id: "flag", name: "clickable", value: "yes" }], contexts: [] }), /requires a boolean value for clickable/);
+  const keyed = { ...binding, surfaceInstanceResolver: { id: "resolver", instanceKeyFeature: { id: "key", name: "text", value: "row" } } };
+  assert.throws(() => appiumObservationQuery([keyed]), /does not support SurfaceInstanceResolver resolver/);
 });
 
 test("Appium owns fresh installation, Chrome reset, deterministic application entry, and text input", async () => {

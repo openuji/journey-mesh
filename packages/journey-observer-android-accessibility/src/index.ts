@@ -3,7 +3,7 @@ import {
   nativeAccessibilityObserver, type NativeAccessibilityObserver, type NativeAccessibilityObserverOptions
 } from "@openuji/journey-observer-native-accessibility";
 import { checkAndroidHierarchy, parseAndroidHierarchy, redactAndroidHierarchy, type AndroidHierarchy } from "./hierarchy.js";
-import { androidPlatform } from "./platform.js";
+import { androidPlatform } from "./evidence-entry.js";
 
 export * from "./evidence-entry.js";
 export { checkAndroidHierarchy, parseAndroidHierarchy, redactAndroidHierarchy } from "./hierarchy.js";

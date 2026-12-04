@@ -8,7 +8,8 @@ import {
   appiumIosLocatorQuery,
   swipeDownMoveKindId,
   touchInputModalityId,
-  touchTapInputModalityId
+  touchTapInputModalityId,
+  validateAppiumIosOperation
 } from "../src/ios.js";
 import { runJourney, type TransitionPlanOperation } from "@openuji/journey-runner";
 import { inputModalityProfile, locator, NativeSession, plan, state, transition } from "./native-harness.js";
@@ -122,6 +123,11 @@ test("Appium iOS owns fresh installation, deterministic application and deep-lin
   });
   assert.equal(deepLinkResult.ok, true, JSON.stringify(deepLinkResult.errors));
   assert.equal(deepLinkSession.calls[0], "deep-link:it.twsweb.Nextcloud:nextcloud://open-file");
+});
+
+test("iOS state validation compiles the observation query and refuses an invalid match count", () => {
+  validateAppiumIosOperation(state);
+  assert.throws(() => validateAppiumIosOperation({ ...state, target: { ...state.target, expectedMatchCount: -1 } }), /Invalid native match count -1/);
 });
 
 test("an executor without its app bundle or its bundleId is refused when constructed", () => {

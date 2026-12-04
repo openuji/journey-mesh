@@ -23,8 +23,6 @@
     "test": "node --import tsx --test test/*.test.ts"
   },
   "devDependencies": {
-    "tsx": "^4.20.3",
-    "@openuji/journey-run-record": "workspace:*",
-    "@openuji/journey-runner": "workspace:*"
+    "tsx": "^4.20.3"
   }
 }

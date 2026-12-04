@@ -1,6 +1,30 @@
-import type { Immutable } from "@openuji/journey-core";
-import type { ArtifactScope } from "@openuji/journey-plugin";
-import type { JourneyExecutionDescriptor, JourneyPlanOperation, JourneyRunError } from "@openuji/journey-runner";
+/**
+ * What native accessibility observers record, for consumers of run records.
+ * Types and pure helpers only: importing this entry loads no device runtime.
+ */
+import { immutableSnapshot, type Immutable, type JourneyObserverOutput } from "@openuji/journey-core";
+import { observedOperations, routedElsewhere, type ArtifactScope } from "@openuji/journey-plugin";
+import type { JourneyExecutionDescriptor, JourneyOutcome, JourneyPlanOperation, JourneyRunError, RunResult } from "@openuji/journey-runner";
+
+/**
+ * The identity of one native platform. Every platform-specific name an observer records or a report
+ * shows derives from it, so the platforms differ only in their hierarchy rules.
+ */
+export type NativePlatform<Id extends string = string> = Readonly<{
+  /** Lower-case identifier used in kinds, measurement IDs and file names, e.g. `android`. */
+  id: Id;
+  /** Name shown in labels and messages, e.g. `iOS`. */
+  label: string;
+  /** Prefix of error names, e.g. `Ios` for `IosCaptureError`. */
+  typeName: string;
+  /** The executor this observer observes; operations routed to another executor are not this observer's. */
+  executorName: string;
+}>;
+
+/** `JourneyObserverOutput.kind` of a native accessibility observer. */
+export function nativeAccessibilityKind<Id extends string>(platform: NativePlatform<Id>): `${Id}-accessibility` {
+  return `${platform.id}-accessibility`;
+}
 
 /** A capture registered in the test's artifact store. */
 export type NativeArtifact = Readonly<{ href: string }>;
@@ -41,3 +65,65 @@ export type NativeOperationEvidence<H, M> = Readonly<{
 export type NativeAccessibilityEvidence<H, M> =
   | Readonly<{ kind: "execution-started"; execution: Immutable<JourneyExecutionDescriptor> }>
   | Readonly<{ kind: "operation-observed"; evidence: NativeOperationEvidence<H, M> }>;
+
+/** What a native accessibility observer records for a test: capture settings and the journal. */
+export type NativeRecordedEvidence<H, M> = Readonly<{
+  reportId: string;
+  createdAt: string;
+  strict: boolean;
+  journal: readonly NativeAccessibilityEvidence<H, M>[];
+}>;
+
+export type NativeAccessibilityObserverOutput<Id extends string, H, M> = JourneyObserverOutput & {
+  kind: `${Id}-accessibility`;
+  evidence: NativeRecordedEvidence<H, M>;
+};
+
+/** Recorded outputs are plain JSON: check the shape before relying on it. */
+export function isNativeAccessibilityOutput<Id extends string, H, M>(
+  platform: NativePlatform<Id>, output: JourneyObserverOutput
+): output is NativeAccessibilityObserverOutput<Id, H, M> {
+  const evidence = output.evidence as Partial<NativeRecordedEvidence<H, M>> | null;
+  return output.kind === nativeAccessibilityKind(platform) && !!evidence && Array.isArray(evidence.journal) && typeof evidence.reportId === "string";
+}
+
+/**
+ * `immutableSnapshot` for evidence that is generic in platform data. The copy is frozen and checked as
+ * strict JSON as usual; only its static type is kept, because TypeScript cannot reduce `Immutable<T>` over a
+ * type parameter. Use it only for the evidence types of this package, which are declared deeply readonly.
+ */
+export function evidenceSnapshot<T>(value: T): T {
+  return immutableSnapshot(value) as T;
+}
+
+/** How one planned operation of one execution was assessed. */
+export type NativeOperationAssessment<H, M> = Readonly<{
+  executionId: string; inputModeId: string; operationId: string;
+  kind: JourneyPlanOperation["kind"];
+  status: "checked" | "skipped" | "not-applicable" | "error";
+  reason?: string; outcome?: Immutable<JourneyOutcome>;
+  checks: readonly NativeHierarchyCheck[];
+  observation?: NativeOperationEvidence<H, M>;
+}>;
+
+/** Every planned operation of every execution, once, with why it was or was not checked. Pure. */
+export function assessNativeOperations<H, M>(
+  platform: NativePlatform, evidence: readonly NativeAccessibilityEvidence<H, M>[], result: RunResult
+): readonly NativeOperationAssessment<H, M>[] {
+  return evidenceSnapshot(observedOperations<NativeOperationEvidence<H, M>>(evidence, result).map((target): NativeOperationAssessment<H, M> => {
+    const { observed: observation, attempted, operation } = target;
+    const base = { executionId: target.executionId, inputModeId: target.inputModeId, operationId: operation.id, kind: operation.kind, ...(attempted ? { outcome: attempted.outcome } : {}), checks: observation?.checks ?? [], ...(observation ? { observation } : {}) };
+    if (observation?.notApplicable) return { ...base, status: "not-applicable", reason: observation.notApplicable.reason };
+    if (routedElsewhere(target, platform.executorName)) return { ...base, status: "not-applicable", reason: `Operation was routed to executor ${attempted!.executor!.name}; no native hierarchy was observed.` };
+    if (operation.kind === "control-flow" || observation?.stage === "control-flow-recorded") return { ...base, status: "not-applicable", reason: "Control flow has no native surface." };
+    if (observation?.stage === "transition-completed") return { ...base, status: "not-applicable", reason: "No-input transition completed without a native target." };
+    if (!observation) return { ...base, status: "skipped", reason: attempted?.outcome.kind === "failed" ? `Operation failed before hierarchy collection: ${attempted.outcome.error.message}` : "No native evidence was collected before execution ended." };
+    if ([observation.hierarchy, observation.metrics, observation.screenshot].some((capture) => capture?.kind === "failed")) return { ...base, status: "error", reason: "Configured native evidence collection did not complete." };
+    return { ...base, status: "checked" };
+  }));
+}
+
+/** Strict policy examines all completed checks, including superseded observations. */
+export function nativeAccessibilityFindings<H, M>(evidence: readonly NativeAccessibilityEvidence<H, M>[], runId: string): readonly NativeHierarchyCheck[] {
+  return Object.freeze(evidence.flatMap((fact) => fact.kind === "operation-observed" && fact.evidence.runId === runId ? fact.evidence.checks.filter((check) => check.status === "finding") : []));
+}
