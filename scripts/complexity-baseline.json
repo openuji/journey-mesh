@@ -41,9 +41,6 @@
   "packages/journey-host/src/config/schema.ts#parseSuiteConfig": {
     "complexity": 15
   },
-  "packages/journey-host/src/suite.ts#prepareSuite": {
-    "complexity": 13
-  },
   "packages/journey-model-ujg/src/imports.ts#loadGraph": {
     "complexity": 23
   },

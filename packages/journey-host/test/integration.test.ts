@@ -5,8 +5,9 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { stringify } from "yaml";
-import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, runConfiguredServices } from "@openuji/journey-host";
+import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, runConfiguredServices, configuredServiceOptions } from "@openuji/journey-host";
 import { fileEvidenceStore, readRunRecord } from "@openuji/journey-run-record/node";
+import { suiteRecipe } from "../src/execute.js";
 // @ts-expect-error test fixture module without .d.ts
 import { createServiceGate } from "./fixtures/service.mjs";
 
@@ -102,7 +103,7 @@ test("every evidence store writes below its own prefix of the run directory", as
   Object.assign(suite.config.tests.sharing, { services: ["bounded"] });
   await suite.save();
   const prepared = await prepareSuite(suite.path);
-  assert.equal("artifacts" in prepared, false);
+  assert.equal("artifacts" in suiteRecipe(prepared), false);
   const run = await runSuite(suite.path);
   assert.deepEqual(run.files.map((file) => file.href), ["services/bounded/bounded.identity.json"]);
   assert.deepEqual(run.tests[0].files.map((file) => file.href), ["tests/sharing/files/fixture-evidence.txt"]);
@@ -432,6 +433,14 @@ test("a dependency service is not released while a cancelled dependent service i
   depGate.releaseStart();
   await baseGate.finishedDown;
   assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
+});
+
+test("configured service options resolve environment references without loading the service", async () => {
+  const suite = await setup();
+  await writeFile(suite.path, stringify({ ...suite.config, services: { device: { use: "unresolvable-plugin", options: { api: "${API_LEVEL}", avd: "${AVD:-default}" } } } }));
+  assert.deepEqual(await configuredServiceOptions(suite.path, "device", { env: { API_LEVEL: "35" } }), { api: "35", avd: "default" });
+  await assert.rejects(configuredServiceOptions(suite.path, "missing"), { message: `${suite.path} is missing services.missing.options` });
+  await assert.rejects(configuredServiceOptions(suite.path, "device", { env: {} }), /Missing environment variable API_LEVEL at services\.device\.options/);
 });
 
 test("an unknown service selection is rejected", async () => {

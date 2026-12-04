@@ -62,6 +62,9 @@
       "path": "packages/journey-executor-appium/tsconfig.json"
     },
     {
+      "path": "packages/journey-observer-native-accessibility/tsconfig.json"
+    },
+    {
       "path": "packages/journey-observer-android-accessibility/tsconfig.json"
     },
     {
@@ -87,6 +90,9 @@
     },
     {
       "path": "packages/journey-report-axe/tsconfig.json"
+    },
+    {
+      "path": "packages/journey-report-native-accessibility/tsconfig.json"
     },
     {
       "path": "packages/journey-report-android/tsconfig.json"

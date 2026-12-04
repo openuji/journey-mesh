@@ -76,7 +76,7 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
     };
 
     const createPending = Promise.resolve().then(() =>
-      recipe.create(undefined, pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", componentId, artifacts: store.store }))
+      recipe.create(pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", componentId, artifacts: store.store }))
     );
     let observer: RuntimeObserver;
     try {

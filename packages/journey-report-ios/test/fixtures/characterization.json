@@ -1,0 +1,452 @@
+{
+  "nodes": [
+    {
+      "executionId": "execution-a",
+      "operationId": "a-state",
+      "metrics": {
+        "kind": "native",
+        "findings": 2,
+        "passes": 1
+      }
+    },
+    {
+      "executionId": "execution-b",
+      "operationId": "b-metrics",
+      "metrics": {
+        "kind": "skipped",
+        "reason": "Configured native evidence collection did not complete."
+      }
+    },
+    {
+      "executionId": "execution-b",
+      "operationId": "b-failed",
+      "metrics": {
+        "kind": "skipped",
+        "reason": "Operation failed before hierarchy collection: device disconnected"
+      }
+    },
+    {
+      "executionId": "execution-b",
+      "operationId": "b-missing",
+      "metrics": {
+        "kind": "skipped",
+        "reason": "No native evidence was collected before execution ended."
+      }
+    }
+  ],
+  "data": [
+    {
+      "name": "ios-accessibility.json",
+      "format": "journey-mesh/ios-accessibility",
+      "label": "iOS accessibility report",
+      "value": {
+        "format": "journey-mesh/ios-accessibility",
+        "reportId": "ios-characterization",
+        "createdAt": "2026-12-04T00:00:00.000Z",
+        "runId": "run",
+        "planId": "plan",
+        "strict": true,
+        "limits": [
+          "Hierarchy heuristics only; VoiceOver behavior and WCAG conformance are not established.",
+          "Labels use captured accessibility labels, identifiers, and values in non-actionable descendant groups.",
+          "Bounds in UIKit points may be clipped by the viewport or ancestor containers and may omit expanded hit areas; targets below 44 × 44 pt require manual review."
+        ],
+        "summary": {
+          "executionCount": 2,
+          "notApplicableInputModeCount": 1,
+          "checked": 1,
+          "skipped": 2,
+          "notApplicable": 4,
+          "errors": 1,
+          "findings": 4,
+          "unassessed": 1
+        },
+        "items": [
+          {
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operationId": "a-state",
+            "kind": "state",
+            "outcome": {
+              "kind": "passed"
+            },
+            "checks": [
+              {
+                "rule": "actionable-label",
+                "nodeId": "/0",
+                "status": "finding",
+                "message": "Potential missing label."
+              },
+              {
+                "rule": "touch-target-size",
+                "nodeId": "/0",
+                "status": "finding",
+                "message": "Small target."
+              },
+              {
+                "rule": "actionable-label",
+                "nodeId": "/1",
+                "status": "passed",
+                "message": "Labelled."
+              },
+              {
+                "rule": "touch-target-size",
+                "nodeId": "/2",
+                "status": "unassessed",
+                "message": "Bounds were not captured."
+              }
+            ],
+            "observation": {
+              "runId": "run",
+              "executionId": "execution-a",
+              "inputModeId": "touch",
+              "operation": {
+                "id": "a-state",
+                "sequence": 0,
+                "kind": "state",
+                "actorId": "actor",
+                "touchpointId": "device",
+                "entry": {
+                  "id": "entry",
+                  "stateId": "a-state"
+                },
+                "state": {
+                  "id": "a-state"
+                },
+                "surface": {
+                  "id": "surface"
+                },
+                "target": {
+                  "bindings": [],
+                  "expectedMatchCount": 1,
+                  "observation": {
+                    "bindings": [],
+                    "stateId": "state",
+                    "surfaceId": "surface",
+                    "expectedMatchCount": 1
+                  }
+                }
+              },
+              "stage": "state-asserted",
+              "expectedMatchCount": 1,
+              "targets": [
+                "e-1"
+              ],
+              "hierarchy": {
+                "kind": "captured",
+                "value": {
+                  "nodes": [],
+                  "artifact": {
+                    "href": "tests/native/files/ios-1.hierarchy.xml"
+                  }
+                }
+              },
+              "metrics": {
+                "kind": "captured",
+                "value": {
+                  "scale": 3
+                }
+              },
+              "screenshot": {
+                "kind": "captured",
+                "value": {
+                  "href": "tests/native/files/ios-1.png"
+                }
+              },
+              "checks": [
+                {
+                  "rule": "actionable-label",
+                  "nodeId": "/0",
+                  "status": "finding",
+                  "message": "Potential missing label."
+                },
+                {
+                  "rule": "touch-target-size",
+                  "nodeId": "/0",
+                  "status": "finding",
+                  "message": "Small target."
+                },
+                {
+                  "rule": "actionable-label",
+                  "nodeId": "/1",
+                  "status": "passed",
+                  "message": "Labelled."
+                },
+                {
+                  "rule": "touch-target-size",
+                  "nodeId": "/2",
+                  "status": "unassessed",
+                  "message": "Bounds were not captured."
+                }
+              ]
+            },
+            "status": "checked"
+          },
+          {
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operationId": "a-transition",
+            "kind": "transition",
+            "outcome": {
+              "kind": "passed"
+            },
+            "checks": [],
+            "observation": {
+              "runId": "run",
+              "executionId": "execution-a",
+              "inputModeId": "touch",
+              "operation": {
+                "id": "a-transition",
+                "sequence": 1,
+                "kind": "transition",
+                "actorId": "actor",
+                "touchpointId": "device",
+                "entry": {
+                  "id": "entry",
+                  "stateId": "from"
+                },
+                "transition": {
+                  "id": "a-transition",
+                  "from": "from",
+                  "to": "to"
+                },
+                "from": {
+                  "id": "from"
+                },
+                "to": {
+                  "id": "to"
+                },
+                "surface": {
+                  "id": "surface"
+                },
+                "effects": []
+              },
+              "stage": "transition-completed",
+              "checks": []
+            },
+            "status": "not-applicable",
+            "reason": "No-input transition completed without a native target."
+          },
+          {
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operationId": "a-flow",
+            "kind": "control-flow",
+            "outcome": {
+              "kind": "passed"
+            },
+            "checks": [],
+            "observation": {
+              "runId": "run",
+              "executionId": "execution-a",
+              "inputModeId": "touch",
+              "operation": {
+                "id": "a-flow",
+                "sequence": 2,
+                "kind": "control-flow",
+                "actorId": "actor",
+                "touchpointId": "device",
+                "entry": {
+                  "id": "entry",
+                  "stateId": "from"
+                },
+                "transition": {
+                  "id": "a-flow",
+                  "from": "from",
+                  "to": "to"
+                }
+              },
+              "stage": "control-flow-recorded",
+              "checks": []
+            },
+            "status": "not-applicable",
+            "reason": "Control flow has no native surface."
+          },
+          {
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operationId": "a-setup",
+            "kind": "state",
+            "outcome": {
+              "kind": "passed"
+            },
+            "checks": [],
+            "observation": {
+              "runId": "run",
+              "executionId": "execution-a",
+              "inputModeId": "touch",
+              "operation": {
+                "id": "a-setup",
+                "sequence": 3,
+                "kind": "state",
+                "actorId": "actor",
+                "touchpointId": "device",
+                "entry": {
+                  "id": "entry",
+                  "stateId": "a-setup"
+                },
+                "state": {
+                  "id": "a-setup"
+                },
+                "surface": {
+                  "id": "surface"
+                },
+                "target": {
+                  "bindings": [],
+                  "expectedMatchCount": 1,
+                  "observation": {
+                    "bindings": [],
+                    "stateId": "state",
+                    "surfaceId": "surface",
+                    "expectedMatchCount": 1
+                  }
+                }
+              },
+              "stage": "state-asserted",
+              "notApplicable": {
+                "phaseId": "urn:phase:setup",
+                "reason": "Phase urn:phase:setup is excluded from accessibility capture."
+              },
+              "checks": []
+            },
+            "status": "not-applicable",
+            "reason": "Phase urn:phase:setup is excluded from accessibility capture."
+          },
+          {
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operationId": "a-routed",
+            "kind": "state",
+            "outcome": {
+              "kind": "passed"
+            },
+            "checks": [],
+            "status": "not-applicable",
+            "reason": "Operation was routed to executor @openuji/journey-executor-playwright; no native hierarchy was observed."
+          },
+          {
+            "executionId": "execution-b",
+            "inputModeId": "switch",
+            "operationId": "b-metrics",
+            "kind": "state",
+            "outcome": {
+              "kind": "passed"
+            },
+            "checks": [
+              {
+                "rule": "actionable-label",
+                "nodeId": "/0",
+                "status": "finding",
+                "message": "Potential missing label."
+              },
+              {
+                "rule": "touch-target-size",
+                "nodeId": "/0",
+                "status": "finding",
+                "message": "Small target."
+              }
+            ],
+            "observation": {
+              "runId": "run",
+              "executionId": "execution-b",
+              "inputModeId": "switch",
+              "operation": {
+                "id": "b-metrics",
+                "sequence": 0,
+                "kind": "state",
+                "actorId": "actor",
+                "touchpointId": "device",
+                "entry": {
+                  "id": "entry",
+                  "stateId": "b-metrics"
+                },
+                "state": {
+                  "id": "b-metrics"
+                },
+                "surface": {
+                  "id": "surface"
+                },
+                "target": {
+                  "bindings": [],
+                  "expectedMatchCount": 1,
+                  "observation": {
+                    "bindings": [],
+                    "stateId": "state",
+                    "surfaceId": "surface",
+                    "expectedMatchCount": 1
+                  }
+                }
+              },
+              "stage": "state-asserted",
+              "expectedMatchCount": 1,
+              "targets": [],
+              "hierarchy": {
+                "kind": "captured",
+                "value": {
+                  "nodes": [],
+                  "artifact": {
+                    "href": "tests/native/files/ios-1.hierarchy.xml"
+                  }
+                }
+              },
+              "metrics": {
+                "kind": "failed",
+                "error": {
+                  "name": "Error",
+                  "message": "metrics unavailable"
+                }
+              },
+              "screenshot": {
+                "kind": "captured",
+                "value": {
+                  "href": "tests/native/files/ios-1.png"
+                }
+              },
+              "checks": [
+                {
+                  "rule": "actionable-label",
+                  "nodeId": "/0",
+                  "status": "finding",
+                  "message": "Potential missing label."
+                },
+                {
+                  "rule": "touch-target-size",
+                  "nodeId": "/0",
+                  "status": "finding",
+                  "message": "Small target."
+                }
+              ]
+            },
+            "status": "error",
+            "reason": "Configured native evidence collection did not complete."
+          },
+          {
+            "executionId": "execution-b",
+            "inputModeId": "switch",
+            "operationId": "b-failed",
+            "kind": "state",
+            "outcome": {
+              "kind": "failed",
+              "error": {
+                "name": "Error",
+                "message": "device disconnected"
+              }
+            },
+            "checks": [],
+            "status": "skipped",
+            "reason": "Operation failed before hierarchy collection: device disconnected"
+          },
+          {
+            "executionId": "execution-b",
+            "inputModeId": "switch",
+            "operationId": "b-missing",
+            "kind": "state",
+            "checks": [],
+            "status": "skipped",
+            "reason": "No native evidence was collected before execution ended."
+          }
+        ]
+      }
+    }
+  ]
+}

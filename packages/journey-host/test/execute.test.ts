@@ -9,7 +9,8 @@ import type { JourneyObserverComponent } from "@openuji/journey-plugin";
 import type { JourneyObserverOutput, JourneyMeasurement } from "@openuji/journey-core";
 import { createObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import { readRunRecord } from "@openuji/journey-run-record/node";
-import { collectObserverOutputs, runSuite } from "../src/index.js";
+import { collectObserverOutputs } from "../src/execute.js";
+import { runSuite } from "../src/index.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
 const result = { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "execution", inputModeId: "default", outcome: { kind: "passed" } }], evidence: { executions: [] } } as unknown as RunResult;

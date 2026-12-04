@@ -1,0 +1,1150 @@
+{
+  "output": {
+    "id": "android-characterization",
+    "kind": "android-accessibility",
+    "measurements": [
+      {
+        "id": "android/hierarchy-findings",
+        "label": "Android hierarchy findings across checks",
+        "method": "android-hierarchy-heuristics",
+        "unit": "finding",
+        "aggregation": "sum-across-checks",
+        "scope": {
+          "runId": "run",
+          "executionId": "execution-a",
+          "inputModeId": "touch",
+          "operationIds": [
+            "a-state",
+            "a-transition",
+            "a-flow",
+            "a-setup",
+            "a-routed"
+          ]
+        },
+        "status": "available",
+        "value": 2
+      },
+      {
+        "id": "android/hierarchy-findings",
+        "label": "Android hierarchy findings across checks",
+        "method": "android-hierarchy-heuristics",
+        "unit": "finding",
+        "aggregation": "sum-across-checks",
+        "scope": {
+          "runId": "run",
+          "executionId": "execution-b",
+          "inputModeId": "switch",
+          "operationIds": [
+            "b-state",
+            "b-metrics",
+            "b-missing"
+          ]
+        },
+        "status": "partial",
+        "value": 2,
+        "reason": "Execution or hierarchy collection did not complete."
+      },
+      {
+        "id": "android/hierarchy-findings",
+        "label": "Android hierarchy findings across checks",
+        "method": "android-hierarchy-heuristics",
+        "unit": "finding",
+        "aggregation": "sum-across-checks",
+        "scope": {
+          "runId": "run",
+          "executionId": "execution-c",
+          "inputModeId": "voice",
+          "operationIds": [
+            "c-state"
+          ]
+        },
+        "status": "unavailable",
+        "value": null,
+        "reason": "No completed hierarchy checks."
+      }
+    ],
+    "evidence": {
+      "reportId": "android-characterization",
+      "createdAt": "2026-12-04T00:00:00.000Z",
+      "strict": true,
+      "journal": [
+        {
+          "kind": "execution-started",
+          "execution": {
+            "runId": "run",
+            "executionId": "execution-a",
+            "inputMode": {
+              "id": "touch"
+            },
+            "plan": {
+              "id": "plan-a",
+              "operations": [
+                {
+                  "id": "a-state",
+                  "sequence": 0,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "a-state"
+                  },
+                  "state": {
+                    "id": "a-state"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  }
+                },
+                {
+                  "id": "a-transition",
+                  "sequence": 1,
+                  "kind": "transition",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "from"
+                  },
+                  "transition": {
+                    "id": "a-transition",
+                    "from": "from",
+                    "to": "to"
+                  },
+                  "from": {
+                    "id": "from"
+                  },
+                  "to": {
+                    "id": "to"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "effects": []
+                },
+                {
+                  "id": "a-flow",
+                  "sequence": 2,
+                  "kind": "control-flow",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "from"
+                  },
+                  "transition": {
+                    "id": "a-flow",
+                    "from": "from",
+                    "to": "to"
+                  }
+                },
+                {
+                  "id": "a-setup",
+                  "sequence": 3,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "a-setup"
+                  },
+                  "state": {
+                    "id": "a-setup"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  },
+                  "source": {
+                    "references": {
+                      "phaseId": "urn:phase:setup"
+                    }
+                  }
+                },
+                {
+                  "id": "a-routed",
+                  "sequence": 4,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "a-routed"
+                  },
+                  "state": {
+                    "id": "a-routed"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operation": {
+              "id": "a-state",
+              "sequence": 0,
+              "kind": "state",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "a-state"
+              },
+              "state": {
+                "id": "a-state"
+              },
+              "surface": {
+                "id": "surface"
+              },
+              "target": {
+                "bindings": [],
+                "expectedMatchCount": 1,
+                "observation": {
+                  "bindings": [],
+                  "stateId": "state",
+                  "surfaceId": "surface",
+                  "expectedMatchCount": 1
+                }
+              }
+            },
+            "stage": "state-asserted",
+            "expectedMatchCount": 1,
+            "targets": [
+              "e-1"
+            ],
+            "hierarchy": {
+              "kind": "captured",
+              "value": {
+                "nodes": [
+                  {
+                    "id": "/0",
+                    "className": "android.widget.Button",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 40,
+                      "bottom": 40
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/1",
+                    "className": "android.widget.Button",
+                    "text": "Share",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 100,
+                      "right": 400,
+                      "bottom": 300
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/2",
+                    "className": "android.widget.EditText",
+                    "text": "[redacted]",
+                    "password": true,
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 400,
+                      "right": 400,
+                      "bottom": 500
+                    },
+                    "children": []
+                  }
+                ],
+                "artifact": {
+                  "href": "files/android-c331fbd0a7a50ffb-1.hierarchy.xml"
+                }
+              }
+            },
+            "metrics": {
+              "kind": "captured",
+              "value": {
+                "densityDpi": 320,
+                "platformVersion": "15"
+              }
+            },
+            "screenshot": {
+              "kind": "captured",
+              "value": {
+                "href": "files/android-c331fbd0a7a50ffb-1.png"
+              }
+            },
+            "checks": [
+              {
+                "nodeId": "/0",
+                "rule": "actionable-label",
+                "status": "finding",
+                "message": "Potential missing label: actionable node has no text or content description in its non-actionable group."
+              },
+              {
+                "nodeId": "/0",
+                "rule": "touch-target-size",
+                "status": "finding",
+                "message": "Captured bounds are 20.0 × 20.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "actionable-label",
+                "status": "passed",
+                "message": "Actionable node has captured label text."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "touch-target-size",
+                "status": "passed",
+                "message": "Captured bounds are 200.0 × 100.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "actionable-label",
+                "status": "unassessed",
+                "message": "Password-node labels require manual review."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "touch-target-size",
+                "status": "passed",
+                "message": "Captured bounds are 200.0 × 50.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operation": {
+              "id": "a-transition",
+              "sequence": 1,
+              "kind": "transition",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "from"
+              },
+              "transition": {
+                "id": "a-transition",
+                "from": "from",
+                "to": "to"
+              },
+              "from": {
+                "id": "from"
+              },
+              "to": {
+                "id": "to"
+              },
+              "surface": {
+                "id": "surface"
+              },
+              "effects": []
+            },
+            "stage": "transition-ready",
+            "expectedMatchCount": 1,
+            "targets": [
+              "e-2"
+            ],
+            "hierarchy": {
+              "kind": "captured",
+              "value": {
+                "nodes": [
+                  {
+                    "id": "/0",
+                    "className": "android.widget.Button",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 40,
+                      "bottom": 40
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/1",
+                    "className": "android.widget.Button",
+                    "text": "Share",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 100,
+                      "right": 400,
+                      "bottom": 300
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/2",
+                    "className": "android.widget.EditText",
+                    "text": "[redacted]",
+                    "password": true,
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 400,
+                      "right": 400,
+                      "bottom": 500
+                    },
+                    "children": []
+                  }
+                ],
+                "artifact": {
+                  "href": "files/android-6159fdd3cb7c990f-2.hierarchy.xml"
+                }
+              }
+            },
+            "metrics": {
+              "kind": "captured",
+              "value": {
+                "densityDpi": 320,
+                "platformVersion": "15"
+              }
+            },
+            "screenshot": {
+              "kind": "captured",
+              "value": {
+                "href": "files/android-6159fdd3cb7c990f-2.png"
+              }
+            },
+            "checks": [
+              {
+                "nodeId": "/0",
+                "rule": "actionable-label",
+                "status": "finding",
+                "message": "Potential missing label: actionable node has no text or content description in its non-actionable group."
+              },
+              {
+                "nodeId": "/0",
+                "rule": "touch-target-size",
+                "status": "finding",
+                "message": "Captured bounds are 20.0 × 20.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "actionable-label",
+                "status": "passed",
+                "message": "Actionable node has captured label text."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "touch-target-size",
+                "status": "passed",
+                "message": "Captured bounds are 200.0 × 100.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "actionable-label",
+                "status": "unassessed",
+                "message": "Password-node labels require manual review."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "touch-target-size",
+                "status": "passed",
+                "message": "Captured bounds are 200.0 × 50.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operation": {
+              "id": "a-transition",
+              "sequence": 1,
+              "kind": "transition",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "from"
+              },
+              "transition": {
+                "id": "a-transition",
+                "from": "from",
+                "to": "to"
+              },
+              "from": {
+                "id": "from"
+              },
+              "to": {
+                "id": "to"
+              },
+              "surface": {
+                "id": "surface"
+              },
+              "effects": []
+            },
+            "stage": "transition-completed",
+            "checks": []
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operation": {
+              "id": "a-flow",
+              "sequence": 2,
+              "kind": "control-flow",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "from"
+              },
+              "transition": {
+                "id": "a-flow",
+                "from": "from",
+                "to": "to"
+              }
+            },
+            "stage": "control-flow-recorded",
+            "checks": []
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-a",
+            "inputModeId": "touch",
+            "operation": {
+              "id": "a-setup",
+              "sequence": 3,
+              "kind": "state",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "a-setup"
+              },
+              "state": {
+                "id": "a-setup"
+              },
+              "surface": {
+                "id": "surface"
+              },
+              "target": {
+                "bindings": [],
+                "expectedMatchCount": 1,
+                "observation": {
+                  "bindings": [],
+                  "stateId": "state",
+                  "surfaceId": "surface",
+                  "expectedMatchCount": 1
+                }
+              },
+              "source": {
+                "references": {
+                  "phaseId": "urn:phase:setup"
+                }
+              }
+            },
+            "stage": "state-asserted",
+            "notApplicable": {
+              "phaseId": "urn:phase:setup",
+              "reason": "Phase urn:phase:setup is excluded from accessibility capture."
+            },
+            "checks": []
+          }
+        },
+        {
+          "kind": "execution-started",
+          "execution": {
+            "runId": "run",
+            "executionId": "execution-b",
+            "inputMode": {
+              "id": "switch"
+            },
+            "plan": {
+              "id": "plan-b",
+              "operations": [
+                {
+                  "id": "b-state",
+                  "sequence": 0,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "b-state"
+                  },
+                  "state": {
+                    "id": "b-state"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  }
+                },
+                {
+                  "id": "b-metrics",
+                  "sequence": 1,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "b-metrics"
+                  },
+                  "state": {
+                    "id": "b-metrics"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  }
+                },
+                {
+                  "id": "b-missing",
+                  "sequence": 2,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "b-missing"
+                  },
+                  "state": {
+                    "id": "b-missing"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-b",
+            "inputModeId": "switch",
+            "operation": {
+              "id": "b-state",
+              "sequence": 0,
+              "kind": "state",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "b-state"
+              },
+              "state": {
+                "id": "b-state"
+              },
+              "surface": {
+                "id": "surface"
+              },
+              "target": {
+                "bindings": [],
+                "expectedMatchCount": 1,
+                "observation": {
+                  "bindings": [],
+                  "stateId": "state",
+                  "surfaceId": "surface",
+                  "expectedMatchCount": 1
+                }
+              }
+            },
+            "stage": "state-asserted",
+            "expectedMatchCount": 1,
+            "targets": [],
+            "hierarchy": {
+              "kind": "captured",
+              "value": {
+                "nodes": [
+                  {
+                    "id": "/0",
+                    "className": "android.widget.Button",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 40,
+                      "bottom": 40
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/1",
+                    "className": "android.widget.Button",
+                    "text": "Share",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 100,
+                      "right": 400,
+                      "bottom": 300
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/2",
+                    "className": "android.widget.EditText",
+                    "text": "[redacted]",
+                    "password": true,
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 400,
+                      "right": 400,
+                      "bottom": 500
+                    },
+                    "children": []
+                  }
+                ],
+                "artifact": {
+                  "href": "files/android-333e95088fc06593-7.hierarchy.xml"
+                }
+              }
+            },
+            "metrics": {
+              "kind": "captured",
+              "value": {
+                "densityDpi": 320,
+                "platformVersion": "15"
+              }
+            },
+            "screenshot": {
+              "kind": "captured",
+              "value": {
+                "href": "files/android-333e95088fc06593-7.png"
+              }
+            },
+            "checks": [
+              {
+                "nodeId": "/0",
+                "rule": "actionable-label",
+                "status": "finding",
+                "message": "Potential missing label: actionable node has no text or content description in its non-actionable group."
+              },
+              {
+                "nodeId": "/0",
+                "rule": "touch-target-size",
+                "status": "finding",
+                "message": "Captured bounds are 20.0 × 20.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "actionable-label",
+                "status": "passed",
+                "message": "Actionable node has captured label text."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "touch-target-size",
+                "status": "passed",
+                "message": "Captured bounds are 200.0 × 100.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "actionable-label",
+                "status": "unassessed",
+                "message": "Password-node labels require manual review."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "touch-target-size",
+                "status": "passed",
+                "message": "Captured bounds are 200.0 × 50.0 dp; review targets below 48 × 48 dp, viewport/ancestor clipping, and any expanded hit area."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "operation-observed",
+          "evidence": {
+            "runId": "run",
+            "executionId": "execution-b",
+            "inputModeId": "switch",
+            "operation": {
+              "id": "b-metrics",
+              "sequence": 1,
+              "kind": "state",
+              "actorId": "actor",
+              "touchpointId": "device",
+              "entry": {
+                "id": "entry",
+                "stateId": "b-metrics"
+              },
+              "state": {
+                "id": "b-metrics"
+              },
+              "surface": {
+                "id": "surface"
+              },
+              "target": {
+                "bindings": [],
+                "expectedMatchCount": 1,
+                "observation": {
+                  "bindings": [],
+                  "stateId": "state",
+                  "surfaceId": "surface",
+                  "expectedMatchCount": 1
+                }
+              }
+            },
+            "stage": "state-asserted",
+            "expectedMatchCount": 1,
+            "targets": [],
+            "hierarchy": {
+              "kind": "captured",
+              "value": {
+                "nodes": [
+                  {
+                    "id": "/0",
+                    "className": "android.widget.Button",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 0,
+                      "right": 40,
+                      "bottom": 40
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/1",
+                    "className": "android.widget.Button",
+                    "text": "Share",
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 100,
+                      "right": 400,
+                      "bottom": 300
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "/2",
+                    "className": "android.widget.EditText",
+                    "text": "[redacted]",
+                    "password": true,
+                    "visible": true,
+                    "enabled": true,
+                    "clickable": true,
+                    "bounds": {
+                      "left": 0,
+                      "top": 400,
+                      "right": 400,
+                      "bottom": 500
+                    },
+                    "children": []
+                  }
+                ],
+                "artifact": {
+                  "href": "files/android-d4d48b58f9716fd3-8.hierarchy.xml"
+                }
+              }
+            },
+            "metrics": {
+              "kind": "failed",
+              "error": {
+                "name": "Error",
+                "message": "metrics unavailable"
+              }
+            },
+            "screenshot": {
+              "kind": "captured",
+              "value": {
+                "href": "files/android-d4d48b58f9716fd3-8.png"
+              }
+            },
+            "checks": [
+              {
+                "nodeId": "/0",
+                "rule": "actionable-label",
+                "status": "finding",
+                "message": "Potential missing label: actionable node has no text or content description in its non-actionable group."
+              },
+              {
+                "nodeId": "/0",
+                "rule": "touch-target-size",
+                "status": "unassessed",
+                "message": "Bounds or display density was not captured."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "actionable-label",
+                "status": "passed",
+                "message": "Actionable node has captured label text."
+              },
+              {
+                "nodeId": "/1",
+                "rule": "touch-target-size",
+                "status": "unassessed",
+                "message": "Bounds or display density was not captured."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "actionable-label",
+                "status": "unassessed",
+                "message": "Password-node labels require manual review."
+              },
+              {
+                "nodeId": "/2",
+                "rule": "touch-target-size",
+                "status": "unassessed",
+                "message": "Bounds or display density was not captured."
+              }
+            ]
+          }
+        },
+        {
+          "kind": "execution-started",
+          "execution": {
+            "runId": "run",
+            "executionId": "execution-c",
+            "inputMode": {
+              "id": "voice"
+            },
+            "plan": {
+              "id": "plan-c",
+              "operations": [
+                {
+                  "id": "c-state",
+                  "sequence": 0,
+                  "kind": "state",
+                  "actorId": "actor",
+                  "touchpointId": "device",
+                  "entry": {
+                    "id": "entry",
+                    "stateId": "c-state"
+                  },
+                  "state": {
+                    "id": "c-state"
+                  },
+                  "surface": {
+                    "id": "surface"
+                  },
+                  "target": {
+                    "bindings": [],
+                    "expectedMatchCount": 1,
+                    "observation": {
+                      "bindings": [],
+                      "stateId": "state",
+                      "surfaceId": "surface",
+                      "expectedMatchCount": 1
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "errors": [
+      {
+        "name": "AndroidCaptureError",
+        "message": "Android metrics capture failed for b-metrics: metrics unavailable"
+      },
+      {
+        "name": "AndroidStrictError",
+        "message": "Android hierarchy checks recorded 7 potential finding(s)."
+      }
+    ]
+  },
+  "writes": [
+    {
+      "name": "android-c331fbd0a7a50ffb-1.hierarchy.xml",
+      "contentType": "application/xml",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-a",
+        "inputModeId": "touch",
+        "operationId": "a-state"
+      },
+      "data": "<hierarchy><node class=\"android.widget.Button\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,0][40,40]\"/><node class=\"android.widget.Button\" text=\"Share\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,100][400,300]\"/><node class=\"android.widget.EditText\" password=\"true\" text=\"[redacted]\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,400][400,500]\"/></hierarchy>"
+    },
+    {
+      "name": "android-c331fbd0a7a50ffb-1.png",
+      "contentType": "image/png",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-a",
+        "inputModeId": "touch",
+        "operationId": "a-state"
+      },
+      "data": {
+        "bytes": 68
+      }
+    },
+    {
+      "name": "android-6159fdd3cb7c990f-2.hierarchy.xml",
+      "contentType": "application/xml",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-a",
+        "inputModeId": "touch",
+        "operationId": "a-transition"
+      },
+      "data": "<hierarchy><node class=\"android.widget.Button\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,0][40,40]\"/><node class=\"android.widget.Button\" text=\"Share\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,100][400,300]\"/><node class=\"android.widget.EditText\" password=\"true\" text=\"[redacted]\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,400][400,500]\"/></hierarchy>"
+    },
+    {
+      "name": "android-6159fdd3cb7c990f-2.png",
+      "contentType": "image/png",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-a",
+        "inputModeId": "touch",
+        "operationId": "a-transition"
+      },
+      "data": {
+        "bytes": 68
+      }
+    },
+    {
+      "name": "android-333e95088fc06593-7.hierarchy.xml",
+      "contentType": "application/xml",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-b",
+        "inputModeId": "switch",
+        "operationId": "b-state"
+      },
+      "data": "<hierarchy><node class=\"android.widget.Button\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,0][40,40]\"/><node class=\"android.widget.Button\" text=\"Share\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,100][400,300]\"/><node class=\"android.widget.EditText\" password=\"true\" text=\"[redacted]\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,400][400,500]\"/></hierarchy>"
+    },
+    {
+      "name": "android-333e95088fc06593-7.png",
+      "contentType": "image/png",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-b",
+        "inputModeId": "switch",
+        "operationId": "b-state"
+      },
+      "data": {
+        "bytes": 68
+      }
+    },
+    {
+      "name": "android-d4d48b58f9716fd3-8.hierarchy.xml",
+      "contentType": "application/xml",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-b",
+        "inputModeId": "switch",
+        "operationId": "b-metrics"
+      },
+      "data": "<hierarchy><node class=\"android.widget.Button\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,0][40,40]\"/><node class=\"android.widget.Button\" text=\"Share\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,100][400,300]\"/><node class=\"android.widget.EditText\" password=\"true\" text=\"[redacted]\" clickable=\"true\" displayed=\"true\" enabled=\"true\" bounds=\"[0,400][400,500]\"/></hierarchy>"
+    },
+    {
+      "name": "android-d4d48b58f9716fd3-8.png",
+      "contentType": "image/png",
+      "scope": {
+        "runId": "run",
+        "executionId": "execution-b",
+        "inputModeId": "switch",
+        "operationId": "b-metrics"
+      },
+      "data": {
+        "bytes": 68
+      }
+    }
+  ]
+}

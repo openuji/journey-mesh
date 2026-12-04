@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
 import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
+import { suiteRecipe } from "../src/execute.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
 
@@ -128,8 +129,10 @@ export const journeyMeshPlugin = {
     const prepared = await prepareSuite(configPath);
     assert.equal(counts.parse, 1);
     assert.equal(counts.create, 0);
-    assert.equal(prepared.tests[0].timeoutMs, 5_000);
-    assert.equal("artifacts" in prepared, false);
+    assert.deepEqual(Object.keys(prepared), ["outputDir"]);
+    assert.equal(suiteRecipe(prepared).tests[0].timeoutMs, 5_000);
+    assert.equal("artifacts" in suiteRecipe(prepared), false);
+    await assert.rejects(executeSuite({ outputDir: prepared.outputDir }), /A prepared suite must come from prepareSuite/);
 
     const firstDir = join(directory, "run-1");
     const secondDir = join(directory, "run-2");

@@ -510,12 +510,9 @@ importers:
       '@openuji/journey-executor-appium':
         specifier: workspace:*
         version: link:../journey-executor-appium
-      '@openuji/journey-plugin':
+      '@openuji/journey-observer-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
-        specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../journey-observer-native-accessibility
       fast-xml-parser:
         specifier: 5.3.0
         version: 5.3.0
@@ -523,6 +520,9 @@ importers:
       '@openuji/journey-run-record':
         specifier: workspace:*
         version: link:../journey-run-record
+      '@openuji/journey-runner':
+        specifier: workspace:*
+        version: link:../journey-runner
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
@@ -579,15 +579,34 @@ importers:
       '@openuji/journey-executor-appium':
         specifier: workspace:*
         version: link:../journey-executor-appium
+      '@openuji/journey-observer-native-accessibility':
+        specifier: workspace:*
+        version: link:../journey-observer-native-accessibility
+      fast-xml-parser:
+        specifier: 5.3.0
+        version: 5.3.0
+    devDependencies:
+      '@openuji/journey-run-record':
+        specifier: workspace:*
+        version: link:../journey-run-record
+      '@openuji/journey-runner':
+        specifier: workspace:*
+        version: link:../journey-runner
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/journey-observer-native-accessibility:
+    dependencies:
+      '@openuji/journey-core':
+        specifier: workspace:*
+        version: link:../journey-core
       '@openuji/journey-plugin':
         specifier: workspace:*
         version: link:../journey-plugin
       '@openuji/journey-runner':
         specifier: workspace:*
         version: link:../journey-runner
-      fast-xml-parser:
-        specifier: 5.3.0
-        version: 5.3.0
     devDependencies:
       '@openuji/journey-run-record':
         specifier: workspace:*
@@ -713,25 +732,19 @@ importers:
 
   packages/journey-report-android:
     dependencies:
-      '@openuji/journey-core':
-        specifier: workspace:*
-        version: link:../journey-core
       '@openuji/journey-observer-android-accessibility':
         specifier: workspace:*
         version: link:../journey-observer-android-accessibility
-      '@openuji/journey-plugin':
+      '@openuji/journey-report-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-reporter':
-        specifier: workspace:*
-        version: link:../journey-reporter
+        version: link:../journey-report-native-accessibility
+    devDependencies:
       '@openuji/journey-run-record':
         specifier: workspace:*
         version: link:../journey-run-record
       '@openuji/journey-runner':
         specifier: workspace:*
         version: link:../journey-runner
-    devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
@@ -763,25 +776,44 @@ importers:
 
   packages/journey-report-ios:
     dependencies:
-      '@openuji/journey-core':
-        specifier: workspace:*
-        version: link:../journey-core
       '@openuji/journey-observer-ios-accessibility':
         specifier: workspace:*
         version: link:../journey-observer-ios-accessibility
-      '@openuji/journey-plugin':
+      '@openuji/journey-report-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-reporter':
-        specifier: workspace:*
-        version: link:../journey-reporter
+        version: link:../journey-report-native-accessibility
+    devDependencies:
       '@openuji/journey-run-record':
         specifier: workspace:*
         version: link:../journey-run-record
       '@openuji/journey-runner':
         specifier: workspace:*
         version: link:../journey-runner
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/journey-report-native-accessibility:
+    dependencies:
+      '@openuji/journey-core':
+        specifier: workspace:*
+        version: link:../journey-core
+      '@openuji/journey-observer-native-accessibility':
+        specifier: workspace:*
+        version: link:../journey-observer-native-accessibility
+      '@openuji/journey-plugin':
+        specifier: workspace:*
+        version: link:../journey-plugin
+      '@openuji/journey-reporter':
+        specifier: workspace:*
+        version: link:../journey-reporter
+      '@openuji/journey-runner':
+        specifier: workspace:*
+        version: link:../journey-runner
     devDependencies:
+      '@openuji/journey-run-record':
+        specifier: workspace:*
+        version: link:../journey-run-record
       tsx:
         specifier: ^4.20.3
         version: 4.23.1

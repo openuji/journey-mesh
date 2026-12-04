@@ -6,13 +6,15 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/**/*.ts"
+  ],
   "references": [
-    { "path": "../journey-core" },
-    { "path": "../journey-plugin" },
-    { "path": "../journey-runner" },
-    { "path": "../journey-run-record" },
-    { "path": "../journey-reporter" },
-    { "path": "../journey-observer-ios-accessibility" }
+    {
+      "path": "../journey-observer-ios-accessibility"
+    },
+    {
+      "path": "../journey-report-native-accessibility"
+    }
   ]
 }

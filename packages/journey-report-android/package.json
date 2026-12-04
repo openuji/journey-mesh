@@ -9,15 +9,13 @@
   },
   "types": "./src/index.ts",
   "dependencies": {
-    "@openuji/journey-core": "workspace:*",
-    "@openuji/journey-plugin": "workspace:*",
-    "@openuji/journey-runner": "workspace:*",
-    "@openuji/journey-run-record": "workspace:*",
-    "@openuji/journey-reporter": "workspace:*",
-    "@openuji/journey-observer-android-accessibility": "workspace:*"
+    "@openuji/journey-observer-android-accessibility": "workspace:*",
+    "@openuji/journey-report-native-accessibility": "workspace:*"
   },
   "devDependencies": {
-    "tsx": "^4.20.3"
+    "tsx": "^4.20.3",
+    "@openuji/journey-run-record": "workspace:*",
+    "@openuji/journey-runner": "workspace:*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
