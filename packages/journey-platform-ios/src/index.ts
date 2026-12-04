@@ -3,17 +3,10 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 
-import { contract, interfaceContract, knownFields, nonemptyString, plainObject, recordOf } from "@openuji/journey-plugin";
+import { contract } from "@openuji/journey-plugin";
 
 /** Executors and clients that both declare this contract can be combined. */
-export const iosClientContract = contract<IosJourneyClient>(
-  "@openuji/journey-platform-ios/client/v1",
-  interfaceContract<IosJourneyClient>("IosJourneyClient", {
-    requiredStrings: ["name"],
-    optionalStrings: ["version"],
-    requiredMethods: ["resolveEntry", "resolveTransitionValue"]
-  })
-);
+export const iosClientContract = contract<IosJourneyClient>("@openuji/journey-platform-ios/client/v1");
 
 /** A built, installable iOS simulator `.app` bundle. `path` is runtime-only and never belongs in a run record. */
 export type IosAppBundle = Readonly<{
@@ -23,18 +16,7 @@ export type IosAppBundle = Readonly<{
   bundleVersion: string;
   bundleShortVersionString: string;
 }>;
-function parseIosAppBundle(value: unknown): IosAppBundle {
-  const item = plainObject(value, "IosAppBundle");
-  knownFields(item, ["path", "sha256", "bundleId", "bundleVersion", "bundleShortVersionString"], "IosAppBundle");
-  return Object.freeze({
-    path: nonemptyString(item.path, "IosAppBundle.path"),
-    sha256: nonemptyString(item.sha256, "IosAppBundle.sha256"),
-    bundleId: nonemptyString(item.bundleId, "IosAppBundle.bundleId"),
-    bundleVersion: nonemptyString(item.bundleVersion, "IosAppBundle.bundleVersion"),
-    bundleShortVersionString: nonemptyString(item.bundleShortVersionString, "IosAppBundle.bundleShortVersionString")
-  });
-}
-export const iosAppContract = contract<IosAppBundle>("@openuji/ios-app/v1", parseIosAppBundle);
+export const iosAppContract = contract<IosAppBundle>("@openuji/ios-app/v1");
 
 /** Booted simulator devices by the names a mesh gives them. */
 export type IosDevice = Readonly<{
@@ -45,21 +27,7 @@ export type IosDevice = Readonly<{
   platformVersion: string;
 }>;
 export type IosDevices = Readonly<Record<string, IosDevice>>;
-function parseIosDevice(value: unknown, label: string): IosDevice {
-  const item = plainObject(value, label);
-  knownFields(item, ["udid", "simulator", "deviceType", "runtime", "platformVersion"], label);
-  return Object.freeze({
-    udid: nonemptyString(item.udid, `${label}.udid`),
-    simulator: nonemptyString(item.simulator, `${label}.simulator`),
-    deviceType: nonemptyString(item.deviceType, `${label}.deviceType`),
-    runtime: nonemptyString(item.runtime, `${label}.runtime`),
-    platformVersion: nonemptyString(item.platformVersion, `${label}.platformVersion`)
-  });
-}
-export const iosDevicesContract = contract<IosDevices>(
-  "@openuji/ios-devices/v1",
-  recordOf(parseIosDevice, "IosDevices")
-);
+export const iosDevicesContract = contract<IosDevices>("@openuji/ios-devices/v1");
 
 export type IosApplicationEntryTarget = Readonly<{
   kind: "application";

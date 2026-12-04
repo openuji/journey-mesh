@@ -3,8 +3,6 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
-  assertContract,
-  plainObject,
   requireEffectCoverage,
   type EnvironmentPlugin,
   type ExecutorDependencies,
@@ -67,37 +65,6 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   service: (value) => isObject(value) && nonEmptyStr(value, "name") && fn(value, "start")
 };
 
-function validateContractMap(raw: unknown, label: string): void {
-  if (raw === undefined) return;
-  const map = plainObject(raw, label);
-  for (const [name, entry] of Object.entries(map)) {
-    assertContract(entry, `${label}.${name}`);
-  }
-}
-
-function validatePluginContracts(plugin: JourneyMeshPlugin, reference: string): void {
-  if (plugin.kind === "executor") {
-    assertContract(plugin.observationContract, `Plugin ${reference}.observationContract`);
-    if (plugin.clientContract !== undefined) assertContract(plugin.clientContract, `Plugin ${reference}.clientContract`);
-    validateContractMap(plugin.inputs, `Plugin ${reference}.inputs`);
-    validateContractMap(plugin.optionalInputs, `Plugin ${reference}.optionalInputs`);
-    return;
-  }
-  if (plugin.kind === "client") {
-    assertContract(plugin.clientContract, `Plugin ${reference}.clientContract`);
-    return;
-  }
-  if (plugin.kind === "executor-observer") {
-    assertContract(plugin.observationContract, `Plugin ${reference}.observationContract`);
-    return;
-  }
-  if (plugin.kind === "service") {
-    validateContractMap(plugin.inputs, `Plugin ${reference}.inputs`);
-    validateContractMap(plugin.optionalInputs, `Plugin ${reference}.optionalInputs`);
-    validateContractMap(plugin.outputs, `Plugin ${reference}.outputs`);
-  }
-}
-
 /**
  * The single way components are loaded: resolve `use`, import once per module, check the kind,
  * interpolate options, parse them into settings, and create the component on demand.
@@ -122,7 +89,6 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
         if (!plugin || !kinds.includes(plugin.kind) || typeof plugin.parse !== "function" || typeof plugin.create !== "function") {
           throw new Error(`Plugin ${reference} must export journeyMeshPlugin with a known kind, parse and create`);
         }
-        validatePluginContracts(plugin, reference);
         return plugin;
       });
       modules.set(modulePath, pending);

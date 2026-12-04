@@ -1,4 +1,4 @@
-import { knownFields, nonemptyString, plainObject, safeInteger } from "./contract-parsers.js";
+import { knownOptions, optionsObject } from "./options.js";
 import { contract } from "./plugins.js";
 
 /** Public identity only. Runtime paths and credentials never belong here. */
@@ -10,12 +10,18 @@ export type SourceIdentity = Readonly<{
 }>;
 export type SourceCheckout = Readonly<{ directory: string; identity: SourceIdentity }>;
 
+function validatePullRequest(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) throw new Error("Invalid source identity pullRequest");
+  return value;
+}
+
 export function sourceIdentity(value: unknown): SourceIdentity {
-  const item = plainObject(value, "sourceIdentity");
-  knownFields(item, ["repository", "sourceSha", "pullRequest", "version"], "sourceIdentity");
+  const item = optionsObject(value, "sourceIdentity");
+  knownOptions(item, ["repository", "sourceSha", "pullRequest", "version"]);
   if (typeof item.repository !== "string" || !/^https:\/\//.test(item.repository)) throw new Error("Invalid source identity repository");
   if (typeof item.sourceSha !== "string" || !/^[a-f0-9]{40}$/.test(item.sourceSha)) throw new Error("Invalid source identity sourceSha");
-  const pullRequest = item.pullRequest === undefined ? undefined : safeInteger(item.pullRequest, "sourceIdentity.pullRequest", 1);
+  const pullRequest = validatePullRequest(item.pullRequest);
   if (item.version !== undefined && typeof item.version !== "string") throw new Error("Invalid source identity version");
   return Object.freeze({
     repository: item.repository,
@@ -25,14 +31,5 @@ export function sourceIdentity(value: unknown): SourceIdentity {
   });
 }
 
-export function sourceCheckout(value: unknown): SourceCheckout {
-  const item = plainObject(value, "sourceCheckout");
-  knownFields(item, ["directory", "identity"], "sourceCheckout");
-  return Object.freeze({
-    directory: nonemptyString(item.directory, "sourceCheckout.directory"),
-    identity: sourceIdentity(item.identity)
-  });
-}
-
 export const sourceIdentityContract = contract<SourceIdentity>("@openuji/source-identity/v1", sourceIdentity);
-export const sourceCheckoutContract = contract<SourceCheckout>("@openuji/source-checkout/v1", sourceCheckout);
+export const sourceCheckoutContract = contract<SourceCheckout>("@openuji/source-checkout/v1");

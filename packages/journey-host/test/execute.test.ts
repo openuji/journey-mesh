@@ -260,7 +260,7 @@ test("an executor observer that times out in one input mode is not invoked by th
 import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
 export const journeyMeshPlugin = {
   kind: "executor",
-  observationContract: { id: "inline", parse: (v) => v },
+  observationContract: { id: "inline" },
   parse() { return {}; },
   create(_settings, _context, { observers }) {
     let sessions = 0;
@@ -288,7 +288,7 @@ export const journeyMeshPlugin = {
 const state = globalThis.${stateKey};
 export const journeyMeshPlugin = {
   kind: "executor-observer",
-  observationContract: { id: "inline", parse: (v) => v },
+  observationContract: { id: "inline" },
   parse() { return {}; },
   create() {
     return {
@@ -344,7 +344,7 @@ test("suite observerTimeoutMs bounds executor observer hooks and folds hook fail
 import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
 export const journeyMeshPlugin = {
   kind: "executor",
-  observationContract: { id: "inline", parse: (v) => v },
+  observationContract: { id: "inline" },
   parse() { return {}; },
   create(_settings, _context, { observers }) {
     return {
@@ -370,7 +370,7 @@ export const journeyMeshPlugin = {
   await writeFile(observerPath, `
 export const journeyMeshPlugin = {
   kind: "executor-observer",
-  observationContract: { id: "inline", parse: (v) => v },
+  observationContract: { id: "inline" },
   parse(options) { return options; },
   create(options) {
     return {
@@ -436,7 +436,7 @@ test("an observer timeout exceeding test.timeoutMs does not cause functional exe
 import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
 export const journeyMeshPlugin = {
   kind: "executor",
-  observationContract: { id: "inline", parse: (v) => v },
+  observationContract: { id: "inline" },
   parse() { return {}; },
   create(_settings, _context, { observers }) {
     return {
@@ -459,7 +459,7 @@ export const journeyMeshPlugin = {
   await writeFile(observerPath, `
 export const journeyMeshPlugin = {
   kind: "executor-observer",
-  observationContract: { id: "inline", parse: (v) => v },
+  observationContract: { id: "inline" },
   parse() { return {}; },
   create() {
     return {

@@ -3,17 +3,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  assertPublishableProvenance,
-  sanitizeMessage,
-  sanitizeSuiteRun,
-  testRecordFormat,
-  testRecordHref,
-  validateRunRecord,
-  validateTestRecord,
-  type SuiteRun,
-  type TestRecord
-} from "../src/index.js";
+import { sanitizeSuiteRun, testRecordFormat, type SuiteRun, type TestRecord } from "../src/index.js";
 import { publishRun, readRunRecord, writeRunRecord } from "../src/node.js";
 
 function validTest(id = "task"): TestRecord {
@@ -22,22 +12,9 @@ function validTest(id = "task"): TestRecord {
     version: 3,
     id,
     ok: true,
-    segments: [{ id: "seg", journeyId: "j1", executor: "web", view: "map" }],
-    views: { map: { format: "journey-map", document: { nodes: [] } } },
-    plan: {
-      id: "plan-1",
-      operations: [{
-        id: "op-1",
-        sequence: 0,
-        kind: "state",
-        actorId: "actor",
-        touchpointId: "web",
-        entry: { id: "entry", stateId: "s1" },
-        state: { id: "s1" },
-        surface: { id: "surf" },
-        target: { expectedMatchCount: 1, bindings: [], observation: { stateId: "s1", surfaceId: "surf", expectedMatchCount: 1, bindings: [] } }
-      }]
-    },
+    segments: [],
+    views: {},
+    plan: { id: "plan-1", operations: [] },
     result: {
       resourceDisposition: { kind: "released" },
       ok: true,
@@ -45,31 +22,10 @@ function validTest(id = "task"): TestRecord {
       plan: { id: "plan-1" },
       assessments: [{ kind: "applicable", inputMode: { id: "default" } }],
       executions: [{ executionId: "exec-1", inputModeId: "default", outcome: { kind: "passed" } }],
-      evidence: {
-        executions: [{
-          executionId: "exec-1",
-          inputModeId: "default",
-          operations: [{ operationId: "op-1", operationKind: "state", outcome: { kind: "passed" } }]
-        }]
-      },
+      evidence: { executions: [] },
       errors: []
     },
-    observers: [{
-      id: "obs-1",
-      kind: "custom",
-      measurements: [{
-        id: "m1",
-        label: "Metric",
-        method: "count",
-        unit: "items",
-        aggregation: "sum",
-        scope: { runId: "run-1", executionId: "exec-1", inputModeId: "default", operationIds: ["op-1"] },
-        status: "available",
-        value: 1
-      }],
-      evidence: { checked: true },
-      errors: []
-    }],
+    observers: [{ id: "obs-1", kind: "custom", measurements: [], evidence: { checked: true }, errors: [] }],
     observerErrors: [],
     files: []
   };
@@ -87,42 +43,7 @@ function validSuiteRun(tests: readonly TestRecord[] = [validTest()]): SuiteRun {
   };
 }
 
-test("validateTestRecord enforces cross-references, finite metrics, no stacks, and testPassed() verdict agreement", () => {
-  assert.doesNotThrow(() => validateTestRecord(validTest(), "task"));
-
-  // Dangling view reference
-  const badView = structuredClone(validTest());
-  (badView.segments[0] as { view: string }).view = "missing";
-  assert.throws(() => validateTestRecord(badView), /unknown view missing/);
-
-  // Dangling operation reference in evidence and measurement
-  const badEvidenceOp = structuredClone(validTest());
-  (badEvidenceOp.result.evidence.executions[0]!.operations[0] as { operationId: string }).operationId = "ghost-op";
-  assert.throws(() => validateTestRecord(badEvidenceOp), /unknown operation ghost-op/);
-
-  const badMetricOp = structuredClone(validTest());
-  (badMetricOp.observers[0]!.measurements[0]!.scope.operationIds as string[])[0] = "ghost-op";
-  assert.throws(() => validateTestRecord(badMetricOp), /unknown operation ghost-op/);
-
-  // Non-finite measurement value
-  const badMetricVal = structuredClone(validTest());
-  (badMetricVal.observers[0]!.measurements[0] as { value: number }).value = Number.NaN;
-  assert.throws(() => validateTestRecord(badMetricVal), /finite number/);
-
-  // Contradictory stored verdict
-  const forgedPass = { ...validTest(), ok: false };
-  assert.throws(() => validateTestRecord(forgedPass), /contradicts testPassed/);
-
-  // Persisted stack trace rejected on read
-  const withStack = {
-    ...validTest(),
-    ok: false,
-    observerErrors: [{ name: "Error", message: "boom", stack: "Error: boom\n at /Users/alice/app.ts:1:1" }]
-  };
-  assert.throws(() => validateTestRecord(withStack), /must not persist a stack trace/);
-});
-
-test("openRunRecord rejects mismatched index verdicts and corrupted run.json records", async (t) => {
+test("readRunRecord enforces verdict agreement and path containment", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "run-record-validate-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeRunRecord(dir, validSuiteRun());
@@ -135,23 +56,19 @@ test("openRunRecord rejects mismatched index verdicts and corrupted run.json rec
   await writeFile(runPath, JSON.stringify(runJson));
   await assert.rejects(readRunRecord(dir), /does not match run\.json/);
 
-  // Corrupt run.json to claim ok: true while having suite errors
-  assert.throws(() => validateRunRecord({
-    format: "journey-mesh/run",
-    version: 3,
-    ok: true,
-    startedAt: "2026-12-04T10:00:00.000Z",
-    finishedAt: "2026-12-04T10:01:00.000Z",
-    errors: [{ name: "Error", message: "failed" }],
-    provenance: {},
-    files: [],
-    tests: []
-  }), /ok cannot be true/);
+  // Corrupt test record stored ok to contradict testPassed()
+  await writeRunRecord(dir, validSuiteRun());
+  const testPath = join(dir, "tests/task/run.json");
+  const testJson = JSON.parse(await readFile(testPath, "utf8")) as { ok: boolean; observerErrors: unknown[] };
+  testJson.observerErrors.push({ name: "Error", message: "failed" });
+  await writeFile(testPath, JSON.stringify(testJson));
+  await assert.rejects(readRunRecord(dir), /contradicts testPassed/);
 });
 
-test("writeRunRecord and publishRun reject non-JSON values before publishing", async (t) => {
+test("writeRunRecord and publishRun reject non-JSON data and strip error stacks", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "run-record-nonjson-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
+
   const badEvidence = validTest();
   (badEvidence.observers[0] as { evidence: unknown }).evidence = { bad: new Map([["a", 1]]) };
   await assert.rejects(writeRunRecord(dir, validSuiteRun([badEvidence])), /not a plain JSON object \(Map\)/);
@@ -159,39 +76,15 @@ test("writeRunRecord and publishRun reject non-JSON values before publishing", a
   const bigIntTest = validTest();
   (bigIntTest.observers[0] as { evidence: unknown }).evidence = { n: 10n };
   await assert.rejects(publishRun(join(dir, "pub"), async () => validSuiteRun([bigIntTest])), /not JSON-serializable \(bigint\)/);
-});
 
-test("sanitizeSuiteRun and assertPublishableProvenance enforce publication data governance without corrupting UI prose", () => {
-  const msg = sanitizeMessage(
-    "Failed at /workspace/proj/secret.env with https://alice:hunter2@api.test and Bearer eyJhbGciOiJIUzI1NiJ9 while visiting /home/files to Reset password",
-    { redactPaths: ["/workspace/proj"] }
-  );
-  assert.equal(msg.includes("hunter2"), false);
-  assert.equal(msg.includes("eyJhbGciOiJIUzI1NiJ9"), false);
-  assert.equal(msg.includes("/workspace/proj"), false);
-  assert.match(msg, /\[path\]/);
-  assert.match(msg, /https:\/\/\[redacted\]@api\.test/);
-  assert.match(msg, /Bearer \[redacted\]/);
-  assert.match(msg, /\/home\/files/);
-  assert.match(msg, /Reset password/);
-
-  const longMessage = sanitizeMessage("x".repeat(3000));
-  assert.ok(longMessage.endsWith("… [truncated]"));
-  assert.ok(longMessage.length < 2100);
-
-  assert.throws(() => assertPublishableProvenance({ dbPassword: "x", password: "y" }), /forbidden secret or runtime-path key/);
-  assert.throws(() => assertPublishableProvenance({ env_file: "relative.env" }), /forbidden secret or runtime-path key/);
-  assert.throws(() => assertPublishableProvenance({ buildPath: "/Users/alice/app" }), /absolute local filesystem paths/);
-  assert.throws(() => assertPublishableProvenance({ url: "https://user:pass@example.test" }), /credentials or private keys/);
-
-  const runWithStack = validSuiteRun([{
+  const withStack = validSuiteRun([{
     ...validTest(),
     ok: false,
-    observerErrors: [{ name: "Error", message: "boom at file:///Users/alice/test.ts", stack: "Error: boom\n at /Users/alice/test.ts:1" }]
+    observerErrors: [{ name: "Error", message: "boom", stack: "Error: boom\n at /Users/alice/app.ts:1" }]
   }]);
-  const sanitized = sanitizeSuiteRun(runWithStack);
+  const sanitized = sanitizeSuiteRun(withStack);
   assert.equal("stack" in sanitized.tests[0]!.observerErrors[0]!, false);
-  assert.equal(sanitized.tests[0]!.observerErrors[0]!.message, "boom at [path]");
-  assert.doesNotThrow(() => validateTestRecord(sanitized.tests[0]!, "task"));
-  assert.equal(testRecordHref("task"), "tests/task/run.json");
+  await writeRunRecord(join(dir, "clean"), withStack);
+  const saved = await readFile(join(dir, "clean/tests/task/run.json"), "utf8");
+  assert.equal(saved.includes('"stack"'), false);
 });

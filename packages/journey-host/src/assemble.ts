@@ -1,4 +1,4 @@
-import { assertContract, timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
+import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
 import { declaredEffectIds, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
@@ -75,30 +75,26 @@ function validateCapability<T>(
   consumerContract: Contract<unknown>,
   label: string
 ): T {
-  const producer = assertContract(producerContract, label);
-  const consumer = assertContract(consumerContract, label);
+  let current: unknown = value;
   try {
-    const parsed = producer.parse(value);
-    return (consumer === producer ? parsed : consumer.parse(parsed)) as T;
+    if (producerContract.parse) current = producerContract.parse(current);
+    if (consumerContract.parse && consumerContract.parse !== producerContract.parse) current = consumerContract.parse(current);
+    return current as T;
   } catch (error) {
-    throw new Error(`${label} failed contract ${consumer.id}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new Error(`${label} failed contract ${consumerContract.id}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }
 
 function compatible(executor: ExecutorPlugin, child: ClientPlugin | ExecutorObserverPlugin, label: string): void {
   if (child.kind === "client") {
     if (!executor.clientContract) throw new Error(`${label} cannot be used because the executor declares no client contract`);
-    const childContract = assertContract(child.clientContract, `${label}.clientContract`);
-    const executorContract = assertContract(executor.clientContract, `executor.clientContract`);
-    if (childContract.id !== executorContract.id) {
-      throw new Error(`${label} client contract ${childContract.id} is incompatible with ${executorContract.id}`);
+    if (child.clientContract?.id !== executor.clientContract.id) {
+      throw new Error(`${label} client contract ${child.clientContract?.id ?? "unspecified"} is incompatible with ${executor.clientContract.id}`);
     }
     return;
   }
-  const childContract = assertContract(child.observationContract, `${label}.observationContract`);
-  const executorContract = assertContract(executor.observationContract, `executor.observationContract`);
-  if (childContract.id !== executorContract.id) {
-    throw new Error(`${label} observation contract ${childContract.id} is incompatible with executor observation contract ${executorContract.id}`);
+  if (child.observationContract?.id !== executor.observationContract?.id) {
+    throw new Error(`${label} observation contract ${child.observationContract?.id ?? "unspecified"} is incompatible with executor observation contract ${executor.observationContract?.id ?? "unspecified"}`);
   }
 }
 
@@ -237,7 +233,7 @@ async function assembleExecutors(
     const dependencies = {
       client,
       observers: components.map((component) => component.observer),
-      inputs: resolveInputs(recipe.component.plugin, recipe.definition.inputs, values, `executors.${recipe.name}`)
+      inputs: resolveInputs(recipe.definition.inputs, values, recipe.component.plugin, `executors.${recipe.name}`)
     };
     executors.set(recipe.name, discovery
       ? await recipe.component.createDiscovery(dependencies, discoveryInput(testId, discovery), context)

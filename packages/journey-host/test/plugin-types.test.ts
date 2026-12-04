@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contract, defineServicePlugin, nonemptyString, plainObject, startedService } from "@openuji/journey-plugin";
+import { contract, defineServicePlugin, startedService } from "@openuji/journey-plugin";
 
 test("service helper infers required and optional contract values in constructor inputs", async () => {
-  const checkout = contract<Readonly<{ directory: string }>>("typed-checkout", (value) => {
-    const item = plainObject(value, "typed-checkout");
-    return Object.freeze({ directory: nonemptyString(item.directory, "typed-checkout.directory") });
-  });
+  const checkout = contract<Readonly<{ directory: string }>>("typed-checkout");
   const plugin = defineServicePlugin({
     kind: "service", inputs: { source: checkout }, optionalInputs: { sibling: checkout },
     parse: () => ({}),
