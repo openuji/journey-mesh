@@ -17,7 +17,6 @@ import {
   executionDescriptor,
   type InputModalityDecision,
   type JourneyExecutor,
-  type JourneyExecutorCloseInput,
   type JourneyExecutorSession,
   type JourneyExecutorSessionInput,
   type JourneyExecutionContext,
@@ -362,7 +361,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     await this.observers.observe({ execution: this.execution, operation, stage: "control-flow-recorded" });
   }
 
-  async close(_input: JourneyExecutorCloseInput): Promise<void> {
+  async close(): Promise<void> {
     if (this.state.status === "closed" || this.state.status === "closing") return;
     const snapshot = this.state.resources;
     this.state = reducePlaywrightLifecycle(this.state, { type: "close" });

@@ -12,6 +12,7 @@ import {
   type AppiumSession
 } from "../src/index.js";
 import { runJourney, type JourneyPlan, type StatePlanOperation, type TransitionPlanOperation } from "@openuji/journey-runner";
+import { unusedResources } from "./unused-resources.js";
 
 const locator = { id: "field", role: "textbox", accessibleName: "Account", features: [], contexts: [] };
 const binding = {
@@ -166,7 +167,7 @@ test("stale modeled actions still fail without being retried", async () => {
 
 test("an execution without a resolved APK or UDID, or with a shared device, fails when it starts", async () => {
   const start = async (overrides: Record<string, unknown>) => appiumExecutor({ ...options(new Session()), ...overrides })
-    .createSession({ context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } }).start();
+    .createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } }).start();
   await assert.rejects(start({ application: { apk: "", package: "p", activity: "a" } }), /requires an APK/);
   await assert.rejects(start({ devices: { touchpoint: { udid: "" } } }), /has no UDID/);
   await assert.rejects(start({ devices: { a: { udid: "same" }, b: { udid: "same" } } }), /its own Appium device/);
@@ -187,11 +188,11 @@ test("cleanup is idempotent and reports its own close failures", async () => {
   const session = new Session();
   session.closeError = new Error("session close failed");
   const executor = appiumExecutor(options(session));
-  const execution = executor.createSession({ context: { runId: "run", executionId: "execution", profile: { id: "profile" }, plan } });
+  const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", profile: { id: "profile" }, plan } });
   await execution.start();
   await execution.openEntry(state);
-  await assert.rejects(async () => execution.close({ executionFailed: true }), /session close failed/);
-  await execution.close({ executionFailed: true });
+  await assert.rejects(async () => execution.close!(), /session close failed/);
+  await execution.close!();
   assert.equal(session.calls.filter((call) => call === "close").length, 1);
 });
 
@@ -217,12 +218,12 @@ test("duplicate allocation compensation keeps the original session tracked", asy
       sessions.push(session);
       return session;
     }
-  }).createSession({ context: { runId: "run", executionId: "duplicate-allocation", profile: { id: "profile" }, plan } });
+  }).createSession({ resources: unusedResources, context: { runId: "run", executionId: "duplicate-allocation", profile: { id: "profile" }, plan } });
   await execution.start();
   const outcomes = await Promise.allSettled([execution.openEntry(state), execution.openEntry(state)]);
   assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
   assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message, /Duplicate Appium resource/);
-  await execution.close({ executionFailed: true });
+  await execution.close!();
   assert.equal(sessions.length, 2);
   assert.deepEqual(sessions.map((session) => session.calls.filter((call) => call === "close").length), [1, 1]);
 });

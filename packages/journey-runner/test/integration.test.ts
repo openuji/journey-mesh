@@ -71,7 +71,7 @@ test("runner owns operation order, effects, immutable evidence, and cleanup", as
         assertState() { calls.push("state"); },
         performTransition(_operation, decision) { calls.push(`transition:${decision?.modality.id}`); },
         recordControlFlow() { calls.push("control"); },
-        close({ executionFailed }) { calls.push(`close:${executionFailed}`); }
+        close() { calls.push("close"); }
       };
     }
   };
@@ -83,7 +83,7 @@ test("runner owns operation order, effects, immutable evidence, and cleanup", as
     environment: { verifyEffect: ({ effect }) => { calls.push(`effect:${effect.id}`); } }
   });
   assert.equal(result.ok, true);
-  assert.deepEqual(calls, ["start", "entry", "state", `transition:${modality.id}`, "effect:urn:test:effect", "close:false"]);
+  assert.deepEqual(calls, ["start", "entry", "state", `transition:${modality.id}`, "effect:urn:test:effect", "close"]);
   assert.ok(Object.isFrozen(result.evidence.executions));
   assert.ok(Object.isFrozen(result.evidence.executions[0]!.operations));
   assert.equal(result.evidence.executions[0]!.operations[1]!.executor?.name, "test-executor");
@@ -458,21 +458,34 @@ test("nested routed cleanup accepts the maximum timer budget without multiplicat
   assert.equal(closes, 2);
 });
 
-test("repeated routed close awaits the same owned cleanup rather than returning while children still close", async () => {
-  let release!: () => void;
-  const gate = new Promise<void>((done) => { release = done; });
-  let closes = 0;
-  const child: JourneyExecutor = { name: "child", createSession: () => ({
-    start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {},
-    close() { closes++; return gate; }
-  }) };
-  const session = routedExecutor(() => child).createSession({ context: {
-    runId: "run", executionId: "execution", profile: { id: "profile" }, plan: plan(state)
-  } });
-  await session.start();
-  const first = session.close({ executionFailed: false, timeoutMs: 1000 });
-  const second = session.close({ executionFailed: false, timeoutMs: 1000 });
-  assert.equal(first, second);
-  release(); await Promise.all([first, second]);
-  assert.equal(closes, 1);
+test("cancellation abandons an environment setup that ignores it: teardown still runs and later profiles are quarantined", async () => {
+  const controller = new AbortController();
+  const calls: string[] = [];
+  let sessions = 0;
+  const pending = runJourney({
+    plan: plan(state),
+    signal: controller.signal,
+    profiles: [{ id: "first" }, { id: "later" }],
+    environment: {
+      setup() { calls.push("setup"); return new Promise<void>(() => {}); },
+      teardown() { calls.push("teardown"); }
+    },
+    executor: {
+      name: "never-started",
+      createSession() {
+        sessions++;
+        return { start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {} };
+      }
+    }
+  });
+  setTimeout(() => controller.abort(new Error("Run cancelled")), 20);
+  const result = await pending;
+  assert.deepEqual(calls, ["setup", "teardown"]);
+  assert.equal(sessions, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.match(JSON.stringify(result.resourceDisposition), /abandoned: environment setup/);
+  assert.equal(result.executions.length, 2);
+  const later = result.executions[1]!.outcome;
+  assert.equal(later.kind === "failed" ? later.error.name : later.kind, "CleanupQuarantineError");
 });

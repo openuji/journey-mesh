@@ -122,26 +122,25 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   after success, failure, cancellation or timeout. If a command remains active,
   execution stops with a session-integrity failure before the shared session is
   used again; the original failure or cancellation remains in recorded diagnostics.
-- **Separate lifecycle clocks and cleanup quarantine.** Functional execution
-  (`timeoutMs`) is tracked separately from observer hooks/outputs
-  (`observerTimeoutMs`), executor/environment cleanup (`cleanupTimeoutMs`),
-  runtime observer lifecycle/delivery (`runtimeObserverTimeoutMs`), and
-  best-effort progress sinks (which disable on timeout). The functional budget
-  is measured on a monotonic clock, and the runner rejects any deadline that is
-  not a positive timer interval (at most 2³¹−1 ms) before execution starts.
-  External cancellation
-  interrupts functional work; cleanup and evidence draining have independent
-  bounded windows. Observer/output completion retains its own lifecycle deadline.
-  Routed executors own their aggregate cleanup: every actual child gets its
-  own bounded cleanup attempt, including nested routes and identically named
-  executors, before environment teardown. Parents do not estimate child topology
-  or multiply deadlines. Any cleanup failure, abandoned startup/operation, or
-  unconfirmed observer session work makes resource disposition unknown,
-  quarantining subsequent profiles and tests across the suite. A successful
-  close alone cannot authorize reuse while resource-producing work may still
-  acquire or compensate resources. Late settlement never retroactively clears
-  quarantine. (Service startup/release and environment setup remain
-  cooperatively cancelled until consolidated under a shared resource scope.)
+- **Separate lifecycle clocks.** Functional execution (`timeoutMs`) is tracked
+  separately from observer hooks/outputs (`observerTimeoutMs`), disposal
+  (`cleanupTimeoutMs`), runtime observer lifecycle/delivery
+  (`runtimeObserverTimeoutMs`), and best-effort progress sinks (which disable on
+  timeout). The functional budget is measured on a monotonic clock, and the
+  runner rejects any deadline that is not a positive timer interval (at most
+  2³¹−1 ms) before execution starts. External cancellation interrupts
+  functional work, never disposal or evidence draining.
+- **One resource scope per profile execution**
+  ([`resource-scope.ts`](../packages/journey-runner/src/resource-scope.ts)) owns
+  its environment fixtures, executor session and routed children. Disposal is
+  registered before acquisition starts and runs once, in reverse, each step in
+  its own `cleanupTimeoutMs` window; environment teardown runs last. Cancellation
+  abandons setup, startup and operations without terminating them. A disposal
+  failure or timeout, abandoned work, or unconfirmed observer session work
+  makes resource disposition unknown, which quarantines subsequent profiles and
+  tests across the suite; a resource that arrives late is still disposed, but
+  late settlement never clears quarantine. (Service startup and release remain
+  cooperatively cancelled until the suite's services move onto the scope.)
 - **Every modeled effect is verified by the test's environment**, never by
   observers, and effect checks never mutate the application. A test whose plan
   declares effects without an environment, or with effects its environment

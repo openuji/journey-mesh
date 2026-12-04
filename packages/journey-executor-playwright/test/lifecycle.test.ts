@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runJourney, type JourneyPlan } from "@openuji/journey-runner";
 import { initialPlaywrightLifecycleState, playwrightExecutor, reducePlaywrightLifecycle, toPlaywrightLocator } from "../src/index.js";
+import { unusedResources } from "./unused-resources.js";
 
 const operation = {
   id: "state-operation", sequence: 0, kind: "state",
@@ -102,13 +103,14 @@ test("duplicate allocation compensation keeps the original context tracked", asy
     }
   };
   const execution = playwrightExecutor({ client, browser: browser as never }).createSession({
+    resources: unusedResources,
     context: { runId: "run", executionId: "duplicate-allocation", profile: { id: "profile" }, plan }
   });
   await execution.start();
   const outcomes = await Promise.allSettled([execution.openEntry(operation), execution.openEntry(operation)]);
   assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
   assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message, /Duplicate Playwright resource/);
-  await execution.close({ executionFailed: true });
+  await execution.close!();
   assert.equal(contexts.length, 2);
   assert.deepEqual(contexts.map((context) => context.closeCalls), [1, 1]);
 });
@@ -126,12 +128,12 @@ test("HAR evidence has a distinct path for each actor, profile, and run", async 
   };
   const executor = playwrightExecutor({ client, browser: browser as never, contextOptions: { recordHar } });
   for (const [runId, executionId] of [["run-1", "profile-1"], ["run-1", "profile-2"], ["run-2", "profile-1"]]) {
-    const execution = executor.createSession({ context: { runId, executionId, profile: { id: executionId }, plan } });
+    const execution = executor.createSession({ resources: unusedResources, context: { runId, executionId, profile: { id: executionId }, plan } });
     await execution.start();
     await execution.openEntry(operation);
     await execution.openEntry(operation);
     await execution.openEntry({ ...operation, actorId: "another-actor" });
-    await execution.close({ executionFailed: true });
+    await execution.close!();
   }
   assert.equal(paths.length, 6, "An existing session reuses its context");
   assert.equal(new Set(paths).size, paths.length, "No context may overwrite another context's HAR");

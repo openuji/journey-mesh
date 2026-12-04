@@ -3,6 +3,7 @@ import test from "node:test";
 import type { JourneyPlan } from "@openuji/journey-runner";
 import { ensureChromiumInstalled } from "../src/browser-binary.js";
 import { playwrightExecutor } from "../src/index.js";
+import { unusedResources } from "./unused-resources.js";
 
 test("ensureChromiumInstalled resolves Chromium's CLI entry and is safe to call repeatedly", async () => {
   // This environment's Chromium build is already installed (the workspace's
@@ -23,8 +24,9 @@ test("the default browser path (no supplied browser/browserType) provisions Chro
     resolveTransitionValue: () => undefined
   });
   const execution = playwrightExecutor({ client }).createSession({
+    resources: unusedResources,
     context: { runId: "run", executionId: "chromium-provisioning", profile: { id: "profile" }, plan: { id: "plan", operations: [] } as unknown as JourneyPlan }
   });
   await execution.start();
-  await execution.close({ executionFailed: false });
+  await execution.close!();
 });

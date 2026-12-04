@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import type { JourneyExecutionContext } from "@openuji/journey-runner";
 import { httpEnvironment, pointer, type HttpOptions, type RequestStep } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
+import { unusedResources } from "./unused-resources.js";
 
 const context = (id: string): JourneyExecutionContext => ({ runId: "run", executionId: id, profile: { id }, plan: { id: "plan", operations: [] } });
 test("HTTP fixtures capture native values, encode paths, assert subsets, isolate profiles and clean up", async () => {
@@ -31,7 +32,7 @@ test("HTTP fixtures capture native values, encode paths, assert subsets, isolate
       reports.push(String(item.data)); return { name: item.name, href: item.name, contentType: item.contentType };
     } });
     for (const id of ["first", "second"]) {
-      const execution = context(id); await env.setup!(execution);
+      const execution = context(id); await env.setup!(execution, unusedResources);
       await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
       await env.teardown!({ context: execution, executionFailed: false });
     }
@@ -49,7 +50,7 @@ test("partial setup registers cleanup before assertions fail and cleanup ignores
       assertions: [{ pointer: "/id", equals: 5 }], cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/{{id}}", status: [200] }] };
     const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100, cleanupTimeoutMs: 100 });
     const execution = { ...context("failed"), signal: abort.signal };
-    await assert.rejects(async () => env.setup!(execution), /setup step create failed/); abort.abort();
+    await assert.rejects(async () => env.setup!(execution, unusedResources), /setup step create failed/); abort.abort();
     await env.teardown!({ context: execution, executionFailed: true });
     assert.deepEqual(requests, ["POST", "DELETE"]);
   } finally { globalThis.fetch = original; }
@@ -72,7 +73,7 @@ test("effect recipes are detached so callers cannot turn verification into hidde
     effects: { check: [check] }, timeoutMs: 100, cleanupTimeoutMs: 100 }, undefined,
     async (_url, init) => { methods.push(init?.method ?? "GET"); return new Response(null, { status: 204 }); });
   Object.assign(check, { method: "DELETE" });
-  const execution = context("detached"); await env.setup!(execution);
+  const execution = context("detached"); await env.setup!(execution, unusedResources);
   await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
   assert.deepEqual(methods, ["GET"]);
 });
@@ -98,7 +99,7 @@ test("fixture cleanup retains its captures across later fixtures and effects and
     return new Response(null, { status: 204 });
   });
   const execution = context("cleanup-scopes");
-  await env.setup!(execution);
+  await env.setup!(execution, unusedResources);
   await env.verifyEffect!({ context: execution, effect: { id: "changed" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
   await env.teardown!({ context: execution, executionFailed: false });
   assert.deepEqual(calls, ["POST /objects", "POST /objects", "GET /state", "POST /trash/2", "DELETE /trash/20", "POST /trash/1", "DELETE /trash/10"]);

@@ -8,6 +8,7 @@ import { type JourneyPluginContext } from "@openuji/journey-plugin";
 import { iosAppContract } from "@openuji/journey-platform-ios";
 import { bundleSha256 } from "@openuji/journey-toolkit-ios";
 import { journeyMeshPlugin } from "../src/ios-plugin.js";
+import { unusedResources } from "./unused-resources.js";
 
 async function createFakeAppBundle(directory: string, name = "Nextcloud.app", bundleId = "it.twsweb.Nextcloud"): Promise<{ path: string; sha256: string }> {
   const appPath = join(directory, name);
@@ -67,10 +68,11 @@ test("local .app bundle checksum is verified when execution starts, not during p
   const executor = await journeyMeshPlugin.create(settings, ctx, { client, observers: [], inputs: {} });
   assert.equal(executor.name, "@openuji/journey-executor-appium/ios");
   const execution = executor.createSession({
+    resources: unusedResources,
     context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
   });
   await execution.start();
-  await execution.close({ executionFailed: false });
+  await execution.close!();
 
   const mismatchSettings = await journeyMeshPlugin.parse(
     { ...options, application: { ...options.application, sha256: "0".repeat(64) } },
@@ -78,6 +80,7 @@ test("local .app bundle checksum is verified when execution starts, not during p
   );
   const mismatchExecutor = await journeyMeshPlugin.create(mismatchSettings, ctx, { client, observers: [], inputs: {} });
   const mismatchExecution = mismatchExecutor.createSession({
+    resources: unusedResources,
     context: { runId: "run", executionId: "mismatch", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
   });
   await assert.rejects(async () => {
@@ -120,10 +123,11 @@ test("service inputs replace the local .app bundle, endpoint and UDIDs, and reso
       { client, observers: [], inputs }
     );
     const execution = executor.createSession({
+      resources: unusedResources,
       context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
     });
     await execution.start();
-    await execution.close({ executionFailed: false });
+    await execution.close!();
   };
   await execute(values);
   await assert.rejects(execute({ ...values, application: { ...app, bundleId: "com.other" } }), /application input is com\.other/);

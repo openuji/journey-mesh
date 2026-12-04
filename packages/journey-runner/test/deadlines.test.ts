@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { executionWork } from "../src/executors/execution-work.js";
 import {
   abortable,
   createFunctionalBudget,
@@ -97,24 +96,4 @@ test("abortable releases its abort listener when it settles, also when the work 
   controller.abort(new Error("stopped"));
   await assert.rejects(abandoned, /stopped/);
   assert.equal(abortListeners(controller.signal), 0);
-});
-
-test("execution work is abandoned only when cancellation stops the wait while it runs", async () => {
-  const controller = new AbortController();
-  const work = executionWork(controller.signal);
-  assert.equal(await work.run("finished", () => "done"), "done");
-  await assert.rejects(work.run("failed", () => { throw new Error("broken"); }), /broken/);
-  assert.equal(abortListeners(controller.signal), 0);
-  assert.deepEqual(work.disposition(), { kind: "released" });
-
-  const running = work.run("hanging", () => new Promise<never>(() => {}));
-  await Promise.resolve();
-  controller.abort(new Error("cancelled"));
-  await assert.rejects(running, /cancelled/);
-  await assert.rejects(work.run("never started", () => "late"), /cancelled/);
-  assert.equal(abortListeners(controller.signal), 0);
-  const disposition = work.disposition();
-  assert.equal(disposition.kind, "unknown");
-  assert.deepEqual(disposition.kind === "unknown" ? disposition.errors.map((error) => error.message) : [],
-    ["Resource disposal is unknown after cancellation abandoned: hanging"]);
 });

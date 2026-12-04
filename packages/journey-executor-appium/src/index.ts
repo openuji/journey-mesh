@@ -209,7 +209,7 @@ class AppiumExecution implements JourneyExecutorSession {
     await this.observe({ execution: this.execution, stage: "control-flow-recorded", operation });
   }
 
-  async close(_input: Parameters<JourneyExecutorSession["close"]>[0]): Promise<void> {
+  async close(): Promise<void> {
     if (this.state.status === "closed" || this.state.status === "closing") return;
     const snapshot = this.state.resources;
     this.state = reduceAppiumLifecycle(this.state, { type: "close" });

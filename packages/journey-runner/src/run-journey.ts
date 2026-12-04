@@ -5,11 +5,9 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 
-import { closeExecutorSession } from "./executors/cleanup.js";
-import { executionWork } from "./executors/execution-work.js";
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { createFunctionalBudget, type FunctionalBudget } from "./clock.js";
-import { assertTimeoutMs, withDeadline } from "./deadlines.js";
+import { assertTimeoutMs } from "./deadlines.js";
 import type {
   JourneyExecutor,
   JourneyExecutorSession,
@@ -38,7 +36,8 @@ import type {
   RunResult
 } from "./results/contracts.js";
 import { combineOutcomes, failedOutcome, passedOutcome } from "./results/outcomes.js";
-import { combineResourceDispositions, releasedResources, unknownResources } from "./results/resource-disposition.js";
+import { combineResourceDispositions, releasedResources } from "./results/resource-disposition.js";
+import { withResourceScope, type ResourceScope } from "./resource-scope.js";
 
 export const defaultObserverTimeoutMs = 30_000;
 export const defaultCleanupTimeoutMs = 30_000;
@@ -66,7 +65,7 @@ export type RunJourneyOptions = {
    * before collecting observer outputs); a fresh one is used otherwise.
    */
   observerQuarantine?: ObserverQuarantine;
-  /** Per-phase (and per routed child) deadline for executor close and environment teardown. */
+  /** Deadline of each disposal step: executor close, each routed child, environment teardown. */
   cleanupTimeoutMs?: number;
   /** Per-event deadline for best-effort progress sinks. */
   progressTimeoutMs?: number;
@@ -81,12 +80,11 @@ type ProfileExecutionOutcome = Readonly<{
 type ExecutionBatch = Readonly<{
   outcome: JourneyOutcome;
   operations: readonly JourneyOperationEvidence[];
-  resourceDisposition: ResourceDisposition;
 }>;
 
-type EntryMap = ReadonlyMap<string, string>;
+type ProfileBatch = ExecutionBatch & Readonly<{ resourceDisposition: ResourceDisposition }>;
 
-type OperationFold = ExecutionBatch & Readonly<{ entries: EntryMap }>;
+type EntryMap = ReadonlyMap<string, string>;
 
 type ProfileExecutionInput = Readonly<{
   executor: JourneyExecutor;
@@ -271,7 +269,7 @@ async function runProfileExecution(input: ProfileExecutionInput): Promise<Profil
 async function runProfileBody(
   input: ProfileExecutionInput,
   descriptor: JourneyExecutionDescriptor
-): Promise<ExecutionBatch> {
+): Promise<ProfileBatch> {
   try {
     input.context.signal?.throwIfAborted();
     await input.observerDispatcher.executionStarted(descriptor);
@@ -280,74 +278,57 @@ async function runProfileBody(
       operation,
       Object.freeze(componentDescriptor(input.executor.describeOperation?.(operation) ?? input.executor))
     ]));
-    return await withEnvironment(input, () => withExecutor(input, executors));
+    return await executeWithResources(input, executors);
   } catch (error) {
-    return emptyBatch(failedOutcome(error));
+    return Object.freeze({ ...emptyBatch(failedOutcome(error)), resourceDisposition: releasedResources });
   }
 }
 
-async function withEnvironment(
-  input: ProfileExecutionInput,
-  execute: () => Promise<ExecutionBatch>
-): Promise<ExecutionBatch> {
-  const { context, environment } = input;
-  if (!environment) return attemptBatch(execute);
-  const setup = await attempt(async () => {
-    context.signal?.throwIfAborted();
-    await environment.setup?.(context);
-    context.signal?.throwIfAborted();
-  });
-  const batch = setup.kind === "failed" ? emptyBatch(setup) : await attemptBatch(execute);
-  const runTeardown = () => withDeadline(
-    () => environment.teardown?.({ context, executionFailed: batch.outcome.kind === "failed" }),
-    { label: "Environment teardown", timeoutMs: input.cleanupTimeoutMs }
-  );
-  const cleanup = await attemptCleanup(() => input.withoutBudget(runTeardown));
-  return Object.freeze({
-    ...batch,
-    outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
-    resourceDisposition: combineResourceDispositions(batch.resourceDisposition, cleanup.resourceDisposition)
-  });
-}
-
-async function withExecutor(
+/**
+ * One resource scope owns the profile's environment fixtures, executor session and routed children.
+ * Teardown is registered first, so it runs last, after a failed or abandoned setup too.
+ */
+async function executeWithResources(
   input: ProfileExecutionInput,
   executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
+): Promise<ProfileBatch> {
+  const { context, environment } = input;
+  let executionFailed = false;
+  const { value: batch, cleanupErrors, disposition } = await withResourceScope({
+    signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget
+  }, async (resources) => {
+    resources.defer("Environment teardown", () => environment?.teardown?.({ context, executionFailed }));
+    const result = await attemptBatch(() => executeSession(input, resources, executors));
+    executionFailed = result.outcome.kind === "failed";
+    return result;
+  });
+  const outcome = cleanupErrors.reduce((combined, error) => combineOutcomes(combined, failedOutcome(error), "cleanup"), batch.outcome);
+  return Object.freeze({ ...batch, outcome, resourceDisposition: disposition });
+}
+
+async function executeSession(
+  input: ProfileExecutionInput,
+  resources: ResourceScope,
+  executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
 ): Promise<ExecutionBatch> {
-  try {
-    const work = executionWork(input.context.signal);
-    const execution = input.executor.createSession({ context: sessionContext(input.context, work) });
-    // Closing on cancellation also interrupts pending browser/device commands.
-    let closing: Promise<void> | undefined;
-    const close = (executionFailed: boolean) => closing ??= Promise.resolve().then(() =>
-      closeExecutorSession(execution, { executionFailed, timeoutMs: input.cleanupTimeoutMs }));
-    const onAbort = () => { void close(true).catch(() => {}); };
-    input.context.signal?.addEventListener("abort", onAbort, { once: true });
-    const startup = await attempt(() => work.run("executor startup", () => execution.start()));
-    const batch = startup.kind === "failed" ? emptyBatch(startup) :
-      await attemptBatch(() => runOperations(input, execution, executors, work));
-    input.context.signal?.removeEventListener("abort", onAbort);
-    const cleanup = await attemptCleanup(() => input.withoutBudget(() => close(batch.outcome.kind === "failed")));
-    return Object.freeze({
-      ...batch,
-      outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
-      resourceDisposition: combineResourceDispositions(batch.resourceDisposition, cleanup.resourceDisposition, work.disposition())
-    });
-  } catch (error) {
-    // createSession failed before returning a handle that could be closed.
-    return emptyBatch(failedOutcome(error));
-  }
+  const { context, environment } = input;
+  await resources.run("environment setup", () => environment?.setup?.(context, resources));
+  const session = input.executor.createSession({ context: sessionContext(context, resources), resources });
+  // Registered before start, so a partially started session is closed too.
+  resources.defer("Executor cleanup", () => session.close?.());
+  await resources.run("executor startup", () => session.start());
+  return runOperations(input, session, executors, resources);
 }
 
 /** Unsafe observer session work leaves this session's resource disposal unconfirmed. */
-function sessionContext(context: JourneyExecutionContext, work: ReturnType<typeof executionWork>): JourneyExecutionContext {
+function sessionContext(context: JourneyExecutionContext, resources: ResourceScope): JourneyExecutionContext {
   const policy = context.observerDispatch;
   return Object.freeze({
     ...context,
     observerDispatch: Object.freeze({
       ...policy,
       reportSessionIntegrityError(error: JourneyRunError) {
-        work.unconfirmed(error);
+        resources.unconfirmed(error);
         if (context.signal?.aborted) policy?.reportSessionIntegrityError?.(error);
       }
     })
@@ -358,12 +339,12 @@ async function runOperations(
   input: ProfileExecutionInput,
   session: JourneyExecutorSession,
   executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>,
-  work: ReturnType<typeof executionWork>
+  resources: ResourceScope
 ): Promise<ExecutionBatch> {
   const { context, progress } = input;
-  const completed = await context.plan.operations.reduce<Promise<OperationFold>>(async (pending, operation, index) => {
-    const previous = await pending;
-    if (previous.outcome.kind === "failed") return previous;
+  const operations: JourneyOperationEvidence[] = [];
+  let entries: EntryMap = new Map();
+  for (const [index, operation] of context.plan.operations.entries()) {
     const operationProgress = {
       executionId: context.executionId,
       profileId: context.profile.id,
@@ -373,17 +354,11 @@ async function runOperations(
     };
     await progress.publish({ type: "operation-started", ...operationProgress });
     const startedAt = performance.now();
+    const current = entries;
     try {
-      const entries = await work.run(`operation ${operation.id}`, () => executeOperation(input, session, previous.entries, operation));
-      await progress.publish({
-        type: "operation-completed", ...operationProgress, durationMs: performance.now() - startedAt
-      });
-      return Object.freeze({
-        entries,
-        resourceDisposition: releasedResources,
-        outcome: passedOutcome,
-        operations: Object.freeze([...previous.operations, operationEvidence(operation, executors.get(operation)!, passedOutcome)])
-      });
+      entries = await resources.run(`operation ${operation.id}`, () => executeOperation(input, session, current, operation));
+      await progress.publish({ type: "operation-completed", ...operationProgress, durationMs: performance.now() - startedAt });
+      operations.push(operationEvidence(operation, executors.get(operation)!, passedOutcome));
     } catch (error) {
       const outcome = failedOutcome(error);
       await progress.publish({
@@ -391,15 +366,11 @@ async function runOperations(
         durationMs: performance.now() - startedAt,
         error: errorToJourneyRunError(error)
       });
-      return Object.freeze({
-        entries: previous.entries,
-        resourceDisposition: releasedResources,
-        outcome,
-        operations: Object.freeze([...previous.operations, operationEvidence(operation, executors.get(operation)!, outcome)])
-      });
+      operations.push(operationEvidence(operation, executors.get(operation)!, outcome));
+      return Object.freeze({ outcome, operations: Object.freeze(operations) });
     }
-  }, Promise.resolve(Object.freeze({ ...emptyBatch(passedOutcome), entries: new Map<string, string>() })));
-  return Object.freeze({ outcome: completed.outcome, operations: completed.operations, resourceDisposition: completed.resourceDisposition });
+  }
+  return Object.freeze({ outcome: passedOutcome, operations: Object.freeze(operations) });
 }
 
 async function executeOperation(
@@ -462,26 +433,6 @@ async function ensureEntryOpen(
   return new Map([...entries, [sessionKey, entryKey]]);
 }
 
-async function attempt(work: () => Promise<void> | void): Promise<JourneyOutcome> {
-  try {
-    await work();
-    return passedOutcome;
-  } catch (error) {
-    return failedOutcome(error);
-  }
-}
-
-async function attemptCleanup(
-  work: () => Promise<void> | void
-): Promise<Readonly<{ outcome: JourneyOutcome; resourceDisposition: ResourceDisposition }>> {
-  try {
-    await work();
-    return { outcome: passedOutcome, resourceDisposition: releasedResources };
-  } catch (error) {
-    return { outcome: failedOutcome(error), resourceDisposition: unknownResources([errorToJourneyRunError(error)]) };
-  }
-}
-
 async function attemptBatch(work: () => Promise<ExecutionBatch>): Promise<ExecutionBatch> {
   try {
     return await work();
@@ -491,7 +442,7 @@ async function attemptBatch(work: () => Promise<ExecutionBatch>): Promise<Execut
 }
 
 function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {
-  return Object.freeze({ outcome, operations: Object.freeze([]), resourceDisposition: releasedResources });
+  return Object.freeze({ outcome, operations: Object.freeze([]) });
 }
 
 function executionResult(context: JourneyExecutionContext, outcome: JourneyOutcome): ExecutionResult {

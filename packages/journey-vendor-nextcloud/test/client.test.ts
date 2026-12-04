@@ -133,7 +133,7 @@ test("recipient view preconditions are detached and repeated for each profile se
     fixturePath: "/fixture.pdf", fixtureFileName: "fixture.pdf", effectIds: { shareCreated: "created", shareAccepted: "accepted" }, recipientViewConfig
   });
   recipientViewConfig.shareoverview.expanded = true;
-  for (let i = 0; i < 2; i++) await assert.rejects(async () => environment.setup!({} as never), /Could not prepare recipient view/);
+  for (let i = 0; i < 2; i++) await assert.rejects(async () => environment.setup!({} as never, {} as never), /Could not prepare recipient view/);
   assert.deepEqual(requests, [{ view: "shareoverview", key: "expanded", value: false }, { view: "shareoverview", key: "expanded", value: false }]);
 });
 
@@ -174,6 +174,6 @@ test("a freshly provisioned server creates its fixture before querying path-spec
     fixturePath: new URL("../../../examples/nextcloud-filesharing/deployment/fixtures/report.pdf", import.meta.url).pathname,
     fixtureFileName: "report.pdf", effectIds: { shareCreated: "created", shareAccepted: "accepted" }
   });
-  await environment.setup!({} as never);
+  await environment.setup!({} as never, {} as never);
   assert.equal(uploaded, true);
 });

@@ -104,7 +104,7 @@ async function exercise(failTransition) {
             }
           },
           recordControlFlow() { calls.push("control"); },
-          close({ executionFailed }) { calls.push(`close:${executionFailed}`); }
+          close() { calls.push("close"); }
         };
       }
     }
@@ -114,7 +114,7 @@ async function exercise(failTransition) {
 
 const passed = await exercise(false);
 assert.equal(passed.result.ok, true, JSON.stringify(passed.result.errors));
-assert.deepEqual(passed.calls, ["setup", "start", "entry", "state", "select", "input", "effect", "automatic", "control", "close:false", "teardown:false"]);
+assert.deepEqual(passed.calls, ["setup", "start", "entry", "state", "select", "input", "effect", "automatic", "control", "close", "teardown:false"]);
 assert.equal(passed.progress.filter((event) => event === "operation-completed").length, 4);
 assert.equal(passed.result.evidence.executions[0].operations.length, 4);
 assert.equal(passed.result.evidence.executions[0].operations[1].executor.name, "portable-executor");
@@ -123,6 +123,6 @@ assert.ok(Object.isFrozen(passed.result.evidence.executions[0].operations));
 const failed = await exercise(true);
 assert.equal(failed.result.ok, false);
 assert.match(failed.result.errors[0].message, /Portable transition failed/);
-assert.deepEqual(failed.calls, ["setup", "start", "entry", "state", "select", "input", "close:true", "teardown:true"]);
+assert.deepEqual(failed.calls, ["setup", "start", "entry", "state", "select", "input", "close", "teardown:true"]);
 assert.ok(failed.progress.includes("operation-failed"));
 assert.equal(failed.result.evidence.executions[0].operations[1].outcome.kind, "failed");
