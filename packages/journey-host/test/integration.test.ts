@@ -5,8 +5,9 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { stringify } from "yaml";
-import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, runConfiguredServices } from "@openuji/journey-host";
+import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, runConfiguredServices, configuredServiceOptions } from "@openuji/journey-host";
 import { fileEvidenceStore, readRunRecord } from "@openuji/journey-run-record/node";
+import { suiteRecipe } from "../src/execute.js";
 // @ts-expect-error test fixture module without .d.ts
 import { createServiceGate } from "./fixtures/service.mjs";
 
@@ -65,8 +66,8 @@ test("independent plugins compose ordered journeys sharing a touchpoint, fixture
   const output = join(suite.directory, "reports");
   const saved = await readRunRecord(output);
   assert.deepEqual(saved.tests.map((test) => test.id), ["sharing"]);
-  assert.deepEqual(saved.tests[0].files.map((file) => [file.href, file.format]), [["tests/sharing/files/fixture-evidence.txt", "fixture/evidence"]]);
-  assert.equal(await readFile(join(output, "tests/sharing/files/fixture-evidence.txt"), "utf8"), "fixture observation");
+  assert.deepEqual(saved.tests[0].files.map((file) => [file.href, file.format]), [["tests/sharing/files/executors/0/observers/0/fixture-evidence.txt", "fixture/evidence"]]);
+  assert.equal(await readFile(join(output, "tests/sharing/files/executors/0/observers/0/fixture-evidence.txt"), "utf8"), "fixture observation");
   assert.deepEqual(JSON.parse(await readFile(join(output, "run.json"), "utf8")).tests, [{ id: "sharing", ok: true, href: "tests/sharing/run.json" }]);
   // Execution writes evidence only: no report, viewer, or presentation data.
   for (const derived of ["index.html", "report", "manifest.json"]) await assert.rejects(access(join(output, derived)));
@@ -102,10 +103,10 @@ test("every evidence store writes below its own prefix of the run directory", as
   Object.assign(suite.config.tests.sharing, { services: ["bounded"] });
   await suite.save();
   const prepared = await prepareSuite(suite.path);
-  assert.equal("artifacts" in prepared, false);
+  assert.equal("artifacts" in suiteRecipe(prepared), false);
   const run = await runSuite(suite.path);
   assert.deepEqual(run.files.map((file) => file.href), ["services/bounded/bounded.identity.json"]);
-  assert.deepEqual(run.tests[0].files.map((file) => file.href), ["tests/sharing/files/fixture-evidence.txt"]);
+  assert.deepEqual(run.tests[0].files.map((file) => file.href), ["tests/sharing/files/executors/0/observers/0/fixture-evidence.txt"]);
 });
 
 test("cleanup failures retain the original failure and quarantine later tests", async () => {
@@ -262,7 +263,7 @@ test("numeric-looking test names preserve YAML declaration order and dot names s
   await writeFile(suite.path, source.replace("tests: {}", `tests:\n${blocks.join("\n")}`));
   const result = await runSuite(suite.path);
   assert.deepEqual(result.tests.map((test) => test.id), ["20", "3", ".."]);
-  assert.equal(result.tests[2].files[0].href, "tests/%2E%2E/files/fixture-evidence.txt");
+  assert.equal(result.tests[2].files[0].href, "tests/%2E%2E/files/executors/0/observers/0/fixture-evidence.txt");
   await access(join(suite.directory, "reports", result.tests[2].files[0].href));
 });
 
@@ -432,6 +433,14 @@ test("a dependency service is not released while a cancelled dependent service i
   depGate.releaseStart();
   await baseGate.finishedDown;
   assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
+});
+
+test("configured service options resolve environment references without loading the service", async () => {
+  const suite = await setup();
+  await writeFile(suite.path, stringify({ ...suite.config, services: { device: { use: "unresolvable-plugin", options: { api: "${API_LEVEL}", avd: "${AVD:-default}" } } } }));
+  assert.deepEqual(await configuredServiceOptions(suite.path, "device", { env: { API_LEVEL: "35" } }), { api: "35", avd: "default" });
+  await assert.rejects(configuredServiceOptions(suite.path, "missing"), { message: `${suite.path} is missing services.missing.options` });
+  await assert.rejects(configuredServiceOptions(suite.path, "device", { env: {} }), /Missing environment variable API_LEVEL at services\.device\.options/);
 });
 
 test("an unknown service selection is rejected", async () => {

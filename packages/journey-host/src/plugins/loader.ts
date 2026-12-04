@@ -4,7 +4,6 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   requireEffectCoverage,
-  type EnvironmentPlugin,
   type ExecutorDependencies,
   type ExecutorDiscoveryInput,
   type ExecutorPlugin,
@@ -21,19 +20,38 @@ import type { ComponentConfig } from "../config/schema.js";
 
 /** What `create()` returns for each plugin kind. */
 export type ComponentOf<K extends JourneyPluginKind> = Awaited<ReturnType<PluginOfKind<K>["create"]>>;
-export type LoadedPlugin<K extends JourneyPluginKind> = Readonly<{
+/** Kinds whose components are created from settings and a context alone; executors and services also take dependencies. */
+export type ComponentKind = Exclude<JourneyPluginKind, "executor" | "service">;
+
+/** A component whose options are parsed; `create` builds a fresh instance. */
+export type LoadedPlugin<K extends ComponentKind> = Readonly<{
   plugin: PluginOfKind<K>;
-  validate(client?: unknown): void;
-  create(dependencies?: ExecutorDependencies | ServiceDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<K>>;
-  /** An executor's discovery mode, for `journey-mesh discover` only; fails for any other plugin. */
-  createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<K>>;
-  stopConfigured(context?: JourneyPluginContext): Promise<void>;
+  create(runtimeContext?: JourneyPluginContext): Promise<ComponentOf<K>>;
 }>;
-export type PluginLoader = <K extends JourneyPluginKind>(
-  kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext,
-  /** Checked before options are parsed, e.g. client and observer compatibility with an executor. */
-  compatible?: (plugin: PluginOfKind<K>) => void, inputNames?: readonly string[], management?: boolean
-) => Promise<LoadedPlugin<K>>;
+export type LoadedExecutor = Readonly<{
+  plugin: ExecutorPlugin;
+  /** Preflight check of the executor's operations, with the preflight client when it has one. */
+  validate(client?: unknown): void;
+  create(dependencies: ExecutorDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
+  /** The executor's discovery mode, for `journey-mesh discover` only. */
+  createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
+}>;
+export type LoadedServicePlugin = Readonly<{
+  plugin: ServicePlugin;
+  create(dependencies: ServiceDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"service">>;
+}>;
+
+export type PluginLoader = Readonly<{
+  /** Import `use` and check its kind; options are neither interpolated nor parsed. */
+  resolve<K extends JourneyPluginKind>(kind: K, use: string, label: string): Promise<PluginOfKind<K>>;
+  load<K extends ComponentKind>(
+    kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext,
+    /** Checked before options are parsed, e.g. client and observer compatibility with an executor. */
+    compatible?: (plugin: PluginOfKind<K>) => void
+  ): Promise<LoadedPlugin<K>>;
+  loadExecutor(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedExecutor>;
+  loadService(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedServicePlugin>;
+}>;
 
 const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "executor-observer", "runtime-observer", "modality-selector", "environment", "service"];
 /** Plugin kinds renamed by the client/executor/modality-selector terminology; configurations and plugins are not migrated silently. */
@@ -65,13 +83,15 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   service: (value) => isObject(value) && nonEmptyStr(value, "name") && fn(value, "start")
 };
 
-/**
- * The single way components are loaded: resolve `use`, import once per module, check the kind,
- * interpolate options, parse them into settings, and create the component on demand.
- */
-export function pluginLoader(configPath: string, env: Environment): PluginLoader {
+function checkedComponent<K extends JourneyPluginKind>(kind: K, creator: string, created: unknown): ComponentOf<K> {
+  if (!shapes[kind](created)) throw new Error(`${creator} must create a ${kind}`);
+  return created as ComponentOf<K>;
+}
+
+/** Import each referenced module once and check that it exports a plugin. */
+function pluginImporter(configPath: string): (reference: string) => Promise<JourneyMeshPlugin> {
   const modules = new Map<string, Promise<JourneyMeshPlugin>>();
-  const importPlugin = (reference: string): Promise<JourneyMeshPlugin> => {
+  return (reference) => {
     const modulePath = reference.startsWith(".") || reference.startsWith("/")
       ? resolve(dirname(configPath), reference)
       : createRequire(configPath).resolve(reference);
@@ -95,50 +115,62 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     }
     return pending;
   };
-  async function load<K extends JourneyPluginKind>(
-    kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext, compatible?: (plugin: PluginOfKind<K>) => void, inputNames: readonly string[] = [], management = false
-  ): Promise<LoadedPlugin<K>> {
-    const plugin = await importPlugin(interpolate(component.use, env, `${label}.use`));
+}
+
+/**
+ * The single way components are loaded: resolve `use`, import once per module, check the kind,
+ * interpolate options, parse them into settings, and create the component on demand.
+ */
+export function pluginLoader(configPath: string, env: Environment): PluginLoader {
+  const importPlugin = pluginImporter(configPath);
+  async function resolvePlugin<K extends JourneyPluginKind>(kind: K, use: string, label: string): Promise<PluginOfKind<K>> {
+    const plugin = await importPlugin(interpolate(use, env, `${label}.use`));
     if (plugin.kind !== kind) throw new Error(`${label} requires a ${kind} plugin, received ${plugin.kind}`);
-    const typed = plugin as PluginOfKind<K>;
-    compatible?.(typed);
-    const options = management ? {} : interpolate(component.options, env, `${label}.options`);
-    let settings: unknown;
+    return plugin as PluginOfKind<K>;
+  }
+  /** Immutable settings from the interpolated options; an environment must verify every effect its operations declare. */
+  async function settingsOf(plugin: JourneyMeshPlugin, component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<unknown> {
+    const options = interpolate(component.options, env, `${label}.options`);
     try {
-      const parsed = management
-        ? undefined
-        : await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) }));
-      settings = parsed === undefined ? undefined : immutableSnapshot(parsed);
-      if (!management && typed.kind === "environment") {
-        requireEffectCoverage(context.operations, (typed as EnvironmentPlugin).verifiedEffects?.(settings) ?? []);
-      }
+      const parsed = await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) }));
+      const settings = parsed === undefined ? undefined : immutableSnapshot(parsed);
+      if (plugin.kind === "environment") requireEffectCoverage(context.operations, plugin.verifiedEffects?.(settings) ?? []);
+      return settings;
     }
     catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : "invalid options"}`); }
-    return Object.freeze({
-      plugin: typed,
-      validate(client?: unknown) {
-        if (typed.kind === "executor") (typed as ExecutorPlugin).validateOperations?.(settings, configContext(context), { client });
-      },
-      async stopConfigured(runtimeContext = context) {
-        if (typed.kind === "service") await (typed as ServicePlugin).stopConfigured?.(runtimeContext);
-      },
-      async create(dependencies: ExecutorDependencies | ServiceDependencies = { observers: [], inputs: Object.freeze({}) }, runtimeContext = context): Promise<ComponentOf<K>> {
-        const created: unknown = plugin.kind === "executor"
-          ? await plugin.create(settings, runtimeContext, dependencies as ExecutorDependencies)
-          : plugin.kind === "service"
-            ? await plugin.create(settings, runtimeContext, dependencies as ServiceDependencies)
-            : await plugin.create(settings, runtimeContext);
-        if (!shapes[kind](created)) throw new Error(`${label} must create a ${kind}`);
-        return created as ComponentOf<K>;
-      },
-      async createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext = context): Promise<ComponentOf<K>> {
-        const mode = typed.kind === "executor" ? (typed as ExecutorPlugin).discovery : undefined;
-        if (!mode) throw new Error(`${label} has no discovery mode`);
-        const created: unknown = await mode.create(settings, runtimeContext, dependencies, discovery);
-        if (!shapes[kind](created)) throw new Error(`${label} discovery mode must create a ${kind}`);
-        return created as ComponentOf<K>;
-      }
-    });
   }
-  return load;
+  return Object.freeze({
+    resolve: resolvePlugin,
+    async load<K extends ComponentKind>(kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext, compatible?: (plugin: PluginOfKind<K>) => void): Promise<LoadedPlugin<K>> {
+      const plugin = await resolvePlugin(kind, component.use, label);
+      compatible?.(plugin);
+      const settings = await settingsOf(plugin, component, label, context, []);
+      // Every component kind creates from settings and a context, so the call needs no per-kind branch.
+      const creator: PluginOfKind<ComponentKind> = plugin;
+      return Object.freeze({ plugin, create: async (runtimeContext = context): Promise<ComponentOf<K>> => checkedComponent(kind, label, await creator.create(settings, runtimeContext)) });
+    },
+    async loadExecutor(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedExecutor> {
+      const plugin = await resolvePlugin("executor", component.use, label);
+      const settings = await settingsOf(plugin, component, label, context, inputNames);
+      return Object.freeze({
+        plugin,
+        validate: (client?: unknown) => plugin.validateOperations?.(settings, configContext(context), { client }),
+        create: async (dependencies: ExecutorDependencies, runtimeContext = context) =>
+          checkedComponent("executor", label, await plugin.create(settings, runtimeContext, dependencies)),
+        async createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext = context) {
+          if (!plugin.discovery) throw new Error(`${label} has no discovery mode`);
+          return checkedComponent("executor", `${label} discovery mode`, await plugin.discovery.create(settings, runtimeContext, dependencies, discovery));
+        }
+      });
+    },
+    async loadService(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedServicePlugin> {
+      const plugin = await resolvePlugin("service", component.use, label);
+      const settings = await settingsOf(plugin, component, label, context, inputNames);
+      return Object.freeze({
+        plugin,
+        create: async (dependencies: ServiceDependencies, runtimeContext = context) =>
+          checkedComponent("service", label, await plugin.create(settings, runtimeContext, dependencies))
+      });
+    }
+  });
 }

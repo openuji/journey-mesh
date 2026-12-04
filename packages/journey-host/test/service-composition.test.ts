@@ -106,10 +106,12 @@ test("optional service inputs may be omitted but are still contract-checked", as
 
 test("a prepared suite can run twice with fresh inputs, components and evidence stores", async () => {
   const { prepareSuite, executeSuite } = await import("../src/index.js");
+  const { suiteRecipe } = await import("../src/execute.js");
   const s = await inputSetup();
   const prepared = await prepareSuite(s.path);
-  assert.ok(Object.isFrozen(prepared.loaded.config));
-  assert.equal("set" in prepared.tests[0].compiled.segments, false);
+  const recipe = suiteRecipe(prepared);
+  assert.ok(Object.isFrozen(recipe.loaded.config));
+  assert.equal("set" in recipe.tests[0].compiled.segments, false);
   const first = await executeSuite(prepared, { outputDir: join(s.directory, "first") });
   await writeFile(join(s.directory, "head"), "c".repeat(40));
   const second = await executeSuite(prepared, { outputDir: join(s.directory, "second") });

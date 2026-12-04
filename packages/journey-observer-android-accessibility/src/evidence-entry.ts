@@ -2,9 +2,18 @@
  * What the Android accessibility observer records, for consumers of run records.
  * Types and pure helpers only: importing this entry loads no device runtime.
  */
-export type * from "./evidence.js";
+import type { AndroidDeviceMetrics } from "@openuji/journey-executor-appium/observation";
+import type { NativeOperationAssessment, NativePlatform } from "@openuji/journey-observer-native-accessibility/evidence";
+import type { AndroidHierarchy } from "./hierarchy.js";
+
 export type * from "./hierarchy.js";
-export { androidAccessibilityFindings, androidAccessibilityKind, androidExecutorName, assessAndroidOperations } from "./classify.js";
-export type { AndroidOperationAssessment } from "./classify.js";
-export { isAndroidAccessibilityOutput } from "./output.js";
-export type { AndroidAccessibilityObserverOutput, AndroidRecordedEvidence } from "./output.js";
+
+/**
+ * Android's identity for native accessibility capture. The executor name is kept as a literal so evidence
+ * consumers need no device runtime; a test checks it equals `appiumExecutorName`.
+ */
+export const androidPlatform: NativePlatform<"android"> = Object.freeze({
+  id: "android", label: "Android", typeName: "Android", executorName: "@openuji/journey-executor-appium"
+});
+
+export type AndroidOperationAssessment = NativeOperationAssessment<AndroidHierarchy, AndroidDeviceMetrics>;

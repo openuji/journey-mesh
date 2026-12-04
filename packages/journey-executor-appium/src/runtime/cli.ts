@@ -1,9 +1,5 @@
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
-import {
-  ensureUiAutomator2Driver, ensureXcuitestDriver,
-  ownAutomationVersions, ownXcuitestAutomationVersions, resolveAppiumEntry
-} from "./appium-server.js";
+import { defaultAppiumHome, ensureAutomationDriver, isAutomationDriver, resolveAppiumEntry } from "./appium-server.js";
 import { defaultCapture, defaultForeground } from "./process.js";
 import { runCommand, type CliDefinition } from "@openuji/journey-plugin/cli";
 
@@ -42,23 +38,10 @@ async function serve(options: Readonly<Record<string, string>>): Promise<void> {
 
 async function ensureDriver(options: Readonly<Record<string, string>>): Promise<void> {
   const driver = options["--driver"];
-  if (driver !== "uiautomator2" && driver !== "xcuitest") {
-    throw new Error(`Unsupported Appium driver ${driver}; expected uiautomator2 or xcuitest`);
-  }
-  const appiumHome = process.env.APPIUM_HOME ?? await defaultAppiumHome(driver);
+  if (!isAutomationDriver(driver)) throw new Error(`Unsupported Appium driver ${driver}; expected uiautomator2 or xcuitest`);
+  const appiumHome = process.env.APPIUM_HOME ?? await defaultAppiumHome(process.cwd(), driver);
   const env = { ...process.env, APPIUM_HOME: appiumHome };
-  const ports = { appiumHome, capture: defaultCapture(env, process.cwd()), foreground: defaultForeground(env, process.cwd()) };
-  if (driver === "xcuitest") await ensureXcuitestDriver(ports);
-  else await ensureUiAutomator2Driver(ports);
-}
-
-async function defaultAppiumHome(driver: "uiautomator2" | "xcuitest"): Promise<string> {
-  if (driver === "xcuitest") {
-    const { appium, xcuitest } = await ownXcuitestAutomationVersions();
-    return resolve(process.cwd(), `.tmp/appium-${appium}-xcuitest-${xcuitest}`);
-  }
-  const { appium, uiautomator2 } = await ownAutomationVersions();
-  return resolve(process.cwd(), `.tmp/appium-${appium}-${uiautomator2}`);
+  await ensureAutomationDriver(driver, { appiumHome, capture: defaultCapture(env, process.cwd()), foreground: defaultForeground(env, process.cwd()) });
 }
 
 export async function main(args: readonly string[]): Promise<number> {

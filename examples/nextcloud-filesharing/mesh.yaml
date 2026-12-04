@@ -262,8 +262,9 @@ tests:
       - android-stack
     timeoutMs: ${UJG_EXAMPLE_TIMEOUT_MS:-900000}
     environment:
-      use: "@openuji/journey-vendor-nextcloud/federated-sharing/plugin"
+      use: "@openuji/journey-vendor-nextcloud/federated-sharing/android/plugin"
       options:
+        browserEmulator: ${ANDROID_UDID}
         sharerTouchpoint: &android-alice
           baseURL: *android-alice-url
         recipientTouchpoint: &android-bob
@@ -556,6 +557,9 @@ executors:
         urn:touchpoint:nextcloud-b:
           device: default
           capabilities:
+            # Prepare the notification and credential prompts before the login journey.
+            appium:permissions: '{"it.twsweb.Nextcloud":{"notifications":"yes"}}'
+            appium:autoFillPasswords: false
             # Appium otherwise restarts a simulator booted without a window, to show one. HEADLESS=false keeps the window.
             appium:isHeadless: ${HEADLESS:-true}
     client:

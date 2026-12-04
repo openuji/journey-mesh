@@ -9,111 +9,17 @@ import {
   swipeDownMoveKindId,
   touchInputModalityId,
   touchTapInputModalityId,
-  type IosAppiumSession
+  validateAppiumIosOperation
 } from "../src/ios.js";
-import { runJourney, type JourneyPlan, type StatePlanOperation, type TransitionPlanOperation } from "@openuji/journey-runner";
-
-const locator = { id: "field", role: "textbox", accessibleName: "Server address", features: [], contexts: [] };
-const binding = {
-  id: "binding",
-  surfaceId: "surface",
-  eventId: "event",
-  requiredInputModalityProfiles: [],
-  locators: [locator]
-};
-const vertex = { id: "state", type: "State" as const };
-const base = {
-  actorId: "actor",
-  touchpointId: "touchpoint",
-  entry: { id: "entry", stateId: "state" },
-  entryBinding: { id: "entry-binding", value: "application" }
-};
-const state: StatePlanOperation = {
-  ...base,
-  id: "state-operation",
-  sequence: 0,
-  kind: "state",
-  state: vertex,
-  surface: { id: "surface" },
-  target: {
-    expectedMatchCount: 1,
-    bindings: [binding],
-    observation: { stateId: "state", surfaceId: "surface", expectedMatchCount: 1, bindings: [binding] }
-  }
-};
-const inputModalityProfile = { id: "text-entry", modalities: [{ id: keyboardTextEntryInputModalityId }] };
-const transition: TransitionPlanOperation = {
-  ...base,
-  id: "transition-operation",
-  sequence: 1,
-  kind: "transition",
-  transition: { id: "serverAddress", from: "state", to: "state" },
-  from: vertex,
-  to: vertex,
-  surface: { id: "surface" },
-  activation: {
-    transitionId: "serverAddress",
-    eventId: "event",
-    from: vertex,
-    to: vertex,
-    surfaceId: "surface",
-    requiredInputModalityProfiles: [inputModalityProfile],
-    bindings: [binding]
-  },
-  effects: []
-};
-const plan: JourneyPlan = { id: "plan", operations: [state, transition] };
-
-class Session implements IosAppiumSession {
-  readonly id = "ios-session";
-  readonly calls: string[] = [];
-  closeError?: Error;
-  async findElements(query: string) {
-    this.calls.push("find");
-    if (query.includes("XCUIElementTypeAlert")) return [];
-    return [{ elementId: "target" }];
-  }
-  async tap(_id: string) {
-    this.calls.push("tap");
-  }
-  async swipeDown(id: string) {
-    this.calls.push(`swipe-down:${id}`);
-  }
-  async setValue(_id: string, value: string) {
-    this.calls.push(`type:${value}`);
-  }
-  async source() {
-    this.calls.push("source");
-    return "<AppiumAUT/>";
-  }
-  async screenshot() {
-    this.calls.push("screenshot");
-    return "";
-  }
-  async deviceMetrics() {
-    return { scale: 3, platformVersion: "26.2" };
-  }
-  async activateApplication(bundleId: string) {
-    this.calls.push(`activate:${bundleId}`);
-  }
-  async terminateApplication(bundleId: string) {
-    this.calls.push(`terminate:${bundleId}`);
-  }
-  async openDeepLink(url: string, bundleId: string) {
-    this.calls.push(`deep-link:${bundleId}:${url}`);
-  }
-  async close() {
-    this.calls.push("close");
-    if (this.closeError) throw this.closeError;
-  }
-}
+import { runJourney, type TransitionPlanOperation } from "@openuji/journey-runner";
+import { inputModalityProfile, locator, NativeSession, plan, state, transition } from "./native-harness.js";
 
 const client = Object.freeze({
   name: "pure-ios-client",
   resolveEntry: () => Object.freeze({ kind: "application" as const }),
   resolveTransitionValue: () => "http://127.0.0.1:18086"
 });
-const options = (session: Session) => ({
+const options = (session: NativeSession) => ({
   client,
   application: { app: "/Nextcloud.app", bundleId: "it.twsweb.Nextcloud" },
   devices: { touchpoint: { udid: "sim-1" } },
@@ -161,7 +67,7 @@ test("iOS XCUITest query compilation maps roles, name, label, and visibility det
 });
 
 test("Appium iOS owns fresh installation, deterministic application and deep-link entry, and text input", async () => {
-  const session = new Session();
+  const session = new NativeSession();
   let capabilities: Readonly<Record<string, unknown>> | undefined;
   const executor = appiumIosExecutor({
     ...options(session),
@@ -191,18 +97,17 @@ test("Appium iOS owns fresh installation, deterministic application and deep-lin
   assert.equal(capabilities?.["appium:udid"], "sim-1");
   assert.equal(capabilities?.["appium:app"], "/Nextcloud.app");
   assert.equal(capabilities?.["appium:bundleId"], "it.twsweb.Nextcloud");
-  assert.equal(capabilities?.["appium:autoAcceptAlerts"], true);
+  assert.equal(capabilities?.["appium:autoAcceptAlerts"], undefined);
+  assert.equal(capabilities?.["appium:settings[respectSystemAlerts]"], true);
   assert.deepEqual(session.calls, [
     "activate:it.twsweb.Nextcloud",
-    "find",
-    "find",
     "find",
     "find",
     "type:http://127.0.0.1:18086",
     "close"
   ]);
 
-  const deepLinkSession = new Session();
+  const deepLinkSession = new NativeSession();
   const deepLinkResult = await runJourney({
     plan: { id: "deep-link-plan", operations: [state] },
     inputModes: [{ id: "inputMode" }],
@@ -219,93 +124,24 @@ test("Appium iOS owns fresh installation, deterministic application and deep-lin
   assert.equal(deepLinkSession.calls[0], "deep-link:it.twsweb.Nextcloud:nextcloud://open-file");
 });
 
-test("an iOS system alert disappearing before its tap does not fail the modeled state", async () => {
-  const session = new Session();
-  const taps: string[] = [];
-  session.findElements = async (query) => [{ elementId: query.includes("XCUIElementTypeAlert") ? "prompt" : "target" }];
-  session.tap = async (id) => {
-    taps.push(id);
-    if (id === "prompt") throw Object.assign(new Error("Alert was dismissed"), { name: "stale element reference" });
-  };
-  const result = await runJourney({
-    plan: { ...plan, operations: [state] },
-    inputModes: [{ id: "inputMode" }],
-    executor: appiumIosExecutor(options(session))
-  });
-  assert.equal(result.ok, true, JSON.stringify(result.errors));
-  assert.deepEqual(taps, ["prompt"]);
-  assert.equal(session.calls.at(-1), "close");
+test("iOS state validation compiles the observation query and refuses an invalid match count", () => {
+  validateAppiumIosOperation(state);
+  assert.throws(() => validateAppiumIosOperation({ ...state, target: { ...state.target, expectedMatchCount: -1 } }), /Invalid native match count -1/);
 });
 
-test("iOS platform interruption handling preserves session failures", async () => {
-  const session = new Session();
-  session.findElements = async (query) => [{ elementId: query.includes("XCUIElementTypeAlert") ? "prompt" : "target" }];
-  session.tap = async () => {
-    throw Object.assign(new Error("Session is gone"), { name: "invalid session id" });
-  };
-  const result = await runJourney({
-    plan: { ...plan, operations: [state] },
-    inputModes: [{ id: "inputMode" }],
-    executor: appiumIosExecutor(options(session))
-  });
-  assert.equal(result.ok, false);
-  assert.match(JSON.stringify(result.errors), /Session is gone/);
-});
-
-test("an execution without a resolved app bundle or UDID, or with a shared device, fails when constructed", async () => {
-  assert.throws(
-    () => appiumIosExecutor({ ...options(new Session()), application: { app: "", bundleId: "it.twsweb.Nextcloud" } }),
-    /requires an app bundle path/
-  );
-  assert.throws(
-    () => appiumIosExecutor({ ...options(new Session()), devices: { touchpoint: { udid: "" } } }),
-    /has no UDID/
-  );
-  assert.throws(
-    () => appiumIosExecutor({ ...options(new Session()), devices: { a: { udid: "same" }, b: { udid: "same" } } }),
-    /its own Appium iOS device/
-  );
-});
-
-test("installation verification precedes modeled interaction and a mismatch closes the allocated session", async () => {
-  const session = new Session();
-  let verified = 0;
-  const result = await runJourney({
-    plan,
-    inputModes: [
-      {
-        id: "inputMode",
-        selectInputModality: () => ({
-          inputModeId: "inputMode",
-          inputModalityProfile,
-          modality: inputModalityProfile.modalities[0]!
-        })
-      }
-    ],
-    executor: appiumIosExecutor({
-      ...options(session),
-      verifyInstallation: async ({ udid, execution }) => {
-        verified++;
-        assert.equal(udid, "sim-1");
-        assert.equal(execution.inputMode.id, "inputMode");
-        throw new Error("installed iOS app mismatch");
-      }
-    })
-  });
-  assert.equal(result.ok, false);
-  assert.equal(verified, 1);
-  assert.deepEqual(session.calls, ["close"]);
-  assert.match(JSON.stringify(result.errors), /installed iOS app mismatch/);
+test("an executor without its app bundle or its bundleId is refused when constructed", () => {
+  assert.throws(() => appiumIosExecutor({ ...options(new NativeSession()), application: { app: "", bundleId: "it.twsweb.Nextcloud" } }), /requires an app bundle path/);
+  assert.throws(() => appiumIosExecutor({ ...options(new NativeSession()), application: { app: "/Nextcloud.app", bundleId: "" } }), /requires bundleId/);
 });
 
 test("declared materializations are refused for unmaterialized modalities on iOS, while urn:openuji:input:touch validates and performs declared steps", async () => {
   const touchTapMaterialization = {
     id: "urn:material:touch-tap",
-    transitionId: "serverAddress",
+    transitionId: "username",
     modality: { id: touchTapInputModalityId },
     steps: [{ id: "urn:step:tap", kind: "activation" as const }]
   };
-  const executor = appiumIosExecutor(options(new Session()));
+  const executor = appiumIosExecutor(options(new NativeSession()));
   assert.throws(
     () => executor.describeOperation!({ ...transition, materializations: [touchTapMaterialization] }),
     /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(urn:openuji:input:touch-tap\) yet/
@@ -326,28 +162,28 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
-      materializations: [{ id: "urn:material:start", transitionId: "serverAddress", modality: touchModality, startLocator: locator, steps: [{ id: "urn:step:1", kind: "activation" }] }]
+      materializations: [{ id: "urn:material:start", transitionId: "username", modality: touchModality, startLocator: locator, steps: [{ id: "urn:step:1", kind: "activation" }] }]
     }),
     /does not support materializationStartLocatorRef/
   );
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
-      materializations: [{ id: "urn:material:shortcut", transitionId: "serverAddress", modality: touchModality, steps: [{ id: "urn:step:1", kind: "shortcut" }] }]
+      materializations: [{ id: "urn:material:shortcut", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "shortcut" }] }]
     }),
     /does not perform ShortcutSteps/
   );
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
-      materializations: [{ id: "urn:material:move", transitionId: "serverAddress", modality: touchModality, steps: [{ id: "urn:step:1", kind: "move", moveKind: { id: "operability:nextPage", type: "move" } }] }]
+      materializations: [{ id: "urn:material:move", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "move", moveKind: { id: "operability:nextPage", type: "move" } }] }]
     }),
     /does not support operability:nextPage through urn:openuji:input:touch/
   );
 
   const touchMaterialization = {
     id: "urn:material:refresh:touch",
-    transitionId: "serverAddress",
+    transitionId: "username",
     modality: touchModality,
     steps: [
       { id: "urn:step:refresh:1", kind: "move" as const, moveKind: { id: swipeDownMoveKindId, type: "move" as const }, locator },
@@ -361,7 +197,7 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   };
   assert.doesNotThrow(() => executor.describeOperation!(touchOperation));
 
-  const touchSession = new Session();
+  const touchSession = new NativeSession();
   const recordedActions: Array<{ command: string; gesture?: string; stepId?: string; status: string }> = [];
   const touchResult = await runJourney({
     plan: { id: "touch-plan", operations: [state, touchOperation] },
@@ -393,7 +229,7 @@ test("declared materializations are refused for unmaterialized modalities on iOS
     { command: "activate", gesture: "tap", stepId: "urn:step:refresh:2", status: "completed" }
   ]);
 
-  const session = new Session();
+  const session = new NativeSession();
   const result = await runJourney({
     plan: { id: "plan", operations: [state, transition] },
     inputModes: [
@@ -412,40 +248,4 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   assert.equal(result.ok, false);
   assert.match(result.errors[0]!.message, /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap yet/);
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
-});
-
-test("crashing or hanging iOS observers never abort execution or suppress later observers", async () => {
-  const seen: string[] = [];
-  const session = new Session();
-  const result = await runJourney({
-    plan: { id: "ios-observer-isolation", operations: [state, transition] },
-    inputModes: [{ id: "touch", selectInputModality: () => ({ inputModeId: "touch", inputModalityProfile, modality: inputModalityProfile.modalities[0]! }) }],
-    observerTimeoutMs: 30,
-    executor: appiumIosExecutor({
-      ...options(session),
-      executionObservers: [
-        {
-          name: "broken-ios",
-          onExecutionStarted() { throw new Error("ios start failed"); },
-          onAction() { throw new Error("ios action failed"); },
-          observeOperation(obs) {
-            if (obs.stage === "state-asserted") throw new Error("ios capture failed");
-            return new Promise(() => {});
-          }
-        },
-        {
-          name: "healthy-ios",
-          onExecutionStarted() { seen.push("started"); },
-          onAction(action) { seen.push(`action:${action.status}`); },
-          observeOperation(obs) { seen.push(`observe:${obs.stage}`); }
-        }
-      ]
-    })
-  });
-  assert.equal(result.ok, true, JSON.stringify(result.errors));
-  assert.deepEqual(seen, ["started", "observe:state-asserted", "observe:transition-ready", "action:attempted", "action:completed"]);
-  // After timing out on transition-ready, broken-ios is disabled so onAction is skipped.
-  assert.equal(result.observerErrors?.length, 3);
-  assert.ok(result.observerErrors!.some((error) => /broken-ios \(observeOperation:state-asserted\): ios capture failed/.test(error.message)));
-  assert.ok(result.observerErrors!.some((error) => /broken-ios \(observeOperation:transition-ready\) exceeded its 30ms timeout/.test(error.message)));
 });

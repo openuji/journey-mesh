@@ -1,5 +1,5 @@
 import { appendFile } from "node:fs/promises";
-import { loadSuiteConfig, interpolate } from "@openuji/journey-host";
+import { configuredServiceOptions } from "@openuji/journey-host";
 import { parseIosTarget, validateIosTarget } from "@openuji/journey-toolkit-ios";
 import { runCommand, type CliDefinition } from "@openuji/journey-plugin/cli";
 
@@ -22,10 +22,7 @@ export const cli: CliDefinition = {
 export async function main(args: readonly string[]): Promise<number> {
   return runCommand(cli, args, async ({ positionals: [path], options, switches }) => {
     const service = options["--service"], requireLocale = options["--require-locale"], githubOutput = switches.has("--github-output");
-    const loaded = await loadSuiteConfig(path);
-    const rawOptions = loaded.config.services[service]?.options;
-    if (!rawOptions) throw new Error(`${path} is missing services.${service}.options`);
-    const targetOptions = interpolate(rawOptions, loaded.env, `services.${service}.options`);
+    const targetOptions = await configuredServiceOptions(path, service);
     const target = parseIosTarget(targetOptions);
     validateIosTarget(target);
     if (requireLocale !== undefined && target.locale !== requireLocale) {

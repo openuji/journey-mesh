@@ -12,10 +12,9 @@ import type { LoadedService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
 import { runtimeObservers } from "./runtime-observers.js";
-import type { SuiteDiscovery } from "./discovery.js";
 
-/** A suite ready to run: every selected test passed preflight and no resource has been allocated. */
-export type PreparedSuite = Readonly<{
+/** What preflight prepared: every selected test passed preflight and no resource has been allocated. Internal to the host. */
+export type SuiteRecipe = Readonly<{
   label?: string;
   target?: ServiceOutputRef;
   outputDir: string;
@@ -24,9 +23,31 @@ export type PreparedSuite = Readonly<{
   services: readonly LoadedService[];
   runtimeObservers?: readonly LoadedPlugin<"runtime-observer">[];
   loaded: LoadedSuiteConfig;
-  /** Set when the suite was prepared as a discovery run; its executors run in discovery mode. */
-  discovery?: SuiteDiscovery;
 }>;
+
+class PreparedSuiteHandle {
+  declare private readonly prepared: void;
+  constructor(readonly outputDir: string) { Object.freeze(this); }
+}
+
+/** A suite ready to run, as `prepareSuite` returns it; `executeSuite` may run it more than once. */
+export type PreparedSuite = PreparedSuiteHandle;
+
+const recipes = new WeakMap<PreparedSuite, SuiteRecipe>();
+
+/** The handle callers receive for a prepared recipe. */
+export function preparedSuite(recipe: SuiteRecipe): PreparedSuite {
+  const handle = new PreparedSuiteHandle(recipe.outputDir);
+  recipes.set(handle, recipe);
+  return handle;
+}
+
+/** The recipe behind a handle from `prepareSuite`. */
+export function suiteRecipe(prepared: PreparedSuite): SuiteRecipe {
+  const recipe = recipes.get(prepared);
+  if (!recipe) throw new Error("A prepared suite must come from prepareSuite");
+  return recipe;
+}
 export type ExecuteOptions = {
   signal?: AbortSignal;
   progress?: readonly JourneyProgressSink[];
@@ -126,7 +147,7 @@ async function executeTest(
   const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs, quarantine });
   const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
   return immutableSnapshot({ format: testRecordFormat, version: runRecordVersion, id: test.id, ok: testPassed(verdict), ...journeySegments(test),
-    plan: test.plan, ...verdict, files: test.artifacts.files });
+    plan: test.plan, ...verdict, files: [] });
 }
 
 async function executeTests(
@@ -154,7 +175,7 @@ async function executeTests(
 }
 
 async function runSuiteInWorkspace(
-  prepared: PreparedSuite,
+  prepared: SuiteRecipe,
   workDir: string,
   workspace: RunWorkspace,
   options: ExecuteOptions,
@@ -195,7 +216,7 @@ async function runSuiteInWorkspace(
       if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
       for (const test of prepared.tests) {
         runtimeTests.push(await test.assemble({
-          values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
+          values, createStore: (componentPath) => workspace.evidenceStore(`${testFilesPrefix(test.id)}/${componentPath}`), observations: observation.observable
         }));
       }
     } catch (error) {
@@ -210,8 +231,8 @@ async function runSuiteInWorkspace(
   try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
 
   await workspace.seal();
-  const artifactsByTest = new Map(runtimeTests.map((test) => [test.id, test.artifacts]));
-  const finalizedTests = tests.map((test) => immutableSnapshot({ ...test, files: artifactsByTest.get(test.id)!.files }));
+  const filesByTest = new Map(runtimeTests.map((test) => [test.id, test.evidenceFiles()]));
+  const finalizedTests = tests.map((test) => immutableSnapshot({ ...test, files: filesByTest.get(test.id)! }));
 
   // Service stores live below the private workspace, so their hrefs are already run-relative.
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];
@@ -235,7 +256,8 @@ function assertOutputExcludesConfig(outputDir: string, configPath: string): void
  * Start the services, run every test in order, stop the services (also after failures and
  * cancellation), then publish the run record once. Nothing here derives reports.
  */
-export async function executeSuite(prepared: PreparedSuite, options: ExecuteOptions = {}): Promise<SuiteRun> {
+export async function executeSuite(suite: PreparedSuite, options: ExecuteOptions = {}): Promise<SuiteRun> {
+  const prepared = suiteRecipe(suite);
   const outputDir = options.outputDir ?? prepared.outputDir;
   assertOutputExcludesConfig(outputDir, prepared.loaded.path);
   const onCleanupError = options.onCleanupError ?? ((error: unknown) => {

@@ -3,6 +3,7 @@ import type { AppiumSessionFactory } from "./contracts.js";
 /** WebdriverIO and raw protocol commands remain inside this imperative port. */
 export const createWebdriverIoSession: AppiumSessionFactory = async (options) => {
   const { remote } = await import("webdriverio");
+  options.signal?.throwIfAborted();
   const client = await remote({
     hostname: options.hostname ?? "127.0.0.1",
     port: options.port ?? 4723,
@@ -20,7 +21,12 @@ export const createWebdriverIoSession: AppiumSessionFactory = async (options) =>
       return Object.freeze(found.map((item) => Object.freeze({ elementId: item["element-6066-11e4-a52e-4f735466cecf"] })));
     },
     async tap(id) { await client.elementClick(id); },
-    async setValue(id, value) { await client.elementClear(id); await client.elementSendKeys(id, value); },
+    async setValue(id, value) {
+      options.signal?.throwIfAborted();
+      await client.elementClear(id);
+      options.signal?.throwIfAborted();
+      await client.elementSendKeys(id, value);
+    },
     source: () => client.getPageSource(),
     screenshot: () => client.takeScreenshot(),
     async deviceMetrics() {

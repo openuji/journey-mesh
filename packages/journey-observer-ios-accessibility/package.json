@@ -11,11 +11,10 @@
   },
   "types": "./src/index.ts",
   "dependencies": {
-    "@openuji/journey-runner": "workspace:*",
     "@openuji/journey-executor-appium": "workspace:*",
     "fast-xml-parser": "5.3.0",
     "@openuji/journey-core": "workspace:*",
-    "@openuji/journey-plugin": "workspace:*"
+    "@openuji/journey-observer-native-accessibility": "workspace:*"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -24,7 +23,6 @@
     "test": "node --import tsx --test test/*.test.ts"
   },
   "devDependencies": {
-    "tsx": "^4.20.3",
-    "@openuji/journey-run-record": "workspace:*"
+    "tsx": "^4.20.3"
   }
 }

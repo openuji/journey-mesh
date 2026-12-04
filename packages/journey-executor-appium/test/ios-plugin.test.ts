@@ -153,4 +153,5 @@ test("the executor plugin rejects an application config missing required fields"
   await assert.rejects(async () => {
     await journeyMeshPlugin.parse(options, ctx);
   }, /application\.bundleId/);
+  assert.throws(() => journeyMeshPlugin.validateOperations?.(undefined as never, ctx, {}), /^Error: Appium iOS requires a client$/);
 });

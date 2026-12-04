@@ -11,6 +11,7 @@
   ],
   "references": [
     { "path": "../journey-service-docker" },
+    { "path": "../journey-toolkit-android" },
     {
       "path": "../journey-runner/tsconfig.json"
     },

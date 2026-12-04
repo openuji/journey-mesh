@@ -4,10 +4,10 @@ import { JourneyConfigError, loadSuiteConfig } from "./config/load.js";
 import { compileTest } from "./compile.js";
 import { prepareTest, type PreparedTest } from "./assemble.js";
 import type { SuiteDiscovery } from "./discovery.js";
-import { executeSuite, type PreparedSuite } from "./execute.js";
+import { executeSuite, preparedSuite, suiteRecipe, type PreparedSuite } from "./execute.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader } from "./plugins/loader.js";
-import { loadServices, orderServices, outputDirectory } from "./services.js";
+import { assertSourceIdentityTarget, loadServices, orderServices, outputDirectory } from "./services.js";
 
 export type RunSuiteOptions = {
   /** Run only this test; without it every test must pass preflight. */
@@ -42,25 +42,25 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
   let current: string | undefined;
   try {
     const outputDir = outputDirectory(loaded, options.outputDir);
-    const load = pluginLoader(loaded.path, loaded.env);
+    const plugins = pluginLoader(loaded.path, loaded.env);
     const artifacts = preflightArtifacts;
     const suiteContext = (testId: string) => pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts, mode });
-    const compiler = await (await load("model", config.model, "model", suiteContext("suite"))).create();
+    const compiler = await (await plugins.load("model", config.model, "model", suiteContext("suite"))).create();
     const tests: PreparedTest[] = [];
     for (const test of selected) {
       current = test.id;
       const compiled = await compileTest(test, compiler, loaded.path, loaded.env);
-      tests.push(await prepareTest(test, compiled, { loaded, load, artifacts: preflightArtifacts, ...(options.discovery ? { discovery: options.discovery } : {}) }));
+      tests.push(await prepareTest(test, compiled, { loaded, plugins, artifacts: preflightArtifacts, ...(options.discovery ? { discovery: options.discovery } : {}) }));
     }
     current = undefined;
     const keys = [...new Set(tests.flatMap((test) => test.services))];
-    const services = await loadServices(loaded, load, orderServices(config.services, keys), true);
+    const services = await loadServices(loaded, plugins, orderServices(config.services, keys));
+    assertSourceIdentityTarget(loaded, services);
     const runtimeObservers = await Promise.all(config.runtimeObservers.map((observer, index) =>
-      load("runtime-observer", observer, `runtimeObservers[${index}]`, suiteContext("suite"))));
+      plugins.load("runtime-observer", observer, `runtimeObservers[${index}]`, suiteContext("suite"))));
     const contracts = Object.fromEntries(services.map((entry) => [entry.key, entry.component.plugin.outputs ?? {}]));
     for (const test of tests) test.validateInputs(contracts);
-    return Object.freeze({ ...(config.target ? { target: config.target } : {}), ...(config.label ? { label: config.label } : {}), outputDir, tests: Object.freeze(tests), services: Object.freeze(services), runtimeObservers: Object.freeze(runtimeObservers), loaded,
-      ...(options.discovery ? { discovery: options.discovery } : {}) });
+    return preparedSuite(Object.freeze({ ...(config.target ? { target: config.target } : {}), ...(config.label ? { label: config.label } : {}), outputDir, tests: Object.freeze(tests), services: Object.freeze(services), runtimeObservers: Object.freeze(runtimeObservers), loaded }));
   } catch (error) {
     if (error instanceof JourneyConfigError && error.testIds.length) throw error;
     throw new JourneyConfigError(error instanceof Error ? error.message : "Invalid journey test configuration", { testId: current, testIds });
@@ -68,7 +68,7 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
 }
 
 export async function validateSuite(path: string, options: RunSuiteOptions = {}): Promise<{ tests: readonly string[] }> {
-  return { tests: (await prepareSuite(path, options)).tests.map((test) => test.id) };
+  return { tests: suiteRecipe(await prepareSuite(path, options)).tests.map((test) => test.id) };
 }
 
 export async function runSuite(path: string, options: RunSuiteOptions = {}): Promise<SuiteRun> {

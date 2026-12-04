@@ -2,15 +2,15 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import { dirname, resolve } from "node:path";
 import { serviceFilesPrefix } from "@openuji/journey-run-record";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
-import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation } from "@openuji/journey-plugin";
+import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation, type ServicePlugin } from "@openuji/journey-plugin";
 import { withAcquisitionScope, type ResourceOwner } from "@openuji/journey-runner";
-import { loadSuiteConfig, JourneyConfigError, type LoadedSuiteConfig } from "./config/load.js";
-import type { ServiceConfig } from "./config/schema.js";
+import { interpolate, loadSuiteConfig, JourneyConfigError, type Environment, type LoadedSuiteConfig } from "./config/load.js";
+import type { ComponentConfig, ServiceConfig } from "./config/schema.js";
 import { resolveInputs, validateInputs, type ServiceValues } from "./inputs.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
-import { pluginLoader, type LoadedPlugin, type PluginLoader } from "./plugins/loader.js";
+import { pluginLoader, type LoadedServicePlugin, type PluginLoader } from "./plugins/loader.js";
 
-export type LoadedService = Readonly<{ key: string; definition: ServiceConfig; component: LoadedPlugin<"service"> }>;
+export type LoadedService = Readonly<{ key: string; definition: ServiceConfig; component: LoadedServicePlugin }>;
 export type ActiveService = Readonly<{ key: string; lease: StartedService; artifacts: JourneyArtifactStore }>;
 
 export function serviceContext(loaded: LoadedSuiteConfig, key: string, artifacts: JourneyArtifactStore, observations?: ObservationPublisher) {
@@ -154,21 +154,49 @@ export function orderServices(services: Readonly<Record<string, ServiceConfig>>,
   return [...(keys ?? Object.keys(services)).reduce((order, key) => visit(key, order, []), [] as readonly string[])];
 }
 
-export async function loadServices(loaded: LoadedSuiteConfig, load: PluginLoader, keys: readonly string[], checkTarget = false, management = false): Promise<LoadedService[]> {
+/** Each service's inputs must match the outputs of the services before it. */
+function validateServiceInputs(plugin: ServicePlugin, key: string, definition: ServiceConfig, before: readonly Readonly<{ key: string; plugin: ServicePlugin }>[]): void {
+  validateInputs(plugin, definition.inputs, Object.fromEntries(before.map((entry) => [entry.key, entry.plugin.outputs ?? {}])), `services.${key}`);
+}
+
+export async function loadServices(loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[]): Promise<LoadedService[]> {
   const result: LoadedService[] = [];
   for (const key of keys) {
     const definition = loaded.config.services[key];
-    const context = serviceContext(loaded, key, preflightArtifacts);
-    const component = await load("service", definition, `services.${key}`, context, undefined, Object.keys(definition.inputs), management);
-    const contracts = Object.fromEntries(result.map((entry) => [entry.key, entry.component.plugin.outputs ?? {}]));
-    validateInputs(component.plugin, definition.inputs, contracts, `services.${key}`);
+    const component = await plugins.loadService(definition, `services.${key}`, serviceContext(loaded, key, preflightArtifacts), Object.keys(definition.inputs));
+    validateServiceInputs(component.plugin, key, definition, result.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
     result.push(Object.freeze({ key, definition, component }));
   }
-  if (checkTarget && loaded.config.target) {
-    const target = loaded.config.target;
-    if (result.find((entry) => entry.key === target.service)?.component.plugin.outputs?.[target.output]?.id !== sourceIdentityContract.id) throw new JourneyConfigError("target must reference a source-identity output of a selected service");
-  }
   return result;
+}
+
+/** A suite's `target` names a source-identity output of a service the suite starts. */
+export function assertSourceIdentityTarget(loaded: LoadedSuiteConfig, services: readonly LoadedService[]): void {
+  const target = loaded.config.target;
+  if (target && services.find((entry) => entry.key === target.service)?.component.plugin.outputs?.[target.output]?.id !== sourceIdentityContract.id) {
+    throw new JourneyConfigError("target must reference a source-identity output of a selected service");
+  }
+}
+
+/**
+ * Explicit shutdown: every service stops what it persisted, dependents first. Options are neither
+ * interpolated nor parsed and no service is created, but inputs are still checked.
+ */
+async function stopConfiguredServices(loaded: LoadedSuiteConfig, keys: readonly string[]): Promise<void> {
+  const plugins = pluginLoader(loaded.path, loaded.env);
+  const resolved: Readonly<{ key: string; plugin: ServicePlugin }>[] = [];
+  for (const key of keys) {
+    const definition = loaded.config.services[key];
+    const plugin = await plugins.resolve("service", definition.use, `services.${key}`);
+    validateServiceInputs(plugin, key, definition, resolved);
+    resolved.push({ key, plugin });
+  }
+  const errors: unknown[] = [];
+  for (const { key, plugin } of resolved.reverse()) {
+    try { await plugin.stopConfigured?.(serviceContext(loaded, key, preflightArtifacts)); }
+    catch (error) { errors.push(new Error(`services.${key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })); }
+  }
+  if (errors.length) throw new AggregateError(errors, `Stopping configured services failed: ${errors.map(String).join("; ")}`);
 }
 
 export function outputDirectory(loaded: LoadedSuiteConfig, override?: string): string {
@@ -186,18 +214,26 @@ export type ServicesOptions = {
   signal?: AbortSignal;
 };
 
+/**
+ * One service's configured options with environment references resolved, for tools that check a service
+ * target without loading or starting the service.
+ */
+export async function configuredServiceOptions(
+  path: string, service: string, options: Readonly<{ env?: Environment }> = {}
+): Promise<ComponentConfig["options"]> {
+  const loaded = await loadSuiteConfig(path, options.env);
+  const raw = loaded.config.services[service]?.options;
+  if (!raw) throw new Error(`${path} is missing services.${service}.options`);
+  return interpolate(raw, loaded.env, `services.${service}.options`);
+}
+
 /** Explicit management always selects the dependency closure; successful up leaves owned resources running. */
 export async function runConfiguredServices(path: string, action: "up" | "down", options: ServicesOptions = {}): Promise<void> {
   const loaded = await loadSuiteConfig(path, options.env, action !== "down");
   const keys = orderServices(loaded.config.services, options.service === undefined ? undefined : [options.service]);
+  if (action === "down") return stopConfiguredServices(loaded, keys);
   const directory = serviceDiagnosticsDirectory(loaded, options.outputDir);
-  const services = await loadServices(loaded, pluginLoader(loaded.path, loaded.env), keys, false, action === "down");
-  if (action === "down") {
-    const errors: unknown[] = [];
-    for (const entry of [...services].reverse()) try { await entry.component.stopConfigured(); } catch (error) { errors.push(new Error(`services.${entry.key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })); }
-    if (errors.length) throw new AggregateError(errors, `Stopping configured services failed: ${errors.map(String).join("; ")}`);
-    return;
-  }
+  const services = await loadServices(loaded, pluginLoader(loaded.path, loaded.env), keys);
   // A failed start releases what already started; a successful one leaves every service running.
   await withAcquisitionScope({ signal: options.signal, cleanupTimeoutMs: loaded.config.cleanupTimeoutMs }, (owner) => startServices(owner, services, {
     start: (entry, values) => startService(entry, loaded, values, directory, options.signal),

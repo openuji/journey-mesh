@@ -11,16 +11,13 @@
   ],
   "references": [
     {
-      "path": "../journey-runner/tsconfig.json"
-    },
-    {
       "path": "../journey-executor-appium/tsconfig.json"
     },
     {
       "path": "../journey-core/tsconfig.json"
     },
     {
-      "path": "../journey-plugin"
+      "path": "../journey-observer-native-accessibility"
     }
   ]
 }
