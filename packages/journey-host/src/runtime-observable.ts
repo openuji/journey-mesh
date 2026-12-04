@@ -131,9 +131,11 @@ export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservabl
             const listeners = [...subscriptions].filter((subscription) => subscription.topic === topic.id);
             if (!listeners.length) return;
             let event: RuntimeObservation<unknown>;
-            try { event = immutableSnapshot({ topic: topic.id, source: name, timestamp: new Date().toISOString(), value }); }
-            catch (error) {
-              failures.push(Object.freeze({ topic: topic.id, source: name, observer: "publisher", message: `Invalid observation: ${String(error)}` }));
+            try {
+              const parsed = topic.parse ? topic.parse(value) : value;
+              event = immutableSnapshot({ topic: topic.id, source: name, timestamp: new Date().toISOString(), value: parsed });
+            } catch (error) {
+              failures.push(Object.freeze({ topic: topic.id, source: name, observer: "publisher", message: `Invalid observation: ${error instanceof Error ? error.message : String(error)}` }));
               return;
             }
             await Promise.all(listeners.map((subscription) => subscription.deliver(event)));

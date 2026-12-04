@@ -1,3 +1,4 @@
+import { immutableSnapshot } from "@openuji/journey-core";
 import type { JourneyPlan } from "@openuji/journey-execution-model";
 import type { DiscoveredMaterialization, MaterializationWrite } from "@openuji/journey-plugin";
 import type { JourneyMapDocument } from "./journey-map.js";
@@ -43,12 +44,7 @@ export function types(node: Pick<UjgNode, "@type">): string[] {
   return Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
 }
 export function snapshot<T>(value: T): T {
-  const copy = structuredClone(value);
-  const freeze = (item: unknown): void => {
-    if (item && typeof item === "object") { Object.values(item).forEach(freeze); Object.freeze(item); }
-  };
-  freeze(copy);
-  return copy;
+  return immutableSnapshot(value) as T;
 }
 
 export function canonicalNode(value: unknown): string {

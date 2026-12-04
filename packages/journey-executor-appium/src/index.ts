@@ -1,5 +1,5 @@
 import { appiumExecutorName } from "./name.js";
-import type { JourneyInputAction } from "@openuji/journey-core";
+import { immutableSnapshot, type JourneyInputAction } from "@openuji/journey-core";
 import { type AndroidJourneyClient } from "@openuji/journey-platform-android";
 import {
   dispatchObservers,
@@ -288,7 +288,7 @@ function freezeOptions(options: AppiumExecutorOptions): AppiumExecutorOptions {
   const connection = options.connection ? Object.freeze({ ...options.connection }) : undefined;
   const devices = Object.freeze(Object.fromEntries(Object.entries(options.devices).map(([id, device]) => [id, Object.freeze({
     ...device,
-    ...(device.capabilities ? { capabilities: deepFreeze(structuredClone(device.capabilities)) } : {})
+    ...(device.capabilities ? { capabilities: immutableSnapshot(device.capabilities) } : {})
   })])));
   if (!application.package || !application.activity) throw new Error("Appium requires package and activity configuration");
   if (!Object.keys(devices).length) throw new Error("Appium requires at least one device");
@@ -303,11 +303,4 @@ function freezeOptions(options: AppiumExecutorOptions): AppiumExecutorOptions {
     ...(connection ? { connection } : {}),
     executionObservers: Object.freeze([...(options.executionObservers ?? [])])
   });
-}
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === "object") {
-    Object.values(value).forEach(deepFreeze);
-    Object.freeze(value);
-  }
-  return value;
 }

@@ -6,12 +6,14 @@ import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMateri
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
 
 /**
- * A named compatibility contract between plugins. The host only compares `id`s;
- * the type parameter types what crosses the contract, so executors receive typed clients and observers.
+ * A named compatibility contract between plugins. Preflight checks `id` equality;
+ * a contract may optionally supply `parse()` to validate values or capabilities at runtime.
  */
-export type Contract<T> = Readonly<{ id: string; readonly __type?: T }>;
-export function contract<T>(id: string): Contract<T> {
-  return Object.freeze({ id });
+export type Contract<T> = Readonly<{ id: string; readonly __type?: T; parse?(value: unknown): T }>;
+export function contract<T>(id: string, parse?: (value: unknown) => T): Contract<T> {
+  if (typeof id !== "string" || !id.trim()) throw new Error("Contract id must be a nonempty string");
+  if (parse !== undefined && typeof parse !== "function") throw new Error(`Contract ${id} parse must be a function`);
+  return Object.freeze(parse ? { id, parse } : { id });
 }
 
 /** Configuration-only context. Parsing cannot write evidence or access runtime inputs. */

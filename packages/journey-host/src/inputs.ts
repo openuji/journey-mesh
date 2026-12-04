@@ -16,11 +16,27 @@ export function validateInputs(plugin: InputDeclarations, refs: Readonly<Record<
   }
 }
 
-/** No binding, lookup accessor, registry update, or captured phase-dependent state. */
-export function resolveInputs(refs: Readonly<Record<string, ServiceOutputRef>>, values: ServiceValues): ResolvedInputs {
-  return immutableSnapshot(Object.fromEntries(Object.entries(refs).map(([name, ref]) => {
+/** Resolve bound inputs and run any optional consumer contract `parse()` validator. */
+export function resolveInputs(
+  refs: Readonly<Record<string, ServiceOutputRef>>,
+  values: ServiceValues,
+  plugin?: InputDeclarations,
+  label = "component"
+): ResolvedInputs {
+  const resolved: Record<string, unknown> = {};
+  for (const [name, ref] of Object.entries(refs)) {
     const outputs = values[ref.service];
     if (!outputs || !Object.hasOwn(outputs, ref.output)) throw new Error(`Missing service output ${ref.service}.${ref.output}`);
-    return [name, outputs[ref.output]];
-  })));
+    const expected = plugin?.inputs?.[name] ?? plugin?.optionalInputs?.[name];
+    const value = outputs[ref.output];
+    if (expected?.parse) {
+      try { resolved[name] = expected.parse(value); }
+      catch (error) {
+        throw new Error(`Invalid ${label}.inputs.${name} (${expected.id}): ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+    } else {
+      resolved[name] = value;
+    }
+  }
+  return immutableSnapshot(resolved);
 }

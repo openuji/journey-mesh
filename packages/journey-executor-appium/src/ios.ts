@@ -1,4 +1,4 @@
-import type { JourneyInputAction } from "@openuji/journey-core";
+import { immutableSnapshot, type JourneyInputAction } from "@openuji/journey-core";
 import type { ResolvedTransitionMaterialization, TransitionPlanOperation } from "@openuji/journey-execution-model";
 import { type IosJourneyClient } from "@openuji/journey-platform-ios";
 import {
@@ -372,7 +372,7 @@ function freezeOptions(options: AppiumIosExecutorOptions): AppiumIosExecutorOpti
   const connection = options.connection ? Object.freeze({ ...options.connection }) : undefined;
   const devices = Object.freeze(Object.fromEntries(Object.entries(options.devices).map(([id, device]) => [id, Object.freeze({
     ...device,
-    ...(device.capabilities ? { capabilities: deepFreeze(structuredClone(device.capabilities)) } : {})
+    ...(device.capabilities ? { capabilities: immutableSnapshot(device.capabilities) } : {})
   })])));
   if (!application.bundleId) throw new Error("Appium iOS requires bundleId configuration");
   if (!Object.keys(devices).length) throw new Error("Appium iOS requires at least one device");
@@ -387,13 +387,5 @@ function freezeOptions(options: AppiumIosExecutorOptions): AppiumIosExecutorOpti
     ...(connection ? { connection } : {}),
     executionObservers: Object.freeze([...(options.executionObservers ?? [])])
   });
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value !== null && typeof value === "object") {
-    Object.values(value).forEach(deepFreeze);
-    Object.freeze(value);
-  }
-  return value;
 }
 

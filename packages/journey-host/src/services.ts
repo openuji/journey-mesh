@@ -87,10 +87,19 @@ export async function startServices(owner: ResourceOwner, entries: readonly Load
       },
       (started) => releaseWithBarrier(entry, started, owner, acquisition, states, dependents)
     );
+    const outputs = serviceOutputs(entry, service.lease);
     acquisition.started?.(service);
-    values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, service.lease) });
+    values = Object.freeze({ ...values, [entry.key]: outputs });
   }
   return values;
+}
+
+function assertReleasableHandle(key: string, lease: unknown): StartedService {
+  const item = lease as Partial<StartedService> | null;
+  if (!item || typeof item !== "object" || typeof item.release !== "function") {
+    throw new Error(`services.${key} did not return an acquisition handle`);
+  }
+  return item as StartedService;
 }
 
 /** Acquires a handle for `startServices`, which owns it before outputs are inspected. */
@@ -98,8 +107,9 @@ export async function startService(entry: LoadedService, loaded: LoadedSuiteConf
   await publishPhase(observations, "starting");
   let lease: StartedService;
   try {
-    const service = await entry.component.create({ inputs: resolveInputs(entry.definition.inputs, values) }, serviceContext(loaded, entry.key, artifacts, observations));
-    try { lease = await service.start({ signal }); } catch (error) { throw new Error(`services.${entry.key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
+    const inputs = resolveInputs(entry.definition.inputs, values, entry.component.plugin, `services.${entry.key}`);
+    const service = await entry.component.create({ inputs }, serviceContext(loaded, entry.key, artifacts, observations));
+    try { lease = assertReleasableHandle(entry.key, await service.start({ signal })); } catch (error) { throw new Error(`services.${entry.key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
   } catch (error) { await publishPhase(observations, "failed"); throw error; }
   await publishPhase(observations, "ready");
   return Object.freeze({ key: entry.key, lease, artifacts });
@@ -116,9 +126,20 @@ export async function releaseService(service: ActiveService, observations?: Obse
 }
 
 export function serviceOutputs(entry: LoadedService, lease: StartedService): Readonly<Record<string, unknown>> {
-  if (!lease || typeof lease.release !== "function" || !lease.outputs || typeof lease.outputs !== "object") throw new Error(`services.${entry.key} did not return an acquisition handle`);
-  for (const name of Object.keys(entry.component.plugin.outputs ?? {})) if (!Object.hasOwn(lease.outputs, name)) throw new Error(`services.${entry.key} did not produce output ${name}`);
-  return immutableSnapshot(lease.outputs);
+  if (!lease || typeof lease.release !== "function" || !lease.outputs || typeof lease.outputs !== "object" || Array.isArray(lease.outputs)) {
+    throw new Error(`services.${entry.key} did not return an acquisition handle`);
+  }
+  const declared = entry.component.plugin.outputs ?? {};
+  const parsed: Record<string, unknown> = { ...lease.outputs };
+  for (const [name, contract] of Object.entries(declared)) {
+    if (!Object.hasOwn(lease.outputs, name)) throw new Error(`services.${entry.key} did not produce output ${name}`);
+    if (!contract.parse) continue;
+    try { parsed[name] = contract.parse(lease.outputs[name]); }
+    catch (error) {
+      throw new Error(`services.${entry.key}.outputs.${name} (${contract.id}): ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+  }
+  return immutableSnapshot(parsed);
 }
 
 /** Pure dependency ordering. `keys` omitted selects every service. */

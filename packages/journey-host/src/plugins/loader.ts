@@ -39,17 +39,30 @@ const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "exe
 /** Plugin kinds renamed by the client/executor/modality-selector terminology; configurations and plugins are not migrated silently. */
 const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer", "profile": "modality-selector", policy: "modality-selector" };
 const fn = (value: unknown, key: string) => typeof (value as Record<string, unknown> | null)?.[key] === "function";
+const optFn = (value: unknown, key: string) => {
+  const member = (value as Record<string, unknown> | null)?.[key];
+  return member === undefined || typeof member === "function";
+};
+const nonEmptyStr = (value: unknown, key: string) => {
+  const member = (value as Record<string, unknown> | null)?.[key];
+  return typeof member === "string" && member.trim().length > 0;
+};
+const optStr = (value: unknown, key: string) => {
+  const member = (value as Record<string, unknown> | null)?.[key];
+  return member === undefined || typeof member === "string";
+};
+const isObject = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Runtime shape checks at the dynamic-import boundary, so the rest of the host can rely on the types. */
 const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
-  model: (value) => fn(value, "compile") && fn(value, "resolveOperation"),
-  executor: (value) => fn(value, "createSession"),
-  client: (value) => value !== null && typeof value === "object",
-  "executor-observer": (value) => (value as { observer?: unknown } | null)?.observer !== undefined && fn(value, "output"),
-  "runtime-observer": (value) => fn(value, "start") && fn(value, "close"),
-  "modality-selector": (value) => typeof (value as { id?: unknown } | null)?.id === "string" && !!(value as { id: string }).id,
-  environment: (value) => value !== null && typeof value === "object",
-  service: (value) => fn(value, "start")
+  model: (value) => isObject(value) && fn(value, "compile") && fn(value, "resolveOperation") && optFn(value, "view") && optFn(value, "declareMaterializations"),
+  executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation"),
+  client: (value) => isObject(value),
+  "executor-observer": (value) => isObject(value) && isObject((value as { observer?: unknown }).observer) && fn(value, "output"),
+  "runtime-observer": (value) => isObject(value) && fn(value, "start") && fn(value, "close"),
+  "modality-selector": (value) => isObject(value) && nonEmptyStr(value, "id") && optStr(value, "label") && optFn(value, "appliesTo") && optFn(value, "selectInputModality"),
+  environment: (value) => isObject(value) && optFn(value, "setup") && optFn(value, "teardown") && optFn(value, "verifyEffect"),
+  service: (value) => isObject(value) && nonEmptyStr(value, "name") && fn(value, "start")
 };
 
 /**
@@ -92,7 +105,10 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     const options = management ? {} : interpolate(component.options, env, `${label}.options`);
     let settings: unknown;
     try {
-      settings = management ? undefined : immutableSnapshot(await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) })));
+      const parsed = management
+        ? undefined
+        : await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) }));
+      settings = parsed === undefined ? undefined : immutableSnapshot(parsed);
       if (!management && typed.kind === "environment") {
         requireEffectCoverage(context.operations, (typed as EnvironmentPlugin).verifiedEffects?.(settings) ?? []);
       }

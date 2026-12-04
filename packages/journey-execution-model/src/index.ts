@@ -1,6 +1,7 @@
-import type {
-  JourneyOperation as CoreJourneyOperation,
-  JourneyPlan as CoreJourneyPlan
+import {
+  immutableSnapshot,
+  type JourneyOperation as CoreJourneyOperation,
+  type JourneyPlan as CoreJourneyPlan
 } from "@openuji/journey-core";
 
 export type LabeledRef = {
@@ -222,17 +223,9 @@ export type JourneyPlan = CoreJourneyPlan<JourneyPlanOperation> & {
   readonly source?: JourneyPlanSource;
 };
 
-/** Detach and deeply freeze a compiled plan before it crosses into execution. */
+/** Detach and deeply freeze a compiled plan as strict JSON data before it crosses into execution. */
 export function immutableJourneyPlan<T extends JourneyPlan>(plan: T): T {
-  const copy = structuredClone(plan);
-  const freeze = (value: unknown): void => {
-    if (value !== null && typeof value === "object") {
-      Object.values(value).forEach(freeze);
-      Object.freeze(value);
-    }
-  };
-  freeze(copy);
-  return copy;
+  return immutableSnapshot(plan) as T;
 }
 
 export type InputModalityDecision = {

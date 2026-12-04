@@ -4,7 +4,7 @@ import { releaseService, startService, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
-import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, sanitizeSuiteRun, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
 import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type LateCompensationFailure, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
@@ -86,7 +86,7 @@ export async function collectObserverOutputs(
         signal?.throwIfAborted();
         return component.output({ result });
       }, { label, timeoutMs });
-      const validated = validateObserverOutput(immutableSnapshot(raw), seenIds, result);
+      const validated = validateObserverOutput(raw, seenIds, result);
       seenIds.add(validated.id);
       outputs.push(validated);
     } catch (error) { errors.push(errorToJourneyRunError(error)); }
@@ -217,7 +217,7 @@ async function runSuiteInWorkspace(
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];
   if (options.signal?.aborted) errors.push(errorToJourneyRunError(options.signal.reason ?? new Error("Suite cancelled")));
   const ok = !errors.length && !options.signal?.aborted && tests.length === prepared.tests.length && tests.every((test) => test.ok);
-  return immutableSnapshot({
+  return sanitizeSuiteRun({
     ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}), ok,
     startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests: finalizedTests
   });

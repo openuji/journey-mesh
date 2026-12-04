@@ -80,9 +80,6 @@
   "packages/journey-plugin/src/client.ts#clientBindings": {
     "complexity": 15
   },
-  "packages/journey-plugin/src/services.ts#sourceIdentity": {
-    "complexity": 13
-  },
   "packages/journey-report-axe/src/path-report.ts#projectPathItem": {
     "complexity": 13
   },

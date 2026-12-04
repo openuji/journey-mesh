@@ -20,5 +20,5 @@ test("service helper infers required and optional contract values in constructor
     }
   });
   const service = await plugin.create({}, {} as never, { inputs: { source: { directory: "/source" } } });
-  assert.deepEqual((await service.start({})).outputs, { directory: "/source", sibling: undefined });
+  assert.deepEqual((await service.start({})).outputs, { directory: "/source" });
 });

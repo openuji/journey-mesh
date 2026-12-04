@@ -4,6 +4,7 @@
  * supplies its platform-specific entry type and how to validate it; nothing here knows a vendor,
  * platform or executor. Pure and resource-free, like the clients that use it.
  */
+import { immutableSnapshot } from "@openuji/journey-core";
 import type { JourneyPlanOperation, TransitionPlanOperation } from "@openuji/journey-execution-model";
 import { optionsObject, requiredString } from "./options.js";
 
@@ -135,13 +136,5 @@ export function validateConfiguredOperations(
 }
 
 function immutableCopy<T>(value: T): DeepReadonly<T> {
-  const copy = structuredClone(value);
-  const freeze = (item: unknown): void => {
-    if (item !== null && typeof item === "object") {
-      Object.values(item).forEach(freeze);
-      Object.freeze(item);
-    }
-  };
-  freeze(copy);
-  return copy as DeepReadonly<T>;
+  return immutableSnapshot(value) as DeepReadonly<T>;
 }

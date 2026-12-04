@@ -5,7 +5,8 @@
  */
 export type * from "./types.js";
 export { runRecordFormat, runRecordVersion, testRecordFormat } from "./types.js";
-export { testDirectory, testRecordHref, testFilesPrefix, serviceFilesPrefix, suiteFilesPrefix, reservedNames, validateHref } from "./paths.js";
+export { RunRecordReferenceError, testDirectory, testRecordHref, testFilesPrefix, serviceFilesPrefix, suiteFilesPrefix, reservedNames, validateHref } from "./paths.js";
 export { testFailures, testPassed } from "./verdict.js";
 export { openRunRecord, loadSuiteRun } from "./read.js";
 export type { RunReader, RunRecordHandle } from "./read.js";
+export { sanitizeRunError, sanitizeSuiteRun } from "./sanitize.js";

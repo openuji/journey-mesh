@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ObservationPublisher } from "@openuji/journey-plugin";
+import { OwnedProcessError } from "@openuji/journey-plugin/node";
 import { composeLifecycle, type ComposeLifecycleObservation } from "@openuji/journey-service-docker/observations";
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,7 +12,10 @@ import { executeStackCommand, nextcloudStackRuntime, validateStackOptions, type 
 test("stack commands parse stdout separately while retaining stderr on failure", async () => {
   const output = await executeStackCommand(process.execPath, ["-e", 'console.error("warning"); console.log(JSON.stringify({ installed: true }))'], { cwd: process.cwd(), env: process.env });
   assert.deepEqual(JSON.parse(output), { installed: true });
-  await assert.rejects(executeStackCommand(process.execPath, ["-e", 'console.error("command diagnostic"); process.exit(1)'], { cwd: process.cwd(), env: process.env }), /command diagnostic/);
+  await assert.rejects(
+    executeStackCommand(process.execPath, ["-e", 'console.error("command diagnostic"); process.exit(1)'], { cwd: process.cwd(), env: process.env }),
+    (error: unknown) => error instanceof OwnedProcessError && /command diagnostic/.test(error.output) && !/command diagnostic/.test(error.message)
+  );
 });
 
 async function fixture() {

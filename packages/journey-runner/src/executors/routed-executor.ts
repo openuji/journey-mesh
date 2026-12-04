@@ -12,6 +12,7 @@ import type {
   JourneyExecutorSessionInput
 } from "./contracts.js";
 import { componentDescriptor } from "../observers/contracts.js";
+import { assertExecutorSession } from "./validate-session.js";
 
 /** Route operations without introducing runtime or model-specific configuration. */
 export function routedExecutor(resolve: (operation: JourneyPlanOperation) => JourneyExecutor): JourneyExecutor {
@@ -51,7 +52,7 @@ class RoutedExecutorSession implements JourneyExecutorSession {
     );
     for (const executor of executors) {
       this.input.context.signal?.throwIfAborted();
-      const execution = executor.createSession(this.input);
+      const execution = assertExecutorSession(executor.createSession(this.input), executor.name);
       // Registered before start, so a partially started child is closed too.
       this.input.resources.defer(`Executor ${executor.name} cleanup`, () => execution.close?.());
       this.executions.set(executor, execution);

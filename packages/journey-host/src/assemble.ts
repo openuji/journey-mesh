@@ -1,4 +1,4 @@
-import { timeoutMs, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
+import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
 import { declaredEffectIds, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
@@ -69,6 +69,22 @@ function makeContextFactory(
   });
 }
 
+function validateCapability<T>(
+  value: T,
+  producerContract: Contract<unknown>,
+  consumerContract: Contract<unknown>,
+  label: string
+): T {
+  let current: unknown = value;
+  try {
+    if (producerContract.parse) current = producerContract.parse(current);
+    if (consumerContract.parse && consumerContract.parse !== producerContract.parse) current = consumerContract.parse(current);
+    return current as T;
+  } catch (error) {
+    throw new Error(`${label} failed contract ${consumerContract.id}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+}
+
 function compatible(executor: ExecutorPlugin, child: ClientPlugin | ExecutorObserverPlugin, label: string): void {
   if (child.kind === "client") {
     if (!executor.clientContract) throw new Error(`${label} cannot be used because the executor declares no client contract`);
@@ -106,7 +122,10 @@ async function prepareExecutor(
   const client = definition.client
     ? await load("client", definition.client, clientLabel, context, (plugin) => compatible(component.plugin, plugin, clientLabel))
     : undefined;
-  component.validate(client ? await client.create(undefined, context) : undefined);
+  const preflightClient = client
+    ? validateCapability(await client.create(undefined, context), client.plugin.clientContract, component.plugin.clientContract!, clientLabel)
+    : undefined;
+  component.validate(preflightClient);
   const observers: LoadedPlugin<"executor-observer">[] = [];
   if (!discovery) {
     for (const [index, observer] of definition.observers.entries()) {
@@ -191,11 +210,31 @@ async function assembleExecutors(
   const observers: JourneyObserverComponent[] = [];
   for (const recipe of recipes) {
     const context = contextFor(recipe.operations, `tests.${testId}.executors.${recipe.name}`);
-    const client = recipe.client ? await recipe.client.create(undefined, context) : undefined;
+    const client = recipe.client
+      ? validateCapability(
+        await recipe.client.create(undefined, context),
+        recipe.client.plugin.clientContract,
+        recipe.component.plugin.clientContract!,
+        `executors.${recipe.name}.client`
+      )
+      : undefined;
     const components: JourneyObserverComponent[] = [];
-    for (const observer of recipe.observers) components.push(await observer.create(undefined, context));
+    for (const [index, observer] of recipe.observers.entries()) {
+      const created = await observer.create(undefined, context);
+      const validObserver = validateCapability(
+        created.observer,
+        observer.plugin.observationContract,
+        recipe.component.plugin.observationContract,
+        `executors.${recipe.name}.observers[${index}]`
+      );
+      components.push(validObserver === created.observer ? created : { observer: validObserver, output: (input) => created.output(input) });
+    }
     observers.push(...components);
-    const dependencies = { client, observers: components.map((component) => component.observer), inputs: resolveInputs(recipe.definition.inputs, values) };
+    const dependencies = {
+      client,
+      observers: components.map((component) => component.observer),
+      inputs: resolveInputs(recipe.definition.inputs, values, recipe.component.plugin, `executors.${recipe.name}`)
+    };
     executors.set(recipe.name, discovery
       ? await recipe.component.createDiscovery(dependencies, discoveryInput(testId, discovery), context)
       : await recipe.component.create(dependencies, context));
