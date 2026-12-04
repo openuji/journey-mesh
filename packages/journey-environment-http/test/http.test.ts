@@ -111,3 +111,11 @@ test("empty effect checks fail preflight through both the plugin and direct API"
   assert.throws(() => journeyMeshPlugin.parse(options, parseContext), /changed.*at least one/);
   assert.throws(() => httpEnvironment(options), /changed.*at least one/);
 });
+
+test("parse rejects modeled effects without checks and checks for effects the plan does not declare", () => {
+  const options = { clients: { api: { baseURL: "http://example.test" } }, effects: { changed: [{ id: "read-state", client: "api", method: "GET", path: "/state" }] } };
+  const contextFor = (...ids: string[]) => ({ operations: [{ kind: "transition", effects: ids.map((id) => ({ id })) }] }) as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
+  assert.throws(() => journeyMeshPlugin.parse(options, contextFor("changed", "deleted")), /No verifier for modeled effect deleted/);
+  assert.throws(() => journeyMeshPlugin.parse(options, contextFor()), /Unknown HTTP effect changed/);
+  assert.doesNotThrow(() => journeyMeshPlugin.parse(options, contextFor("changed")));
+});

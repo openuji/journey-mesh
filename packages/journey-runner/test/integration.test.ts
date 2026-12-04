@@ -89,6 +89,25 @@ test("runner owns operation order, effects, immutable evidence, and cleanup", as
   assert.equal(result.evidence.executions[0]!.operations[1]!.executor?.name, "test-executor");
 });
 
+test("a plan with modeled effects never starts without an environment that verifies them", async () => {
+  let sessions = 0;
+  const executor: JourneyExecutor = {
+    name: "never-started",
+    createSession() {
+      sessions++;
+      return { start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} };
+    }
+  };
+  const profiles = [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: modalityProfile, modality }) }];
+  for (const environment of [undefined, {}, { setup() {}, teardown() {} }]) {
+    await assert.rejects(
+      runJourney({ plan: plan(state, transition), profiles, executor, ...(environment ? { environment } : {}) }),
+      /declares effects urn:test:effect but no environment verifies them/
+    );
+  }
+  assert.equal(sessions, 0);
+});
+
 test("runner preserves operation and cleanup failures without mutable flags", async () => {
   const result = await runJourney({
     plan: plan(state),

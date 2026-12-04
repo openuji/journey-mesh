@@ -96,6 +96,25 @@ test("federated-sharing environment rejects effects it does not own", async () =
   );
 });
 
+test("federated-sharing plugin rejects modeled effects it cannot verify in preflight", async () => {
+  const { journeyMeshPlugin } = await import("../src/environments/federated-sharing/plugin.js");
+  const options = {
+    sharerTouchpoint: { baseURL: "https://alice.example.test" },
+    recipientTouchpoint: { baseURL: "https://bob.example.test" },
+    sharerUser: { username: "alice", password: "secret" },
+    recipientUser: { username: "bob", password: "secret" },
+    fixturePath: "fixture.pdf",
+    fixtureFileName: "fixture.pdf",
+    effectIds: { shareCreated: "created", shareAccepted: "accepted" }
+  };
+  const contextFor = (...ids: string[]) => ({
+    operations: [{ kind: "transition", effects: ids.map((id) => ({ id })) }],
+    resolvePath: (path: string) => `/${path}`
+  }) as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
+  assert.throws(() => journeyMeshPlugin.parse(options, contextFor("created", "foreign")), /No verifier for modeled effect foreign/);
+  assert.doesNotThrow(() => journeyMeshPlugin.parse(options, contextFor("created", "accepted")));
+});
+
 test("recipient view preconditions are detached and repeated for each profile setup", async (t) => {
   const requests: unknown[] = [];
   const originalFetch = globalThis.fetch;

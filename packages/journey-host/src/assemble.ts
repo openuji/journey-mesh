@@ -1,5 +1,5 @@
 import { timeoutMs, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
-import { routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyProfile } from "@openuji/journey-runner";
+import { declaredEffectIds, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyProfile } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
 import type { ExecutorConfig, ProfileCombinationConfig, TestConfig } from "./config/schema.js";
@@ -208,8 +208,17 @@ async function assembleExecutors(
   return { executor, observers };
 }
 
+/** A modeled effect is never skipped: a test whose plan declares effects needs an environment to verify them. */
+function requireEffectVerifier(test: TestConfig, plan: JourneyPlan): void {
+  const effects = declaredEffectIds(plan.operations);
+  if (effects.length && !test.environment) {
+    throw new Error(`tests.${test.id} declares effects ${effects.join(", ")} but has no environment to verify them`);
+  }
+}
+
 export async function prepareTest(test: TestConfig, compiled: CompiledTest, input: PrepareInput): Promise<PreparedTest> {
   const { loaded, load, artifacts, discovery } = input;
+  requireEffectVerifier(test, compiled.plan);
   const resolvedTimeoutMs = timeoutMs(interpolate(test.timeoutMs, loaded.env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
   const contextFor = makeContextFactory(loaded, test.id, compiled, artifacts, discovery);
 

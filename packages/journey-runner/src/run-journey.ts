@@ -17,6 +17,7 @@ import type {
   JourneyProfile
 } from "./executors/contracts.js";
 import type { JourneyEnvironment } from "./environment/contracts.js";
+import { declaredEffectIds } from "./environment/effects.js";
 import { errorToJourneyRunError, type JourneyRunError } from "./errors.js";
 import { componentDescriptor, executionDescriptor, profileDescriptor } from "./observers/contracts.js";
 import type { JourneyComponentDescriptor, JourneyExecutionDescriptor, JourneyObserver } from "./observers/contracts.js";
@@ -102,6 +103,7 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   if (options.profiles.length === 0) throw new Error("runJourney requires at least one profile");
   const label = options.executionTimeoutLabel ?? `Journey ${options.plan.id}`;
   assertRunDeadlines(options, label);
+  assertEffectVerifier(options);
   const budget = createFunctionalBudget({ timeoutMs: options.executionTimeoutMs, label, externalSignal: options.signal });
   const execute = () => runJourneyInBudget(options, budget);
   try {
@@ -415,14 +417,25 @@ async function executeOperation(
     const decision = await selectInputModality(operation, input.context);
     await session.performTransition(operation, decision);
     input.context.signal?.throwIfAborted();
-    for (const effect of operation.effects) {
-      input.context.signal?.throwIfAborted();
-      await input.environment?.verifyEffect?.({ context: input.context, operation, effect, decision });
-    }
+    await verifyEffects(input, operation, decision);
   } else {
     await session.recordControlFlow(operation);
   }
   return entries;
+}
+
+/** Every modeled effect is verified by the environment; none is ever skipped. */
+async function verifyEffects(
+  input: ProfileExecutionInput,
+  operation: TransitionPlanOperation,
+  decision: InputModalityDecision | undefined
+): Promise<void> {
+  const { context, environment } = input;
+  for (const effect of operation.effects) {
+    context.signal?.throwIfAborted();
+    if (!environment?.verifyEffect) throw new Error(`No environment verifies effect ${effect.id}`);
+    await environment.verifyEffect({ context, operation, effect, decision });
+  }
 }
 
 async function selectInputModality(
@@ -483,6 +496,14 @@ function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {
 
 function executionResult(context: JourneyExecutionContext, outcome: JourneyOutcome): ExecutionResult {
   return Object.freeze({ executionId: context.executionId, profileId: context.profile.id, outcome });
+}
+
+/** A plan whose modeled effects no environment can verify never starts, so no effect is skipped. */
+function assertEffectVerifier(options: RunJourneyOptions): void {
+  const effects = declaredEffectIds(options.plan.operations);
+  if (effects.length && !options.environment?.verifyEffect) {
+    throw new Error(`Plan ${options.plan.id} declares effects ${effects.join(", ")} but no environment verifies them`);
+  }
 }
 
 /** Every deadline is checked before any effect, so an invalid one cannot fail first during cleanup. */

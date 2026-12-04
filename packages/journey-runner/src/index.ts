@@ -86,6 +86,7 @@ export type {
   JourneyEnvironment,
   JourneyEnvironmentTeardownInput
 } from "./environment/contracts.js";
+export { declaredEffectIds } from "./environment/effects.js";
 export type {
   ExecutionResult,
   JourneyExecutionEvidence,

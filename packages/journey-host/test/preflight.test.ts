@@ -152,3 +152,50 @@ export const journeyMeshPlugin = {
     delete (globalThis as Record<string, unknown>)[counterKey];
   }
 });
+
+test("a test whose plan declares effects fails preflight without an environment, before any service starts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-preflight-effects-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const modelPath = join(directory, "effect-model.mjs");
+  await writeFile(join(directory, "model.json"), "{}");
+  await writeFile(modelPath, `
+const vertex = { id: "task", type: "State" };
+export const journeyMeshPlugin = {
+  kind: "model",
+  parse() {},
+  create() {
+    return {
+      resolveOperation(plan, selector) { return plan.operations.find((op) => op.id === selector); },
+      async compile() {
+        return { id: "effect-plan", operations: [{
+          id: "submit", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
+          entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
+          transition: { id: "submit", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, surface: { id: "surface" },
+          activation: { transitionId: "submit", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
+          effects: [{ id: "urn:effect:saved", producedRefs: [], consumedRefs: [], produced: [], consumed: [] }]
+        }] };
+      }
+    };
+  }
+};
+`);
+  const path = join(directory, "mesh.yaml");
+  await writeFile(path, stringify({
+    kind: "suite",
+    model: { use: modelPath },
+    services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
+    executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
+    profiles: { default: { use: fixture("profile") } },
+    tests: {
+      task: {
+        services: ["stack"],
+        journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
+        profiles: [{ id: "default", journeys: { task: "default" } }]
+      }
+    }
+  }));
+  const expected = /tests\.task declares effects urn:effect:saved but has no environment to verify them/;
+  await assert.rejects(validateSuite(path), expected);
+  await assert.rejects(runSuite(path), expected);
+  await assert.rejects(access(join(directory, "events.jsonl")));
+});

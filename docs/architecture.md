@@ -142,8 +142,11 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   acquire or compensate resources. Late settlement never retroactively clears
   quarantine. (Service startup/release and environment setup remain
   cooperatively cancelled until consolidated under a shared resource scope.)
-- **Effects are verified by the environment**, not by observers, and effect
-  checks never mutate the application.
+- **Every modeled effect is verified by the test's environment**, never by
+  observers, and effect checks never mutate the application. A test whose plan
+  declares effects without an environment, or with effects its environment
+  cannot verify, fails preflight; the runner refuses to start a plan whose
+  effects no environment verifies. An effect is never skipped.
 - **Services own their effects.** Effects start at `start()`, which returns
   outputs, provenance and a release handle. The host registers the handle
   before validating outputs and releases handles in reverse order, also after
