@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
+import { serviceLifecycle } from "@openuji/journey-plugin";
 import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 
 const plugin = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
@@ -343,3 +344,96 @@ for (const compensationFails of [false, true]) {
     } finally { release(); delete (globalThis as Record<string, unknown>)[stateKey]; }
   });
 }
+
+test("hanging release diagnostics pause the cleanup window and never fail service cleanup", async () => {
+  const f = await fixture();
+  const observer = join(f.directory, "hanging-release-observer.mjs");
+  await writeFile(observer, `const topic = Object.freeze({ id: ${JSON.stringify(serviceLifecycle.id)} });
+export const journeyMeshPlugin = {
+  kind: "runtime-observer",
+  parse: (options) => options,
+  create() {
+    return {
+      start(source) {
+        source.subscribe(topic, (event) => {
+          if (event.value.phase === "releasing") return new Promise(() => {});
+        }, { name: "hanging-release" });
+      },
+      close() {}
+    };
+  }
+};`);
+  await writeFile(f.path, stringify({
+    ...f.config,
+    cleanupTimeoutMs: 50,
+    runtimeObserverTimeoutMs: 300,
+    runtimeObservers: [{ use: observer }]
+  }));
+  const run = await runSuite(f.path);
+  assert.equal(run.ok, true, JSON.stringify(run.errors));
+  assert.deepEqual(run.errors, []);
+  const errors = JSON.parse(await readFile(join(f.directory, "test-results/diagnostics/errors.json"), "utf8")) as { observer: string; message: string }[];
+  assert.ok(errors.some((entry) => entry.observer === "hanging-release" && /300ms/.test(entry.message)), JSON.stringify(errors));
+});
+
+test("a runtime observer whose start hangs past its deadline and then rejects is closed again, while an in-time rejection is closed once", async () => {
+  const f = await fixture();
+  const stateKey = "__journeyRuntimeObserverLateRejectTest";
+  let rejectStart!: (error: Error) => void;
+  const state = {
+    startGate: new Promise<void>((_resolve, reject) => { rejectStart = reject; }),
+    lateRejectCloses: 0,
+    inTimeRejectCloses: 0
+  };
+  (globalThis as Record<string, unknown>)[stateKey] = state;
+
+  const lateRejectPlugin = join(f.directory, "late-reject-observer.mjs");
+  await writeFile(lateRejectPlugin, `
+export const journeyMeshPlugin = {
+  kind: "runtime-observer",
+  parse() { return {}; },
+  create() {
+    return {
+      async start() { await globalThis.${stateKey}.startGate; },
+      close() { globalThis.${stateKey}.lateRejectCloses++; }
+    };
+  }
+};`);
+
+  const inTimeRejectPlugin = join(f.directory, "intime-reject-observer.mjs");
+  await writeFile(inTimeRejectPlugin, `
+export const journeyMeshPlugin = {
+  kind: "runtime-observer",
+  parse() { return {}; },
+  create() {
+    return {
+      async start() { throw new Error("failed immediately"); },
+      close() { globalThis.${stateKey}.inTimeRejectCloses++; }
+    };
+  }
+};`);
+
+  try {
+    await writeFile(f.path, stringify({
+      ...f.config,
+      runtimeObserverTimeoutMs: 30,
+      runtimeObservers: [
+        { use: lateRejectPlugin },
+        { use: inTimeRejectPlugin },
+        ...f.config.runtimeObservers
+      ]
+    }));
+    const run = await runSuite(f.path);
+    assert.equal(run.ok, true, JSON.stringify(run.errors));
+    assert.equal(state.lateRejectCloses, 1);
+    assert.equal(state.inTimeRejectCloses, 1);
+
+    rejectStart(new Error("late start failure"));
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    assert.equal(state.lateRejectCloses, 2);
+    assert.equal(state.inTimeRejectCloses, 1);
+  } finally {
+    rejectStart(new Error("cleanup"));
+    delete (globalThis as Record<string, unknown>)[stateKey];
+  }
+});

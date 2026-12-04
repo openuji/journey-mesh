@@ -2,8 +2,18 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type {
-  ExecutorDependencies, ExecutorDiscoveryInput, ExecutorPlugin, ServicePlugin, ServiceDependencies, JourneyMeshPlugin, JourneyPluginContext, JourneyPluginKind, PluginOfKind
+import {
+  requireEffectCoverage,
+  type EnvironmentPlugin,
+  type ExecutorDependencies,
+  type ExecutorDiscoveryInput,
+  type ExecutorPlugin,
+  type ServicePlugin,
+  type ServiceDependencies,
+  type JourneyMeshPlugin,
+  type JourneyPluginContext,
+  type JourneyPluginKind,
+  type PluginOfKind
 } from "@openuji/journey-plugin";
 import { configContext } from "./context.js";
 import { interpolate, type Environment } from "../config/load.js";
@@ -81,7 +91,12 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     compatible?.(typed);
     const options = management ? {} : interpolate(component.options, env, `${label}.options`);
     let settings: unknown;
-    try { settings = management ? undefined : immutableSnapshot(await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) }))); }
+    try {
+      settings = management ? undefined : immutableSnapshot(await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) })));
+      if (!management && typed.kind === "environment") {
+        requireEffectCoverage(context.operations, (typed as EnvironmentPlugin).verifiedEffects?.(settings) ?? []);
+      }
+    }
     catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : "invalid options"}`); }
     return Object.freeze({
       plugin: typed,

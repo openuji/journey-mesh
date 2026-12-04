@@ -6,6 +6,17 @@ import { createNextcloudFederatedSharingEnvironment } from "../src/environments/
 import { nextcloudIosClient } from "../src/ios/client.js";
 import { nextcloudWebClient } from "../src/web/client.js";
 import type { JourneyPlanOperation, TransitionPlanOperation } from "@openuji/journey-execution-model";
+import type { ResourceOwner } from "@openuji/journey-runner";
+
+function stubOwner() {
+  const deferred: ((signal?: AbortSignal) => Promise<void> | void)[] = [];
+  const owner: ResourceOwner = {
+    async acquire(_label, allocate) { return await allocate(); },
+    defer(_label, dispose) { deferred.push(dispose); },
+    unconfirmed() {}
+  };
+  return { owner, deferred };
+}
 
 const base = {
   id: "operation",
@@ -96,7 +107,7 @@ test("federated-sharing environment rejects effects it does not own", async () =
   );
 });
 
-test("federated-sharing plugin rejects modeled effects it cannot verify in preflight", async () => {
+test("federated-sharing plugin declares its verified effect IDs for host preflight", async () => {
   const { journeyMeshPlugin } = await import("../src/environments/federated-sharing/plugin.js");
   const options = {
     sharerTouchpoint: { baseURL: "https://alice.example.test" },
@@ -107,12 +118,12 @@ test("federated-sharing plugin rejects modeled effects it cannot verify in prefl
     fixtureFileName: "fixture.pdf",
     effectIds: { shareCreated: "created", shareAccepted: "accepted" }
   };
-  const contextFor = (...ids: string[]) => ({
-    operations: [{ kind: "transition", effects: ids.map((id) => ({ id })) }],
+  const context = {
+    operations: [],
     resolvePath: (path: string) => `/${path}`
-  }) as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
-  assert.throws(() => journeyMeshPlugin.parse(options, contextFor("created", "foreign")), /No verifier for modeled effect foreign/);
-  assert.doesNotThrow(() => journeyMeshPlugin.parse(options, contextFor("created", "accepted")));
+  } as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
+  const settings = await journeyMeshPlugin.parse(options, context);
+  assert.deepEqual([...journeyMeshPlugin.verifiedEffects!(settings)], ["created", "accepted"]);
 });
 
 test("recipient view preconditions are detached and repeated for each profile setup", async (t) => {
@@ -133,7 +144,7 @@ test("recipient view preconditions are detached and repeated for each profile se
     fixturePath: "/fixture.pdf", fixtureFileName: "fixture.pdf", effectIds: { shareCreated: "created", shareAccepted: "accepted" }, recipientViewConfig
   });
   recipientViewConfig.shareoverview.expanded = true;
-  for (let i = 0; i < 2; i++) await assert.rejects(async () => environment.setup!({} as never, {} as never), /Could not prepare recipient view/);
+  for (let i = 0; i < 2; i++) await assert.rejects(async () => environment.setup!({} as never, stubOwner().owner), /Could not prepare recipient view/);
   assert.deepEqual(requests, [{ view: "shareoverview", key: "expanded", value: false }, { view: "shareoverview", key: "expanded", value: false }]);
 });
 
@@ -174,6 +185,52 @@ test("a freshly provisioned server creates its fixture before querying path-spec
     fixturePath: new URL("../../../examples/nextcloud-filesharing/deployment/fixtures/report.pdf", import.meta.url).pathname,
     fixtureFileName: "report.pdf", effectIds: { shareCreated: "created", shareAccepted: "accepted" }
   });
-  await environment.setup!({} as never, {} as never);
+  await environment.setup!({} as never, stubOwner().owner);
   assert.equal(uploaded, true);
+});
+
+test("cancelled Nextcloud setup keeps its aborted signal and cannot resume mutations after deferred cleanup", async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let releaseBlocked!: () => void;
+  const blockedGate = new Promise<void>((done) => { releaseBlocked = done; });
+  let blockedFirstRequest = false;
+  let putCalled = false;
+  globalThis.fetch = (async (input, init) => {
+    const url = new URL(String(input));
+    if (init?.method === "PUT") putCalled = true;
+    if (init?.signal?.aborted) throw init.signal.reason ?? new Error("aborted");
+    if (!blockedFirstRequest && url.pathname.includes("/remote_shares")) {
+      blockedFirstRequest = true;
+      await blockedGate;
+      return Response.json({ ocs: { data: [] } });
+    }
+    if (url.pathname.includes("/remote.php/dav/")) {
+      return new Response(null, { status: 404 });
+    }
+    return Response.json({ ocs: { data: [] } });
+  }) as typeof fetch;
+
+  const environment = createNextcloudFederatedSharingEnvironment({
+    sharerTouchpoint: { baseURL: "https://alice.example.test" },
+    recipientTouchpoint: { baseURL: "https://bob.example.test" },
+    sharerUser: { username: "alice", password: "secret" },
+    recipientUser: { username: "bob", password: "secret" },
+    fixturePath: new URL("../../../examples/nextcloud-filesharing/deployment/fixtures/report.pdf", import.meta.url).pathname,
+    fixtureFileName: "report.pdf",
+    effectIds: { shareCreated: "created", shareAccepted: "accepted" }
+  });
+
+  const controller = new AbortController();
+  const { owner, deferred } = stubOwner();
+  const setupPromise = Promise.resolve(environment.setup!({ signal: controller.signal } as never, owner));
+  await new Promise<void>((done) => setImmediate(done));
+  assert.equal(blockedFirstRequest, true);
+  assert.equal(deferred.length, 1);
+
+  controller.abort(new Error("cancelled"));
+  await deferred[0]!(AbortSignal.timeout(1_000));
+  releaseBlocked();
+  await assert.rejects(setupPromise, /cancelled/);
+  assert.equal(putCalled, false);
 });

@@ -126,27 +126,38 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   separately from observer hooks/outputs (`observerTimeoutMs`), disposal
   (`cleanupTimeoutMs`), runtime observer lifecycle/delivery
   (`runtimeObserverTimeoutMs`), and best-effort progress sinks (which disable on
-  timeout). The functional budget is measured on a monotonic clock, and the
+  timeout). Awaited diagnostic delivery pauses the clock of the work that
+  publishes, either the functional budget or a disposal step's cleanup window.
+  The functional budget is measured on a monotonic clock, and the
   runner rejects any deadline that is not a positive timer interval (at most
   2³¹−1 ms) before execution starts. External cancellation interrupts
   functional work, never disposal or evidence draining.
 - **One resource scope per profile execution**
   ([`resource-scope.ts`](../packages/journey-runner/src/resource-scope.ts)) owns
   its environment fixtures, executor session and routed children, and each
-  browser, page or device session an executor acquires. Disposal is
-  registered before acquisition starts and runs once, in reverse, each step in
-  its own `cleanupTimeoutMs` window; environment teardown runs last. Cancellation
+  browser, page or device session an executor acquires. Environments register
+  their fixtures with the scope. Disposal is
+  registered before acquisition starts and runs once, in reverse, after any body
+  failure (synchronous throws included), each step in
+  its own `cleanupTimeoutMs` window; environment teardown runs last. Ownership
+  passes out of an acquisition scope only when no acquisition is pending and the
+  scope was not cancelled. Cancellation
   abandons setup, startup and operations without terminating them. A disposal
-  failure or timeout, abandoned work, unconfirmed observer session work, or a
-  fixture request that was sent but never bound the captures its cleanup needs
+  failure or timeout, abandoned work, an acquisition that rejects after its wait
+  was abandoned, unconfirmed observer session work, or a
+  sent HTTP fixture whose cleanup cannot yet address it (an HTTP fixture that
+  was sent is compensated whenever its cleanup can address it, otherwise it is
+  unconfirmed until late captures make compensation possible)
   makes resource disposition unknown, which quarantines subsequent profiles and
   tests across the suite; a resource that arrives late is still disposed, but
   late settlement never clears quarantine.
 - **Every modeled effect is verified by the test's environment**, never by
-  observers, and effect checks never mutate the application. A test whose plan
-  declares effects without an environment, or with effects its environment
-  cannot verify, fails preflight; the runner refuses to start a plan whose
-  effects no environment verifies. An effect is never skipped.
+  observers, and effect checks never mutate the application. Environment plugins
+  declare `verifiedEffects`, and the host rejects any plan effect outside that
+  declaration in preflight (omitting `verifiedEffects` fails closed). A test
+  whose plan declares effects without an environment, or with effects its
+  environment cannot verify, fails preflight; the runner refuses to start a plan
+  whose effects no environment verifies. An effect is never skipped.
 - **Services own their effects.** Effects start at `start()`, which returns
   outputs, provenance and a release handle. A resource scope around the whole
   suite owns each handle from the moment its start begins, before outputs are
@@ -155,7 +166,9 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   stops waiting for a start; a start that settles later is still released, and
   one that outlives its window fails the run. `services up` releases only after
   a failed start. A service compensates its own partial acquisition, and
-  automatic release frees only what was acquired, never borrowed resources: an
+  automatic release frees only what was acquired, never borrowed resources: a
+  service claims the resource it provisions before it changes any shared runtime
+  file (for Compose: the Docker engine and project, not the configuration), an
   ownership record is created exclusively, never replaced, and a release that
   finds another acquisition's record fails instead of skipping.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
@@ -166,8 +179,9 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   compensation still pending when diagnostics are written is recorded as
   unconfirmed disposal. They
   cannot change a verdict or hold back execution or disposal longer than the
-  suite's `runtimeObserverTimeoutMs`. Awaited delivery pauses the functional
-  budget for executor, environment and profile publishers. Each subscription
+  suite's `runtimeObserverTimeoutMs`. Awaited delivery pauses the clock of the
+  work that publishes — either the functional budget or a disposal step's
+  cleanup window. Each subscription
   has at most one active callback; concurrent events share that delivery, and
   failures or timeouts disable it. Revocation aborts active delivery and releases
   its publisher without waiting for uncooperative callbacks. Accepted evidence

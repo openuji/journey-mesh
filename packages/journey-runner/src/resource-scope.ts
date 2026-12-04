@@ -1,4 +1,6 @@
+import { createFunctionalBudget } from "./clock.js";
 import { abortable, withDeadline } from "./deadlines.js";
+import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { errorToJourneyRunError, type JourneyRunError } from "./errors.js";
 import type { ResourceDisposition } from "./results/contracts.js";
 import { releasedResources, unknownResources } from "./results/resource-disposition.js";
@@ -32,6 +34,8 @@ export type ResourceScopeOptions = Readonly<{
   cleanupTimeoutMs?: number;
   /** Runs the scope's disposal, for example outside a functional budget. */
   runCleanup?: <T>(cleanup: () => Promise<T>) => Promise<T>;
+  /** Pauses a disposal step's window while awaited diagnostics are delivered. */
+  diagnosticDelivery?: JourneyDiagnosticDelivery;
 }>;
 
 export type ResourceScopeSettlement<T> = Readonly<{
@@ -52,7 +56,7 @@ export async function withResourceScope<T>(
   body: (scope: ResourceScope) => Promise<T>
 ): Promise<ResourceScopeSettlement<T>> {
   const scope = openScope(options);
-  const result = await body(scope.owner).then((value) => ({ value }), (error: unknown) => ({ error }));
+  const result = await settle(() => body(scope.owner));
   const cleanupErrors = await closeScope(scope, options);
   if ("error" in result) throw withCleanupErrors(result.error, cleanupErrors);
   return Object.freeze({ value: result.value, cleanupErrors: Object.freeze(cleanupErrors), disposition: scope.disposition(cleanupErrors) });
@@ -69,24 +73,43 @@ export async function withAcquisitionScope<T>(
   body: (owner: ResourceOwner) => Promise<T>
 ): Promise<T> {
   const scope = openScope(options);
-  const result = await body(scope.owner).then((value) => ({ value }), (error: unknown) => ({ error }));
-  if (!("error" in result)) {
+  const result = await settle(async () => {
+    const value = await body(scope.owner);
     scope.handOver();
-    return result.value;
-  }
+    return value;
+  });
+  if (!("error" in result)) return result.value;
   throw withCleanupErrors(result.error, await closeScope(scope, options));
 }
 
 type OpenScope = ReturnType<typeof openScope>;
+type DisposalStep = Readonly<{ label: string; dispose: Dispose }>;
+
+function settle<T>(work: () => Promise<T> | T): Promise<{ value: T } | { error: unknown }> {
+  return Promise.resolve().then(work).then((value) => ({ value }), (error: unknown) => ({ error }));
+}
 
 function closeScope(scope: OpenScope, options: ResourceScopeOptions): Promise<JourneyRunError[]> {
   const runCleanup = options.runCleanup ?? ((cleanup) => cleanup());
   return runCleanup(scope.close);
 }
 
+async function disposeWithin(step: DisposalStep, options: ResourceScopeOptions): Promise<void> {
+  const window = createFunctionalBudget({ timeoutMs: options.cleanupTimeoutMs, label: step.label });
+  const run = () => abortable(() => step.dispose(window.signal), window.signal);
+  try {
+    await (options.diagnosticDelivery
+      ? options.diagnosticDelivery.pausing(window.withoutBudget, run)
+      : run());
+  } finally {
+    window.stop();
+  }
+}
+
 function openScope(options: ResourceScopeOptions) {
   const { signal, cleanupTimeoutMs } = options;
-  const disposals: { label: string; dispose: Dispose }[] = [];
+  const disposals: DisposalStep[] = [];
+  const pending = new Set<{ label: string }>();
   const abandoned = new Set<string>();
   const uncertain: JourneyRunError[] = [];
   let closing = false;
@@ -98,9 +121,31 @@ function openScope(options: ResourceScopeOptions) {
   const owner: ResourceScope = Object.freeze({
     async acquire<R>(label: string, allocate: () => Promise<R> | R, dispose: (resource: R) => Promise<void> | void): Promise<R> {
       assertOpen(label);
+      const entry = { label };
+      pending.add(entry);
+      let settled = false;
+      let abandonedWait = false;
       const allocation = Promise.resolve().then(allocate);
-      disposals.push({ label, dispose: () => allocation.then(dispose, () => {}) });
-      return abortable(() => allocation, signal);
+      const finish = () => {
+        settled = true;
+        pending.delete(entry);
+      };
+      allocation.then(finish, finish);
+      disposals.push({
+        label,
+        dispose: () => allocation.then(dispose, (error: unknown) => {
+          if (!abandonedWait) return;
+          const cause = errorToJourneyRunError(error);
+          uncertain.push(Object.freeze({
+            name: "LateAcquisitionError",
+            message: `${label} rejected after cancellation abandoned its wait: ${cause.message}`
+          }));
+        })
+      });
+      return abortable(() => allocation, signal).catch((error: unknown) => {
+        if (!settled) abandonedWait = true;
+        throw error;
+      });
     },
     defer(label: string, dispose: Dispose) {
       if (!closing) { disposals.push({ label, dispose }); return; }
@@ -128,13 +173,18 @@ function openScope(options: ResourceScopeOptions) {
     async close(): Promise<JourneyRunError[]> {
       closing = true;
       const errors: JourneyRunError[] = [];
-      for (const { label, dispose } of [...disposals].reverse()) {
-        try { await withDeadline(dispose, { label, timeoutMs: cleanupTimeoutMs }); }
+      for (const step of [...disposals].reverse()) {
+        try { await disposeWithin(step, options); }
         catch (error) { errors.push(Object.freeze(errorToJourneyRunError(error))); }
       }
       return errors;
     },
     handOver(): void {
+      if (pending.size) {
+        const labels = [...pending].map((entry) => entry.label).join(", ");
+        throw new Error(`Ownership cannot pass while acquisitions are pending: ${labels}`);
+      }
+      signal?.throwIfAborted();
       closing = true;
       disposals.length = 0;
     },

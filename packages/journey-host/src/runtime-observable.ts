@@ -117,10 +117,10 @@ export function createRuntimeObservable(maxDeliveryMs: number): RuntimeObservabl
   return Object.freeze({
     source,
     scopedSource() { return scopedSource(source); },
-    async duringExecution<T>(withoutBudget: FunctionalBudget["withoutBudget"], execute: () => Promise<T>): Promise<T> {
+    async pausing<T>(pause: FunctionalBudget["withoutBudget"], work: () => Promise<T>): Promise<T> {
       const previous = outsideBudget;
-      outsideBudget = withoutBudget;
-      try { return await execute(); }
+      outsideBudget = pause;
+      try { return await work(); }
       finally { outsideBudget = previous; }
     },
     publisher(name: string): ObservationPublisher {

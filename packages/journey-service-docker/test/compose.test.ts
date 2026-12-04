@@ -10,8 +10,9 @@ import { composeLifecycle, composeProgress, type ComposeLifecycleObservation, ty
 /** A vendor-neutral stack: what a second vendor (say, Moodle) would hand to the lifecycle. */
 async function fixture(respond: (args: readonly string[]) => string | undefined = () => undefined) {
   const directory = await mkdtemp(join(tmpdir(), "compose-stack-"));
+  const claimsDirectory = join(directory, "claims");
   const stack: ComposeStackOptions = { label: "Moodle", project: "moodle-stack", composeFiles: ["/compose.yaml"], directory, environment: { ADMIN_PASSWORD: "it's $ecret #1" },
-    envFileVariable: "MOODLE_STACK_ENV_FILE", services: ["moodle"], ownershipFile: join(directory, "ownership.json") };
+    envFileVariable: "MOODLE_STACK_ENV_FILE", services: ["moodle"], ownershipFile: join(directory, "ownership.json"), claimsDirectory };
   const calls: string[][] = [];
   const phases: string[] = [];
   let up = false;
@@ -19,6 +20,7 @@ async function fixture(respond: (args: readonly string[]) => string | undefined 
     calls.push([command, ...args]);
     const answer = respond(args);
     if (answer !== undefined) return answer;
+    if (args[0] === "info") return "engine-test-id";
     if (args.includes("up")) up = true;
     return args.includes("ps") && up ? "container-1" : "";
   };
@@ -72,25 +74,105 @@ test("an explicit release leaves a project alone once it no longer holds only th
   await assert.rejects(readFile(stack.ownershipFile, "utf8"), { code: "ENOENT" });
 });
 
-test("of two acquisitions of one project that both find it empty, exactly one owns and starts it", async () => {
+test("of two acquisitions of one project that race to claim it, exactly one owns and starts it", async () => {
   const { stack, calls, execute, observations } = await fixture();
-  let checked = 0;
-  let bothChecked!: () => void;
-  const checks = new Promise<void>((done) => { bothChecked = done; });
-  // Both acquisitions pass the empty-project checks before either claims ownership.
+  let seenInfo = 0;
+  let bothReady!: () => void;
+  const barrier = new Promise<void>((done) => { bothReady = done; });
   const racing: ComposeExecutor = async (command, args, context) => {
-    if (!args.includes("volume")) return execute(command, args, context);
-    if (++checked === 2) bothChecked();
-    await checks;
-    return "";
+    if (args[0] === "info") {
+      if (++seenInfo === 2) bothReady();
+      await barrier;
+      return "engine-test-id";
+    }
+    return execute(command, args, context);
   };
   const start = () => startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute: racing });
   const outcomes = await Promise.allSettled([start(), start()]);
   assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
-  assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message,
-    /^Compose project moodle-stack is already owned by another acquisition/);
+  const rejected = outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult;
+  assert.match(rejected.reason.message, /^Compose project moodle-stack is already claimed by another acquisition/);
+  assert.match(rejected.reason.message, new RegExp(stack.claimsDirectory!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
   assert.equal(calls.filter((call) => call.includes("up")).length, 1);
   assert.ok(!calls.some((call) => call.includes("down")));
+});
+
+test("a losing Docker acquisition rejects at the claim and cannot overwrite stack.env", async () => {
+  const { stack, execute, observations } = await fixture();
+  let inPrepare!: () => void;
+  const enteredPrepare = new Promise<void>((done) => { inPrepare = done; });
+  let releasePrepare!: () => void;
+  const prepareGate = new Promise<void>((done) => { releasePrepare = done; });
+
+  const winner = startComposeStack(
+    { ...stack, environment: { WINNER: "yes" } },
+    {
+      async prepare() {
+        inPrepare();
+        await prepareGate;
+        return { PREPARED: "winner" };
+      },
+      bootstrap: async () => ({ outputs: {} })
+    },
+    { observations },
+    { execute }
+  );
+  await enteredPrepare;
+
+  let loserPrepared = false;
+  await assert.rejects(
+    startComposeStack(
+      { ...stack, environment: { WINNER: "overwritten-by-loser" } },
+      {
+        async prepare() { loserPrepared = true; },
+        bootstrap: async () => ({ outputs: {} })
+      },
+      { observations },
+      { execute }
+    ),
+    (error: unknown) => error instanceof Error
+      && /Compose project moodle-stack is already claimed/.test(error.message)
+      && error.message.includes(stack.ownershipFile)
+      && error.message.includes(stack.claimsDirectory!)
+  );
+  assert.equal(loserPrepared, false);
+
+  releasePrepare();
+  const lease = await winner;
+  assert.equal(await readFile(join(stack.directory, "stack.env"), "utf8"), "WINNER='yes'\nPREPARED='winner'\n");
+  await lease.release();
+});
+
+test("two configs with different ownership files cannot both own one Compose project on the same engine", async () => {
+  const { stack, calls, execute, observations } = await fixture();
+  const otherDir = await mkdtemp(join(tmpdir(), "compose-other-config-"));
+  const secondStack: ComposeStackOptions = {
+    ...stack,
+    directory: otherDir,
+    ownershipFile: join(otherDir, "other-ownership.json")
+  };
+  let seenInfo = 0;
+  let bothReady!: () => void;
+  const barrier = new Promise<void>((done) => { bothReady = done; });
+  const racing: ComposeExecutor = async (command, args, context) => {
+    if (args[0] === "info") {
+      if (++seenInfo === 2) bothReady();
+      await barrier;
+      return "shared-engine-id";
+    }
+    return execute(command, args, context);
+  };
+
+  const outcomes = await Promise.allSettled([
+    startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute: racing }),
+    startComposeStack(secondStack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute: racing })
+  ]);
+  assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(calls.filter((call) => call.includes("up")).length, 1);
+  assert.ok(!calls.some((call) => call.includes("down")));
+
+  const winner = (outcomes.find((outcome) => outcome.status === "fulfilled") as PromiseFulfilledResult<Awaited<ReturnType<typeof startComposeStack>>>).value;
+  await winner.release();
 });
 
 test("a release whose ownership record now names another acquisition fails and removes nothing", async () => {

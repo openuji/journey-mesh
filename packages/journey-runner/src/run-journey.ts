@@ -92,6 +92,7 @@ type ProfileExecutionInput = Readonly<{
   environment?: JourneyEnvironment;
   observerDispatcher: JourneyObserverDispatcher;
   progress: JourneyProgressDispatcher;
+  diagnosticDelivery?: JourneyDiagnosticDelivery;
   cleanupTimeoutMs: number;
   /** Runs cleanup outside the functional budget. */
   withoutBudget: FunctionalBudget["withoutBudget"];
@@ -106,7 +107,7 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   const execute = () => runJourneyInBudget(options, budget);
   try {
     return await (options.diagnosticDelivery
-      ? options.diagnosticDelivery.duringExecution(budget.withoutBudget, execute) : execute());
+      ? options.diagnosticDelivery.pausing(budget.withoutBudget, execute) : execute());
   } finally { budget.stop(); }
 }
 
@@ -166,6 +167,7 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
       environment: options.environment,
       observerDispatcher,
       progress,
+      diagnosticDelivery: options.diagnosticDelivery,
       cleanupTimeoutMs,
       withoutBudget: budget.withoutBudget
     }));
@@ -295,7 +297,7 @@ async function executeWithResources(
   const { context, environment } = input;
   let executionFailed = false;
   const { value: batch, cleanupErrors, disposition } = await withResourceScope({
-    signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget
+    signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget, diagnosticDelivery: input.diagnosticDelivery
   }, async (resources) => {
     resources.defer("Environment teardown", () => environment?.teardown?.({ context, executionFailed }));
     const result = await attemptBatch(() => executeSession(input, resources, executors));
@@ -386,6 +388,7 @@ async function executeOperation(
     await session.assertState(operation);
   } else if (operation.kind === "transition") {
     const decision = await selectInputModality(operation, input.context);
+    input.context.signal?.throwIfAborted();
     await session.performTransition(operation, decision);
     input.context.signal?.throwIfAborted();
     await verifyEffects(input, operation, decision);

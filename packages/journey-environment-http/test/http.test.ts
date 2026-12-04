@@ -86,10 +86,84 @@ for (const [name, response] of [
     });
     assert.deepEqual(methods, ["POST"]);
     assert.deepEqual(settlement.disposition, { kind: "unknown", errors: [{
-      name: "UnconfirmedFixtureError", message: "HTTP fixture create may exist, but its cleanup has no captures to address it"
+      name: "UnconfirmedFixtureError", message: "HTTP fixture create may exist, but its cleanup needs captures: id"
     }] });
   });
 }
+
+test("fixed-path cleanup runs even when the setup response fails status or JSON decoding", async () => {
+  for (const response of [() => new Response("{not json", { status: 201 }), () => new Response("{}", { status: 500 })]) {
+    const methods: string[] = [];
+    const create: RequestStep = {
+      id: "create-fixed", client: "api", method: "POST", path: "/fixed", status: [201],
+      capture: { unused: "/id" },
+      cleanup: [{ id: "delete-fixed", client: "api", method: "DELETE", path: "/fixed", status: [204] }]
+    };
+    const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
+      async (_url, init) => {
+        methods.push(init?.method ?? "GET");
+        return init?.method === "POST" ? response() : new Response(null, { status: 204 });
+      });
+    const settlement = await withResourceScope({}, async (resources) => {
+      await assert.rejects(async () => env.setup!(context("fixed"), resources), /setup step create-fixed failed/);
+    });
+    assert.deepEqual(methods, ["POST", "DELETE"]);
+    assert.deepEqual(settlement.disposition, { kind: "released" });
+  }
+});
+
+test("partial captures that satisfy cleanup still compensate even when another capture is missing", async () => {
+  const calls: string[] = [];
+  const create: RequestStep = {
+    id: "create-partial", client: "api", method: "POST", path: "/objects", status: [201],
+    capture: { id: "/id", extra: "/missing" },
+    cleanup: [{ id: "delete-partial", client: "api", method: "DELETE", path: "/objects/{{id}}", status: [204] }]
+  };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
+    async (url, init) => {
+      calls.push(`${init?.method ?? "GET"} ${new URL(String(url)).pathname}`);
+      return init?.method === "POST" ? Response.json({ id: 77 }, { status: 201 }) : new Response(null, { status: 204 });
+    });
+  const settlement = await withResourceScope({}, async (resources) => {
+    await assert.rejects(async () => env.setup!(context("partial"), resources), /setup step create-partial failed/);
+  });
+  assert.deepEqual(calls, ["POST /objects", "DELETE /objects/77"]);
+  assert.deepEqual(settlement.disposition, { kind: "released" });
+});
+
+test("late HTTP captures after cancellation and scope close trigger compensation while keeping disposition unknown", async () => {
+  const calls: string[] = [];
+  let resolvePost!: (response: Response) => void;
+  const create: RequestStep = {
+    id: "create-late", client: "api", method: "POST", path: "/objects", status: [201],
+    capture: { id: "/id" },
+    cleanup: [{ id: "delete-late", client: "api", method: "DELETE", path: "/objects/{{id}}", status: [204] }]
+  };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 1_000 }, undefined,
+    async (url, init) => {
+      calls.push(`${init?.method ?? "GET"} ${new URL(String(url)).pathname}`);
+      if (init?.method === "POST") {
+        // Ignore init.signal so the response arrives after cancellation and scope close.
+        return new Promise<Response>((resolve) => { resolvePost = resolve; });
+      }
+      return new Response(null, { status: 204 });
+    });
+  const controller = new AbortController();
+  const execution = { ...context("late"), signal: controller.signal };
+  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (resources) => {
+    const running = resources.run("setup", () => env.setup!(execution, resources));
+    await new Promise<void>((done) => setImmediate(done));
+    controller.abort(new Error("cancelled"));
+    await assert.rejects(running, /cancelled/);
+  });
+  assert.equal(settlement.disposition.kind, "unknown");
+  assert.deepEqual(calls, ["POST /objects"]);
+
+  resolvePost(Response.json({ id: 99 }, { status: 201 }));
+  await new Promise<void>((done) => setTimeout(done, 20));
+  assert.deepEqual(calls, ["POST /objects", "DELETE /objects/99"]);
+  assert.equal(settlement.disposition.kind, "unknown");
+});
 
 test("a fixture that fails before its request is sent owns nothing", async () => {
   const create: RequestStep = { id: "create", client: "api", method: "POST", path: "/{{missing}}", status: [201],
@@ -173,12 +247,12 @@ test("empty effect checks fail preflight through both the plugin and direct API"
   assert.throws(() => httpEnvironment(options), /changed.*at least one/);
 });
 
-test("parse rejects modeled effects without checks and checks for effects the plan does not declare", () => {
+test("parse rejects checks for undeclared effects and verifiedEffects reports the configured effect IDs", () => {
   const options = { clients: { api: { baseURL: "http://example.test" } }, effects: { changed: [{ id: "read-state", client: "api", method: "GET", path: "/state" }] } };
   const contextFor = (...ids: string[]) => ({ operations: [{ kind: "transition", effects: ids.map((id) => ({ id })) }] }) as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
-  assert.throws(() => journeyMeshPlugin.parse(options, contextFor("changed", "deleted")), /No verifier for modeled effect deleted/);
   assert.throws(() => journeyMeshPlugin.parse(options, contextFor()), /Unknown HTTP effect changed/);
-  assert.doesNotThrow(() => journeyMeshPlugin.parse(options, contextFor("changed")));
+  const settings = journeyMeshPlugin.parse(options, contextFor("changed")) as HttpOptions;
+  assert.deepEqual([...journeyMeshPlugin.verifiedEffects!(settings)], ["changed"]);
 });
 
 test("the environment no longer takes a cleanup timeout of its own; the run's cleanup window bounds fixture cleanup", () => {

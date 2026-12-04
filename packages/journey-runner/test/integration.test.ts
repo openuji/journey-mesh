@@ -489,3 +489,35 @@ test("cancellation abandons an environment setup that ignores it: teardown still
   const later = result.executions[1]!.outcome;
   assert.equal(later.kind === "failed" ? later.error.name : later.kind, "CleanupQuarantineError");
 });
+
+test("aborting during selectInputModality prevents performTransition from running", async () => {
+  const controller = new AbortController();
+  let performCalls = 0;
+  const result = await runJourney({
+    plan: plan(transition),
+    signal: controller.signal,
+    profiles: [{
+      id: "default",
+      selectInputModality() {
+        controller.abort(new Error("cancelled during modality selection"));
+        return { profileId: "default", inputModalityProfile: modalityProfile, modality };
+      }
+    }],
+    environment: { verifyEffect() {} },
+    executor: {
+      name: "guarded",
+      createSession() {
+        return {
+          start() {},
+          openEntry() {},
+          assertState() {},
+          performTransition() { performCalls++; },
+          recordControlFlow() {}
+        };
+      }
+    }
+  });
+  assert.equal(performCalls, 0);
+  assert.equal(result.ok, false);
+  assert.equal(result.executions[0]?.outcome.kind, "failed");
+});

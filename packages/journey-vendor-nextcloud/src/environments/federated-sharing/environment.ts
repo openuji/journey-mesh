@@ -47,72 +47,80 @@ export function createNextcloudFederatedSharingEnvironment(
   if (options.timeoutMs !== undefined && (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0)) {
     throw new Error("timeoutMs must be a positive number");
   }
-  const sharerTouchpoint = { ...options.sharerTouchpoint };
-  const recipientTouchpoint = { ...options.recipientTouchpoint };
+  const sharerBase = Object.freeze({ baseURL: options.sharerTouchpoint.baseURL });
+  const recipientBase = Object.freeze({ baseURL: options.recipientTouchpoint.baseURL });
   const { sharerUser, recipientUser, fixtureFileName } = options;
   const timeoutMs = options.timeoutMs ?? 30_000;
   const fixtureFilePath = `/${fixtureFileName}`;
   const fixtureUrl = options.fixturePath;
   const recipientViewConfig = structuredClone(options.recipientViewConfig ?? {});
-  const effectChecks: Readonly<Record<string, () => Promise<void>>> = Object.freeze({
+  type ScopedTouchpoints = Readonly<{
+    sharer: Readonly<NextcloudTouchpointConfig>;
+    recipient: Readonly<NextcloudTouchpointConfig>;
+  }>;
+  const at = (signal?: AbortSignal): ScopedTouchpoints => Object.freeze({
+    sharer: Object.freeze({ ...sharerBase, signal }),
+    recipient: Object.freeze({ ...recipientBase, signal })
+  });
+  const effectChecks: Readonly<Record<string, (touchpoints: ScopedTouchpoints) => Promise<void>>> = Object.freeze({
     [options.effectIds.shareCreated]: expectOutgoingFederatedShareExists,
     [options.effectIds.shareAccepted]: expectAcceptedFederatedShareHasMountedFile
   });
 
   const environment: JourneyEnvironment = {
-    setup: async (context) => {
-      sharerTouchpoint.signal = recipientTouchpoint.signal = context.signal;
+    setup: async (context, resources) => {
+      if (!options.preserveFixtures) {
+        resources.defer("Nextcloud federated-share fixture cleanup", (signal) =>
+          removeFixtureShares(at(signal ?? AbortSignal.timeout(timeoutMs))));
+      }
+      const touchpoints = at(context.signal);
       for (const [view, settings] of Object.entries(recipientViewConfig)) {
         for (const [key, value] of Object.entries(settings)) {
-          const response = await nextcloudFetch(recipientTouchpoint, recipientUser,
-            new URL("/apps/files/api/v1/views", recipientTouchpoint.baseURL), {
+          const response = await nextcloudFetch(touchpoints.recipient, recipientUser,
+            new URL("/apps/files/api/v1/views", touchpoints.recipient.baseURL), {
               method: "PUT", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ view, key, value })
             });
           if (!response.ok) throw new Error(`Could not prepare recipient view ${view}: ${response.status}`);
         }
       }
-      await ensureFederatedShareFixtureIsClean();
+      await ensureFederatedShareFixtureIsClean(touchpoints);
     },
     verifyEffect: ({ effect, context }) => {
-      sharerTouchpoint.signal = recipientTouchpoint.signal = context.signal;
       const verify = effectChecks[effect.id];
       if (!verify) throw new Error(`No Nextcloud effect verifier for ${effect.id}`);
-      return verify();
-    },
-    teardown: async () => {
-      if (options.preserveFixtures) return;
-      sharerTouchpoint.signal = recipientTouchpoint.signal = AbortSignal.timeout(timeoutMs);
-      let failures: readonly unknown[] = Object.freeze([]);
-      for (const cleanup of [
-        () => deleteIncomingRemoteShares(recipientTouchpoint, recipientUser),
-        () => deleteFileIfExists(recipientTouchpoint, recipientUser, fixtureFileName),
-        () => deleteOutgoingSharesForPath(sharerTouchpoint, sharerUser, fixtureFilePath)
-      ]) { try { await cleanup(); } catch (error) { failures = Object.freeze([...failures, error]); } }
-      if (failures.length) throw new AggregateError(failures, `Nextcloud fixture cleanup failed: ${failures.map((error) => error instanceof Error ? error.message : String(error)).join("; ")}`);
+      return verify(at(context.signal));
     }
   };
 
+  async function removeFixtureShares(touchpoints: ScopedTouchpoints): Promise<void> {
+    let failures: readonly unknown[] = Object.freeze([]);
+    for (const cleanup of [
+      () => deleteIncomingRemoteShares(touchpoints.recipient, recipientUser),
+      () => deleteFileIfExists(touchpoints.recipient, recipientUser, fixtureFileName),
+      () => deleteOutgoingSharesForPath(touchpoints.sharer, sharerUser, fixtureFilePath)
+    ]) { try { await cleanup(); } catch (error) { failures = Object.freeze([...failures, error]); } }
+    if (failures.length) throw new AggregateError(failures, `Nextcloud fixture cleanup failed: ${failures.map((error) => error instanceof Error ? error.message : String(error)).join("; ")}`);
+  }
 
-
-  async function ensureFederatedShareFixtureIsClean(): Promise<void> {
-    await deleteIncomingRemoteShares(recipientTouchpoint, recipientUser);
-    await deleteFileIfExists(recipientTouchpoint, recipientUser, fixtureFileName);
-    await deleteOutgoingSharesForPath(sharerTouchpoint, sharerUser, fixtureFilePath);
+  async function ensureFederatedShareFixtureIsClean(touchpoints: ScopedTouchpoints): Promise<void> {
+    await deleteIncomingRemoteShares(touchpoints.recipient, recipientUser);
+    await deleteFileIfExists(touchpoints.recipient, recipientUser, fixtureFileName);
+    await deleteOutgoingSharesForPath(touchpoints.sharer, sharerUser, fixtureFilePath);
     await ensureFileExists(
-      sharerTouchpoint,
+      touchpoints.sharer,
       sharerUser,
       fixtureFileName,
       await readFile(fixtureUrl)
     );
-    await expectFederatedShareFixtureIsClean();
+    await expectFederatedShareFixtureIsClean(touchpoints);
   }
 
-  async function expectOutgoingFederatedShareExists(): Promise<void> {
+  async function expectOutgoingFederatedShareExists(touchpoints: ScopedTouchpoints): Promise<void> {
     await pollUntil(
       async () => {
         const shares = await listOcsShares(
-          sharerTouchpoint,
+          touchpoints.sharer,
           sharerUser,
           "/apps/files_sharing/api/v1/shares",
           { path: fixtureFilePath }
@@ -123,17 +131,17 @@ export function createNextcloudFederatedSharingEnvironment(
       },
       {
         message: "Outgoing federated share should exist",
-        signal: sharerTouchpoint.signal,
+        signal: touchpoints.sharer.signal,
         timeoutMs
       }
     );
   }
 
-  async function expectAcceptedFederatedShareHasMountedFile(): Promise<void> {
+  async function expectAcceptedFederatedShareHasMountedFile(touchpoints: ScopedTouchpoints): Promise<void> {
     await pollUntil(
       async () => {
         const shares = await listOcsShares(
-          recipientTouchpoint,
+          touchpoints.recipient,
           recipientUser,
           "/apps/files_sharing/api/v1/remote_shares"
         ).catch((error) => `remote-shares:${String(error)}`);
@@ -147,16 +155,16 @@ export function createNextcloudFederatedSharingEnvironment(
         if (share.permissions == null) return "remote-share:permissions-missing";
 
         const response = await nextcloudFetch(
-          recipientTouchpoint,
+          touchpoints.recipient,
           recipientUser,
-          davFileUrl(recipientTouchpoint, recipientUser, fixtureFileName),
+          davFileUrl(touchpoints.recipient, recipientUser, fixtureFileName),
           { method: "HEAD" }
         );
         return response.ok ? "ok" : `webdav:${response.status}`;
       },
       {
         message: `Accepted remote share should be mounted as ${fixtureFileName}`,
-        signal: recipientTouchpoint.signal,
+        signal: touchpoints.recipient.signal,
         timeoutMs
       }
     );
@@ -214,11 +222,11 @@ export function createNextcloudFederatedSharingEnvironment(
   }
 
 
-  async function expectFederatedShareFixtureIsClean(): Promise<void> {
+  async function expectFederatedShareFixtureIsClean(touchpoints: ScopedTouchpoints): Promise<void> {
     await pollUntil(
       async () => {
         const sharerShares = await listOcsShares(
-          sharerTouchpoint,
+          touchpoints.sharer,
           sharerUser,
           "/apps/files_sharing/api/v1/shares",
           { path: fixtureFilePath }
@@ -226,14 +234,14 @@ export function createNextcloudFederatedSharingEnvironment(
         if (sharerShares.length > 0) return `sharer-outgoing:${sharerShares.length}`;
 
         const recipientShares = await listOcsShares(
-          recipientTouchpoint,
+          touchpoints.recipient,
           recipientUser,
           "/apps/files_sharing/api/v1/remote_shares"
         );
         if (recipientShares.some(isFixtureShare(fixtureFileName))) return "recipient-remote-share:present";
 
         const pendingRecipientShares = await listOcsShares(
-          recipientTouchpoint,
+          touchpoints.recipient,
           recipientUser,
           "/apps/files_sharing/api/v1/remote_shares/pending"
         );
@@ -242,25 +250,25 @@ export function createNextcloudFederatedSharingEnvironment(
         }
 
         const recipientFile = await nextcloudFetch(
-          recipientTouchpoint,
+          touchpoints.recipient,
           recipientUser,
-          davFileUrl(recipientTouchpoint, recipientUser, fixtureFileName),
+          davFileUrl(touchpoints.recipient, recipientUser, fixtureFileName),
           { method: "HEAD" }
         );
         if (recipientFile.ok) return "recipient-file:present";
         if (recipientFile.status !== 404) return `recipient-file:${recipientFile.status}`;
 
         const sharerFile = await nextcloudFetch(
-          sharerTouchpoint,
+          touchpoints.sharer,
           sharerUser,
-          davFileUrl(sharerTouchpoint, sharerUser, fixtureFileName),
+          davFileUrl(touchpoints.sharer, sharerUser, fixtureFileName),
           { method: "HEAD" }
         );
         return sharerFile.ok ? "ok" : `sharer-file:${sharerFile.status}`;
       },
       {
         message: "Federated share fixture should be clean before the journey",
-        signal: sharerTouchpoint.signal,
+        signal: touchpoints.sharer.signal,
         timeoutMs
       }
     );

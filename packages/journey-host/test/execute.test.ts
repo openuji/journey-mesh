@@ -223,6 +223,26 @@ test("a quarantined observer's output is read only after its abandoned invocatio
   assert.match(errors[0]!.message, /Observer\[1\] output \(awaiting its abandoned invocation\) exceeded its 40ms timeout/);
 });
 
+test("a quarantined observer's output() is never called if its abandoned invocation settles after the output deadline", async () => {
+  const quarantine = createObserverQuarantine();
+  let outputCalls = 0;
+  let settleAbandoned!: () => void;
+  const stuck: JourneyObserverComponent = {
+    observer: { name: "late-settling" },
+    output: () => { outputCalls++; return valid("late-settling") as JourneyObserverOutput; }
+  };
+  quarantine.add(stuck.observer, new Promise<void>((resolve) => { settleAbandoned = resolve; }));
+
+  const { outputs, errors } = await collectObserverOutputs([stuck], result, { timeoutMs: 25, quarantine });
+  assert.deepEqual(outputs, []);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!.message, /Observer\[0\] output \(awaiting its abandoned invocation\) exceeded its 25ms timeout/);
+
+  settleAbandoned();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(outputCalls, 0);
+});
+
 test("an executor observer that times out in one profile is not invoked by the next, and its output waits for the late call", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "journey-observer-quarantine-"));
   const stateKey = "__journeyObserverQuarantineTest";

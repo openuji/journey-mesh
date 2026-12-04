@@ -4,8 +4,7 @@ import {
   knownOptions,
   optionsObject,
   positiveNumber,
-  requiredString,
-  requireEffectCoverage
+  requiredString
 } from "@openuji/journey-plugin";
 
 import {
@@ -78,9 +77,9 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
       "timeoutMs"
     ]);
     const settings = environmentOptions(options, (path) => context.resolvePath(path));
-    requireEffectCoverage(context.operations, Object.values(settings.effectIds));
     createNextcloudFederatedSharingEnvironment(settings);
     return settings;
   },
+  verifiedEffects: (settings) => Object.values(settings.effectIds),
   create(settings) { return createNextcloudFederatedSharingEnvironment(settings); }
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { withAcquisitionScope, withResourceScope, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "../src/index.js";
+import { withAcquisitionScope, withResourceScope, type JourneyDiagnosticDelivery, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "../src/index.js";
 
 const abortListeners = (signal: AbortSignal) => getEventListeners(signal, "abort").length;
 const messages = (settlement: ResourceScopeSettlement<unknown>) =>
@@ -160,4 +160,84 @@ test("a cancelled acquisition scope still disposes a start that settles within i
     return pending;
   }), /cancelled/);
   assert.deepEqual(disposed, ["slow"]);
+});
+
+test("synchronous body throws still dispose in both resource and acquisition scopes", async () => {
+  const disposed: string[] = [];
+  await assert.rejects(withResourceScope({}, ((scope) => {
+    scope.defer("resource", () => { disposed.push("resource"); });
+    throw new Error("sync resource throw");
+  }) as (scope: ResourceScope) => Promise<void>), /sync resource throw/);
+
+  await assert.rejects(withAcquisitionScope({}, ((owner) => {
+    owner.defer("acquisition", () => { disposed.push("acquisition"); });
+    throw new Error("sync acquisition throw");
+  }) as (owner: ResourceOwner) => Promise<void>), /sync acquisition throw/);
+
+  assert.deepEqual(disposed, ["resource", "acquisition"]);
+});
+
+test("handover refuses pending acquisitions and cancellation, disposing acquired resources", async () => {
+  const disposed: string[] = [];
+  let deliver!: (resource: string) => void;
+  await assert.rejects(withAcquisitionScope({ cleanupTimeoutMs: 25 }, async (owner) => {
+    await owner.acquire("ready", () => "ready", (resource) => { disposed.push(resource); });
+    void owner.acquire("pending", () => new Promise<string>((done) => { deliver = done; }), (resource) => { disposed.push(resource); });
+    return "early";
+  }), /Ownership cannot pass while acquisitions are pending: pending/);
+  assert.deepEqual(disposed, ["ready"]);
+  deliver("late-pending");
+  await new Promise<void>((done) => setImmediate(done));
+  assert.deepEqual(disposed, ["ready", "late-pending"]);
+
+  const controller = new AbortController();
+  const cancelledDisposed: string[] = [];
+  await assert.rejects(withAcquisitionScope({ signal: controller.signal }, async (owner) => {
+    await owner.acquire("acquired", () => "acquired", (resource) => { cancelledDisposed.push(resource); });
+    controller.abort(new Error("cancelled before handover"));
+    return "ignored";
+  }), /cancelled before handover/);
+  assert.deepEqual(cancelledDisposed, ["acquired"]);
+});
+
+test("an acquisition that rejects after cancellation abandoned its wait leaves disposition unknown", async () => {
+  const controller = new AbortController();
+  let fail!: (error: Error) => void;
+  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (scope) => {
+    const pending = scope.acquire("service", () => new Promise<string>((_done, reject) => { fail = reject; }), () => {});
+    controller.abort(new Error("cancelled"));
+    await assert.rejects(pending, /cancelled/);
+    setTimeout(() => fail(new Error("remote start broke")), 10);
+  });
+  assert.equal(settlement.cleanupErrors.length, 0);
+  assert.equal(settlement.disposition.kind, "unknown");
+  assert.equal(settlement.disposition.errors[0]?.name, "LateAcquisitionError");
+  assert.match(settlement.disposition.errors[0]?.message ?? "", /remote start broke/);
+
+  const awaited = await withResourceScope({}, async (scope) => {
+    await assert.rejects(scope.acquire("awaited", () => Promise.reject(new Error("expected failure")), () => {}), /expected failure/);
+  });
+  assert.deepEqual(awaited.disposition, { kind: "released" });
+});
+
+test("diagnostic delivery during a disposal step pauses that step's cleanup window", async () => {
+  let pause: (<T>(work: () => Promise<T> | T) => Promise<T>) = async (work) => work();
+  const diagnosticDelivery: JourneyDiagnosticDelivery = {
+    async pausing(withoutBudget, work) {
+      const previous = pause;
+      pause = withoutBudget;
+      try { return await work(); }
+      finally { pause = previous; }
+    }
+  };
+  let released = false;
+  const settlement = await withResourceScope({ cleanupTimeoutMs: 40, diagnosticDelivery }, async (scope) => {
+    scope.defer("service", async () => {
+      await pause(() => new Promise<void>((done) => setTimeout(done, 90)));
+      released = true;
+    });
+  });
+  assert.equal(released, true);
+  assert.deepEqual(settlement.cleanupErrors, []);
+  assert.deepEqual(settlement.disposition, { kind: "released" });
 });

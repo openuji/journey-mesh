@@ -81,8 +81,9 @@ export async function collectObserverOutputs(
     const abandoned = quarantine?.has(component.observer);
     const label = `Observer[${index}] output${abandoned ? " (awaiting its abandoned invocation)" : ""}`;
     try {
-      const raw = await withDeadline(async () => {
+      const raw = await withDeadline(async (signal) => {
         await quarantine?.settled(component.observer);
+        signal?.throwIfAborted();
         return component.output({ result });
       }, { label, timeoutMs });
       const validated = validateObserverOutput(immutableSnapshot(raw), seenIds, result);
@@ -154,7 +155,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
   };
 
   // One scope holds the suite's services around every test and releases them in reverse, each in its own window.
-  const { disposition } = await withResourceScope({ signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs }, async (resources) => {
+  const { disposition } = await withResourceScope({ signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs, diagnosticDelivery: observation.observable }, async (resources) => {
     try {
       await observation.start();
       const values = await startServices(resources, prepared.services, {

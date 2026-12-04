@@ -114,7 +114,10 @@ export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-
 export type RuntimeObserverPlugin<S = unknown> = Plugin<"runtime-observer", S, RuntimeObserver>;
 export type ModelPlugin<S = unknown> = Plugin<"model", S, JourneyModelCompiler>;
 export type ProfilePlugin<S = unknown> = Plugin<"profile", S, JourneyProfile>;
-export type EnvironmentPlugin<S = unknown> = Plugin<"environment", S, JourneyEnvironment>;
+export type EnvironmentPlugin<S = unknown> = Plugin<"environment", S, JourneyEnvironment> & {
+  /** Modeled effect IDs this environment verifies for the parsed settings. Omitted means none (fail closed). */
+  verifiedEffects?(settings: S): Iterable<string>;
+};
 export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & {
   /** Explicit CLI shutdown reads persisted ownership, never fabricated runtime inputs. */
   stopConfigured?(context: JourneyPluginContext): Promise<void>;

@@ -24,15 +24,22 @@ export function validateEffectChecks(effects: HttpOptions["effects"]): void {
   }
 }
 
-export function pointer(value: unknown, path: string): unknown {
+const missingPointer = Symbol("missing-pointer");
+function lookupPointer(value: unknown, path: string): unknown {
   if (path === "") return value;
   if (!path.startsWith("/") || /~(?![01])/.test(path)) throw new Error("Invalid JSON Pointer");
   for (const part of path.slice(1).split("/")) {
     const key = part.replaceAll("~1", "/").replaceAll("~0", "~");
-    if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) throw new Error(`Missing JSON Pointer ${path}`);
+    if (!value || typeof value !== "object" || !Object.hasOwn(value, key)) return missingPointer;
     value = (value as Record<string, unknown>)[key];
   }
   return value;
+}
+
+export function pointer(value: unknown, path: string): unknown {
+  const result = lookupPointer(value, path);
+  if (result === missingPointer) throw new Error(`Missing JSON Pointer ${path}`);
+  return result;
 }
 function subset(value: unknown, expected: unknown): boolean {
   if (expected && typeof expected === "object" && !Array.isArray(expected)) return !!value && typeof value === "object"
@@ -43,7 +50,31 @@ function subset(value: unknown, expected: unknown): boolean {
 type Scope = Map<string, unknown>;
 type Client = HttpOptions["clients"][string];
 /** What a setup request with cleanup reports while it runs, so its cleanup knows what it can address. */
-type FixtureProgress = Readonly<{ sending(): void; captured(scope: ReadonlyMap<string, unknown>): void }>;
+type FixtureProgress = Readonly<{ sending(scope: ReadonlyMap<string, unknown>): void; captured(resolved: ReadonlyMap<string, unknown>): void }>;
+
+const placeholder = /\{\{([\w.-]+)\}\}/g;
+function collectReferences(item: unknown, into: Set<string>): void {
+  if (typeof item === "string") {
+    for (const match of item.matchAll(placeholder)) into.add(match[1]!);
+  } else if (Array.isArray(item)) {
+    for (const entry of item) collectReferences(entry, into);
+  } else if (item && typeof item === "object") {
+    for (const entry of Object.values(item)) collectReferences(entry, into);
+  }
+}
+
+/** Captures that `steps` need before running (excluding captures produced by earlier steps in `steps`). */
+function captureReferences(steps: readonly RequestStep[]): Set<string> {
+  const needed = new Set<string>();
+  const produced = new Set<string>();
+  for (const step of steps) {
+    const referenced = new Set<string>();
+    collectReferences([step.path, step.query, step.headers, step.json], referenced);
+    for (const name of referenced) if (!produced.has(name)) needed.add(name);
+    for (const name of Object.keys(step.capture ?? {})) produced.add(name);
+  }
+  return needed;
+}
 
 function value(name: string, scope: ReadonlyMap<string, unknown>): unknown {
   if (!scope.has(name)) throw new Error(`Unknown HTTP capture ${name}`);
@@ -53,7 +84,7 @@ function expand(item: unknown, scope: ReadonlyMap<string, unknown>, urlPart = fa
   if (typeof item === "string") {
     const whole = /^\{\{([\w.-]+)\}\}$/.exec(item);
     if (whole && !urlPart) return value(whole[1]!, scope);
-    return item.replace(/\{\{([\w.-]+)\}\}/g, (_match, name: string) => {
+    return item.replace(placeholder, (_match, name: string) => {
       const entry = value(name, scope);
       if (typeof entry === "object") throw new Error("URL and text captures must be scalar");
       return urlPart ? encodeURIComponent(String(entry)) : String(entry);
@@ -101,13 +132,19 @@ function holds(assertion: Assertion, body: unknown, scope: Scope): boolean {
   return Object.hasOwn(assertion, "includes") ? found : !found;
 }
 
-/** Checks the response, binds its captures, then checks its assertions. */
+/** Checks the response, reports resolved captures to the fixture, binds shared scope when all resolve, then checks assertions. */
 async function accept(item: RequestStep, response: Response, scope: Scope, fixture?: FixtureProgress): Promise<void> {
   const body = await readBody(item, response);
-  // Resolve all captures before publishing any of them.
-  const captured = Object.entries(item.capture ?? {}).map(([name, path]) => [name, pointer(body, path)] as const);
-  for (const [name, entry] of captured) scope.set(name, entry);
-  fixture?.captured(scope);
+  const resolved = new Map<string, unknown>();
+  let missing: string | undefined;
+  for (const [name, path] of Object.entries(item.capture ?? {})) {
+    const entry = lookupPointer(body, path);
+    if (entry === missingPointer) missing ??= path;
+    else resolved.set(name, entry);
+  }
+  if (resolved.size) fixture?.captured(resolved);
+  if (missing !== undefined) throw new Error(`Missing JSON Pointer ${missing}`);
+  for (const [name, entry] of resolved) scope.set(name, entry);
   for (const assertion of item.assertions ?? []) if (!holds(assertion, body, scope)) throw new Error(`JSON assertion failed at ${assertion.pointer}`);
 }
 
@@ -128,7 +165,7 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
     const url = target(item, client, scope);
     const timeout = AbortSignal.timeout(Math.max(1, Math.min(options.timeoutMs, deadline - Date.now())));
     const init = requestInit(item, client, scope, signal ? AbortSignal.any([signal, timeout]) : timeout);
-    fixture?.sending();
+    fixture?.sending(scope);
     return request(url, init);
   }
   async function step(item: RequestStep, stage: string, signal: AbortSignal | undefined, scope: Scope, fixture?: FixtureProgress): Promise<void> {
@@ -161,18 +198,41 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
     if (failures.length) throw new AggregateError(failures, `HTTP fixture ${fixture.id} cleanup failed: ${failures.map((error) => error.message).join("; ")}`);
   }
   /**
-   * Owns a setup request's cleanup before the request is sent. Cleanup runs with the captures the
-   * request bound. A request that was sent but never bound them may have created something its
-   * cleanup cannot address, so its disposal stays unconfirmed.
+   * Owns a setup request's cleanup before the request is sent. Whenever cleanup can address the
+   * fixture from the captures known when it was sent plus any captures it resolved, cleanup runs.
+   * Otherwise disposal is unconfirmed, and if late captures make it addressable later it compensates
+   * via `resources.defer` while keeping disposition unknown.
    */
   function ownFixture(item: RequestStep, resources: ResourceOwner): FixtureProgress {
+    const needed = captureReferences(item.cleanup ?? []);
+    const ownCaptures = new Set(Object.keys(item.capture ?? {}));
+    const known: Scope = new Map();
     let sent = false;
-    let bound: Scope | undefined;
+    let waiting = false;
+    const missing = () => [...needed].filter((name) => !known.has(name));
     resources.defer(`HTTP fixture ${item.id} cleanup`, async (signal) => {
-      if (bound) return cleanUp(item, bound, signal);
-      if (sent) resources.unconfirmed({ name: "UnconfirmedFixtureError", message: `HTTP fixture ${item.id} may exist, but its cleanup has no captures to address it` });
+      if (!sent) return;
+      const unresolved = missing();
+      if (!unresolved.length) return cleanUp(item, new Map(known), signal);
+      waiting = true;
+      resources.unconfirmed({
+        name: "UnconfirmedFixtureError",
+        message: `HTTP fixture ${item.id} may exist, but its cleanup needs captures: ${unresolved.join(", ")}`
+      });
     });
-    return { sending() { sent = true; }, captured(scope) { bound = new Map(scope); } };
+    return {
+      sending(scope) {
+        sent = true;
+        for (const [name, entry] of scope) if (!ownCaptures.has(name)) known.set(name, entry);
+      },
+      captured(resolved) {
+        for (const [name, entry] of resolved) known.set(name, entry);
+        if (waiting && !missing().length) {
+          waiting = false;
+          resources.defer(`HTTP fixture ${item.id} late cleanup`, (signal) => cleanUp(item, new Map(known), signal));
+        }
+      }
+    };
   }
   return {
     async setup(input, resources) {

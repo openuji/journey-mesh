@@ -1,4 +1,4 @@
-import { declaredEffectIds, defineEnvironmentPlugin, knownOptions, optionsObject, positiveNumber, requiredString, requireEffectCoverage } from "@openuji/journey-plugin";
+import { declaredEffectIds, defineEnvironmentPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
 import { httpEnvironment, validateEffectChecks, type HttpOptions, type RequestStep, type Assertion } from "./index.js";
 
 const jsonPointer = (value: unknown): string => {
@@ -55,11 +55,11 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     };
     const effects = Object.fromEntries(Object.entries(optionsObject(options.effects ?? {}, "effects")).map(([id, steps]) => [id, parseSteps(steps)]));
     validateEffectChecks(effects);
-    requireEffectCoverage(context.operations, Object.keys(effects));
     const declared = new Set(declaredEffectIds(context.operations));
     for (const id of Object.keys(effects)) if (!declared.has(id)) throw new Error(`Unknown HTTP effect ${id}`);
     return { clients, setup: parseSteps(options.setup ?? []), effects,
       timeoutMs: positiveNumber(options.timeoutMs, 30_000) };
   },
+  verifiedEffects: (settings) => Object.keys(settings.effects),
   create(settings, context) { return httpEnvironment(settings, context.artifacts); }
 });

@@ -199,3 +199,63 @@ export const journeyMeshPlugin = {
   await assert.rejects(runSuite(path), expected);
   await assert.rejects(access(join(directory, "events.jsonl")));
 });
+
+test("a custom environment without verifiedEffects fails preflight for modeled effects before any service starts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-preflight-custom-env-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const modelPath = join(directory, "effect-model.mjs");
+  const envPath = join(directory, "unverified-env.mjs");
+  await writeFile(join(directory, "model.json"), "{}");
+  await writeFile(modelPath, `
+const vertex = { id: "task", type: "State" };
+export const journeyMeshPlugin = {
+  kind: "model",
+  parse() {},
+  create() {
+    return {
+      resolveOperation(plan, selector) { return plan.operations.find((op) => op.id === selector); },
+      async compile() {
+        return { id: "effect-plan", operations: [{
+          id: "submit", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
+          entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
+          transition: { id: "submit", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, surface: { id: "surface" },
+          activation: { transitionId: "submit", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
+          effects: [{ id: "urn:effect:saved", producedRefs: [], consumedRefs: [], produced: [], consumed: [] }]
+        }] };
+      }
+    };
+  }
+};
+`);
+  await writeFile(envPath, `
+export const journeyMeshPlugin = {
+  kind: "environment",
+  parse(options) { return options; },
+  create() {
+    return {
+      async verifyEffect() {}
+    };
+  }
+};
+`);
+  const path = join(directory, "mesh.yaml");
+  await writeFile(path, stringify({
+    kind: "suite",
+    model: { use: modelPath },
+    services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
+    executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
+    profiles: { default: { use: fixture("profile") } },
+    tests: {
+      task: {
+        services: ["stack"],
+        environment: { use: envPath },
+        journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
+        profiles: [{ id: "default", journeys: { task: "default" } }]
+      }
+    }
+  }));
+  const expected = /tests\.task\.environment: No verifier for modeled effect urn:effect:saved/;
+  await assert.rejects(validateSuite(path), expected);
+  await assert.rejects(runSuite(path), expected);
+  await assert.rejects(access(join(directory, "events.jsonl")));
+});

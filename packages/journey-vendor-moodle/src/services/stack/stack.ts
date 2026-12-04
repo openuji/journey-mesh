@@ -49,7 +49,7 @@ export async function stopMoodleStack(context: JourneyPluginContext): Promise<vo
 export type StackPorts = Pick<JourneyPluginContext, "artifacts" | "observations">;
 
 /** A Moodle site installed fresh from a built image, verified against that image before journeys use it. */
-export function moodleStackRuntime(options: MoodleStackOptions, image: MoodleImage, { artifacts, observations }: StackPorts, execute: ComposeExecutor = executeComposeCommand, ownershipFile = resolve(options.directory, "ownership.json")): JourneyService {
+export function moodleStackRuntime(options: MoodleStackOptions, image: MoodleImage, { artifacts, observations }: StackPorts, execute: ComposeExecutor = executeComposeCommand, ownershipFile = resolve(options.directory, "ownership.json"), claimsDirectory?: string): JourneyService {
   options = structuredClone(options);
   validateMoodleStackOptions(options);
   const { service } = options;
@@ -59,7 +59,7 @@ export function moodleStackRuntime(options: MoodleStackOptions, image: MoodleIma
       const envFile = resolve(options.directory, "stack.env");
       return startComposeStack({
         label: "Moodle", project: options.project, composeFiles: options.composeFiles, directory: options.directory,
-        environment: { ...options.environment, MOODLE_IMAGE: image.image }, envFileVariable, services: [service], ownershipFile
+        environment: { ...options.environment, MOODLE_IMAGE: image.image }, envFileVariable, services: [service], ownershipFile, claimsDirectory
       }, {
         async bootstrap({ run, compose, entrypointFinished, signal }) {
           // The installer and the journeys need Apache, which the image starts only after its entrypoint.

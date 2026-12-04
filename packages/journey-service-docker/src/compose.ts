@@ -6,9 +6,10 @@
  * (e.g. install and verify the application). Any vendor's Compose-based stack can use it, and
  * `journey-observer-docker` observes it unchanged.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
 import { contract, startedService, type ObservationPublisher, type StartedService } from "@openuji/journey-plugin";
 import { createJsonRecord, lineReader, readJsonRecord, removeOwnership, runOwnedProcess, writeJsonRecord } from "@openuji/journey-plugin/node";
 import { composeLifecycle, composeProgress, type ComposeResource } from "./observations.js";
@@ -45,6 +46,8 @@ export type ComposeStackOptions = Readonly<{
   services: readonly string[];
   /** The persistent ownership record, so an explicit shutdown can release the stack later. */
   ownershipFile: string;
+  /** Directory holding per-engine project claims; defaults to `~/.journey-mesh/claims`. */
+  claimsDirectory?: string;
 }>;
 
 /** What a hook can run: any command (in the stack directory unless `cwd` is given), until `signal` aborts. */
@@ -78,7 +81,8 @@ export type ComposeStackHooks = Readonly<{
 }>;
 
 /** The ownership record. Its shape is persisted between `services up` and `services down`; keep it stable. */
-type ComposeOwnership = Readonly<{ token: string; project: string; composeFiles: readonly string[]; envFile: string; directory: string; containers?: readonly string[] }>;
+type ComposeOwnership = Readonly<{ token: string; project: string; composeFiles: readonly string[]; envFile: string; directory: string; claim?: string; containers?: readonly string[] }>;
+type ComposeClaim = Readonly<{ token: string; project: string; ownershipFile: string }>;
 
 export type ComposeReleaseOptions = Readonly<{
   envFileVariable: string;
@@ -89,7 +93,7 @@ export type ComposeReleaseOptions = Readonly<{
   beforeRelease?: () => Promise<void>;
 }>;
 
-/** Release the stack an ownership record describes: verify its containers, then `down --volumes`, then drop the record. */
+/** Release the stack an ownership record describes: verify its containers, then `down --volumes`, then drop the record and claim. */
 export async function releaseComposeStack(path: string, { envFileVariable, expectedToken, execute = executeComposeCommand, beforeRelease }: ComposeReleaseOptions): Promise<void> {
   const owned = await readJsonRecord<ComposeOwnership>(path);
   if (!owned) return;
@@ -105,6 +109,7 @@ export async function releaseComposeStack(path: string, { envFileVariable, expec
   await beforeRelease?.();
   await execute("docker", [...args, "down", "--volumes"], { cwd: owned.directory, env, signal: AbortSignal.timeout(60000) });
   await removeOwnership(path);
+  await releaseClaim(owned.claim, owned.token);
 }
 
 /** Validation that holds for any Compose stack, before anything is allocated. */
@@ -141,6 +146,37 @@ export const composeProgressState = (line: string) => line
 
 const reason = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+function claimPathFor(claimsDirectory: string | undefined, engineId: string, project: string): string {
+  const directory = claimsDirectory ?? join(homedir(), ".journey-mesh", "claims");
+  const key = createHash("sha256").update(`${engineId}\0${project}`).digest("hex").slice(0, 24);
+  return join(directory, `${key}.json`);
+}
+
+async function dockerEngineId(run: ComposeTools["run"]): Promise<string> {
+  const engineId = (await run("docker", ["info", "--format", "{{.ID}}"])).trim();
+  if (!engineId) throw new Error("Docker engine did not report an ID");
+  return engineId;
+}
+
+/** Claim the Docker resource (engine + project) before touching shared runtime files or containers. */
+async function acquireClaim(claimPath: string, claim: ComposeClaim): Promise<void> {
+  await createJsonRecord(claimPath, claim).catch(async (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+    const existing = await readJsonRecord<ComposeClaim>(claimPath).catch(() => undefined);
+    const owner = existing?.ownershipFile ? ` (ownership record: ${existing.ownershipFile})` : "";
+    throw new Error(
+      `Compose project ${claim.project} is already claimed by another acquisition${owner}; remove stale claim ${claimPath} if no stack is running`,
+      { cause: error }
+    );
+  });
+}
+
+async function releaseClaim(claimPath: string | undefined, expectedToken: string): Promise<void> {
+  if (!claimPath) return;
+  const current = await readJsonRecord<ComposeClaim>(claimPath);
+  if (current?.token === expectedToken) await removeOwnership(claimPath);
+}
+
 /** Only one acquisition may own a project: the ownership record is created exclusively, never replaced. */
 async function claimOwnership(stack: ComposeStackOptions, owned: ComposeOwnership): Promise<void> {
   await createJsonRecord(stack.ownershipFile, owned).catch((error: NodeJS.ErrnoException) => {
@@ -149,9 +185,36 @@ async function claimOwnership(stack: ComposeStackOptions, owned: ComposeOwnershi
   });
 }
 
+async function prepareOwnedStack(
+  stack: ComposeStackOptions,
+  hooks: ComposeStackHooks,
+  tools: Readonly<{ run: ComposeTools["run"]; docker: (...args: string[]) => Promise<string>; env: Record<string, string | undefined>; envFile: string; signal?: AbortSignal }>,
+  token: string,
+  claimPath: string
+): Promise<ComposeOwnership> {
+  try {
+    let environment: Readonly<Record<string, string>> = stack.environment;
+    const prepared = await hooks.prepare?.({ run: tools.run, signal: tools.signal });
+    if (prepared) { environment = { ...environment, ...prepared }; Object.assign(tools.env, prepared); }
+    // Compose consumes a private dotenv file; quote values so '$', '#' and spaces remain literal.
+    await writeFile(tools.envFile, Object.entries(environment).map(([key, value]) => `${key}='${value.replaceAll("'", "\\'")}'`).join("\n") + "\n", { mode: 0o600 });
+    if (await tools.docker("ps", "--all", "--quiet")) throw new Error(`Compose project ${stack.project} already has containers; select a fresh managed project`);
+    if (await tools.run("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${stack.project}`, "--quiet"])) throw new Error(`Compose project ${stack.project} already has volumes; select a fresh managed project`);
+    const owned: ComposeOwnership = { token, project: stack.project, composeFiles: stack.composeFiles, envFile: tools.envFile, directory: stack.directory, claim: claimPath };
+    await claimOwnership(stack, owned);
+    return owned;
+  } catch (error) {
+    try { await releaseClaim(claimPath, token); } catch (cleanup) {
+      throw new AggregateError([error, cleanup], `${stack.label} startup and claim cleanup failed: ${reason(error)}; cleanup: ${reason(cleanup)}`);
+    }
+    throw error;
+  }
+}
+
 /**
  * Start one acquisition of a Compose stack. A failure after `up` publishes `before-release` and
- * releases what this acquisition started before rethrowing; a failure before `up` leaves nothing behind.
+ * releases what this acquisition started before rethrowing; a failure before `up` drops its claim
+ * and leaves nothing behind.
  */
 export async function startComposeStack(
   stack: ComposeStackOptions, hooks: ComposeStackHooks,
@@ -159,21 +222,16 @@ export async function startComposeStack(
   { execute = executeComposeCommand, signal }: Readonly<{ execute?: ComposeExecutor; signal?: AbortSignal }> = {}
 ): Promise<StartedService> {
   const envFile = resolve(stack.directory, "stack.env");
-  let environment: Readonly<Record<string, string>> = stack.environment;
-  const env: Record<string, string | undefined> = { ...process.env, ...environment, [stack.envFileVariable]: envFile };
+  const env: Record<string, string | undefined> = { ...process.env, ...stack.environment, [stack.envFileVariable]: envFile };
   const compose = composeCommand({ project: stack.project, envFile, composeFiles: stack.composeFiles });
   const run = (command: string, args: readonly string[], cwd = stack.directory) => execute(command, args, { cwd, env, signal });
   const docker = (...args: string[]) => run("docker", [...compose, ...args]);
   await mkdir(stack.directory, { recursive: true });
-  const prepared = await hooks.prepare?.({ run, signal });
-  if (prepared) { environment = { ...environment, ...prepared }; Object.assign(env, prepared); }
-  // Compose consumes a private dotenv file; quote values so '$', '#' and spaces remain literal.
-  await writeFile(envFile, Object.entries(environment).map(([key, value]) => `${key}='${value.replaceAll("'", "\\'")}'`).join("\n") + "\n", { mode: 0o600 });
-  if (await docker("ps", "--all", "--quiet")) throw new Error(`Compose project ${stack.project} already has containers; select a fresh managed project`);
-  if (await run("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${stack.project}`, "--quiet"])) throw new Error(`Compose project ${stack.project} already has volumes; select a fresh managed project`);
   const token = randomUUID();
-  const owned: ComposeOwnership = { token, project: stack.project, composeFiles: stack.composeFiles, envFile, directory: stack.directory };
-  await claimOwnership(stack, owned);
+  const engineId = await dockerEngineId(run);
+  const claimPath = claimPathFor(stack.claimsDirectory, engineId, stack.project);
+  await acquireClaim(claimPath, { token, project: stack.project, ownershipFile: stack.ownershipFile });
+  const owned = await prepareOwnedStack(stack, hooks, { run, docker, env, envFile, signal }, token, claimPath);
   const resource: ComposeResource = { id: token, project: stack.project, composeFiles: stack.composeFiles,
     envFile, directory: stack.directory, environment: { [stack.envFileVariable]: envFile }, services: stack.services };
   const release = () => releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, expectedToken: token, execute,
