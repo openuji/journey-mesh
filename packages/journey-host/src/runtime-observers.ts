@@ -8,16 +8,29 @@ import { createRuntimeObservable, type RuntimeObservationFailure, type ScopedObs
 
 type ActiveRuntimeObserver = Readonly<{
   componentId: string;
-  observer: RuntimeObserver;
   scope: ScopedObservationSource;
   store: SealableEvidenceStore;
-  closeOnce(): Promise<void>;
+  close(): Promise<void>;
 }>;
+
+/** A late create or start the host no longer awaits; it is disposed of when it settles. */
+type Compensation = Readonly<{ componentId: string; phase: "create" | "start"; settled(): boolean }>;
+
+/** Each call starts only after every earlier call has settled, so close() never overlaps itself. */
+function serialClose(observer: RuntimeObserver): () => Promise<void> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return () => {
+    const next = tail.then(() => observer.close());
+    tail = next.catch(() => {});
+    return next;
+  };
+}
 
 /**
  * The host wires runtime observers with owned acquisitions and revocable subscriptions.
  * Late-created or late-started observers are compensated rather than leaked, and failed
  * observers have their subscriptions detached immediately without relying on `close()`.
+ * Compensation still pending when diagnostics are written is recorded as unconfirmed disposal.
  */
 export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly LoadedPlugin<"runtime-observer">[], createStore: (prefix: string) => SealableEvidenceStore) {
   const timeoutMs = loaded.config.runtimeObserverTimeoutMs;
@@ -25,77 +38,67 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
   const active: ActiveRuntimeObserver[] = [];
   const stores: SealableEvidenceStore[] = [];
   const failures: RuntimeObservationFailure[] = [];
+  const compensations: Compensation[] = [];
 
   const recordFailure = (observer: string, error: unknown) => failures.push({
     topic: "runtime-observer-lifecycle", source: "suite", observer,
     message: error instanceof Error ? error.message : String(error)
   });
 
-  const closeBounded = async (componentId: string, observer: RuntimeObserver) => {
+  const closeBounded = async (componentId: string, close: () => Promise<void>) => {
     try {
-      await withDeadline(() => observer.close(), { label: `${componentId} close`, timeoutMs });
+      await withDeadline(close, { label: `${componentId} close`, timeoutMs });
     } catch (error) { recordFailure(componentId, error); }
   };
+
+  /** Own a late acquisition: dispose of it once it settles, and keep its outcome. */
+  const compensate = (componentId: string, phase: Compensation["phase"], disposal: Promise<void>) => {
+    let done = false;
+    compensations.push(Object.freeze({ componentId, phase, settled: () => done }));
+    void disposal.catch((error: unknown) => recordFailure(componentId, error)).finally(() => { done = true; });
+  };
+
+  const unconfirmedDisposals = (): RuntimeObservationFailure[] => compensations
+    .filter((compensation) => !compensation.settled())
+    .map(({ componentId, phase }) => ({
+      topic: "runtime-observer-lifecycle", source: "suite", observer: componentId,
+      message: `${componentId} disposal unconfirmed: late ${phase} compensation has not settled`
+    }));
 
   async function startOne(index: number, recipe: LoadedPlugin<"runtime-observer">): Promise<void> {
     const componentId = `runtimeObservers[${index}]`;
     const scope = observable.scopedSource();
     const store = createStore(`diagnostics/observer-${String(index + 1).padStart(2, "0")}`);
     stores.push(store);
+    const detach = () => {
+      scope.revoke();
+      void store.seal();
+    };
 
     const createPending = Promise.resolve().then(() =>
       recipe.create(undefined, pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", componentId, artifacts: store.store }))
     );
-    let createTimedOut = false;
-    void createPending.then(
-      async (lateObserver) => {
-        if (!createTimedOut) return;
-        scope.revoke();
-        void store.seal();
-        await closeBounded(componentId, lateObserver);
-      },
-      () => {}
-    );
-
     let observer: RuntimeObserver;
     try {
       observer = await withDeadline(() => createPending, { label: `${componentId} create`, timeoutMs });
     } catch (error) {
-      createTimedOut = true;
-      scope.revoke();
-      void store.seal();
+      detach();
       recordFailure(componentId, error);
+      compensate(componentId, "create", createPending.then((late) => late.close(), () => {}));
       return;
     }
 
-    let closed = false;
-    const closeOnce = async () => {
-      if (closed) return;
-      closed = true;
-      await closeBounded(componentId, observer);
-    };
-
+    const close = serialClose(observer);
     const startPending = Promise.resolve().then(() => observer.start(scope.source));
-    let startFailed = false;
-    void startPending.then(
-      async () => {
-        if (!startFailed) return;
-        scope.revoke();
-        void store.seal();
-        await closeBounded(componentId, observer);
-      },
-      () => {}
-    );
-
     try {
       await withDeadline(() => startPending, { label: `${componentId} start`, timeoutMs });
-      active.push(Object.freeze({ componentId, observer, scope, store, closeOnce }));
+      active.push(Object.freeze({ componentId, scope, store, close }));
     } catch (error) {
-      startFailed = true;
-      scope.revoke();
-      void store.seal();
+      detach();
       recordFailure(componentId, error);
-      await closeOnce();
+      await closeBounded(componentId, close);
+      // A start that completes after its failure acquired more; close again, after the first close.
+      compensate(componentId, "start", startPending.then(close, () => {}));
     }
   }
 
@@ -109,10 +112,10 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
       try {
         for (const entry of [...active].reverse()) {
           entry.scope.revoke();
-          await entry.closeOnce();
+          await closeBounded(entry.componentId, entry.close);
           void entry.store.seal();
         }
-        const all = [...failures, ...observable.failures];
+        const all = [...failures, ...unconfirmedDisposals(), ...observable.failures];
         if (all.length) {
           const diagnostics = createStore("diagnostics");
           stores.push(diagnostics);

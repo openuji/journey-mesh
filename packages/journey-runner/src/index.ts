@@ -4,6 +4,7 @@ export {
   profileDescriptor
 } from "./observers/contracts.js";
 export { dispatchObservers } from "./observers/dispatch.js";
+export { createObserverQuarantine } from "./observers/quarantine.js";
 export {
   createInvocationGuard,
   guardObject,
@@ -11,7 +12,7 @@ export {
   ObserverSessionIntegrityError
 } from "./observers/invocation-guard.js";
 export { createFunctionalBudget } from "./clock.js";
-export { abortable, timeoutError, withDeadline } from "./deadlines.js";
+export { abortable, maxTimeoutMs, timeoutError, withDeadline } from "./deadlines.js";
 export { errorToJourneyRunError } from "./errors.js";
 export { defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from "./run-journey.js";
 export { defaultProgressTimeoutMs } from "./progress/progress-dispatcher.js";
@@ -52,7 +53,8 @@ export type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 export type { FunctionalBudget, FunctionalBudgetOptions } from "./clock.js";
 export type { DeadlineOptions } from "./deadlines.js";
 export type { JourneyRunError } from "./errors.js";
-export type { NamedObserver, ObserverDispatchOptions } from "./observers/dispatch.js";
+export type { NamedObserver, ObserverDispatchOptions, ObserverDispatchPolicy } from "./observers/dispatch.js";
+export type { ObserverQuarantine } from "./observers/quarantine.js";
 export type { GuardObjectOptions, InvocationGuard } from "./observers/invocation-guard.js";
 export type {
   ExecutorSessionContext,

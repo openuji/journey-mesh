@@ -6,8 +6,8 @@ import type {
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
-import type { JourneyRunError } from "../errors.js";
 import type { JourneyComponentDescriptor } from "../observers/contracts.js";
+import type { ObserverDispatchPolicy } from "../observers/dispatch.js";
 
 /** Runner-owned context. Automation handles stay inside executor executions. */
 export type JourneyExecutionContext = {
@@ -17,16 +17,12 @@ export type JourneyExecutionContext = {
   readonly plan: JourneyPlan;
   /** Functional cancellation signal (fires on external abort or functional budget exhaustion). */
   readonly signal?: AbortSignal;
-  /** External cancellation signal only (never fires from functional budget exhaustion). */
-  readonly externalSignal?: AbortSignal;
-  /** Report unconfirmed session safety, including when functional cancellation is already unwinding. */
-  readonly reportSessionIntegrityError?: (error: JourneyRunError) => void;
-  /** Report isolated executor-observer failures without aborting functional execution. */
-  readonly reportObserverError?: (error: JourneyRunError) => void;
-  /** Per-hook deadline for executor observer callbacks. */
-  readonly observerTimeoutMs?: number;
-  /** Runs observation outside the functional execution budget clock. */
-  readonly withoutExecutionTimer?: <T>(work: () => Promise<T> | T) => Promise<T>;
+  /**
+   * The run's observer policy: pass it to `dispatchObservers` as `{ ...observerDispatch, hook }`.
+   * It carries the external cancellation signal (never the functional budget), the per-hook deadline,
+   * the run's observer quarantine, error reporting, and the clock pause for observation.
+   */
+  readonly observerDispatch?: ObserverDispatchPolicy;
 };
 
 /** @deprecated Use JourneyExecutionContext. */

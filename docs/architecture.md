@@ -110,9 +110,14 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   including instrumentation restoration; the audit remains tracked until it
   settles, even after revocation. Capture failures, unexpected observer
   hook throws, and hook/output timeouts are isolated from functional execution
-  and never suppress later observers; a timed-out observer is revoked and
-  disabled for the rest of the execution, affecting verdicts through
-  `observerErrors` and `errors` in observer output via `testPassed`. Every
+  and never suppress later observers, affecting verdicts through
+  `observerErrors` and `errors` in observer output via `testPassed`. An
+  observer instance whose invocation is abandoned while running (timeout or
+  cancellation), or leaves automation commands active, is revoked and
+  quarantined for its lifetime, the test's run: no later hook of any profile
+  invokes it, so an abandoned callback never overlaps another. Its output is
+  read only once every abandoned invocation has settled, within the output
+  deadline; otherwise it is withheld as an observer error. Every
   invocation revokes its handles and checks pending automation commands,
   after success, failure, cancellation or timeout. If a command remains active,
   execution stops with a session-integrity failure before the shared session is
@@ -121,7 +126,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   (`timeoutMs`) is tracked separately from observer hooks/outputs
   (`observerTimeoutMs`), executor/environment cleanup (`cleanupTimeoutMs`),
   runtime observer lifecycle/delivery (`runtimeObserverTimeoutMs`), and
-  best-effort progress sinks (which disable on timeout). External cancellation
+  best-effort progress sinks (which disable on timeout). The functional budget
+  is measured on a monotonic clock, and the runner rejects any deadline that is
+  not a positive timer interval (at most 2³¹−1 ms) before execution starts.
+  External cancellation
   interrupts functional work; cleanup and evidence draining have independent
   bounded windows. Observer/output completion retains its own lifecycle deadline.
   Routed executors own their aggregate cleanup: every actual child gets its
@@ -144,7 +152,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed
-  observers have their subscriptions revoked by the host immediately. They
+  observers have their subscriptions revoked by the host immediately. Calls to
+  one runtime observer's `close()` never overlap, compensation included, and
+  compensation still pending when diagnostics are written is recorded as
+  unconfirmed disposal. They
   cannot change a verdict or hold back execution or disposal longer than the
   suite's `runtimeObserverTimeoutMs`. Awaited delivery pauses the functional
   budget for executor, environment and profile publishers. Each subscription

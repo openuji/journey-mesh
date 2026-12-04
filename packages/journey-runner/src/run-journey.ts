@@ -9,7 +9,7 @@ import { closeExecutorSession } from "./executors/cleanup.js";
 import { executionWork } from "./executors/execution-work.js";
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { createFunctionalBudget, type FunctionalBudget } from "./clock.js";
-import { withDeadline } from "./deadlines.js";
+import { assertTimeoutMs, withDeadline } from "./deadlines.js";
 import type {
   JourneyExecutor,
   JourneyExecutorSession,
@@ -20,7 +20,9 @@ import type { JourneyEnvironment } from "./environment/contracts.js";
 import { errorToJourneyRunError, type JourneyRunError } from "./errors.js";
 import { componentDescriptor, executionDescriptor, profileDescriptor } from "./observers/contracts.js";
 import type { JourneyComponentDescriptor, JourneyExecutionDescriptor, JourneyObserver } from "./observers/contracts.js";
+import type { ObserverDispatchPolicy } from "./observers/dispatch.js";
 import { JourneyObserverDispatcher } from "./observers/journey-observer-dispatcher.js";
+import { createObserverQuarantine, type ObserverQuarantine } from "./observers/quarantine.js";
 import type { JourneyProgressSink } from "./progress/contracts.js";
 import { defaultProgressTimeoutMs, JourneyProgressDispatcher } from "./progress/progress-dispatcher.js";
 import { assessProfiles } from "./profiles/assess-profiles.js";
@@ -58,6 +60,11 @@ export type RunJourneyOptions = {
   executionTimeoutLabel?: string;
   /** Per-hook deadline for journey and executor observer callbacks. */
   observerTimeoutMs?: number;
+  /**
+   * Observer instances abandoned during this run. Pass one to inspect it after the run (for example
+   * before collecting observer outputs); a fresh one is used otherwise.
+   */
+  observerQuarantine?: ObserverQuarantine;
   /** Per-phase (and per routed child) deadline for executor close and environment teardown. */
   cleanupTimeoutMs?: number;
   /** Per-event deadline for best-effort progress sinks. */
@@ -87,15 +94,15 @@ type ProfileExecutionInput = Readonly<{
   observerDispatcher: JourneyObserverDispatcher;
   progress: JourneyProgressDispatcher;
   cleanupTimeoutMs: number;
+  /** Runs cleanup outside the functional budget. */
+  withoutBudget: FunctionalBudget["withoutBudget"];
 }>;
 
 export async function runJourney(options: RunJourneyOptions): Promise<RunResult> {
   if (options.profiles.length === 0) throw new Error("runJourney requires at least one profile");
-  const budget = createFunctionalBudget({
-    timeoutMs: options.executionTimeoutMs,
-    label: options.executionTimeoutLabel ?? `Journey ${options.plan.id}`,
-    externalSignal: options.signal
-  });
+  const label = options.executionTimeoutLabel ?? `Journey ${options.plan.id}`;
+  assertRunDeadlines(options, label);
+  const budget = createFunctionalBudget({ timeoutMs: options.executionTimeoutMs, label, externalSignal: options.signal });
   const execute = () => runJourneyInBudget(options, budget);
   try {
     return await (options.diagnosticDelivery
@@ -110,12 +117,15 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
   const progressTimeoutMs = options.progressTimeoutMs ?? defaultProgressTimeoutMs;
   const observerErrors: JourneyRunError[] = [];
   const runErrors: JourneyRunError[] = [];
-  const reportObserverError = (error: JourneyRunError) => { observerErrors.push(Object.freeze({ ...error })); };
-  const observerDispatcher = new JourneyObserverDispatcher(options.observers ?? [], {
+  const observerDispatch: ObserverDispatchPolicy = Object.freeze({
+    signal: options.signal,
     timeoutMs: observerTimeoutMs,
-    reportError: reportObserverError,
+    quarantine: options.observerQuarantine ?? createObserverQuarantine(),
+    reportError: (error: JourneyRunError) => { observerErrors.push(Object.freeze({ ...error })); },
+    reportSessionIntegrityError: (error: JourneyRunError) => { runErrors.push(Object.freeze({ ...error })); },
     withoutExecutionTimer: budget.withoutBudget
   });
+  const observerDispatcher = new JourneyObserverDispatcher(options.observers ?? [], observerDispatch);
   const progress = new JourneyProgressDispatcher(options.progress ?? [], {
     timeoutMs: progressTimeoutMs,
     withoutExecutionTimer: budget.withoutBudget
@@ -139,11 +149,7 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
       profile,
       plan: options.plan,
       signal: budget.signal,
-      externalSignal: options.signal,
-      reportObserverError,
-      reportSessionIntegrityError: (error: JourneyRunError) => { runErrors.push(Object.freeze({ ...error })); },
-      observerTimeoutMs,
-      withoutExecutionTimer: budget.withoutBudget
+      observerDispatch
     })));
     assessments = Object.freeze(candidates.map((candidate) => candidate.assessment));
     await progress.publish({ type: "profiles-assessed", runId, assessments });
@@ -160,7 +166,8 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
       environment: options.environment,
       observerDispatcher,
       progress,
-      cleanupTimeoutMs
+      cleanupTimeoutMs,
+      withoutBudget: budget.withoutBudget
     }));
   } finally {
     // Functional budget ends once profile execution ends so final observer/progress phases cannot trigger it.
@@ -265,24 +272,23 @@ async function runProfileBody(
 ): Promise<ExecutionBatch> {
   try {
     input.context.signal?.throwIfAborted();
-    await input.observerDispatcher.executionStarted(descriptor, input.context.externalSignal);
+    await input.observerDispatcher.executionStarted(descriptor);
     // Routing is resolved before shared fixture setup can change service state.
     const executors = new Map(input.context.plan.operations.map((operation) => [
       operation,
       Object.freeze(componentDescriptor(input.executor.describeOperation?.(operation) ?? input.executor))
     ]));
-    return await withEnvironment(input.context, input.environment, input.cleanupTimeoutMs, () => withExecutor(input, executors));
+    return await withEnvironment(input, () => withExecutor(input, executors));
   } catch (error) {
     return emptyBatch(failedOutcome(error));
   }
 }
 
 async function withEnvironment(
-  context: JourneyExecutionContext,
-  environment: JourneyEnvironment | undefined,
-  cleanupTimeoutMs: number,
+  input: ProfileExecutionInput,
   execute: () => Promise<ExecutionBatch>
 ): Promise<ExecutionBatch> {
+  const { context, environment } = input;
   if (!environment) return attemptBatch(execute);
   const setup = await attempt(async () => {
     context.signal?.throwIfAborted();
@@ -292,10 +298,9 @@ async function withEnvironment(
   const batch = setup.kind === "failed" ? emptyBatch(setup) : await attemptBatch(execute);
   const runTeardown = () => withDeadline(
     () => environment.teardown?.({ context, executionFailed: batch.outcome.kind === "failed" }),
-    { label: "Environment teardown", timeoutMs: cleanupTimeoutMs }
+    { label: "Environment teardown", timeoutMs: input.cleanupTimeoutMs }
   );
-  const cleanup = await attemptCleanup(() =>
-    context.withoutExecutionTimer ? context.withoutExecutionTimer(runTeardown) : runTeardown());
+  const cleanup = await attemptCleanup(() => input.withoutBudget(runTeardown));
   return Object.freeze({
     ...batch,
     outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
@@ -309,13 +314,7 @@ async function withExecutor(
 ): Promise<ExecutionBatch> {
   try {
     const work = executionWork(input.context.signal);
-    const execution = input.executor.createSession({ context: {
-      ...input.context,
-      reportSessionIntegrityError(error) {
-        work.unconfirmed(error);
-        if (input.context.signal?.aborted) input.context.reportSessionIntegrityError?.(error);
-      }
-    } });
+    const execution = input.executor.createSession({ context: sessionContext(input.context, work) });
     // Closing on cancellation also interrupts pending browser/device commands.
     let closing: Promise<void> | undefined;
     const close = (executionFailed: boolean) => closing ??= Promise.resolve().then(() =>
@@ -326,9 +325,7 @@ async function withExecutor(
     const batch = startup.kind === "failed" ? emptyBatch(startup) :
       await attemptBatch(() => runOperations(input, execution, executors, work));
     input.context.signal?.removeEventListener("abort", onAbort);
-    const runClose = () => close(batch.outcome.kind === "failed");
-    const cleanup = await attemptCleanup(() =>
-      input.context.withoutExecutionTimer ? input.context.withoutExecutionTimer(runClose) : runClose());
+    const cleanup = await attemptCleanup(() => input.withoutBudget(() => close(batch.outcome.kind === "failed")));
     return Object.freeze({
       ...batch,
       outcome: combineOutcomes(batch.outcome, cleanup.outcome, "cleanup"),
@@ -338,6 +335,21 @@ async function withExecutor(
     // createSession failed before returning a handle that could be closed.
     return emptyBatch(failedOutcome(error));
   }
+}
+
+/** Unsafe observer session work leaves this session's resource disposal unconfirmed. */
+function sessionContext(context: JourneyExecutionContext, work: ReturnType<typeof executionWork>): JourneyExecutionContext {
+  const policy = context.observerDispatch;
+  return Object.freeze({
+    ...context,
+    observerDispatch: Object.freeze({
+      ...policy,
+      reportSessionIntegrityError(error: JourneyRunError) {
+        work.unconfirmed(error);
+        if (context.signal?.aborted) policy?.reportSessionIntegrityError?.(error);
+      }
+    })
+  });
 }
 
 async function runOperations(
@@ -471,6 +483,14 @@ function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {
 
 function executionResult(context: JourneyExecutionContext, outcome: JourneyOutcome): ExecutionResult {
   return Object.freeze({ executionId: context.executionId, profileId: context.profile.id, outcome });
+}
+
+/** Every deadline is checked before any effect, so an invalid one cannot fail first during cleanup. */
+function assertRunDeadlines(options: RunJourneyOptions, executionLabel: string): void {
+  assertTimeoutMs(options.executionTimeoutMs, executionLabel);
+  assertTimeoutMs(options.observerTimeoutMs, "Observer");
+  assertTimeoutMs(options.cleanupTimeoutMs, "Cleanup");
+  assertTimeoutMs(options.progressTimeoutMs, "Progress");
 }
 
 function safeSegment(value: string): string {

@@ -1,4 +1,4 @@
-import { timeoutError } from "./deadlines.js";
+import { assertTimeoutMs, timeoutError } from "./deadlines.js";
 
 export type FunctionalBudgetOptions = Readonly<{
   timeoutMs?: number;
@@ -16,15 +16,13 @@ export type FunctionalBudget = Readonly<{
 }>;
 
 /**
- * Tracks a pausable wall-clock budget for functional execution separately from observation
+ * Tracks a pausable budget, on the monotonic clock, for functional execution separately from observation
  * and progress delivery, while always honoring external cancellation (including an
  * already-aborted external signal).
  */
 export function createFunctionalBudget(options: FunctionalBudgetOptions = {}): FunctionalBudget {
   const { timeoutMs, label = "Journey execution", externalSignal } = options;
-  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
-    throw new Error(`${label} timeout must be a positive number`);
-  }
+  assertTimeoutMs(timeoutMs, label);
   const hasTimers = timeoutMs !== undefined
     && typeof globalThis.setTimeout === "function"
     && typeof globalThis.AbortController === "function";
@@ -67,7 +65,7 @@ export function createFunctionalBudget(options: FunctionalBudgetOptions = {}): F
       abortWith(timeoutError(label, timeoutMs));
       return;
     }
-    startedAt = Date.now();
+    startedAt = performance.now();
     timer = globalThis.setTimeout(() => abortWith(timeoutError(label, timeoutMs)), remainingMs);
   };
 
@@ -75,7 +73,7 @@ export function createFunctionalBudget(options: FunctionalBudgetOptions = {}): F
     if (stopped) return;
     pauseDepth++;
     if (pauseDepth === 1 && startedAt !== undefined) {
-      remainingMs = Math.max(0, remainingMs - (Date.now() - startedAt));
+      remainingMs = Math.max(0, remainingMs - (performance.now() - startedAt));
       clearTimer();
     }
   };

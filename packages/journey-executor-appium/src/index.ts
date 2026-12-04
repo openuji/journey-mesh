@@ -110,7 +110,6 @@ export function appiumExecutor(options: AppiumExecutorOptions): JourneyExecutor 
 class AppiumExecution implements JourneyExecutorSession {
   private actionSequence = 0;
   private state: AppiumLifecycleState = initialAppiumLifecycleState();
-  private readonly disabledObservers = new Set<AppiumExecutionObserver>();
   private readonly execution;
 
   constructor(
@@ -128,15 +127,7 @@ class AppiumExecution implements JourneyExecutorSession {
       await dispatchObservers(
         this.options.executionObservers ?? [],
         (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
-        {
-          hook: "onExecutionStarted",
-          signal: this.input.context.externalSignal,
-          timeoutMs: this.input.context.observerTimeoutMs,
-          reportError: this.input.context.reportObserverError,
-          reportSessionIntegrityError: this.input.context.reportSessionIntegrityError,
-          withoutExecutionTimer: this.input.context.withoutExecutionTimer,
-          disabled: this.disabledObservers
-        }
+        { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
       );
       this.input.context.signal?.throwIfAborted();
       this.state = reduceAppiumLifecycle(this.state, { type: "started" });
@@ -191,13 +182,10 @@ class AppiumExecution implements JourneyExecutorSession {
         this.options.executionObservers ?? [],
         (observer) => observer.onAction?.(frozen),
         {
+          ...this.input.context.observerDispatch,
           hook: "onAction",
-          ...(event.status === "failed" ? {} : { signal: this.input.context.externalSignal }),
-          timeoutMs: this.input.context.observerTimeoutMs,
-          reportError: this.input.context.reportObserverError,
-          reportSessionIntegrityError: this.input.context.reportSessionIntegrityError,
-          withoutExecutionTimer: this.input.context.withoutExecutionTimer,
-          disabled: this.disabledObservers
+          // Keep failed-action delivery decoupled from cancellation so it cannot mask the primary action failure.
+          ...(event.status === "failed" ? { signal: undefined } : {})
         }
       );
     };
@@ -320,15 +308,7 @@ class AppiumExecution implements JourneyExecutorSession {
           ? Object.freeze({ ...observation, session: guardedAndroidSession(observation.session, guard), signal: guard.signal })
           : Object.freeze({ ...observation, signal: guard.signal })
       ),
-      {
-        hook: `observeOperation:${observation.stage}`,
-        signal: this.input.context.externalSignal,
-        timeoutMs: this.input.context.observerTimeoutMs,
-        reportError: this.input.context.reportObserverError,
-        reportSessionIntegrityError: this.input.context.reportSessionIntegrityError,
-        withoutExecutionTimer: this.input.context.withoutExecutionTimer,
-        disabled: this.disabledObservers
-      }
+      { ...this.input.context.observerDispatch, hook: `observeOperation:${observation.stage}` }
     );
   }
 

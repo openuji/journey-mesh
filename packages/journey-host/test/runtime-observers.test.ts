@@ -195,6 +195,10 @@ export const journeyMeshPlugin = {
     assert.equal(run.ok, true, JSON.stringify(run.errors));
     assert.equal(state.revokedDeliveries, 0, "failed-start observer subscription must be revoked before service events publish");
     assert.equal(state.lateStartClosed, 1, "initial close attempt must run after start timeout");
+    const errors = JSON.parse(await readFile(join(f.directory, "test-results", "diagnostics", "errors.json"), "utf8")) as { message: string }[];
+    const messages = errors.map((item) => item.message);
+    assert.ok(messages.includes("runtimeObservers[0] disposal unconfirmed: late create compensation has not settled"), messages.join("\n"));
+    assert.ok(messages.includes("runtimeObservers[1] disposal unconfirmed: late start compensation has not settled"), messages.join("\n"));
 
     releaseCreate();
     releaseStart();
@@ -203,6 +207,63 @@ export const journeyMeshPlugin = {
     assert.equal(state.lateSubscribeRejected, true, "revoked source must reject late subscribe() calls");
     assert.equal(state.lateStartClosed, 2, "late-finishing start() must trigger compensation close()");
   } finally {
+    delete (globalThis as Record<string, unknown>)[stateKey];
+  }
+});
+
+test("a late start's compensating close waits for the pending close, and unsettled compensation is recorded", async () => {
+  const f = await fixture();
+  const stateKey = "__journeyRuntimeObserverSerialCloseTest";
+  let releaseStart!: () => void;
+  let releaseClose!: () => void;
+  const state = {
+    startGate: new Promise<void>((resolve) => { releaseStart = resolve; }),
+    closeGate: new Promise<void>((resolve) => { releaseClose = resolve; }),
+    closes: 0,
+    active: 0,
+    maxActive: 0
+  };
+  (globalThis as Record<string, unknown>)[stateKey] = state;
+  const plugin = join(f.directory, "slow-close-observer.mjs");
+  await writeFile(plugin, `
+const state = globalThis.${stateKey};
+export const journeyMeshPlugin = {
+  kind: "runtime-observer",
+  parse() { return {}; },
+  create() {
+    return {
+      async start() { await state.startGate; },
+      async close() {
+        state.closes++;
+        state.maxActive = Math.max(state.maxActive, ++state.active);
+        try { if (state.closes === 1) await state.closeGate; } finally { state.active--; }
+      }
+    };
+  }
+};
+`);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+  try {
+    await writeFile(f.path, stringify({ ...f.config, runtimeObserverTimeoutMs: 35, runtimeObservers: [{ use: plugin }, ...f.config.runtimeObservers] }));
+    const run = await runSuite(f.path);
+    assert.equal(run.ok, true, JSON.stringify(run.errors));
+    const errors = JSON.parse(await readFile(join(f.directory, "test-results", "diagnostics", "errors.json"), "utf8")) as { message: string }[];
+    const messages = errors.map((item) => item.message);
+    assert.ok(messages.some((message) => /runtimeObservers\[0\] start exceeded its 35ms timeout/.test(message)), messages.join("\n"));
+    assert.ok(messages.some((message) => /runtimeObservers\[0\] close exceeded its 35ms timeout/.test(message)), messages.join("\n"));
+    assert.ok(messages.includes("runtimeObservers[0] disposal unconfirmed: late start compensation has not settled"), messages.join("\n"));
+
+    // The late start completes while the first close is still pending: its compensation must queue behind it.
+    releaseStart();
+    await settle();
+    assert.equal(state.closes, 1, "compensation must not call close() while an earlier close() is still running");
+    releaseClose();
+    await settle();
+    assert.equal(state.closes, 2, "a late start must be compensated once the earlier close() settles");
+    assert.equal(state.maxActive, 1);
+  } finally {
+    releaseStart();
+    releaseClose();
     delete (globalThis as Record<string, unknown>)[stateKey];
   }
 });

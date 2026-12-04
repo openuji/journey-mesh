@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  createObserverQuarantine,
   dispatchObservers,
   routedExecutor,
   runJourney,
@@ -162,6 +163,54 @@ test("failing or hanging journey observers never abort execution or suppress lat
   assert.match(result.observerErrors![0]!.message, /broken \(onRunStarted\): run-start crash/);
   assert.match(result.observerErrors![1]!.message, /broken \(onExecutionStarted\): exec-start crash/);
   assert.match(result.observerErrors![2]!.message, /broken \(onExecutionCompleted\) exceeded its 30ms timeout/);
+});
+
+test("an executor observer abandoned in one profile is quarantined for the run and never invoked while its call still runs", async () => {
+  let invocations = 0;
+  let active = 0;
+  let maxActive = 0;
+  let resumeFirst!: () => void;
+  const firstResumes = new Promise<void>((resolve) => { resumeFirst = resolve; });
+  const observer = {
+    name: "slow",
+    async observeOperation() {
+      invocations++;
+      maxActive = Math.max(maxActive, ++active);
+      try { await firstResumes; } finally { active--; }
+    }
+  };
+  const sessions: string[] = [];
+  const executor: JourneyExecutor = {
+    name: "observing",
+    createSession({ context }) {
+      return {
+        start() { sessions.push(context.profile.id); },
+        openEntry() {},
+        async assertState() {
+          await dispatchObservers([observer], (item) => item.observeOperation(), {
+            ...context.observerDispatch, hook: "observeOperation:state-asserted"
+          });
+        },
+        performTransition() {},
+        recordControlFlow() {},
+        // The first profile's abandoned call resumes only after the second profile has started and observed.
+        close() { if (context.profile.id === "second") resumeFirst(); }
+      };
+    }
+  };
+  const quarantine = createObserverQuarantine();
+  const result = await runJourney({
+    plan: plan(state), profiles: [{ id: "first" }, { id: "second" }], executor, observerTimeoutMs: 20, observerQuarantine: quarantine
+  });
+  assert.deepEqual(sessions, ["first", "second"]);
+  assert.deepEqual(result.executions.map((execution) => execution.outcome.kind), ["passed", "passed"]);
+  assert.equal(invocations, 1, "a quarantined observer must not be invoked by a later profile's session");
+  assert.equal(maxActive, 1);
+  assert.equal(quarantine.has(observer), true);
+  assert.equal(result.observerErrors?.length, 1);
+  assert.match(result.observerErrors![0]!.message, /slow \(observeOperation:state-asserted\) exceeded its 20ms timeout/);
+  await quarantine.settled(observer);
+  assert.equal(active, 0);
 });
 
 test("hanging progress sinks, cleanup phases, and profile assessment respect deadlines and cancellation", async () => {

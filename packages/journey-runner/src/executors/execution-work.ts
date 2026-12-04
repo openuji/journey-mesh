@@ -8,13 +8,17 @@ export function executionWork(signal?: AbortSignal) {
   const abandoned = new Set<string>();
   const uncertain: JourneyRunError[] = [];
   return {
+    /** Work still running when cancellation stops the wait is abandoned, not terminated. */
     run<T>(label: string, work: () => Promise<T> | T): Promise<T> {
-      return abortable(() => {
-        const pending = Promise.resolve().then(() => { signal?.throwIfAborted(); return work(); });
-        const onAbort = () => { abandoned.add(label); };
-        signal?.addEventListener("abort", onAbort, { once: true });
-        return pending.finally(() => signal?.removeEventListener("abort", onAbort));
-      }, signal);
+      let running = false;
+      const tracked = async () => {
+        running = true;
+        try { return await work(); } finally { running = false; }
+      };
+      return abortable(tracked, signal).catch((error: unknown) => {
+        if (running) abandoned.add(label);
+        throw error;
+      });
     },
     unconfirmed(error: JourneyRunError) { uncertain.push(error); },
     disposition(): ResourceDisposition {

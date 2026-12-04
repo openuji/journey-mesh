@@ -6,7 +6,7 @@ import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
-import { defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type RunResult } from "@openuji/journey-runner";
+import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
 import type { LoadedService, ActiveService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
@@ -37,6 +37,8 @@ export type ExecuteOptions = {
 
 export type CollectObserverOutputsOptions = Readonly<{
   timeoutMs?: number;
+  /** The run's quarantine: an abandoned observer's output is read only once its abandoned calls settle. */
+  quarantine?: ObserverQuarantine;
 }>;
 
 function validateMeasurement(metric: JourneyObserverOutput["measurements"][number], keys: Set<string>, result: RunResult): void {
@@ -62,7 +64,9 @@ function validateObserverOutput(output: JourneyObserverOutput, seenIds: Readonly
 /**
  * Ask every observer for its output under a bounded per-observer deadline and check it against the run.
  * Only the contract fields are kept. An invalid, failing, or timed-out output is an observer error of
- * the test; it never changes the execution result or blocks subsequent observers.
+ * the test; it never changes the execution result or blocks subsequent observers. A quarantined
+ * observer is asked only after its abandoned invocations settle within the same deadline; otherwise
+ * its output is withheld.
  */
 export async function collectObserverOutputs(
   observers: readonly JourneyObserverComponent[],
@@ -73,9 +77,15 @@ export async function collectObserverOutputs(
   const outputs: JourneyObserverOutput[] = [];
   const seenIds = new Set<string>();
   const errors: JourneyRunError[] = [];
-  for (const [index, observer] of observers.entries()) {
+  const quarantine = options.quarantine;
+  for (const [index, component] of observers.entries()) {
+    const abandoned = quarantine?.has(component.observer);
+    const label = `Observer[${index}] output${abandoned ? " (awaiting its abandoned invocation)" : ""}`;
     try {
-      const raw = await withDeadline(() => observer.output({ result }), { label: `Observer[${index}] output`, timeoutMs });
+      const raw = await withDeadline(async () => {
+        await quarantine?.settled(component.observer);
+        return component.output({ result });
+      }, { label, timeoutMs });
       const validated = validateObserverOutput(immutableSnapshot(raw), seenIds, result);
       seenIds.add(validated.id);
       outputs.push(validated);
@@ -97,13 +107,15 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
 
 async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery): Promise<TestRecord> {
+  // The test's observer instances live for its run and its output collection, and so does their quarantine.
+  const quarantine = createObserverQuarantine();
   const result = await runJourney({
     plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
     signal: options.signal, progress: options.progress, diagnosticDelivery,
     executionTimeoutMs: test.timeoutMs, executionTimeoutLabel: `Test ${test.id}`,
-    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs
+    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs, observerQuarantine: quarantine
   });
-  const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs });
+  const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs, quarantine });
   const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
   return immutableSnapshot({ format: testRecordFormat, version: runRecordVersion, id: test.id, ok: testPassed(verdict), ...journeySegments(test),
     plan: test.plan, ...verdict, files: test.artifacts.files });
