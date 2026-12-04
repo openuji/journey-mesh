@@ -140,18 +140,21 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   failure or timeout, abandoned work, or unconfirmed observer session work
   makes resource disposition unknown, which quarantines subsequent profiles and
   tests across the suite; a resource that arrives late is still disposed, but
-  late settlement never clears quarantine. (Service startup and release remain
-  cooperatively cancelled until the suite's services move onto the scope.)
+  late settlement never clears quarantine.
 - **Every modeled effect is verified by the test's environment**, never by
   observers, and effect checks never mutate the application. A test whose plan
   declares effects without an environment, or with effects its environment
   cannot verify, fails preflight; the runner refuses to start a plan whose
   effects no environment verifies. An effect is never skipped.
 - **Services own their effects.** Effects start at `start()`, which returns
-  outputs, provenance and a release handle. The host registers the handle
-  before validating outputs and releases handles in reverse order, also after
-  failure or cancellation. A service compensates its own partial acquisition,
-  and automatic release frees only what was acquired, never borrowed resources.
+  outputs, provenance and a release handle. A resource scope around the whole
+  suite owns each handle from the moment its start begins, before outputs are
+  validated, and releases handles in reverse order, each in its own
+  `cleanupTimeoutMs` window, also after failure or cancellation. Cancellation
+  stops waiting for a start; a start that settles later is still released, and
+  one that outlives its window fails the run. `services up` releases only after
+  a failed start. A service compensates its own partial acquisition, and
+  automatic release frees only what was acquired, never borrowed resources.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed

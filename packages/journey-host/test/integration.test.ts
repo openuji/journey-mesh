@@ -301,6 +301,53 @@ test("services up stops at the first failure; down is best-effort across every e
   assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["b:down", "a:down"]);
 });
 
+const eventNames = async (directory: string) => (await serviceEvents(directory)).map((event) => `${event.name}:${event.event}`);
+
+test("cancellation stops waiting for a service start, and a start that settles within its window is released", async () => {
+  const suite = await setup();
+  Object.assign(suite.config, { services: { slow: serviceEntry("slow", { startDelayMs: 200 }), later: serviceEntry("later", {}, ["slow"]) } });
+  Object.assign(suite.config.tests.sharing, { services: ["later"] });
+  await suite.save();
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error("cancelled during service startup")), 30);
+  const run = await runSuite(suite.path, { signal: controller.signal });
+  assert.equal(run.ok, false);
+  assert.equal(run.tests.length, 0);
+  assert.match(run.errors[0]!.message, /cancelled during service startup/);
+  assert.deepEqual(await eventNames(suite.directory), ["slow:up", "slow:down"], "the later service never starts; the slow one is released once it settles");
+  assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
+});
+
+test("a service start that outlives its cleanup window fails the published run and is still released when it settles", async () => {
+  const suite = await setup();
+  Object.assign(suite.config, { cleanupTimeoutMs: 100, services: { slow: serviceEntry("slow", { startDelayMs: 400 }) } });
+  Object.assign(suite.config.tests.sharing, { services: ["slow"] });
+  await suite.save();
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(new Error("cancelled during service startup")), 30);
+  const run = await runSuite(suite.path, { signal: controller.signal });
+  assert.equal(run.ok, false);
+  assert.ok(run.errors.some((error) => error.message === "services.slow exceeded its 100ms timeout"), JSON.stringify(run.errors));
+  assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
+  assert.deepEqual(await eventNames(suite.directory), ["slow:up"]);
+  for (let waited = 0; waited < 2_000 && (await eventNames(suite.directory)).length < 2; waited += 50) await new Promise((done) => setTimeout(done, 50));
+  assert.deepEqual(await eventNames(suite.directory), ["slow:up", "slow:down"]);
+});
+
+test("a hanging service release is bounded; earlier services are still released in reverse and the run is published", async () => {
+  const suite = await setup();
+  Object.assign(suite.config, { cleanupTimeoutMs: 200, services: { a: serviceEntry("a"), b: serviceEntry("b", { hangDown: true }, ["a"]) } });
+  Object.assign(suite.config.tests.sharing, { services: ["b"] });
+  await suite.save();
+  const run = await runSuite(suite.path);
+  assert.equal(run.ok, false);
+  assert.equal(run.tests.length, 1);
+  assert.equal(run.tests[0]!.ok, true);
+  assert.deepEqual(run.errors.map((error) => error.message), ["services.b exceeded its 200ms timeout"]);
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
+  assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
+});
+
 test("an unknown service selection is rejected", async () => {
   const suite = await setup();
   await writeFile(suite.path, stringify({ ...suite.config, services: { a: serviceEntry("a") } }));

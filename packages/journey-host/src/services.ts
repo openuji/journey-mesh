@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { serviceFilesPrefix } from "@openuji/journey-run-record";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
 import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation } from "@openuji/journey-plugin";
+import { withAcquisitionScope, type ResourceOwner } from "@openuji/journey-runner";
 import { loadSuiteConfig, JourneyConfigError, type LoadedSuiteConfig } from "./config/load.js";
 import type { ServiceConfig } from "./config/schema.js";
 import { resolveInputs, validateInputs, type ServiceValues } from "./inputs.js";
@@ -16,7 +17,31 @@ export function serviceContext(loaded: LoadedSuiteConfig, key: string, artifacts
   return pluginContext({ configPath: loaded.path, env: loaded.env, testId: "service", componentId: `services.${key}`, artifacts, observations });
 }
 
-/** Acquires a handle; the caller registers it before inspecting outputs. */
+/** How one run starts, inspects and releases each of its services. */
+export type ServiceAcquisition = Readonly<{
+  start(entry: LoadedService, values: ServiceValues): Promise<ActiveService>;
+  release(service: ActiveService): Promise<void>;
+  /** Sees each handle once it is owned, before its outputs are validated. */
+  started?(service: ActiveService): void;
+}>;
+
+/**
+ * Start `entries` in dependency order. `owner` owns each handle from the moment its start begins, so
+ * it is released in reverse after any later failure, and a start that settles after cancellation
+ * stopped the wait is still released. Outputs are validated only once the handle is owned.
+ */
+export async function startServices(owner: ResourceOwner, entries: readonly LoadedService[], acquisition: ServiceAcquisition): Promise<ServiceValues> {
+  let values: ServiceValues = Object.freeze({});
+  for (const entry of entries) {
+    const inputs = values;
+    const service = await owner.acquire(`services.${entry.key}`, () => acquisition.start(entry, inputs), (started) => acquisition.release(started));
+    acquisition.started?.(service);
+    values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, service.lease) });
+  }
+  return values;
+}
+
+/** Acquires a handle for `startServices`, which owns it before outputs are inspected. */
 export async function startService(entry: LoadedService, loaded: LoadedSuiteConfig, values: ServiceValues, outputDir: string, signal?: AbortSignal, artifacts = fileEvidenceStore(outputDir, serviceFilesPrefix(entry.key)), observations?: ObservationPublisher): Promise<ActiveService> {
   await publishPhase(observations, "starting");
   let lease: StartedService;
@@ -100,19 +125,11 @@ export async function runConfiguredServices(path: string, action: "up" | "down",
     if (errors.length) throw new AggregateError(errors, `Stopping configured services failed: ${errors.map(String).join("; ")}`);
     return;
   }
-  let values: ServiceValues = Object.freeze({});
-  let active: readonly ActiveService[] = Object.freeze([]);
-  try {
-    for (const entry of services) {
-      options.signal?.throwIfAborted();
-      const acquired = await startService(entry, loaded, values, directory, options.signal);
-      active = [...active, acquired];
-      values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, acquired.lease) });
-      options.signal?.throwIfAborted();
-    }
-  } catch (error) {
-    const errors: unknown[] = [error];
-    for (const entry of [...active].reverse()) try { await entry.lease.release(); } catch (cleanup) { errors.push(cleanup); }
-    throw new AggregateError(errors, `Service startup failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  // A failed start releases what already started; a successful one leaves every service running.
+  await withAcquisitionScope({ signal: options.signal, cleanupTimeoutMs: loaded.config.cleanupTimeoutMs }, (owner) => startServices(owner, services, {
+    start: (entry, values) => startService(entry, loaded, values, directory, options.signal),
+    release: (service) => releaseService(service)
+  })).catch((error: unknown) => {
+    throw new Error(`Service startup failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  });
 }

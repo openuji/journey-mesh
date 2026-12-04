@@ -1,16 +1,15 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
-import { releaseService, startService, serviceOutputs } from "./services.js";
+import { releaseService, startService, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
-import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
+import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
-import type { LoadedService, ActiveService } from "./services.js";
+import type { LoadedService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
-import type { ServiceValues } from "./inputs.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
 import { runtimeObservers } from "./runtime-observers.js";
 import type { SuiteDiscovery } from "./discovery.js";
@@ -143,52 +142,48 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
   const startedAt = new Date().toISOString();
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
-  const active: ActiveService[] = [];
   const attempts: JourneyArtifactStore[] = [];
   const provenance = new Map<string, unknown>();
-  let values: ServiceValues = Object.freeze({});
   const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], workspace.sealableEvidenceStore);
+  const publisher = (key: string) => observation.observable.publisher(`services.${key}`);
   const runtimeTests: AssembledTest[] = [];
   let target: SuiteRun["target"];
-  let ready = true;
-
-  try {
-    await observation.start();
-    for (const entry of prepared.services) {
-      options.signal?.throwIfAborted();
-      const artifacts = workspace.evidenceStore(serviceFilesPrefix(entry.key));
-      attempts.push(artifacts);
-      const acquired = await startService(entry, prepared.loaded, values, workDir, options.signal, artifacts, observation.observable.publisher(`services.${entry.key}`));
-      active.push(acquired);
-      values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, acquired.lease) });
-      if (acquired.lease.provenance !== undefined) provenance.set(entry.key, immutableSnapshot(acquired.lease.provenance));
-      options.signal?.throwIfAborted();
-    }
-    if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
-    for (const test of prepared.tests) {
-      runtimeTests.push(await test.assemble({
-        values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
-      }));
-    }
-  } catch (error) { ready = false; errors.push(errorToJourneyRunError(error)); }
-
   const deadlines: TestDeadlines = {
     observerTimeoutMs: prepared.loaded.config.observerTimeoutMs,
     cleanupTimeoutMs: prepared.loaded.config.cleanupTimeoutMs
   };
-  try {
-    if (ready) {
-      const completed = await executeTests(runtimeTests, deadlines, options, observation.observable);
-      tests.push(...completed.tests);
-      errors.push(...completed.errors);
+
+  // One scope holds the suite's services around every test and releases them in reverse, each in its own window.
+  const { disposition } = await withResourceScope({ signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs }, async (resources) => {
+    try {
+      await observation.start();
+      const values = await startServices(resources, prepared.services, {
+        start(entry, inputs) {
+          const artifacts = workspace.evidenceStore(serviceFilesPrefix(entry.key));
+          attempts.push(artifacts);
+          return startService(entry, prepared.loaded, inputs, workDir, options.signal, artifacts, publisher(entry.key));
+        },
+        release: (service) => releaseService(service, publisher(service.key)),
+        started(service) {
+          if (service.lease.provenance !== undefined) provenance.set(service.key, immutableSnapshot(service.lease.provenance));
+        }
+      });
+      if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
+      for (const test of prepared.tests) {
+        runtimeTests.push(await test.assemble({
+          values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
+        }));
+      }
+    } catch (error) {
+      errors.push(errorToJourneyRunError(error));
+      return;
     }
-  } finally {
-    for (const service of [...active].reverse()) {
-      try { await releaseService(service, observation.observable.publisher(`services.${service.key}`)); }
-      catch (error) { errors.push(errorToJourneyRunError(error)); }
-    }
-    try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
-  }
+    const completed = await executeTests(runtimeTests, deadlines, options, observation.observable);
+    tests.push(...completed.tests);
+    errors.push(...completed.errors);
+  });
+  if (disposition.kind === "unknown") errors.push(...disposition.errors);
+  try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
 
   await workspace.seal();
   const artifactsByTest = new Map(runtimeTests.map((test) => [test.id, test.artifacts]));

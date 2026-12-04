@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { withResourceScope, type ResourceScope, type ResourceScopeSettlement } from "../src/index.js";
+import { withAcquisitionScope, withResourceScope, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "../src/index.js";
 
 const abortListeners = (signal: AbortSignal) => getEventListeners(signal, "abort").length;
 const messages = (settlement: ResourceScopeSettlement<unknown>) =>
@@ -126,4 +126,38 @@ test("a failing body still closes the scope and is rethrown together with cleanu
     throw new Error("body failed");
   }), (error: unknown) => error instanceof AggregateError && error.message === "body failed; cleanup failed: close failed");
   assert.deepEqual(calls, ["close"]);
+});
+
+test("an acquisition scope keeps what it acquired on success and accepts nothing more", async () => {
+  const disposed: string[] = [];
+  let escaped!: ResourceOwner;
+  const value = await withAcquisitionScope({}, async (owner) => {
+    escaped = owner;
+    await owner.acquire("first", () => "first", (resource) => { disposed.push(resource); });
+    return owner.acquire("second", () => "second", (resource) => { disposed.push(resource); });
+  });
+  assert.equal(value, "second");
+  assert.deepEqual(disposed, []);
+  await assert.rejects(escaped.acquire("late", () => "late", () => {}), /late: its resource scope is closed/);
+});
+
+test("a failing acquisition scope disposes in reverse and rethrows with cleanup failures", async () => {
+  const disposed: string[] = [];
+  await assert.rejects(withAcquisitionScope({}, async (owner) => {
+    await owner.acquire("first", () => "first", (resource) => { disposed.push(resource); });
+    await owner.acquire("second", () => "second", () => { disposed.push("second"); throw new Error("second release failed"); });
+    throw new Error("third start failed");
+  }), (error: unknown) => error instanceof AggregateError && error.message === "third start failed; cleanup failed: second release failed");
+  assert.deepEqual(disposed, ["second", "first"]);
+});
+
+test("a cancelled acquisition scope still disposes a start that settles within its window", async () => {
+  const controller = new AbortController();
+  const disposed: string[] = [];
+  await assert.rejects(withAcquisitionScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (owner) => {
+    const pending = owner.acquire("slow", () => new Promise<string>((done) => setTimeout(() => done("slow"), 10)), (resource) => { disposed.push(resource); });
+    controller.abort(new Error("cancelled"));
+    return pending;
+  }), /cancelled/);
+  assert.deepEqual(disposed, ["slow"]);
 });

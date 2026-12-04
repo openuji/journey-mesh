@@ -53,10 +53,35 @@ export async function withResourceScope<T>(
 ): Promise<ResourceScopeSettlement<T>> {
   const scope = openScope(options);
   const result = await body(scope.owner).then((value) => ({ value }), (error: unknown) => ({ error }));
-  const runCleanup = options.runCleanup ?? ((cleanup) => cleanup());
-  const cleanupErrors = await runCleanup(scope.close);
+  const cleanupErrors = await closeScope(scope, options);
   if ("error" in result) throw withCleanupErrors(result.error, cleanupErrors);
   return Object.freeze({ value: result.value, cleanupErrors: Object.freeze(cleanupErrors), disposition: scope.disposition(cleanupErrors) });
+}
+
+/**
+ * Run `body` with a resource scope that disposes only when `body` fails: what it acquired is then
+ * disposed as `withResourceScope` disposes it, and the failure is rethrown together with any cleanup
+ * failure. On success, ownership of everything acquired passes to the caller and the scope accepts
+ * nothing more.
+ */
+export async function withAcquisitionScope<T>(
+  options: ResourceScopeOptions,
+  body: (owner: ResourceOwner) => Promise<T>
+): Promise<T> {
+  const scope = openScope(options);
+  const result = await body(scope.owner).then((value) => ({ value }), (error: unknown) => ({ error }));
+  if (!("error" in result)) {
+    scope.handOver();
+    return result.value;
+  }
+  throw withCleanupErrors(result.error, await closeScope(scope, options));
+}
+
+type OpenScope = ReturnType<typeof openScope>;
+
+function closeScope(scope: OpenScope, options: ResourceScopeOptions): Promise<JourneyRunError[]> {
+  const runCleanup = options.runCleanup ?? ((cleanup) => cleanup());
+  return runCleanup(scope.close);
 }
 
 function openScope(options: ResourceScopeOptions) {
@@ -108,6 +133,10 @@ function openScope(options: ResourceScopeOptions) {
         catch (error) { errors.push(Object.freeze(errorToJourneyRunError(error))); }
       }
       return errors;
+    },
+    handOver(): void {
+      closing = true;
+      disposals.length = 0;
     },
     disposition(cleanupErrors: readonly JourneyRunError[]): ResourceDisposition {
       const abandonedErrors: JourneyRunError[] = abandoned.size ? [{
