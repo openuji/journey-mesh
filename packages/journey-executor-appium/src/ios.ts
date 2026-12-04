@@ -111,13 +111,12 @@ const iosAppium: AppiumPlatform<IosAppiumSession, AppiumIosExecutorOptions> = Ob
     "appium:newCommandTimeout": 300,
     // The first launch compiles WebDriverAgent, which takes minutes on a slow Intel host.
     "appium:wdaLaunchTimeout": 600_000,
-    "appium:autoAcceptAlerts": true,
     "appium:settings[defaultActiveApplication]": "auto",
+    "appium:settings[respectSystemAlerts]": true,
     "appium:settings[keyboardWaitTimeout]": 5000
   }),
   defaultSessionFactory: createIosWebdriverIoSession,
   guard: guardedIosSession,
-  interruptionQuery: "//XCUIElementTypeAlert//XCUIElementTypeButton[@label='Allow' or @label='Allow While Using App' or @label='Continue' or @label='Not Now'] | //XCUIElementTypeSheet//XCUIElementTypeButton[@label='Not Now'] | //XCUIElementTypeButton[@label='Not Now' and @visible='true']",
   touch: iosTouch
 });
 

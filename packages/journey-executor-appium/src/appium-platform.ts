@@ -66,9 +66,5 @@ export type AppiumPlatform<
   defaultSessionFactory: (options: AppiumSessionOptions & AppiumConnection) => Promise<Session>;
   /** The read-only facade an executor observer receives for one invocation. */
   guard(session: Session, guard: InvocationGuard): Session;
-  /** Platform prompts tapped before every locator poll. */
-  interruptionQuery: string;
-  /** Runtime preconditioning once installation is verified, before the first modeled interaction. */
-  prepareSession?(session: Session): Promise<void>;
   touch?: NativeTouch<Session>;
 }>;

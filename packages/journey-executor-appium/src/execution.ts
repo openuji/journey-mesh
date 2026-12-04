@@ -55,6 +55,7 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
   }
 
   async start(): Promise<void> {
+    this.input.context.signal?.throwIfAborted();
     await this.options.prepare?.(this.input.context.signal);
     this.input.context.signal?.throwIfAborted();
     await dispatchObservers(
@@ -147,15 +148,17 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
   }
 
   private async openSession(device: AppiumDeviceConfig): Promise<Session> {
+    const { signal } = this.input.context;
     const capabilities = this.platform.capabilities(device, this.options);
     const createSession = this.options.sessionFactory ?? this.platform.defaultSessionFactory;
     const session = await this.input.resources.acquire(
       `${this.platform.label} session on ${device.udid}`,
-      () => createSession({ ...this.options.connection, capabilities }),
+      () => createSession({ ...this.options.connection, capabilities, signal }),
       (session) => session.close()
     );
-    await this.options.verifyInstallation?.({ udid: device.udid, execution: this.execution, signal: this.input.context.signal });
-    await this.platform.prepareSession?.(session);
+    signal?.throwIfAborted();
+    await this.options.verifyInstallation?.({ udid: device.udid, execution: this.execution, signal });
+    signal?.throwIfAborted();
     return session;
   }
 
@@ -164,8 +167,8 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
     const deadline = Date.now() + (this.options.assertionTimeoutMs ?? 30_000);
     do {
       this.input.context.signal?.throwIfAborted();
-      await dismissPlatformInterruption(session, this.platform.interruptionQuery);
       const found = await session.findElements(query);
+      this.input.context.signal?.throwIfAborted();
       const unique = Object.freeze(found.filter((item, index) => found.findIndex((other) => other.elementId === item.elementId) === index));
       if (unique.length === expected) return unique;
       if (Date.now() >= deadline) throw new Error(`${this.platform.locatorLabel} locator expected ${expected} matches, found ${unique.length}: ${query}`);
@@ -213,8 +216,9 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
         }
       );
     };
-    await notify(action);
     try {
+      await notify(action);
+      this.input.context.signal?.throwIfAborted();
       await work();
     } catch (error) {
       await notify({
@@ -231,23 +235,6 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
   private requireStarted(): void {
     this.input.context.signal?.throwIfAborted();
     if (!this.started) throw new Error(`${this.platform.label} execution is not started`);
-  }
-}
-
-/**
- * Taps a platform prompt (a permission dialog, a browser first-run screen) that covers the modeled
- * surface, before every locator poll. These taps change the device while a state is asserted and are
- * not in the model; they are kept here, in one place, so that a model-declared alternative replaces one function.
- */
-async function dismissPlatformInterruption(session: NativeAppiumSession<unknown>, query: string): Promise<void> {
-  const prompts = await session.findElements(query);
-  if (prompts.length === 1) {
-    try { await session.tap(prompts[0]!.elementId); }
-    catch (error) {
-      // The platform can dismiss the prompt between lookup and tap.
-      // Continue with the modeled state check; other command failures stay fatal.
-      if (!(error instanceof Error) || error.name !== "stale element reference") throw error;
-    }
   }
 }
 

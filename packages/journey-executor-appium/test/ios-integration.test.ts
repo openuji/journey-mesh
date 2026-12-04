@@ -97,11 +97,10 @@ test("Appium iOS owns fresh installation, deterministic application and deep-lin
   assert.equal(capabilities?.["appium:udid"], "sim-1");
   assert.equal(capabilities?.["appium:app"], "/Nextcloud.app");
   assert.equal(capabilities?.["appium:bundleId"], "it.twsweb.Nextcloud");
-  assert.equal(capabilities?.["appium:autoAcceptAlerts"], true);
+  assert.equal(capabilities?.["appium:autoAcceptAlerts"], undefined);
+  assert.equal(capabilities?.["appium:settings[respectSystemAlerts]"], true);
   assert.deepEqual(session.calls, [
     "activate:it.twsweb.Nextcloud",
-    "find",
-    "find",
     "find",
     "find",
     "type:http://127.0.0.1:18086",

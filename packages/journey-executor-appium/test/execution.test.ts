@@ -7,29 +7,46 @@ import { NativeSession, nativePlatforms, plan, selecting, state, transition } fr
 
 for (const platform of nativePlatforms) describe(platform.label, () => {
   const { label, udid } = platform;
-  const promptOr = (target: string) => async (query: string) => [{ elementId: query.includes(platform.prompt) ? "prompt" : target }];
-
-  test("a platform prompt disappearing before its tap does not fail the modeled state", async () => {
+  test("a covering platform prompt leaves the modeled state missing and receives no tap", async () => {
     const session = new NativeSession();
-    const taps: string[] = [];
-    session.findElements = promptOr("target");
-    session.tap = async (id) => {
-      taps.push(id);
-      if (id === "prompt") throw Object.assign(new Error("Prompt was dismissed"), { name: "stale element reference" });
+    const queries: string[] = [];
+    session.findElements = async (query) => {
+      queries.push(query);
+      return query.includes(platform.prompt) ? [{ elementId: "prompt" }] : [];
     };
     const result = await runJourney({ plan: { ...plan, operations: [state] }, inputModes: [{ id: "inputMode" }], executor: platform.executor(session) });
-    assert.equal(result.ok, true, JSON.stringify(result.errors));
-    assert.deepEqual(taps, ["prompt"]);
-    assert.equal(session.calls.at(-1), "close");
+    assert.equal(result.ok, false);
+    assert.match(result.errors[0]!.message, /expected 1 matches, found 0/);
+    assert.equal(queries.length, 1);
+    assert.ok(!queries[0]!.includes(platform.prompt));
+    assert.deepEqual(session.calls, [`activate:${platform.applicationId}`, "close"]);
   });
 
-  test("platform interruption handling preserves session failures", async () => {
+  test("cancelling at the end of attempted-action delivery prevents the device command", async () => {
+    const controller = new AbortController();
     const session = new NativeSession();
-    session.findElements = promptOr("target");
-    session.tap = async () => { throw Object.assign(new Error("Session is gone"), { name: "invalid session id" }); };
-    const result = await runJourney({ plan: { ...plan, operations: [state] }, inputModes: [{ id: "inputMode" }], executor: platform.executor(session) });
+    const events: JourneyInputAction[] = [];
+    const result = await runJourney({ plan, inputModes: [selecting("touch")], signal: controller.signal,
+      executor: platform.executor(session, { executionObservers: [{ name: "last", onAction(action) {
+        events.push(action);
+        if (action.status === "attempted") queueMicrotask(() => controller.abort(new Error("cancelled at attempt")));
+      } }] })
+    });
+    await new Promise<void>((done) => setImmediate(done));
     assert.equal(result.ok, false);
-    assert.match(JSON.stringify(result.errors), /Session is gone/);
+    assert.deepEqual(session.calls, [`activate:${platform.applicationId}`, "find", "find", "close"]);
+    assert.deepEqual(events.map((event) => event.status), ["attempted", "failed"]);
+    assert.equal(events[1]!.error?.message, "cancelled at attempt");
+  });
+
+  test("cancellation during installation verification only closes the acquired session", async () => {
+    const controller = new AbortController();
+    const session = new NativeSession();
+    const result = await runJourney({ plan, inputModes: [selecting("touch")], signal: controller.signal,
+      executor: platform.executor(session, { verifyInstallation: async () => controller.abort(new Error("cancelled during verification")) })
+    });
+    assert.equal(result.ok, false);
+    assert.deepEqual(session.calls, ["close"]);
   });
 
   test("stale modeled actions still fail without being retried, and the failed action names its gesture and error", async () => {

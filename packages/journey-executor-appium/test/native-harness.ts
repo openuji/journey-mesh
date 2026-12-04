@@ -32,14 +32,12 @@ export const client = Object.freeze({
   resolveTransitionValue: () => "alice"
 });
 
-const prompts = ["permission_allow_button", "XCUIElementTypeAlert"];
-
 /** A device session for either platform that records each command; no platform prompt shows unless a test adds one. */
 export class NativeSession implements AppiumSession, IosAppiumSession {
   readonly id = "session";
   readonly calls: string[] = [];
   closeError?: Error;
-  async findElements(query: string) { this.calls.push("find"); return prompts.some((prompt) => query.includes(prompt)) ? [] : [{ elementId: "target" }]; }
+  async findElements(_query: string) { this.calls.push("find"); return [{ elementId: "target" }]; }
   async tap(_id: string) { this.calls.push("tap"); }
   async swipeDown(id: string) { this.calls.push(`swipe-down:${id}`); }
   async setValue(_id: string, value: string) { this.calls.push(`type:${value}`); }
@@ -66,7 +64,8 @@ export type NativePlatform = Readonly<{
   /** How the executor names itself in errors. */
   label: string;
   udid: string;
-  /** Found only in the query of the platform's prompt dismissal. */
+  applicationId: string;
+  /** Identifies an unmodeled platform prompt in the read-only polling test. */
   prompt: string;
   executor(session: NativeSession, options?: HarnessOptions): JourneyExecutor;
 }>;
@@ -75,13 +74,13 @@ const common = (session: NativeSession, udid: string) => ({ client, devices: { t
 
 export const nativePlatforms: readonly NativePlatform[] = [
   {
-    label: "Appium", udid: "device-1", prompt: "permission_allow_button",
+    label: "Appium", udid: "device-1", prompt: "permission_allow_button", applicationId: "test.application",
     executor: (session, options = {}) => appiumExecutor({
       ...common(session, "device-1"), application: { apk: "/application.apk", package: "test.application", activity: "test.Activity" }, ...options
     })
   },
   {
-    label: "Appium iOS", udid: "sim-1", prompt: "XCUIElementTypeAlert",
+    label: "Appium iOS", udid: "sim-1", prompt: "XCUIElementTypeAlert", applicationId: "test.bundle",
     executor: (session, options = {}) => appiumIosExecutor({ ...common(session, "sim-1"), application: { app: "/Test.app", bundleId: "test.bundle" }, ...options })
   }
 ];

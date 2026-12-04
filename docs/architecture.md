@@ -109,6 +109,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **The model is the script.** A model binding lowers into the runner's existing
   operation kinds; unsupported source features fail explicitly. Executors
   perform what the model declares and never invent a path, step or locator.
+  Native locator polls only inspect the device. Application prompts that require
+  interaction belong in the journey. Device and browser fixtures are prepared
+  before modeled interaction. A native executor rechecks functional cancellation
+  between observer delivery, session preparation and device commands.
 - **Observers only observe.** They own no session and start no interaction;
   native observation handles are read-only and all observation handles are
   scoped and revocable per invocation. Playwright exposes explicit inspection
@@ -225,6 +229,11 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 
 ### Run record
 
+- Each configured test component has its own evidence store. Plugin-provided
+  filenames are local to the component. The test manifest combines their
+  run-relative references after sealing. Native accessibility observers record
+  their executor's assigned operation IDs so measurements and offline reports
+  can distinguish two configured executors of the same kind.
 - The host stages live evidence in a private workspace, seals every workspace
   evidence store before publication and cleanup. Sealing immediately closes
   store creation and I/O admission, drains accepted I/O, then captures final

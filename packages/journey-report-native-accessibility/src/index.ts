@@ -2,9 +2,9 @@
  * Report interpretation shared by the native accessibility observers: turns a recorded hierarchy journal into
  * an evidence report and journey-map node metrics. Reads the run record only; no device runtime.
  */
-import { immutableSnapshot } from "@openuji/journey-core";
+import { immutableSnapshot, type Immutable } from "@openuji/journey-core";
 import {
-  assessNativeOperations, evidenceSnapshot, isNativeAccessibilityOutput, nativeAccessibilityKind,
+  assessNativeOperations, isNativeAccessibilityOutput, nativeAccessibilityKind,
   type NativeAccessibilityEvidence, type NativeOperationAssessment, type NativePlatform
 } from "@openuji/journey-observer-native-accessibility/evidence";
 import { noOptions } from "@openuji/journey-plugin";
@@ -18,20 +18,20 @@ export type NativeAccessibilityReport<Id extends string, A> = Readonly<{
   strict: boolean;
   limits: readonly string[];
   summary: Readonly<{ executionCount: number; notApplicableInputModeCount: number; checked: number; skipped: number; notApplicable: number; errors: number; findings: number; unassessed: number }>;
-  items: readonly A[];
+  items: readonly Immutable<A>[];
 }>;
 
 type NativeReportInput<H, M> = Readonly<{
-  reportId: string; createdAt: string; result: RunResult; evidence: readonly NativeAccessibilityEvidence<H, M>[]; strict: boolean;
+  reportId: string; createdAt: string; result: RunResult; evidence: readonly NativeAccessibilityEvidence<H, M>[]; operationIds?: readonly string[]; strict: boolean;
 }>;
 
 function buildNativeAccessibilityReport<Id extends string, H, M>(
   platform: NativePlatform<Id>, limits: readonly string[], input: NativeReportInput<H, M>
-): NativeAccessibilityReport<Id, NativeOperationAssessment<H, M>> {
-  const items = assessNativeOperations(platform, input.evidence, input.result);
+) {
+  const items = assessNativeOperations(platform, input.evidence, input.result, input.operationIds);
   const checks = items.flatMap((item) => item.checks);
-  return evidenceSnapshot<NativeAccessibilityReport<Id, NativeOperationAssessment<H, M>>>({
-    format: `journey-mesh/${nativeAccessibilityKind(platform)}`, reportId: input.reportId, createdAt: input.createdAt, runId: input.result.runId, planId: input.result.plan.id,
+  return immutableSnapshot({
+    format: `journey-mesh/${nativeAccessibilityKind(platform)}` as const, reportId: input.reportId, createdAt: input.createdAt, runId: input.result.runId, planId: input.result.plan.id,
     strict: input.strict, limits,
     summary: {
       executionCount: input.result.executions.length,
@@ -65,8 +65,8 @@ export function nativeAccessibilityInterpreter(platform: NativePlatform, limits:
     parse: (options) => noOptions(options),
     interpret({ test, output }) {
       if (!isNativeAccessibilityOutput(platform, output)) throw new Error(`Observer ${output.id} has no recorded ${platform.label} journal`);
-      const { reportId, createdAt, strict, journal } = output.evidence;
-      const report = buildNativeAccessibilityReport(platform, limits, { reportId, createdAt, strict, result: test.result, evidence: journal });
+      const { reportId, createdAt, strict, journal, operationIds } = output.evidence;
+      const report = buildNativeAccessibilityReport(platform, limits, { reportId, createdAt, strict, result: test.result, evidence: journal, operationIds });
       return { nodes: nativeNodeSummaries(report), data: [{ name: `${kind}.json`, format: report.format, label: `${platform.label} accessibility report`, value: report }] };
     }
   });

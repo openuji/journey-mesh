@@ -32,6 +32,7 @@
     "@openuji/journey-service-git": "workspace:*"
   },
   "devDependencies": {
+    "@openuji/journey-reporter": "workspace:*",
     "tsx": "^4.20.3"
   },
   "scripts": {

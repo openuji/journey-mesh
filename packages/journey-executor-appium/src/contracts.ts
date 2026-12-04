@@ -36,7 +36,7 @@ export type AppiumConnection = Readonly<{
   path?: string;
   protocol?: "http" | "https";
 }>;
-export type AppiumSessionOptions = Readonly<{ capabilities: Readonly<Record<string, unknown>> }>;
+export type AppiumSessionOptions = Readonly<{ capabilities: Readonly<Record<string, unknown>>; signal?: AbortSignal }>;
 export type AppiumSessionFactory = (options: AppiumSessionOptions & AppiumConnection) => Promise<AppiumSession>;
 
 export type AppiumApplicationConfig = Readonly<{

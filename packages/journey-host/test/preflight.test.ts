@@ -132,6 +132,7 @@ export const journeyMeshPlugin = {
     assert.deepEqual(Object.keys(prepared), ["outputDir"]);
     assert.equal(suiteRecipe(prepared).tests[0].timeoutMs, 5_000);
     assert.equal("artifacts" in suiteRecipe(prepared), false);
+    // @ts-expect-error only prepareSuite can issue an executable handle
     await assert.rejects(executeSuite({ outputDir: prepared.outputDir }), /A prepared suite must come from prepareSuite/);
 
     const firstDir = join(directory, "run-1");

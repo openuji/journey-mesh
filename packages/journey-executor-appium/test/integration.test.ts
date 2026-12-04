@@ -59,8 +59,8 @@ test("Appium owns fresh installation, Chrome reset, deterministic application en
   assert.equal(capabilities?.["appium:udid"], "device-1");
   assert.equal(capabilities?.["appium:noSign"], undefined);
   assert.deepEqual(session.calls, [
-    "terminate:com.android.chrome", "clear:com.android.chrome", "activate:test.application",
-    "find", "find", "find", "find", "type:alice", "close"
+    "activate:test.application",
+    "find", "find", "type:alice", "close"
   ]);
 });
 

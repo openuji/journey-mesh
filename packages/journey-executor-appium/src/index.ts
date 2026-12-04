@@ -77,13 +77,7 @@ const androidAppium: AppiumPlatform<AppiumSession, AppiumExecutorOptions> = Obje
     "appium:newCommandTimeout": 180
   }),
   defaultSessionFactory: createWebdriverIoSession,
-  guard: guardedAndroidSession,
-  interruptionQuery: "//*[@resource-id='com.android.permissioncontroller:id/permission_allow_button' or @resource-id='com.android.chrome:id/signin_fre_dismiss_button' or @resource-id='com.android.chrome:id/terms_accept' or @resource-id='com.android.chrome:id/ack_button' or @resource-id='com.android.chrome:id/negative_button']",
-  async prepareSession(session) {
-    // Chrome custom-tab state is executor-owned runtime preconditioning.
-    await session.terminateApplication("com.android.chrome", 5_000);
-    await session.clearApplication("com.android.chrome");
-  }
+  guard: guardedAndroidSession
 });
 
 export function appiumExecutor(options: AppiumExecutorOptions): JourneyExecutor {

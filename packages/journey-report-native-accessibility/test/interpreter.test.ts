@@ -41,6 +41,11 @@ test("a recorded native journal becomes an evidence report and native node metri
   assert.deepEqual(report.summary, { executionCount: 1, notApplicableInputModeCount: 0, checked: 1, skipped: 1, notApplicable: 0, errors: 0, findings: 1, unassessed: 0 });
   assert.deepEqual(report.limits, ["Test heuristics only."]);
   assert.equal(report.items[0].observation?.hierarchy?.kind, "captured");
+  const scoped = { ...output, evidence: { reportId: "native", createdAt: "now", strict: false, journal, operationIds: ["checked"] } };
+  await writeRunRecord(directory, { ok: true, startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [{ ...record, observers: [scoped] }] });
+  const rebuilt = await buildReport(directory, { config: parseReportConfig({ report: { interpreters: [{ use: interpreter }] } }) });
+  const scopedReport = JSON.parse(await readFile(join(directory, rebuilt.tests[0].data[0].href), "utf8")) as NativeAccessibilityReport<"test", { status: string }>;
+  assert.deepEqual(scopedReport.items.map((item) => item.status), ["checked", "not-applicable"]);
 });
 
 test("an output of another kind or without a journal is a report error, not a crash", async () => {

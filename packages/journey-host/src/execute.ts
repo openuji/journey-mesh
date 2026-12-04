@@ -25,14 +25,19 @@ export type SuiteRecipe = Readonly<{
   loaded: LoadedSuiteConfig;
 }>;
 
+class PreparedSuiteHandle {
+  declare private readonly prepared: void;
+  constructor(readonly outputDir: string) { Object.freeze(this); }
+}
+
 /** A suite ready to run, as `prepareSuite` returns it; `executeSuite` may run it more than once. */
-export type PreparedSuite = Readonly<{ outputDir: string }>;
+export type PreparedSuite = PreparedSuiteHandle;
 
 const recipes = new WeakMap<PreparedSuite, SuiteRecipe>();
 
 /** The handle callers receive for a prepared recipe. */
 export function preparedSuite(recipe: SuiteRecipe): PreparedSuite {
-  const handle: PreparedSuite = Object.freeze({ outputDir: recipe.outputDir });
+  const handle = new PreparedSuiteHandle(recipe.outputDir);
   recipes.set(handle, recipe);
   return handle;
 }
@@ -142,7 +147,7 @@ async function executeTest(
   const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs, quarantine });
   const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
   return immutableSnapshot({ format: testRecordFormat, version: runRecordVersion, id: test.id, ok: testPassed(verdict), ...journeySegments(test),
-    plan: test.plan, ...verdict, files: test.artifacts.files });
+    plan: test.plan, ...verdict, files: [] });
 }
 
 async function executeTests(
@@ -211,7 +216,7 @@ async function runSuiteInWorkspace(
       if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
       for (const test of prepared.tests) {
         runtimeTests.push(await test.assemble({
-          values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
+          values, createStore: (componentPath) => workspace.evidenceStore(`${testFilesPrefix(test.id)}/${componentPath}`), observations: observation.observable
         }));
       }
     } catch (error) {
@@ -226,8 +231,8 @@ async function runSuiteInWorkspace(
   try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
 
   await workspace.seal();
-  const artifactsByTest = new Map(runtimeTests.map((test) => [test.id, test.artifacts]));
-  const finalizedTests = tests.map((test) => immutableSnapshot({ ...test, files: artifactsByTest.get(test.id)!.files }));
+  const filesByTest = new Map(runtimeTests.map((test) => [test.id, test.evidenceFiles()]));
+  const finalizedTests = tests.map((test) => immutableSnapshot({ ...test, files: filesByTest.get(test.id)! }));
 
   // Service stores live below the private workspace, so their hrefs are already run-relative.
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];

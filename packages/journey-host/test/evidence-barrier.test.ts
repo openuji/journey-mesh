@@ -78,7 +78,7 @@ test("the host snapshots final manifests after test and runtime-observer writes 
   held.release.resolve();
   const run = await pending;
   assert.equal(run.ok, true);
-  assert.deepEqual(run.tests[0].files.map((file) => file.href), ["tests/task/files/test-held.txt"]);
+  assert.deepEqual(run.tests[0].files.map((file) => file.href), ["tests/task/files/environment/test-held.txt"]);
   assert.deepEqual(run.files.map((file) => file.href), ["diagnostics/observer-01/diagnostic-held.txt"]);
   assert.equal(await readFile(join(f.root, "results", run.tests[0].files[0].href), "utf8"), "test evidence");
   assert.equal(await readFile(join(f.root, "results", run.files[0].href), "utf8"), "diagnostic evidence");

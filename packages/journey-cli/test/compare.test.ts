@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { stringify } from "yaml";
+import { readRunRecord } from "@openuji/journey-run-record/node";
 import { runSuite } from "@openuji/journey-host";
 import { buildReport, compareRuns, loadReportConfig, type ReportModel } from "@openuji/journey-reporter";
 
@@ -48,7 +49,11 @@ test("runs pair by test and input mode ID; subjects keep their records, evidence
   assert.equal(result.comparison!.subjects.baseline.label, "baseline system");
   assert.equal(result.comparison!.subjects.candidate.directory, "subjects/candidate");
   for (const side of ["baseline", "candidate"] as const) {
-    assert.equal(await readFile(join(suite.output, `subjects/${side}/tests/task/files/fixture-evidence.txt`), "utf8"), "fixture observation");
+    const subject = join(suite.output, "subjects", side);
+    const [task] = (await readRunRecord(subject)).tests;
+    const evidence = task.files.find((file) => file.name === "fixture-evidence.txt");
+    assert.ok(evidence);
+    assert.equal(await readFile(join(subject, evidence.href), "utf8"), "fixture observation");
     // A subject keeps the report it was built with, including interpreter data.
     await access(join(suite.output, `subjects/${side}/report/data/task/fixture/fixture.json`));
   }

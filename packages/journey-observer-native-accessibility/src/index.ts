@@ -7,7 +7,7 @@ import { immutableSnapshot, type JourneyMeasurement, type JourneyObserverOutput 
 import { booleanOption, defineExecutorObserverPlugin, knownOptions, requiredString, stringArray, type Contract } from "@openuji/journey-plugin";
 import { errorToJourneyRunError, type JourneyExecutionDescriptor, type JourneyPlanOperation, type RunResult } from "@openuji/journey-runner";
 import {
-  assessNativeOperations, evidenceSnapshot, nativeAccessibilityFindings, nativeAccessibilityKind,
+  assessNativeOperations, nativeAccessibilityFindings, nativeAccessibilityKind,
   type NativeAccessibilityEvidence, type NativeAccessibilityObserverOutput, type NativeArtifactWriter, type NativeCapture, type NativeHierarchyCheck,
   type NativeOperationEvidence, type NativePlatform
 } from "./evidence.js";
@@ -50,6 +50,7 @@ export type NativeAccessibilityObserverOptions = Readonly<{
   writeArtifact: NativeArtifactWriter;
   screenshots?: boolean;
   strict?: boolean;
+  operationIds?: readonly string[];
   excludedPhaseIds?: readonly string[];
   now?: () => string;
 }>;
@@ -65,39 +66,55 @@ export type NativeAccessibilityObserver<Id extends string, H, M> = {
 export function nativeAccessibilityObserver<Id extends string, H, M>(
   platform: NativePlatform<Id>, rules: NativeHierarchyRules<H, M>, options: NativeAccessibilityObserverOptions
 ): NativeAccessibilityObserver<Id, H, M> {
+  const operationIds = options.operationIds && Object.freeze([...options.operationIds]);
   const configuredOptions = Object.freeze({
     ...options,
     excludedPhaseIds: Object.freeze([...(options.excludedPhaseIds ?? [])])
   });
   // The append boundary owns mutable storage. Every fact and published view is immutable.
-  let facts: readonly NativeAccessibilityEvidence<H, M>[] = Object.freeze([]);
-  const append = (fact: NativeAccessibilityEvidence<H, M>) => { facts = Object.freeze([...facts, evidenceSnapshot(fact)]); };
+  const facts: NativeAccessibilityEvidence<H, M>[] = [];
   return {
     name: `@openuji/journey-observer-${platform.id}-accessibility`, version: "0.1.0",
-    get evidence() { return facts; },
-    onExecutionStarted({ execution }) { append({ kind: "execution-started", execution }); },
+    get evidence() { return Object.freeze([...facts]); },
+    onExecutionStarted({ execution }) { facts.push(immutableSnapshot({ kind: "execution-started" as const, execution })); },
     async observeOperation(observation) {
       observation.signal?.throwIfAborted();
       const collected = await collectNativeEvidence(platform, rules, observation, configuredOptions, facts.length);
       observation.signal?.throwIfAborted();
-      append({ kind: "operation-observed", evidence: collected });
+      facts.push(Object.freeze({ kind: "operation-observed", evidence: collected }));
     },
     output(result) {
       const evidence = facts.filter((fact) => fact.kind === "execution-started" ? fact.execution.runId === result.runId : fact.evidence.runId === result.runId);
-      const assessments = assessNativeOperations(platform, evidence, result);
+      const assessments = assessNativeOperations(platform, evidence, result, operationIds);
       const measurements: JourneyMeasurement[] = result.evidence.executions.map((execution) => {
         const items = assessments.filter((item) => item.executionId === execution.executionId);
         const checked = items.filter((item) => item.status === "checked");
         const complete = result.executions.find((item) => item.executionId === execution.executionId)?.outcome.kind === "passed" && !items.some((item) => item.status === "error" || item.status === "skipped");
-        return { id: `${platform.id}/hierarchy-findings`, label: `${platform.label} hierarchy findings across checks`, method: `${platform.id}-hierarchy-heuristics`, unit: "finding", aggregation: "sum-across-checks", scope: { runId: result.runId, executionId: execution.executionId, inputModeId: execution.inputModeId, operationIds: execution.operations.map((op) => op.operationId) }, status: !checked.length ? "unavailable" : complete ? "available" : "partial", value: checked.length ? checked.flatMap((item) => item.checks).filter((check) => check.status === "finding").length : null, ...(!checked.length ? { reason: "No completed hierarchy checks." } : !complete ? { reason: "Execution or hierarchy collection did not complete." } : {}) };
+        return {
+          id: `${platform.id}/hierarchy-findings`, label: `${platform.label} hierarchy findings across checks`,
+          method: `${platform.id}-hierarchy-heuristics`, unit: "finding", aggregation: "sum-across-checks",
+          scope: {
+            runId: result.runId, executionId: execution.executionId, inputModeId: execution.inputModeId,
+            operationIds: operationIds ?? execution.operations.map((op) => op.operationId)
+          },
+          status: !checked.length ? "unavailable" : complete ? "available" : "partial",
+          value: checked.length ? checked.flatMap((item) => item.checks).filter((check) => check.status === "finding").length : null,
+          ...(!checked.length ? { reason: "No completed hierarchy checks." } : !complete ? { reason: "Execution or hierarchy collection did not complete." } : {})
+        };
       });
       const findings = nativeAccessibilityFindings(evidence, result.runId);
-      const recorded = { reportId: configuredOptions.reportId, createdAt: (configuredOptions.now ?? (() => new Date().toISOString()))(), strict: configuredOptions.strict ?? false, journal: evidence };
+      const metadata = immutableSnapshot({
+        reportId: configuredOptions.reportId, createdAt: (configuredOptions.now ?? (() => new Date().toISOString()))(),
+        strict: configuredOptions.strict ?? false, operationIds
+      });
       const errors = [
         ...nativeCaptureErrors(platform, evidence),
         ...(configuredOptions.strict && findings.length ? [{ name: `${platform.typeName}StrictError`, message: `${platform.label} hierarchy checks recorded ${findings.length} potential finding(s).` }] : [])
       ];
-      return evidenceSnapshot<NativeAccessibilityObserverOutput<Id, H, M>>({ id: configuredOptions.reportId, kind: nativeAccessibilityKind(platform), measurements, evidence: recorded, errors });
+      return Object.freeze({
+        id: metadata.reportId, kind: nativeAccessibilityKind(platform), measurements: immutableSnapshot(measurements),
+        evidence: Object.freeze({ ...metadata, journal: Object.freeze(evidence) }), errors: immutableSnapshot(errors)
+      });
     }
   };
 }
@@ -109,13 +126,13 @@ async function collectNativeEvidence<H, M>(
   const target = immutableSnapshot({ runId: observation.execution.runId, executionId: observation.execution.executionId, inputModeId: observation.execution.inputMode.id, operation: observation.operation, stage: observation.stage });
   const phaseId = operationPhaseId(observation.operation);
   if (phaseId && options.excludedPhaseIds?.includes(phaseId)) {
-    return evidenceSnapshot<NativeOperationEvidence<H, M>>({
+    return immutableSnapshot({
       ...target,
       notApplicable: { phaseId, reason: `Phase ${phaseId} is excluded from accessibility capture.` },
       checks: []
     });
   }
-  if (observation.stage === "transition-completed" || observation.stage === "control-flow-recorded") return evidenceSnapshot<NativeOperationEvidence<H, M>>({ ...target, checks: [] });
+  if (observation.stage === "transition-completed" || observation.stage === "control-flow-recorded") return immutableSnapshot({ ...target, checks: [] });
   const signal = observation.signal;
   signal?.throwIfAborted();
   const targets = Object.freeze(observation.targets.map((element) => element.elementId));
@@ -141,7 +158,7 @@ async function collectNativeEvidence<H, M>(
   }, signal) : { kind: "not-requested" as const };
   signal?.throwIfAborted();
   const checks = hierarchy.kind === "captured" ? rules.check(hierarchy.value.nodes, metrics.kind === "captured" ? metrics.value : {}) : [];
-  return evidenceSnapshot<NativeOperationEvidence<H, M>>({ ...target, expectedMatchCount, targets, hierarchy, metrics, screenshot, checks });
+  return immutableSnapshot({ ...target, expectedMatchCount, targets, hierarchy, metrics, screenshot, checks });
 }
 
 function operationPhaseId(operation: JourneyPlanOperation): string | undefined {
@@ -191,7 +208,7 @@ export function nativeAccessibilityPlugin<O>(
       };
     },
     create(settings, context) {
-      const observer = createObserver({ ...settings, writeArtifact: (input) => context.artifacts.write(input) });
+      const observer = createObserver({ ...settings, operationIds: context.operations.map((operation) => operation.id), writeArtifact: (input) => context.artifacts.write(input) });
       return { observer, output: ({ result }) => observer.output(result) };
     }
   });

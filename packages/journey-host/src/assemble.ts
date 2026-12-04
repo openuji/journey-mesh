@@ -20,12 +20,12 @@ export type AssembledTest = Readonly<{
   observers: readonly JourneyObserverComponent[];
   /** Listed services and those the test's executor inputs reference. */
   services: readonly string[];
-  artifacts: JourneyArtifactStore;
+  evidenceFiles(): JourneyArtifactStore["files"];
   timeoutMs: number;
 }>;
 
 export type RuntimeAssemblyInput = Readonly<{
-  artifacts: JourneyArtifactStore;
+  createStore(componentPath: string): JourneyArtifactStore;
   values: ServiceValues;
   observations?: RuntimeObservable;
 }>;
@@ -41,7 +41,8 @@ export type PreparedTest = Readonly<{
 }>;
 
 type PrepareInput = Readonly<{ loaded: LoadedSuiteConfig; plugins: PluginLoader; artifacts: JourneyArtifactStore; discovery?: SuiteDiscovery }>;
-type ContextFactory = (operations: readonly JourneyPlanOperation[], observationSource?: string) => JourneyPluginContext;
+type ContextFactory = (operations: readonly JourneyPlanOperation[]) => JourneyPluginContext;
+type RuntimeContextFactory = (operations: readonly JourneyPlanOperation[], componentPath: string, source: string) => JourneyPluginContext;
 
 type ExecutorRecipe = Readonly<{
   name: string;
@@ -53,21 +54,6 @@ type ExecutorRecipe = Readonly<{
 }>;
 
 const modeOf = (discovery: SuiteDiscovery | undefined) => discovery ? "discovery" as const : "test" as const;
-
-function makeContextFactory(
-  loaded: LoadedSuiteConfig,
-  testId: string,
-  compiled: CompiledTest,
-  artifacts: JourneyArtifactStore,
-  discovery?: SuiteDiscovery,
-  observations?: RuntimeObservable
-): ContextFactory {
-  const mode = modeOf(discovery);
-  return (operations, observationSource) => pluginContext({
-    configPath: loaded.path, env: loaded.env, testId, artifacts, operations, aliases: compiled.aliases, mode,
-    ...(observationSource && observations ? { observations: observations.publisher(observationSource) } : {})
-  });
-}
 
 function validateCapability<T>(
   value: T,
@@ -156,13 +142,13 @@ async function buildInputModes(
   compiled: CompiledTest,
   combinations: readonly InputModeConfig[],
   recipes: ReadonlyMap<string, LoadedPlugin<"modality-selector">>,
-  context: JourneyPluginContext
+  contextFor: (modeIndex: number, journeyIndex: number) => JourneyPluginContext
 ): Promise<JourneyInputMode[]> {
   const inputModes: JourneyInputMode[] = [];
-  for (const combination of combinations) {
+  for (const [modeIndex, combination] of combinations.entries()) {
     const children = new Map<string, JourneyInputMode>();
-    for (const [itemId, name] of Object.entries(combination.journeys)) {
-      children.set(itemId, await recipes.get(name)!.create(context));
+    for (const [journeyIndex, [itemId, name]] of Object.entries(combination.journeys).entries()) {
+      children.set(itemId, await recipes.get(name)!.create(contextFor(modeIndex, journeyIndex)));
     }
     const childFor = (operation: JourneyPlanOperation) => children.get(segmentOf(compiled, operation).id)!;
     inputModes.push({
@@ -203,16 +189,18 @@ async function assembleExecutors(
   recipes: readonly ExecutorRecipe[],
   compiled: CompiledTest,
   values: ServiceValues,
-  contextFor: ContextFactory,
+  contextFor: RuntimeContextFactory,
   discovery?: SuiteDiscovery
 ): Promise<{ executor: JourneyExecutor; observers: JourneyObserverComponent[] }> {
   const executors = new Map<string, JourneyExecutor>();
   const observers: JourneyObserverComponent[] = [];
-  for (const recipe of recipes) {
-    const context = contextFor(recipe.operations, `tests.${testId}.executors.${recipe.name}`);
+  for (const [executorIndex, recipe] of recipes.entries()) {
+    const source = `tests.${testId}.executors.${recipe.name}`;
+    const contextForRole = (role: string) => contextFor(recipe.operations, `executors/${executorIndex}/${role}`, source);
+    const context = contextForRole("executor");
     const client = recipe.client
       ? validateCapability(
-        await recipe.client.create(context),
+        await recipe.client.create(contextForRole("client")),
         recipe.client.plugin.clientContract,
         recipe.component.plugin.clientContract!,
         `executors.${recipe.name}.client`
@@ -220,7 +208,7 @@ async function assembleExecutors(
       : undefined;
     const components: JourneyObserverComponent[] = [];
     for (const [index, observer] of recipe.observers.entries()) {
-      const created = await observer.create(context);
+      const created = await observer.create(contextForRole(`observers/${index}`));
       const validObserver = validateCapability(
         created.observer,
         observer.plugin.observationContract,
@@ -257,7 +245,8 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   const { loaded, plugins, artifacts, discovery } = input;
   requireEffectVerifier(test, compiled.plan);
   const resolvedTimeoutMs = timeoutMs(interpolate(test.timeoutMs, loaded.env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
-  const contextFor = makeContextFactory(loaded, test.id, compiled, artifacts, discovery);
+  const common = { configPath: loaded.path, env: loaded.env, testId: test.id, aliases: compiled.aliases, mode: modeOf(discovery) };
+  const contextFor: ContextFactory = (operations) => pluginContext({ ...common, operations, artifacts });
 
   const executorRecipes: ExecutorRecipe[] = [];
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
@@ -265,7 +254,7 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   }
   const selectorContext = contextFor(compiled.plan.operations);
   const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, plugins, selectorContext);
-  await verifyInputModes(compiled.plan, await buildInputModes(compiled, test.inputModes, selectorRecipes, selectorContext));
+  await verifyInputModes(compiled.plan, await buildInputModes(compiled, test.inputModes, selectorRecipes, () => selectorContext));
   const environmentRecipe = test.environment
     ? await plugins.load("environment", test.environment, `tests.${test.id}.environment`, contextFor(compiled.plan.operations))
     : undefined;
@@ -279,14 +268,22 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
       }
     },
     async assemble(runtime: RuntimeAssemblyInput): Promise<AssembledTest> {
-      const runtimeContextFor = makeContextFactory(loaded, test.id, compiled, runtime.artifacts, discovery, runtime.observations);
+      const stores: JourneyArtifactStore[] = [];
+      const runtimeContextFor: RuntimeContextFactory = (operations, componentPath, source) => {
+        const artifacts = runtime.createStore(componentPath);
+        stores.push(artifacts);
+        return pluginContext({ ...common, operations, artifacts, componentId: `tests/${encodeURIComponent(test.id)}/${componentPath}`,
+          observations: runtime.observations?.publisher(source) });
+      };
       const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, discovery);
-      const inputModes = await buildInputModes(compiled, test.inputModes, selectorRecipes, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.inputModes`));
+      const inputModes = await buildInputModes(compiled, test.inputModes, selectorRecipes, (mode, journey) =>
+        runtimeContextFor(compiled.plan.operations, `input-modes/${mode}/journeys/${journey}`, `tests.${test.id}.inputModes`));
       const environment = environmentRecipe
-        ? await environmentRecipe.create(runtimeContextFor(compiled.plan.operations, `tests.${test.id}.environment`))
+        ? await environmentRecipe.create(runtimeContextFor(compiled.plan.operations, "environment", `tests.${test.id}.environment`))
         : undefined;
       return Object.freeze({
-        id: test.id, plan: compiled.plan, compiled, executor, inputModes, observers, artifacts: runtime.artifacts, services,
+        id: test.id, plan: compiled.plan, compiled, executor, inputModes, observers, services,
+        evidenceFiles: () => stores.flatMap((store) => store.files),
         ...(environment ? { environment } : {}),
         timeoutMs: resolvedTimeoutMs
       });

@@ -43,6 +43,38 @@ test("excluded phases journal frozen not-applicable evidence without device or a
   assert.ok(Object.isFrozen(fact.evidence) && Object.isFrozen(fact.evidence.notApplicable));
 });
 
+test("a journal view is a detached, deeply readonly point-in-time snapshot", async () => {
+  const collecting = nativeAccessibilityObserver(platform, { ...rules, parse: (xml) => [xml] }, {
+    reportId: "snapshot", async writeArtifact() { return { href: "capture.xml" }; }
+  });
+  collecting.onExecutionStarted({ execution });
+  const first = collecting.evidence;
+  await collecting.observeOperation({ stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [], session: session() });
+  assert.equal(first.length, 1);
+  assert.ok(Object.isFrozen(first));
+  const fact = collecting.evidence[1];
+  if (fact?.kind !== "operation-observed" || fact.evidence.hierarchy?.kind !== "captured") throw new Error("Missing hierarchy");
+  const { nodes } = fact.evidence.hierarchy.value;
+  assert.ok(Object.isFrozen(nodes));
+  if (false) {
+    // @ts-expect-error mutable parser output becomes deeply readonly in evidence
+    nodes.push("new node");
+  }
+});
+
+test("native measurements cover the assigned operations even with same-platform siblings", async () => {
+  const owned = [operation.id];
+  const scoped = observer({ operationIds: owned });
+  owned.push("mutated after construction");
+  const sibling = { ...operation, id: "sibling" };
+  scoped.onExecutionStarted({ execution: { ...execution, plan: { ...execution.plan, operations: [operation, sibling] } } });
+  await scoped.observeOperation({ stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [], session: session() });
+  const output = scoped.output(result());
+  assert.deepEqual(output.evidence.operationIds, [operation.id]);
+  assert.deepEqual(output.measurements[0]!.scope.operationIds, [operation.id]);
+  assert.equal(output.measurements[0]!.status, "available");
+});
+
 test("capture records a detached journal, measurements and evidence files, and nothing for presentation", async () => {
   const { mkdtemp } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
