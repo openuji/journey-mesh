@@ -74,7 +74,7 @@ async function sourceVersion(directory: string): Promise<string> {
 /** The component's runtime ports, exactly as the host scopes them in its plugin context. */
 export type StackPorts = Pick<JourneyPluginContext, "artifacts" | "observations">;
 
-export function nextcloudStackRuntime(options: StackOptions, { artifacts, observations }: StackPorts, execute: StackExecutor = executeStackCommand, ownershipFile = resolve(options.directory, "ownership.json")): JourneyService {
+export function nextcloudStackRuntime(options: StackOptions, { artifacts, observations }: StackPorts, execute: StackExecutor = executeStackCommand, ownershipFile = resolve(options.directory, "ownership.json"), claimsDirectory?: string): JourneyService {
   options = structuredClone(options);
   validateStackOptions(options);
   return {
@@ -89,7 +89,7 @@ export function nextcloudStackRuntime(options: StackOptions, { artifacts, observ
       return startComposeStack({
         label: "Nextcloud", project: options.project, composeFiles: options.composeFiles, directory: options.directory,
         environment: { ...options.environment, NEXTCLOUD_IMAGE: options.image }, envFileVariable,
-        services: Object.keys(options.services), ownershipFile
+        services: Object.keys(options.services), ownershipFile, claimsDirectory
       }, {
         /** Check out and build the server when the stack is built from source; nothing runs yet. */
         async prepare({ run }) {

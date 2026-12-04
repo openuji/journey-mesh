@@ -6,14 +6,14 @@ import { journeyMeshPlugin as androidPlugin } from "../src/android-plugin.js";
 import { journeyMeshPlugin as iosPlugin } from "../src/ios-plugin.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 
-const execution = (runId: string) => ({ runId, executionId: `${runId}/keyboard`, profile: { id: "keyboard-only" }, executor: { name: "playwright" } });
+const execution = (runId: string) => ({ runId, executionId: `${runId}/keyboard`, inputMode: { id: "keyboard-only" }, executor: { name: "playwright" } });
 const keyboard = { id: "observability:keyboard" };
 const decision = {
-  profileId: "keyboard-only", inputModalityProfile: { id: "urn:input-profile:keyboard", modalities: [keyboard] }, modality: keyboard,
+  inputModeId: "keyboard-only", inputModalityProfile: { id: "urn:input-profile:keyboard", modalities: [keyboard] }, modality: keyboard,
   materialization: { id: "urn:materialization:select-drafts:keyboard", transitionId: "urn:transition:select-drafts", modality: keyboard, steps: [] }
 };
 const action = (runId: string, id: string, status: JourneyInputAction["status"], extra: Partial<JourneyInputAction> = {}): JourneyInputAction => ({
-  id, runId, executionId: `${runId}/keyboard`, profileId: "keyboard-only", operationId: "select-drafts", modalityId: keyboard.id,
+  id, runId, executionId: `${runId}/keyboard`, inputModeId: "keyboard-only", operationId: "select-drafts", modalityId: keyboard.id,
   command: "move", unit: "adapter-command", status, ...extra
 });
 
@@ -33,7 +33,7 @@ test("the observer records each transition's decision and every command's final 
   assert.ok(isOperabilityOutput(output));
   assert.equal(output.id, "input-steps");
   assert.deepEqual(output.evidence.decisions, [{
-    runId: "run-a", executionId: "run-a/keyboard", profileId: "keyboard-only", operationId: "select-drafts",
+    runId: "run-a", executionId: "run-a/keyboard", inputModeId: "keyboard-only", operationId: "select-drafts",
     inputModalityProfileId: "urn:input-profile:keyboard", modalityId: "observability:keyboard", materializationId: "urn:materialization:select-drafts:keyboard"
   }]);
   assert.deepEqual(output.evidence.actions.map((item) => [item.id, item.status, item.gesture]), [["a/0", "completed", "Tab"], ["a/1", "failed", "ArrowRight"]]);
@@ -68,13 +68,13 @@ test("iOS operability plugin records executor-scoped operationIds and touch swip
   );
   await component.observer.observeOperation!({
     stage: "transition-ready",
-    execution: { runId: "run-ios", executionId: "touch-01", plan: { id: "plan", operations: [] }, profile: { id: "touch" } },
+    execution: { runId: "run-ios", executionId: "touch-01", plan: { id: "plan", operations: [] }, inputMode: { id: "touch" } },
     operation: { id: "bob-refresh" } as never,
     session: {} as never,
     targets: [],
     expectedMatchCount: 1,
     decision: {
-      profileId: "touch",
+      inputModeId: "touch",
       inputModalityProfile: { id: "urn:input-modality-profile:touch", modalities: [touch] },
       modality: touch,
       materialization
@@ -84,7 +84,7 @@ test("iOS operability plugin records executor-scoped operationIds and touch swip
     id: "touch-01/action/0",
     runId: "run-ios",
     executionId: "touch-01",
-    profileId: "touch",
+    inputModeId: "touch",
     operationId: "bob-refresh",
     modalityId: touch.id,
     command: "move",
@@ -97,7 +97,7 @@ test("iOS operability plugin records executor-scoped operationIds and touch swip
     id: "touch-01/action/0",
     runId: "run-ios",
     executionId: "touch-01",
-    profileId: "touch",
+    inputModeId: "touch",
     operationId: "bob-refresh",
     modalityId: touch.id,
     command: "move",

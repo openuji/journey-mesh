@@ -1,5 +1,5 @@
 /** Which execution an artifact belongs to; artifacts without an operation describe the whole execution. */
-export type ArtifactScope = Readonly<{ runId: string; executionId: string; profileId: string; operationId?: string }>;
+export type ArtifactScope = Readonly<{ runId: string; executionId: string; inputModeId: string; operationId?: string }>;
 /**
  * A registered evidence file. `href` is relative to the run directory, so a run can be moved and published.
  * `format` names the data format of the content (e.g. `journey-mesh/axe-audit`) for consumers that interpret it.

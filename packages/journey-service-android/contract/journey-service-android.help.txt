@@ -6,7 +6,7 @@ Commands:
                  and system image that agree. Prints a confirmation line.
                  --require-locale also requires the target's locale pin to equal <locale>,
                  for a caller whose models depend on it; no locale is assumed without it.
-                 --github-output writes api-level, target, arch and profile to
+                 --github-output writes api-level, target, arch and deviceProfile to
                  GITHUB_OUTPUT, for a step that configures android-emulator-runner.
                  Defaults: --service android.
 

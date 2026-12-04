@@ -5,18 +5,18 @@ import type { ComparisonPairing, MeasurementDifference } from "./model/types.js"
 export type { ComparisonPairing, MeasurementDifference };
 
 function selections(run: SuiteRun | null) {
-  const result = new Map<string, { test: string; profile: string }>();
+  const result = new Map<string, { test: string; inputMode: string }>();
   for (const test of run?.tests ?? []) for (const assessment of test.result.assessments) {
-    result.set(JSON.stringify([test.id, assessment.profile.id]), { test: test.id, profile: assessment.profile.id });
+    result.set(JSON.stringify([test.id, assessment.inputMode.id]), { test: test.id, inputMode: assessment.inputMode.id });
   }
   return result;
 }
-/** Pair executions with the same test and profile IDs; anything else needs explicit pairings. */
+/** Pair executions with the same test and input mode IDs; anything else needs explicit pairings. */
 export function inferPairings(baseline: SuiteRun | null, candidate: SuiteRun | null): readonly ComparisonPairing[] {
   const left = selections(baseline); const right = selections(candidate);
   return immutableSnapshot([...new Set([...left.keys(), ...right.keys()])].map((key) => {
-    const [test, profile] = JSON.parse(key) as [string, string];
-    return { id: `${test}/${profile}`, baseline: left.get(key) ?? { test: "", profile: "" }, candidate: right.get(key) ?? { test: "", profile: "" } };
+    const [test, inputMode] = JSON.parse(key) as [string, string];
+    return { id: `${test}/${inputMode}`, baseline: left.get(key) ?? { test: "", inputMode: "" }, candidate: right.get(key) ?? { test: "", inputMode: "" } };
   }));
 }
 /** Reject explicit pairings whose selections do not exist in the saved subjects. */
@@ -28,12 +28,12 @@ export function validatePairings(pairings: readonly ComparisonPairing[], subject
     ids.add(pairing.id);
     for (const side of ["baseline", "candidate"] as const) {
       const selection = pairing[side];
-      if (!selection || typeof selection.test !== "string" || typeof selection.profile !== "string") throw new Error(`Pairing ${pairing.id} needs ${side}.test and ${side}.profile`);
+      if (!selection || typeof selection.test !== "string" || typeof selection.inputMode !== "string") throw new Error(`Pairing ${pairing.id} needs ${side}.test and ${side}.inputMode`);
       const run = subjects[side];
-      if (run && !selections(run).has(JSON.stringify([selection.test, selection.profile]))) throw new Error(`Unknown ${side} selection ${selection.test}/${selection.profile} in pairing ${pairing.id}`);
+      if (run && !selections(run).has(JSON.stringify([selection.test, selection.inputMode]))) throw new Error(`Unknown ${side} selection ${selection.test}/${selection.inputMode} in pairing ${pairing.id}`);
     }
   }
-  return immutableSnapshot(pairings.map(({ id, baseline, candidate }) => ({ id, baseline: { test: baseline.test, profile: baseline.profile }, candidate: { test: candidate.test, profile: candidate.profile } })));
+  return immutableSnapshot(pairings.map(({ id, baseline, candidate }) => ({ id, baseline: { test: baseline.test, inputMode: baseline.inputMode }, candidate: { test: candidate.test, inputMode: candidate.inputMode } })));
 }
 
 /** Pair measurements by observer and measurement ID; differences are computed only when both are available and comparable. */
@@ -45,7 +45,7 @@ export function compareMeasurements(pairings: readonly ComparisonPairing[], subj
       const test = subjects[side]?.tests.find((item) => item.id === selected.test);
       const map = new Map<string, { observer: string; metric: JourneyMeasurement }>();
       for (const output of test?.observers ?? []) for (const metric of output.measurements) {
-        if (metric.scope.profileId !== selected.profile) continue;
+        if (metric.scope.inputModeId !== selected.inputMode) continue;
         const key = JSON.stringify([output.id, metric.id]);
         if (map.has(key)) throw new Error(`Ambiguous measurement ${key} in ${pairing.id}`);
         map.set(key, { observer: output.id, metric });

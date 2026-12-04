@@ -316,18 +316,18 @@ test("the executor waits for the declared transient interface before it starts a
     <script>setTimeout(() => document.getElementById('toast').remove(), 1000)</script>`);
   const client = Object.freeze({ name: "client", resolveEntry: () => Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href }), resolveTransitionValue: () => undefined });
   const walk = materialization(keyboard, [move("operability:previousStop", share), activate(share)]);
-  const profiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
+  const inputModalityProfiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
   const transition = {
     ...state("home", 1), id: "share", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:done" },
     from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, effects: [], surface: { id: "urn:surface:share" },
-    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, surfaceId: "urn:surface:share", requiredInputModalityProfiles: profiles,
-      bindings: [{ id: "urn:obs:share", surfaceId: "urn:surface:share", eventId: "urn:observation-event:select", requiredInputModalityProfiles: profiles, locators: [share] }] },
+    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, surfaceId: "urn:surface:share", requiredInputModalityProfiles: inputModalityProfiles,
+      bindings: [{ id: "urn:obs:share", surfaceId: "urn:surface:share", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [share] }] },
     materializations: [walk]
   } as unknown as TransitionPlanOperation;
   const plan = { id: "toast", operations: [state("home", 0), transition, state("done", 2)] } as unknown as JourneyPlan;
   const run = (transientUi?: PlaywrightTransientUi) => runJourney({
     plan,
-    profiles: [{ id: keyboard, selectInputModality: () => ({ profileId: keyboard, inputModalityProfile: profiles[0]!, modality: walk.modality, materialization: walk }) }],
+    inputModes: [{ id: keyboard, selectInputModality: () => ({ inputModeId: keyboard, inputModalityProfile: inputModalityProfiles[0]!, modality: walk.modality, materialization: walk }) }],
     executor: playwrightExecutor({ client, browser, assertionTimeoutMs: 3_000, transientUi })
   });
   const started = Date.now();
@@ -346,21 +346,21 @@ test("the executor runs a selected materialization end to end and records each s
   const client = Object.freeze({ name: "client", resolveEntry: () => Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href }), resolveTransitionValue: () => undefined });
   const keyboardMaterialization = materialization(keyboard, [move("operability:nextStop"), move("operability:nextStop", tab("Home")), move("operability:nextItem", tab("Drafts")), activate(tab("Drafts"))]);
   const pointerMaterialization = materialization(pointer, [move("operability:pointAt", tab("Drafts")), activate()]);
-  const profiles = [keyboard, pointer].map((id) => ({ id, modalities: [{ id }] }));
+  const inputModalityProfiles = [keyboard, pointer].map((id) => ({ id, modalities: [{ id }] }));
   const transition = {
     ...state("home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:drafts" },
     from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [], surface: { id: "urn:surface:select-drafts" },
-    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: profiles,
-      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: profiles, locators: [tab("Drafts")] }] },
+    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: inputModalityProfiles,
+      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }] },
     materializations: [keyboardMaterialization, pointerMaterialization]
   } as unknown as TransitionPlanOperation;
   const plan = { id: "tabs", operations: [state("home", 0), transition, state("drafts", 2)] } as unknown as JourneyPlan;
   const actions: JourneyInputAction[] = [];
   const result = await runJourney({
     plan,
-    profiles: [keyboardMaterialization, pointerMaterialization].map((m) => ({
+    inputModes: [keyboardMaterialization, pointerMaterialization].map((m) => ({
       id: m.modality.id,
-      selectInputModality: () => ({ profileId: m.modality.id, inputModalityProfile: profiles.find((profile) => profile.id === m.modality.id)!, modality: m.modality, materialization: m })
+      selectInputModality: () => ({ inputModeId: m.modality.id, inputModalityProfile: inputModalityProfiles.find((inputModalityProfile) => inputModalityProfile.id === m.modality.id)!, modality: m.modality, materialization: m })
     })),
     executor: playwrightExecutor({ client, browser, assertionTimeoutMs: 2_000, executionObservers: [{ name: "actions", onAction(action) { actions.push(action); } }] })
   });

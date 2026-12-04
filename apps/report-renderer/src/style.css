@@ -47,7 +47,7 @@ summary { min-height: 44px; padding-block: 10px; cursor: pointer; font-size: .87
 code, pre { overflow-wrap: anywhere; white-space: pre-wrap; font-size: .8125rem; }
 pre { max-height: 320px; overflow: auto; padding: 12px; background: #f0f1ed; }
 .table-scroll { width: 100%; overflow: auto; scrollbar-color: #8b9690 #f8f7f3; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .875rem; font-variant-numeric: tabular-nums; background: #fff; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .875rem; font-input-mode-numeric: tabular-nums; background: #fff; }
 th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid #d9ddd7; overflow-wrap: anywhere; }
 th { font-weight: 600; }
 thead th { background: #eeefe9; font-size: .8125rem; }
@@ -95,10 +95,10 @@ figcaption { font-size: .75rem; color: #59645e; margin-top: 6px; overflow-wrap: 
 .test-index a { display: inline-flex; align-items: center; gap: 8px; }
 .test-page { padding-top: 28px; margin-top: 28px; border-top: 2px solid #8b9690; scroll-margin-top: 12px; }
 .test-page:first-of-type { border-top: 0; margin-top: 0; padding-top: 8px; }
-.profile-switch { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
-.profile-switch button { min-height: 36px; padding: 4px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: .8125rem; font-weight: 700; color: #50504c; }
-.profile-switch button:hover { border-color: color-mix(in srgb, var(--blue) 54%, var(--line)); color: var(--ink); }
-.profile-switch button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.input-mode-switch { display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px; margin-bottom: 16px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.input-mode-switch button { min-height: 36px; padding: 4px 12px; border: 1px solid transparent; border-radius: 6px; background: transparent; font-size: .8125rem; font-weight: 700; color: #50504c; }
+.input-mode-switch button:hover { border-color: color-mix(in srgb, var(--blue) 54%, var(--line)); color: var(--ink); }
+.input-mode-switch button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
 
 /* Journey map: the model's own journey documents with outcomes and metrics on each node. */
 .journey-map { display: grid; gap: 24px; max-width: 100%; overflow-x: auto; padding-block: 4px 12px; }

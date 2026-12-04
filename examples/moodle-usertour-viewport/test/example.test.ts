@@ -17,7 +17,7 @@ test("the tour journey observes the footer step, the orphaned step and the dismi
   assert.equal(ended.kind === "state" && ended.target.expectedMatchCount, 0, "the dismissed tour is the orphaned dialog's absence");
 });
 
-test("the suite passes preflight without Docker: plugins, contracts, bindings and profiles", async () => {
+test("the suite passes preflight without Docker: plugins, contracts, bindings and input modes", async () => {
   assert.deepEqual((await validateSuite(new URL("mesh.yaml", example).pathname, { env: {} })).tests, ["orphaned-step-viewport"]);
 });
 

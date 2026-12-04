@@ -18,12 +18,12 @@ import { addOptional, unique } from "../shared/json.js";
 import type { Immutable } from "@openuji/journey-core";
 
 export function metadataForOperation(
-  profileId: string,
+  inputModeId: string,
   executionId: string,
   operation: AxeJourneyOperation
 ): AxeAuditMetadata {
   const metadata: AxeAuditMetadata = {
-    profileId,
+    inputModeId,
     executionId,
     operationId: operation.id,
     sequence: operation.sequence,

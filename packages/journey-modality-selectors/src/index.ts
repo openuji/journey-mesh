@@ -8,11 +8,11 @@ import {
   type ResolvedTransitionMaterialization,
   type TransitionPlanOperation
 } from "@openuji/journey-execution-model";
-import type { JourneyExecutionContext, JourneyProfile } from "@openuji/journey-runner";
+import type { JourneyExecutionContext, JourneyInputMode } from "@openuji/journey-runner";
 
-export type JourneyProfileScope = Pick<JourneyProfile, "appliesTo">;
+export type JourneyModalitySelectorScope = Pick<JourneyInputMode, "appliesTo">;
 
-/** How a profile chooses among declared TransitionMaterializations. */
+/** How a modality selector chooses among declared TransitionMaterializations. */
 export type MaterializationSelectionOptions = {
   /**
    * Materialization IRIs to run when a transition declares several through the selected
@@ -27,14 +27,14 @@ export type MaterializationSelectionOptions = {
   requireMaterialization?: boolean;
 };
 
-export type InputModalityProfileOptions = JourneyProfileScope & MaterializationSelectionOptions & {
+export type ModalityPreferenceSelectorOptions = JourneyModalitySelectorScope & MaterializationSelectionOptions & {
   id: string;
   label?: string;
   modalityPreference: readonly string[];
 };
 
 /** Select model-defined modalities and declared materializations without translating them into runtime commands. */
-export function inputModalityProfile(options: InputModalityProfileOptions): JourneyProfile {
+export function modalityPreferenceSelector(options: ModalityPreferenceSelectorOptions): JourneyInputMode {
   const preference = Object.freeze([...options.modalityPreference]);
   const selection = Object.freeze({
     materializationPreference: Object.freeze([...(options.materializationPreference ?? [])]),
@@ -50,8 +50,8 @@ export function inputModalityProfile(options: InputModalityProfileOptions): Jour
   });
 }
 
-export function defaultProfile(scope: JourneyProfileScope & MaterializationSelectionOptions = {}): JourneyProfile {
-  return inputModalityProfile({
+export function defaultModalitySelector(scope: JourneyModalitySelectorScope & MaterializationSelectionOptions = {}): JourneyInputMode {
+  return modalityPreferenceSelector({
     ...scope,
     id: "default",
     label: "Default",
@@ -63,8 +63,8 @@ export function defaultProfile(scope: JourneyProfileScope & MaterializationSelec
   });
 }
 
-export function keyboardOnlyProfile(scope: JourneyProfileScope & MaterializationSelectionOptions = {}): JourneyProfile {
-  return inputModalityProfile({
+export function keyboardOnlyModalitySelector(scope: JourneyModalitySelectorScope & MaterializationSelectionOptions = {}): JourneyInputMode {
+  return modalityPreferenceSelector({
     ...scope,
     id: "keyboard-only",
     label: "Keyboard only",
@@ -75,57 +75,57 @@ export function keyboardOnlyProfile(scope: JourneyProfileScope & Materialization
   });
 }
 
-/** Choose a profile for each touchpoint while retaining one complete journey execution. */
-export function touchpointProfile(options: {
+/** Choose a modality selector for each touchpoint while retaining one complete journey execution. */
+export function touchpointModalitySelector(options: {
   id: string;
   label?: string;
-  profiles: Readonly<Record<string, JourneyProfile>>;
-}): JourneyProfile {
-  const profiles = Object.freeze({ ...options.profiles });
-  const childContext = (context: JourneyExecutionContext, profile: JourneyProfile) => ({ ...context, profile });
+  selectors: Readonly<Record<string, JourneyInputMode>>;
+}): JourneyInputMode {
+  const selectors = Object.freeze({ ...options.selectors });
+  const childContext = (context: JourneyExecutionContext, selector: JourneyInputMode) => ({ ...context, inputMode: selector });
   return Object.freeze({
     id: options.id,
     ...(options.label ? { label: options.label } : {}),
     async appliesTo(operation, context) {
-      const profile = profiles[operation.touchpointId];
-      if (!profile) return false;
-      return await profile.appliesTo?.(operation, childContext(context, profile)) ?? true;
+      const selector = selectors[operation.touchpointId];
+      if (!selector) return false;
+      return await selector.appliesTo?.(operation, childContext(context, selector)) ?? true;
     },
     async selectInputModality(operation, context) {
-      const profile = profiles[operation.touchpointId];
-      if (!profile) throw new Error(`No profile for touchpoint ${operation.touchpointId}`);
-      if (!profile.selectInputModality) {
-        throw new Error(`Profile ${profile.id} has no input modality selector for transition ${operation.transition.id}`);
+      const selector = selectors[operation.touchpointId];
+      if (!selector) throw new Error(`No modality selector for touchpoint ${operation.touchpointId}`);
+      if (!selector.selectInputModality) {
+        throw new Error(`Modality selector ${selector.id} has no input modality selector for transition ${operation.transition.id}`);
       }
-      const decision = await profile.selectInputModality(operation, childContext(context, profile));
-      return Object.freeze({ ...decision, profileId: options.id });
+      const decision = await selector.selectInputModality(operation, childContext(context, selector));
+      return Object.freeze({ ...decision, inputModeId: options.id });
     }
   });
 }
 
 function selectDecision(
-  profileId: string,
+  inputModeId: string,
   operation: TransitionPlanOperation,
   modalityPreference: readonly string[],
   selection: Required<MaterializationSelectionOptions>
 ): InputModalityDecision {
   for (const modalityId of modalityPreference) {
-    const match = findProfileWithSingleModality(operation.activation.requiredInputModalityProfiles, modalityId);
+    const match = findInputModalityProfileWithSingleModality(operation.activation.requiredInputModalityProfiles, modalityId);
     if (!match) continue;
-    const materialization = selectMaterialization(profileId, operation, match.modality, selection);
+    const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
     return Object.freeze({
-      profileId,
-      inputModalityProfile: match.profile,
+      inputModeId,
+      inputModalityProfile: match.inputModalityProfile,
       modality: match.modality,
       ...(materialization ? { materialization } : {})
     });
   }
-  throw new Error(`No supported input modality for ${operation.transition.id} in profile ${profileId}`);
+  throw new Error(`No supported input modality for ${operation.transition.id} in input mode ${inputModeId}`);
 }
 
 /** Choose the one declared materialization to perform; never guess among alternatives. */
 export function selectMaterialization(
-  profileId: string,
+  inputModeId: string,
   operation: TransitionPlanOperation,
   modality: ResolvedInputModality,
   selection: Required<MaterializationSelectionOptions>
@@ -137,27 +137,27 @@ export function selectMaterialization(
     if (preferred) return candidates.find((candidate) => candidate.id === preferred);
     throw new Error(
       `Transition ${operation.transition.id} declares ${candidates.length} TransitionMaterializations through ${modality.id} ` +
-      `(${candidates.map((candidate) => candidate.id).join(", ")}); list the one to run in profile ${profileId} option materializationPreference`
+      `(${candidates.map((candidate) => candidate.id).join(", ")}); list the one to run in input mode ${inputModeId} option materializationPreference`
     );
   }
   if (modality.id === keyboardTextEntryInputModalityId || !selection.requireMaterialization) return undefined;
   throw new Error(
-    `Transition ${operation.transition.id} has no TransitionMaterialization through ${modality.id} (profile ${profileId}); ` +
+    `Transition ${operation.transition.id} has no TransitionMaterialization through ${modality.id} (input mode ${inputModeId}); ` +
     "declare the steps in the UJG document"
   );
 }
 
-function findProfileWithSingleModality(
-  profiles: readonly ResolvedInputModalityProfile[],
+function findInputModalityProfileWithSingleModality(
+  inputModalityProfiles: readonly ResolvedInputModalityProfile[],
   modalityId: string
-): { profile: ResolvedInputModalityProfile; modality: ResolvedInputModality } | undefined {
-  for (const profile of profiles) {
-    const modality = profile.modalities.find((candidate) => candidate.id === modalityId);
+): { inputModalityProfile: ResolvedInputModalityProfile; modality: ResolvedInputModality } | undefined {
+  for (const inputModalityProfile of inputModalityProfiles) {
+    const modality = inputModalityProfile.modalities.find((candidate) => candidate.id === modalityId);
     if (!modality) continue;
-    if (profile.modalities.length !== 1) {
-      throw new Error(`InputModalityProfile ${profile.id} must contain exactly one modality for v1 execution`);
+    if (inputModalityProfile.modalities.length !== 1) {
+      throw new Error(`InputModalityProfile ${inputModalityProfile.id} must contain exactly one modality for v1 execution`);
     }
-    return { profile, modality };
+    return { inputModalityProfile, modality };
   }
   return undefined;
 }

@@ -6,7 +6,7 @@ Alice shares a file with Bob across two federated Nextcloud instances. The same
 journeys run in two compositions, defined in [`mesh.yaml`](mesh.yaml):
 
 - `browser-sharing`: Alice and Bob in browsers (Playwright), with the default
-  and keyboard-only profiles.
+  and keyboard-only input modes.
 - `native-recipient-sharing`: Alice in a browser, Bob in the Nextcloud Android
   app (Appium), in one ordered plan.
 

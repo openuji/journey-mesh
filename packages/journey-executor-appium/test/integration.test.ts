@@ -5,13 +5,12 @@ import {
   appiumExecutor,
   appiumCommandForModality,
   appiumLocatorQuery,
-  initialAppiumLifecycleState,
-  reduceAppiumLifecycle,
   touchInputModalityId,
   touchTapInputModalityId,
   type AppiumSession
 } from "../src/index.js";
-import { runJourney, type JourneyPlan, type StatePlanOperation, type TransitionPlanOperation } from "@openuji/journey-runner";
+import { runJourney, withResourceScope, type JourneyPlan, type StatePlanOperation, type TransitionPlanOperation } from "@openuji/journey-runner";
+import { unusedResources } from "./unused-resources.js";
 
 const locator = { id: "field", role: "textbox", accessibleName: "Account", features: [], contexts: [] };
 const binding = {
@@ -26,11 +25,11 @@ const state: StatePlanOperation = {
   ...base, id: "state-operation", sequence: 0, kind: "state", state: vertex, surface: { id: "surface" },
   target: { expectedMatchCount: 1, bindings: [binding], observation: { stateId: "state", surfaceId: "surface", expectedMatchCount: 1, bindings: [binding] } }
 };
-const inputProfile = { id: "text-entry", modalities: [{ id: keyboardTextEntryInputModalityId }] };
+const inputModalityProfile = { id: "text-entry", modalities: [{ id: keyboardTextEntryInputModalityId }] };
 const transition: TransitionPlanOperation = {
   ...base, id: "transition-operation", sequence: 1, kind: "transition",
   transition: { id: "username", from: "state", to: "state" }, from: vertex, to: vertex, surface: { id: "surface" },
-  activation: { transitionId: "username", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [inputProfile], bindings: [binding] },
+  activation: { transitionId: "username", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [inputModalityProfile], bindings: [binding] },
   effects: []
 };
 const plan: JourneyPlan = { id: "plan", operations: [state, transition] };
@@ -88,7 +87,7 @@ test("Appium owns fresh installation, Chrome reset, deterministic application en
   let capabilities: Readonly<Record<string, unknown>> | undefined;
   const result = await runJourney({
     plan,
-    profiles: [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality: inputModalityProfile.modalities[0]! }) }],
     executor: appiumExecutor({ ...options(session), sessionFactory: async (input) => { capabilities = input.capabilities; return session; } })
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
@@ -106,7 +105,7 @@ test("complete construction values reach the Appium session", async () => {
   let input: Record<string, unknown> | undefined;
   const result = await runJourney({
     plan,
-    profiles: [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality: inputModalityProfile.modalities[0]! }) }],
     executor: appiumExecutor({
       ...options(session),
       application: { apk: "/built.apk", package: "test.application", activity: "test.Activity" },
@@ -131,7 +130,7 @@ test("a platform prompt disappearing before its tap does not fail the modeled st
     if (id === "prompt") throw Object.assign(new Error("Prompt was dismissed"), { name: "stale element reference" });
   };
   const result = await runJourney({
-    plan: { ...plan, operations: [state] }, profiles: [{ id: "profile" }], executor: appiumExecutor(options(session))
+    plan: { ...plan, operations: [state] }, inputModes: [{ id: "inputMode" }], executor: appiumExecutor(options(session))
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.deepEqual(taps, ["prompt"]);
@@ -142,7 +141,7 @@ test("platform interruption handling preserves session failures", async () => {
   const session = new Session();
   session.tap = async () => { throw Object.assign(new Error("Session is gone"), { name: "invalid session id" }); };
   const result = await runJourney({
-    plan: { ...plan, operations: [state] }, profiles: [{ id: "profile" }], executor: appiumExecutor(options(session))
+    plan: { ...plan, operations: [state] }, inputModes: [{ id: "inputMode" }], executor: appiumExecutor(options(session))
   });
   assert.equal(result.ok, false);
   assert.match(JSON.stringify(result.errors), /Session is gone/);
@@ -153,10 +152,10 @@ test("stale modeled actions still fail without being retried", async () => {
   let taps = 0;
   session.findElements = async (query) => query.includes("permission_allow_button") ? [] : [{ elementId: "target" }];
   session.tap = async () => { taps++; throw Object.assign(new Error("Modeled target is stale"), { name: "stale element reference" }); };
-  const touchProfile = { id: "touch", modalities: [{ id: touchTapInputModalityId }] };
+  const touchInputModalityProfile = { id: "touch", modalities: [{ id: touchTapInputModalityId }] };
   const result = await runJourney({
-    plan: { ...plan, operations: [{ ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [touchProfile] } }] },
-    profiles: [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: touchProfile, modality: touchProfile.modalities[0]! }) }],
+    plan: { ...plan, operations: [{ ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [touchInputModalityProfile] } }] },
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile: touchInputModalityProfile, modality: touchInputModalityProfile.modalities[0]! }) }],
     executor: appiumExecutor(options(session))
   });
   assert.equal(result.ok, false);
@@ -166,39 +165,26 @@ test("stale modeled actions still fail without being retried", async () => {
 
 test("an execution without a resolved APK or UDID, or with a shared device, fails when it starts", async () => {
   const start = async (overrides: Record<string, unknown>) => appiumExecutor({ ...options(new Session()), ...overrides })
-    .createSession({ context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } }).start();
+    .createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } } }).start();
   await assert.rejects(start({ application: { apk: "", package: "p", activity: "a" } }), /requires an APK/);
   await assert.rejects(start({ devices: { touchpoint: { udid: "" } } }), /has no UDID/);
   await assert.rejects(start({ devices: { a: { udid: "same" }, b: { udid: "same" } } }), /its own Appium device/);
 });
 
-test("lifecycle reducer replaces frozen states and rejects late registration", () => {
-  const created = initialAppiumLifecycleState();
-  const starting = reduceAppiumLifecycle(created, { type: "start" });
-  const started = reduceAppiumLifecycle(starting, { type: "started" });
-  const closed = reduceAppiumLifecycle(reduceAppiumLifecycle(started, { type: "close" }), { type: "closed" });
-  assert.notStrictEqual(created, starting);
-  assert.equal(created.status, "created");
-  assert.ok(Object.isFrozen(closed.resources));
-  assert.throws(() => reduceAppiumLifecycle(closed, { type: "register", resource: {} as never }), /Cannot register/);
-});
-
-test("cleanup is idempotent and reports its own close failures", async () => {
+test("a session close failure is reported as a cleanup error, once", async () => {
   const session = new Session();
   session.closeError = new Error("session close failed");
-  const executor = appiumExecutor(options(session));
-  const execution = executor.createSession({ context: { runId: "run", executionId: "execution", profile: { id: "profile" }, plan } });
-  await execution.start();
-  await execution.openEntry(state);
-  await assert.rejects(async () => execution.close({ executionFailed: true }), /session close failed/);
-  await execution.close({ executionFailed: true });
+  const result = await runJourney({ plan: { id: "close-failure", operations: [state] }, inputModes: [{ id: "inputMode" }], executor: appiumExecutor(options(session)) });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.errors.map((error) => error.message), ["session close failed"]);
+  assert.equal(result.resourceDisposition.kind, "unknown");
   assert.equal(session.calls.filter((call) => call === "close").length, 1);
 });
 
 test("an Appium startup failure is reported once and not relabeled as cleanup failure", async () => {
   const result = await runJourney({
     plan,
-    profiles: [{ id: "startup-failure" }],
+    inputModes: [{ id: "startup-failure" }],
     executor: appiumExecutor({
       ...options(new Session()),
       async prepare() { throw new Error("Appium startup failed"); }
@@ -208,34 +194,36 @@ test("an Appium startup failure is reported once and not relabeled as cleanup fa
   assert.deepEqual(result.errors.map((error) => error.message), ["Appium startup failed"]);
 });
 
-test("duplicate allocation compensation keeps the original session tracked", async () => {
+test("concurrent requests share one device session, and another actor cannot take the device", async () => {
   const sessions: Session[] = [];
-  const execution = appiumExecutor({
-    ...options(new Session()),
-    sessionFactory: async () => {
-      const session = new Session();
-      sessions.push(session);
-      return session;
-    }
-  }).createSession({ context: { runId: "run", executionId: "duplicate-allocation", profile: { id: "profile" }, plan } });
-  await execution.start();
-  const outcomes = await Promise.allSettled([execution.openEntry(state), execution.openEntry(state)]);
-  assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
-  assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message, /Duplicate Appium resource/);
-  await execution.close({ executionFailed: true });
-  assert.equal(sessions.length, 2);
-  assert.deepEqual(sessions.map((session) => session.calls.filter((call) => call === "close").length), [1, 1]);
+  const settlement = await withResourceScope({}, async (resources) => {
+    const execution = appiumExecutor({
+      ...options(new Session()),
+      sessionFactory: async () => {
+        const session = new Session();
+        sessions.push(session);
+        return session;
+      }
+    }).createSession({ resources, context: { runId: "run", executionId: "shared-session", inputMode: { id: "inputMode" }, plan } });
+    await execution.start();
+    await Promise.all([execution.openEntry(state), execution.openEntry(state)]);
+    await assert.rejects(async () => execution.openEntry({ ...state, actorId: "another-actor" }), /device-1 is already allocated to another actor\/touchpoint session/);
+  });
+  assert.deepEqual(settlement.disposition, { kind: "released" });
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0]!.calls.filter((call) => call === "close").length, 1);
 });
 
-test("a session allocated after cancellation is transactionally closed", async () => {
+test("a session that arrives after its cleanup window is still closed, and disposition stays unknown", async () => {
   const controller = new AbortController();
   let deliver!: (session: never) => void;
   let closed = 0;
   const pending = new Promise<never>((done) => { deliver = done; });
   const result = await runJourney({
     plan: { id: "cancelled-plan", operations: [state] },
-    profiles: [{ id: "cancelled" }],
+    inputModes: [{ id: "cancelled" }],
     signal: controller.signal,
+    cleanupTimeoutMs: 20,
     executor: appiumExecutor({
       client,
       application: { apk: "/application.apk", package: "test.application", activity: "test.Activity" },
@@ -247,7 +235,7 @@ test("a session allocated after cancellation is transactionally closed", async (
     })
   });
   assert.equal(result.ok, false);
-  assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.match(JSON.stringify(result.resourceDisposition), /Appium session on device-1 exceeded its 20ms timeout/);
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);
@@ -257,7 +245,7 @@ test("native action observations retain commands when a later state assertion fa
   const session = new Session();
   const actions: import("@openuji/journey-core").JourneyInputAction[] = [];
   const failedState = { ...state, target: { ...state.target, expectedMatchCount: 0 } };
-  const result = await runJourney({ plan: { id: "action-observation", operations: [transition, failedState] }, profiles: [{ id: "touch", selectInputModality() { return { profileId: "touch", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0] }; } }], executor: appiumExecutor({ ...options(session), executionObservers: [{ name: "action-log", onAction(action) { actions.push(action); } }] }) });
+  const result = await runJourney({ plan: { id: "action-observation", operations: [transition, failedState] }, inputModes: [{ id: "touch", selectInputModality() { return { inputModeId: "touch", inputModalityProfile, modality: inputModalityProfile.modalities[0] }; } }], executor: appiumExecutor({ ...options(session), executionObservers: [{ name: "action-log", onAction(action) { actions.push(action); } }] }) });
   assert.equal(result.ok, false);
   assert.deepEqual(actions.map((action) => action.status), ["attempted", "completed"]);
   assert.equal(actions[0].id, actions[1].id);
@@ -269,10 +257,10 @@ test("native action observations retain commands when a later state assertion fa
 test("installation verification precedes modeled interaction and a mismatch closes the allocated session", async () => {
   const session = new Session();
   let verified = 0;
-  const result = await runJourney({ plan, profiles: [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+  const result = await runJourney({ plan, inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality: inputModalityProfile.modalities[0]! }) }],
     executor: appiumExecutor({ ...options(session), preserveApkSignature: true,
       sessionFactory: async (input) => { assert.equal(input.capabilities["appium:noSign"], true); return session; },
-      verifyInstallation: async ({ udid, execution }) => { verified++; assert.equal(udid, "device-1"); assert.equal(execution.profile.id, "profile"); throw new Error("installed APK mismatch"); }
+      verifyInstallation: async ({ udid, execution }) => { verified++; assert.equal(udid, "device-1"); assert.equal(execution.inputMode.id, "inputMode"); throw new Error("installed APK mismatch"); }
     }) });
   assert.equal(result.ok, false); assert.equal(verified, 1);
   assert.deepEqual(session.calls, ["close"]);
@@ -294,7 +282,7 @@ test("declared materializations are refused, not tapped past", async () => {
   const session = new Session();
   const result = await runJourney({
     plan: { id: "plan", operations: [state, transition] },
-    profiles: [{ id: "selected", selectInputModality: () => ({ profileId: "selected", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]!, materialization: { ...touch, modality: inputProfile.modalities[0]! } }) }],
+    inputModes: [{ id: "selected", selectInputModality: () => ({ inputModeId: "selected", inputModalityProfile, modality: inputModalityProfile.modalities[0]!, materialization: { ...touch, modality: inputModalityProfile.modalities[0]! } }) }],
     executor: appiumExecutor(options(session))
   });
   assert.equal(result.ok, false);
@@ -308,7 +296,7 @@ test("crashing or hanging Android observers never abort execution or suppress la
   const session = new Session();
   const result = await runJourney({
     plan: { id: "android-observer-isolation", operations: [state, transition] },
-    profiles: [{ id: "touch", selectInputModality: () => ({ profileId: "touch", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    inputModes: [{ id: "touch", selectInputModality: () => ({ inputModeId: "touch", inputModalityProfile, modality: inputModalityProfile.modalities[0]! }) }],
     observerTimeoutMs: 30,
     executor: appiumExecutor({
       ...options(session),
@@ -348,7 +336,7 @@ test("Appium observation sessions are read-only, revoked on deferred resume, and
   const secondState = { ...state, id: "state-2", sequence: 1 };
   const cleanResult = await runJourney({
     plan: { id: "appium-revocation", operations: [state, secondState] },
-    profiles: [{ id: "touch" }],
+    inputModes: [{ id: "touch" }],
     observerTimeoutMs: 30,
     executor: appiumExecutor({
       ...options(session),
@@ -390,7 +378,7 @@ test("Appium observation sessions are read-only, revoked on deferred resume, and
   const slowSession = new SlowScreenshotSession();
   const tainted = await runJourney({
     plan: { id: "appium-tainted", operations: [state, secondState] },
-    profiles: [{ id: "touch" }],
+    inputModes: [{ id: "touch" }],
     observerTimeoutMs: 30,
     executor: appiumExecutor({
       ...options(slowSession),
@@ -419,7 +407,7 @@ for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
     try {
       const result = await runJourney({
         plan: { id: "pending-native-command", operations: [state, { ...state, id: "later", sequence: 1 }] },
-        profiles: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
+        inputModes: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
         executor: appiumExecutor({ ...options(session), executionObservers: [{
           name: "unfinished",
           async observeOperation(obs) {

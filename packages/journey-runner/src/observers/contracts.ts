@@ -1,13 +1,13 @@
 import type { JourneyPlan } from "@openuji/journey-execution-model";
 
-import type { ExecutionResult, JourneyProfileAssessment, RunResult } from "../results/contracts.js";
+import type { ExecutionResult, JourneyInputModeAssessment, RunResult } from "../results/contracts.js";
 
 export type JourneyComponentDescriptor = {
   readonly name: string;
   readonly version?: string;
 };
 
-export type JourneyProfileDescriptor = {
+export type JourneyInputModeDescriptor = {
   readonly id: string;
   readonly label?: string;
 };
@@ -15,7 +15,7 @@ export type JourneyProfileDescriptor = {
 export type JourneyExecutionDescriptor = {
   readonly runId: string;
   readonly executionId: string;
-  readonly profile: JourneyProfileDescriptor;
+  readonly inputMode: JourneyInputModeDescriptor;
   readonly plan: JourneyPlan;
 };
 
@@ -31,8 +31,8 @@ export type JourneyObserver = {
 export type JourneyObserverRunStartedInput = {
   readonly runId: string;
   readonly plan: JourneyPlan;
-  readonly profiles: readonly JourneyProfileDescriptor[];
-  readonly assessments: readonly JourneyProfileAssessment[];
+  readonly inputModes: readonly JourneyInputModeDescriptor[];
+  readonly assessments: readonly JourneyInputModeAssessment[];
   readonly executor: JourneyComponentDescriptor;
 };
 
@@ -61,15 +61,15 @@ export function componentDescriptor(
   });
 }
 
-export function profileDescriptor(
-  profile: {
+export function inputModeDescriptor(
+  inputMode: {
     readonly id: string;
     readonly label?: string;
   }
-): JourneyProfileDescriptor {
+): JourneyInputModeDescriptor {
   return Object.freeze({
-    id: profile.id,
-    ...(profile.label ? { label: profile.label } : {})
+    id: inputMode.id,
+    ...(inputMode.label ? { label: inputMode.label } : {})
   });
 }
 
@@ -77,7 +77,7 @@ export function executionDescriptor(
   context: {
     readonly runId: string;
     readonly executionId: string;
-    readonly profile: {
+    readonly inputMode: {
       readonly id: string;
       readonly label?: string;
     };
@@ -87,7 +87,7 @@ export function executionDescriptor(
   return Object.freeze({
     runId: context.runId,
     executionId: context.executionId,
-    profile: profileDescriptor(context.profile),
+    inputMode: inputModeDescriptor(context.inputMode),
     plan: context.plan
   });
 }

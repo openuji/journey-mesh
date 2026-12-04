@@ -26,7 +26,7 @@ export type AxeAuditEvidence =
 type OperationIdentity = {
   runId: string;
   executionId: string;
-  profileId: string;
+  inputModeId: string;
 };
 
 export type AxeOperationEvidence = Immutable<OperationIdentity & (

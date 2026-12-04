@@ -17,8 +17,8 @@ export type RunSuiteOptions = {
   progress?: readonly JourneyProgressSink[];
   outputDir?: string;
   onCleanupError?: (error: unknown) => void;
-  /** Run only this profile combination of each selected test. */
-  profile?: string;
+  /** Run only this input mode of each selected test. */
+  inputMode?: string;
   /** A discovery run (`journey-mesh discover`); a test run never sets it. */
   discovery?: SuiteDiscovery;
 };
@@ -32,10 +32,10 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
   const { config } = loaded;
   const testIds = config.tests.map((test) => test.id);
   const selected = config.tests.filter((test) => options.test === undefined || test.id === options.test).map((test) => {
-    if (options.profile === undefined) return test;
-    const profiles = test.profiles.filter((combination) => combination.id === options.profile);
-    if (!profiles.length) throw new JourneyConfigError(`Test ${test.id} has no profile combination ${options.profile}`, { testId: test.id, testIds });
-    return Object.freeze({ ...test, profiles: Object.freeze(profiles) });
+    if (options.inputMode === undefined) return test;
+    const inputModes = test.inputModes.filter((combination) => combination.id === options.inputMode);
+    if (!inputModes.length) throw new JourneyConfigError(`Test ${test.id} has no input mode ${options.inputMode}`, { testId: test.id, testIds });
+    return Object.freeze({ ...test, inputModes: Object.freeze(inputModes) });
   });
   if (!selected.length) throw new JourneyConfigError(`Unknown test ${options.test}`, { testIds });
   const mode = options.discovery ? "discovery" as const : "test" as const;

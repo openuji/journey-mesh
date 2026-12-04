@@ -316,7 +316,7 @@ export async function discoverTransition({ operation, decision, target, text, fi
   const modalityId = decision.modality.id;
   const transitionId = operation.transition.id;
   const base = {
-    profileId: decision.profileId, operationId: operation.id, transitionId,
+    inputModeId: decision.inputModeId, operationId: operation.id, transitionId,
     ...(operation.transition.label ? { transitionLabel: operation.transition.label } : {}),
     modalityId, ...(replaces ? { replaces } : {})
   };

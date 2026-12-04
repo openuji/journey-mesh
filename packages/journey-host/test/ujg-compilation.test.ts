@@ -17,7 +17,7 @@ test("RC4 materializations and imported provenance survive host plan composition
   await writeFile(join(directory, "nodes.json"), JSON.stringify({ ...document, "@id": "urn:imported", nodes, imports: [] }));
   const compiler = await journeyMeshPlugin.create(undefined, {} as never);
   const compiled = await compileTest({
-    id: "test", profiles: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:journey", source: "./root.json", operations: { selectTab: "urn:transition" } }]
+    id: "test", inputModes: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:journey", source: "./root.json", operations: { selectTab: "urn:transition" } }]
   } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {});
   const operation = compiled.plan.operations.find((item) => item.kind === "transition")!;
   assert.equal(operation.kind, "transition");
@@ -30,7 +30,7 @@ test("RC4 materializations and imported provenance survive host plan composition
   assert.equal(compiled.views.get("root.json")?.format, "journey-map");
 });
 
-test("a keyboard transition without declared steps fails profile preflight before any setup", async (t) => {
+test("a keyboard transition without declared steps fails input mode preflight before any setup", async (t) => {
   const { stringify } = await import("yaml");
   const { validateSuite } = await import("../src/index.js");
   const { access } = await import("node:fs/promises");
@@ -39,9 +39,9 @@ test("a keyboard transition without declared steps fails profile preflight befor
   const packages = new URL("../../", import.meta.url).pathname;
   const config = {
     kind: "suite", outputDir: "reports", model: { use: join(packages, "journey-model-ujg/src/plugin.ts") },
-    profiles: { keyboard: { use: join(packages, "journey-profiles/src/plugin.ts"), options: { preset: "keyboard-only" } } },
+    modalitySelectors: { keyboard: { use: join(packages, "journey-modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
     executors: { web: { use: new URL("./fixtures/executor.mjs", import.meta.url).pathname, options: { name: "web", log: "events.jsonl" } } },
-    tests: { pages: { journeys: [{ id: "pages", source: "model.json", select: "urn:journey", executor: "web" }], profiles: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }] } }
+    tests: { pages: { journeys: [{ id: "pages", source: "model.json", select: "urn:journey", executor: "web" }], inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }] } }
   };
   await writeFile(join(directory, "mesh.yaml"), stringify(config));
   const document = fixture();
@@ -49,6 +49,6 @@ test("a keyboard transition without declared steps fails profile preflight befor
   assert.deepEqual((await validateSuite(join(directory, "mesh.yaml"))).tests, ["pages"]);
   document.nodes = document.nodes.filter((node) => !["urn:material", "urn:move", "urn:activate"].includes(node["@id"]));
   await writeFile(join(directory, "model.json"), JSON.stringify(document));
-  await assert.rejects(validateSuite(join(directory, "mesh.yaml")), /Transition urn:transition has no TransitionMaterialization through observability:keyboard \(profile keyboard-only\)/);
+  await assert.rejects(validateSuite(join(directory, "mesh.yaml")), /Transition urn:transition has no TransitionMaterialization through observability:keyboard \(input mode keyboard-only\)/);
   await assert.rejects(access(join(directory, "events.jsonl")));
 });

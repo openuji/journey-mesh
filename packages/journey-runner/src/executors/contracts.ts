@@ -8,12 +8,13 @@ import type {
 } from "@openuji/journey-execution-model";
 import type { JourneyComponentDescriptor } from "../observers/contracts.js";
 import type { ObserverDispatchPolicy } from "../observers/dispatch.js";
+import type { ResourceOwner } from "../resource-scope.js";
 
 /** Runner-owned context. Automation handles stay inside executor executions. */
 export type JourneyExecutionContext = {
   readonly runId: string;
   readonly executionId: string;
-  readonly profile: JourneyProfile;
+  readonly inputMode: JourneyInputMode;
   readonly plan: JourneyPlan;
   /** Functional cancellation signal (fires on external abort or functional budget exhaustion). */
   readonly signal?: AbortSignal;
@@ -28,35 +29,31 @@ export type JourneyExecutionContext = {
 /** @deprecated Use JourneyExecutionContext. */
 export type ExecutorSessionContext = JourneyExecutionContext;
 
-export type JourneyExecutorCloseInput = {
-  readonly executionFailed: boolean;
-  /** Per-child cleanup deadline when closing composite/routed executors. */
-  readonly timeoutMs?: number;
-};
-
 /**
  * Runtime-neutral boundary implemented by browser, native, or other executors.
- * Each profile receives a new execution; executor factories may be reused.
+ * Each input mode receives a new execution; executor factories may be reused.
  */
 export type JourneyExecutor = {
   readonly name: string;
   readonly version?: string;
   /** Describe the child before setup; may reject unsupported model targets without allocating handles. */
   describeOperation?(operation: JourneyPlanOperation): JourneyComponentDescriptor;
-  /** Return the cleanup handle before allocating runtime resources; acquisition begins in start/operations. */
+  /** Allocates nothing: acquisition begins in start and operations, owned by `input.resources`. */
   createSession(input: JourneyExecutorSessionInput): JourneyExecutorSession;
 };
 
 export type JourneyExecutorSessionInput = {
   readonly context: JourneyExecutionContext;
+  /** The input mode's resource scope: register what the session allocates; it is disposed in reverse. */
+  readonly resources: ResourceOwner;
 };
 
 /**
- * start may allocate runtime resources. close must release them even after a
- * partially failed start, and must tolerate repeated calls. Operations arrive
- * in plan order. A missing decision denotes a transition with no declared input;
- * it must not be replaced with a default UI action. Shared fixtures and service
- * effect verification can be supplied through the runner's environment hooks.
+ * start may allocate runtime resources. The scope calls close exactly once, after a partially
+ * failed or abandoned start too, within its own cleanup window. Operations arrive in plan order.
+ * A missing decision denotes a transition with no declared input; it must not be replaced with a
+ * default UI action. Shared fixtures and service effect verification can be supplied through the
+ * runner's environment hooks.
  */
 export type JourneyExecutorSession = {
   start(): Promise<void> | void;
@@ -67,18 +64,18 @@ export type JourneyExecutorSession = {
     decision?: InputModalityDecision
   ): Promise<void> | void;
   recordControlFlow(operation: ControlFlowPlanOperation): Promise<void> | void;
-  close(input: JourneyExecutorCloseInput): Promise<void> | void;
+  close?(): Promise<void> | void;
 };
 
-export type JourneyProfile = {
+export type JourneyInputMode = {
   id: string;
   label?: string;
-  /** A false result excludes the profile in preflight; no execution is started. */
+  /** A false result excludes the input mode in preflight; no execution is started. */
   appliesTo?(
     operation: JourneyPlanOperation,
     context: JourneyExecutionContext
   ): Promise<boolean> | boolean;
-  /** Required only when a transition declares input modality profiles. */
+  /** Required only when a transition declares InputModalityProfiles. */
   selectInputModality?(
     operation: TransitionPlanOperation,
     context: JourneyExecutionContext

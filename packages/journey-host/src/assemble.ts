@@ -1,8 +1,8 @@
 import { timeoutMs, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
-import { routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyProfile } from "@openuji/journey-runner";
+import { declaredEffectIds, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
-import type { ExecutorConfig, ProfileCombinationConfig, TestConfig } from "./config/schema.js";
+import type { ExecutorConfig, InputModeConfig, TestConfig } from "./config/schema.js";
 import { segmentOf, type CompiledTest } from "./compile.js";
 import { resolveInputs, validateInputs, type ServiceContracts, type ServiceValues } from "./inputs.js";
 import { discoveryInput, undiscoverableExecutor, type SuiteDiscovery } from "./discovery.js";
@@ -15,7 +15,7 @@ export type AssembledTest = Readonly<{
   plan: JourneyPlan;
   compiled: CompiledTest;
   executor: JourneyExecutor;
-  profiles: readonly JourneyProfile[];
+  inputModes: readonly JourneyInputMode[];
   environment?: JourneyEnvironment;
   observers: readonly JourneyObserverComponent[];
   /** Listed services and those the test's executor inputs reference. */
@@ -117,65 +117,63 @@ async function prepareExecutor(
   return Object.freeze({ name, definition, operations, component, ...(client ? { client } : {}), observers: Object.freeze(observers) });
 }
 
-async function prepareProfiles(
-  combinations: readonly ProfileCombinationConfig[],
+async function prepareModalitySelectors(
+  combinations: readonly InputModeConfig[],
   loaded: LoadedSuiteConfig,
   load: PluginLoader,
   context: JourneyPluginContext
-): Promise<ReadonlyMap<string, LoadedPlugin<"profile">>> {
-  const recipes = new Map<string, LoadedPlugin<"profile">>();
+): Promise<ReadonlyMap<string, LoadedPlugin<"modality-selector">>> {
+  const recipes = new Map<string, LoadedPlugin<"modality-selector">>();
   for (const combination of combinations) {
     for (const name of Object.values(combination.journeys)) {
-      if (!recipes.has(name)) recipes.set(name, await load("profile", loaded.config.profiles[name], `profiles.${name}`, context));
+      if (!recipes.has(name)) recipes.set(name, await load("modality-selector", loaded.config.modalitySelectors[name], `modalitySelectors.${name}`, context));
     }
   }
   return recipes;
 }
 
-/** Construct fresh profile combinations from already-parsed profile recipes. */
-async function buildProfiles(
+/** Construct fresh input modes from already-parsed modality selector recipes, isolating each assignment. */
+async function buildInputModes(
   compiled: CompiledTest,
-  combinations: readonly ProfileCombinationConfig[],
-  recipes: ReadonlyMap<string, LoadedPlugin<"profile">>,
+  combinations: readonly InputModeConfig[],
+  recipes: ReadonlyMap<string, LoadedPlugin<"modality-selector">>,
   context: JourneyPluginContext
-): Promise<JourneyProfile[]> {
-  const instances = new Map<string, JourneyProfile>();
-  const profiles: JourneyProfile[] = [];
+): Promise<JourneyInputMode[]> {
+  const inputModes: JourneyInputMode[] = [];
   for (const combination of combinations) {
-    const children = new Map<string, JourneyProfile>();
+    const children = new Map<string, JourneyInputMode>();
     for (const [itemId, name] of Object.entries(combination.journeys)) {
-      if (!instances.has(name)) instances.set(name, await recipes.get(name)!.create(undefined, context));
-      children.set(itemId, instances.get(name)!);
+      children.set(itemId, await recipes.get(name)!.create(undefined, context));
     }
     const childFor = (operation: JourneyPlanOperation) => children.get(segmentOf(compiled, operation).id)!;
-    profiles.push({
+    inputModes.push({
       id: combination.id,
       appliesTo: (operation, execution) => {
         const child = childFor(operation);
-        return child.appliesTo?.(operation, { ...execution, profile: child }) ?? true;
+        return child.appliesTo?.(operation, { ...execution, inputMode: child }) ?? true;
       },
       async selectInputModality(operation, execution) {
         const child = childFor(operation);
-        if (!child.selectInputModality) throw new Error(`Profile ${child.id} cannot select an input modality`);
-        return { ...await child.selectInputModality(operation, { ...execution, profile: child }), profileId: combination.id };
+        if (!child.selectInputModality) throw new Error(`Modality selector ${child.id} cannot select an input modality`);
+        return { ...await child.selectInputModality(operation, { ...execution, inputMode: child }), inputModeId: combination.id };
       }
     });
   }
-  return profiles;
+  return inputModes;
 }
 
 /** Modality selection is resource-free; verify applicable combinations before any service starts. */
-async function verifyProfiles(plan: JourneyPlan, profiles: readonly JourneyProfile[]): Promise<void> {
-  for (const profile of profiles) {
-    const preflight = { runId: "preflight", executionId: "preflight", plan, profile };
+async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<void> {
+  for (const inputMode of inputModes) {
+    const preflight = { runId: "preflight", executionId: "preflight", plan, inputMode };
     let applicable = true;
     for (const operation of plan.operations) {
-      if (!await profile.appliesTo!(operation, preflight)) { applicable = false; break; }
+      if (!await inputMode.appliesTo!(operation, preflight)) { applicable = false; break; }
     }
     if (!applicable) continue;
     for (const operation of plan.operations) {
       if (operation.kind === "transition" && operation.activation.requiredInputModalityProfiles.length) {
-        await profile.selectInputModality!(operation, preflight);
+        await inputMode.selectInputModality!(operation, preflight);
       }
     }
   }
@@ -208,8 +206,17 @@ async function assembleExecutors(
   return { executor, observers };
 }
 
+/** A modeled effect is never skipped: a test whose plan declares effects needs an environment to verify them. */
+function requireEffectVerifier(test: TestConfig, plan: JourneyPlan): void {
+  const effects = declaredEffectIds(plan.operations);
+  if (effects.length && !test.environment) {
+    throw new Error(`tests.${test.id} declares effects ${effects.join(", ")} but has no environment to verify them`);
+  }
+}
+
 export async function prepareTest(test: TestConfig, compiled: CompiledTest, input: PrepareInput): Promise<PreparedTest> {
   const { loaded, load, artifacts, discovery } = input;
+  requireEffectVerifier(test, compiled.plan);
   const resolvedTimeoutMs = timeoutMs(interpolate(test.timeoutMs, loaded.env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
   const contextFor = makeContextFactory(loaded, test.id, compiled, artifacts, discovery);
 
@@ -217,9 +224,9 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
     executorRecipes.push(await prepareExecutor(name, test, compiled, loaded, load, contextFor, discovery));
   }
-  const profileContext = contextFor(compiled.plan.operations);
-  const profileRecipes = await prepareProfiles(test.profiles, loaded, load, profileContext);
-  await verifyProfiles(compiled.plan, await buildProfiles(compiled, test.profiles, profileRecipes, profileContext));
+  const selectorContext = contextFor(compiled.plan.operations);
+  const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, load, selectorContext);
+  await verifyInputModes(compiled.plan, await buildInputModes(compiled, test.inputModes, selectorRecipes, selectorContext));
   const environmentRecipe = test.environment
     ? await load("environment", test.environment, `tests.${test.id}.environment`, contextFor(compiled.plan.operations))
     : undefined;
@@ -235,12 +242,12 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
     async assemble(runtime: RuntimeAssemblyInput): Promise<AssembledTest> {
       const runtimeContextFor = makeContextFactory(loaded, test.id, compiled, runtime.artifacts, discovery, runtime.observations);
       const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, discovery);
-      const profiles = await buildProfiles(compiled, test.profiles, profileRecipes, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.profiles`));
+      const inputModes = await buildInputModes(compiled, test.inputModes, selectorRecipes, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.inputModes`));
       const environment = environmentRecipe
         ? await environmentRecipe.create(undefined, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.environment`))
         : undefined;
       return Object.freeze({
-        id: test.id, plan: compiled.plan, compiled, executor, profiles, observers, artifacts: runtime.artifacts, services,
+        id: test.id, plan: compiled.plan, compiled, executor, inputModes, observers, artifacts: runtime.artifacts, services,
         ...(environment ? { environment } : {}),
         timeoutMs: resolvedTimeoutMs
       });

@@ -1,5 +1,5 @@
 /**
- * Records how each transition was performed: the input decision a profile made and every executor
+ * Records how each transition was performed: the input decision an input mode made and every executor
  * command, one per declared materialization step. It observes only; it never acts on the page or device.
  */
 import { immutableSnapshot, type JourneyInputAction } from "@openuji/journey-core";
@@ -53,7 +53,7 @@ export function operabilityObserver(options: OperabilityObserverOptions): Operab
       decisions = Object.freeze([...decisions, immutableSnapshot({
         runId: execution.runId,
         executionId: execution.executionId,
-        profileId: execution.profile.id,
+        inputModeId: execution.inputMode.id,
         operationId: operation.id,
         inputModalityProfileId: decision.inputModalityProfile.id,
         modalityId: decision.modality.id,

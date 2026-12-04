@@ -14,7 +14,7 @@ export type CompareRunsInput = Readonly<{
   /** Run directory (or its run.json) of the candidate. */
   candidate: string;
   outputDir: string;
-  /** Explicit correspondence; without it, executions pair by equal test and profile IDs. */
+  /** Explicit correspondence; without it, executions pair by equal test and input mode IDs. */
   pairings?: readonly ComparisonPairing[];
   title?: string;
   /** Used to build a subject's report when its run directory has none. */

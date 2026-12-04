@@ -26,12 +26,6 @@ import {
 } from "./queries.js";
 import { guardedAndroidSession } from "./guarded-session.js";
 import { createWebdriverIoSession } from "./session.js";
-import {
-  initialAppiumLifecycleState,
-  reduceAppiumLifecycle,
-  type AppiumLifecycleState,
-  type AppiumResource
-} from "./lifecycle.js";
 
 export type * from "./contracts.js";
 export { appiumAndroidObservationContract } from "./observation-contract.js";
@@ -46,8 +40,6 @@ export {
   xpathLiteral
 } from "./queries.js";
 export type { AppiumInteractionCommand } from "./queries.js";
-export { initialAppiumLifecycleState, reduceAppiumLifecycle } from "./lifecycle.js";
-export type { AppiumLifecycleEvent, AppiumLifecycleState, AppiumLifecycleStatus, AppiumResource } from "./lifecycle.js";
 export { appiumExecutorName };
 
 export type AppiumExecutorOptions = Readonly<{
@@ -73,8 +65,8 @@ export function validateAppiumOperation(operation: JourneyPlanOperation): void {
   } else if (operation.kind === "transition") {
     if (operation.activation.requiredInputModalityProfiles.length > 0) {
       appiumObservationQuery(operation.activation.bindings);
-      const allTouchOnly = operation.activation.requiredInputModalityProfiles.every((profile) =>
-        profile.modalities.every((modality) => modality.id === touchInputModalityId)
+      const allTouchOnly = operation.activation.requiredInputModalityProfiles.every((inputModalityProfile) =>
+        inputModalityProfile.modalities.every((modality) => modality.id === touchInputModalityId)
       );
       if (allTouchOnly) {
         throw new Error(`Transition ${operation.transition.id}: Appium does not perform ${touchInputModalityId} yet`);
@@ -109,7 +101,9 @@ export function appiumExecutor(options: AppiumExecutorOptions): JourneyExecutor 
 
 class AppiumExecution implements JourneyExecutorSession {
   private actionSequence = 0;
-  private state: AppiumLifecycleState = initialAppiumLifecycleState();
+  private started = false;
+  /** One session per device, held by the actor and touchpoint that opened it and shared by concurrent requests. */
+  private readonly devices = new Map<string, Readonly<{ key: string; session: Promise<AppiumSession> }>>();
   private readonly execution;
 
   constructor(
@@ -120,21 +114,15 @@ class AppiumExecution implements JourneyExecutorSession {
   }
 
   async start(): Promise<void> {
-    this.state = reduceAppiumLifecycle(this.state, { type: "start" });
-    try {
-      await this.options.prepare?.(this.input.context.signal);
-      this.input.context.signal?.throwIfAborted();
-      await dispatchObservers(
-        this.options.executionObservers ?? [],
-        (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
-        { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
-      );
-      this.input.context.signal?.throwIfAborted();
-      this.state = reduceAppiumLifecycle(this.state, { type: "started" });
-    } catch (error) {
-      this.state = reduceAppiumLifecycle(this.state, { type: "fail", error });
-      throw error;
-    }
+    await this.options.prepare?.(this.input.context.signal);
+    this.input.context.signal?.throwIfAborted();
+    await dispatchObservers(
+      this.options.executionObservers ?? [],
+      (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+      { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
+    );
+    this.input.context.signal?.throwIfAborted();
+    this.started = true;
   }
 
   async openEntry(operation: JourneyPlanOperation): Promise<void> {
@@ -173,7 +161,7 @@ class AppiumExecution implements JourneyExecutorSession {
     const action: JourneyInputAction = Object.freeze({
       id: `${this.execution.executionId}/action/${this.actionSequence++}`,
       runId: this.execution.runId, executionId: this.execution.executionId,
-      profileId: this.execution.profile.id, operationId: operation.id,
+      inputModeId: this.execution.inputMode.id, operationId: operation.id,
       modalityId: decision.modality.id, command, unit: "adapter-command", status: "attempted"
     });
     const notify = async (event: JourneyInputAction) => {
@@ -209,81 +197,45 @@ class AppiumExecution implements JourneyExecutorSession {
     await this.observe({ execution: this.execution, stage: "control-flow-recorded", operation });
   }
 
-  async close(_input: Parameters<JourneyExecutorSession["close"]>[0]): Promise<void> {
-    if (this.state.status === "closed" || this.state.status === "closing") return;
-    const snapshot = this.state.resources;
-    this.state = reduceAppiumLifecycle(this.state, { type: "close" });
-    let cleanupFailures: readonly unknown[] = Object.freeze([]);
-    for (const resource of [...snapshot].reverse()) {
-      try { await resource.session.close(); }
-      catch (error) {
-        cleanupFailures = Object.freeze([...cleanupFailures, error]);
-        this.state = reduceAppiumLifecycle(this.state, { type: "fail", error });
-      }
-    }
-    this.state = reduceAppiumLifecycle(this.state, { type: "closed" });
-    if (cleanupFailures.length) {
-      throw new AggregateError(cleanupFailures, `Appium cleanup failed: ${cleanupFailures.map(message).join("; ")}`);
-    }
-  }
-
   private async sessionForOperation(operation: JourneyPlanOperation): Promise<AppiumSession> {
     this.requireStarted();
     const key = appiumSessionKey(operation);
-    const existing = this.state.resources.find((resource) => resource.key === key);
-    if (existing) return existing.session;
     const device = this.options.devices[operation.touchpointId];
     if (!device) throw new Error(`No Appium device for touchpoint ${operation.touchpointId}`);
-    if (this.state.resources.some((resource) => resource.udid === device.udid)) {
-      throw new Error(`Appium device ${device.udid} is already allocated to another actor/touchpoint session`);
-    }
-    const session = await (this.options.sessionFactory ?? createWebdriverIoSession)({
-      ...this.options.connection,
-      capabilities: {
-        ...(device.capabilities ?? {}),
-        ...(this.options.preserveApkSignature ? { "appium:noSign": true } : {}),
-        "appium:udid": device.udid,
-        "appium:app": this.options.application.apk,
-        "appium:appPackage": this.options.application.package,
-        "appium:appActivity": this.options.application.activity,
-        "appium:noReset": false,
-        "appium:fullReset": true,
-        "appium:autoGrantPermissions": true,
-        "appium:language": "en",
-        "appium:locale": "US",
-        "appium:newCommandTimeout": 180
-      }
-    });
-    const resource: AppiumResource = Object.freeze({
-      id: `session:${key}`,
-      kind: "session",
-      key,
-      actorId: operation.actorId,
-      touchpointId: operation.touchpointId,
-      udid: device.udid,
-      session
-    });
-    await this.registerAllocated(resource);
+    const held = this.devices.get(device.udid);
+    if (held && held.key !== key) throw new Error(`Appium device ${device.udid} is already allocated to another actor/touchpoint session`);
+    if (held) return held.session;
+    const session = this.openSession(device);
+    this.devices.set(device.udid, Object.freeze({ key, session }));
+    return session;
+  }
+
+  private async openSession(device: AppiumDeviceConfig): Promise<AppiumSession> {
+    const capabilities = {
+      ...(device.capabilities ?? {}),
+      ...(this.options.preserveApkSignature ? { "appium:noSign": true } : {}),
+      "appium:udid": device.udid,
+      "appium:app": this.options.application.apk,
+      "appium:appPackage": this.options.application.package,
+      "appium:appActivity": this.options.application.activity,
+      "appium:noReset": false,
+      "appium:fullReset": true,
+      "appium:autoGrantPermissions": true,
+      "appium:language": "en",
+      "appium:locale": "US",
+      "appium:newCommandTimeout": 180
+    };
+    const createSession = this.options.sessionFactory ?? createWebdriverIoSession;
+    const session = await this.input.resources.acquire(
+      `Appium session on ${device.udid}`,
+      () => createSession({ ...this.options.connection, capabilities }),
+      (session) => session.close()
+    );
     await this.options.verifyInstallation?.({ udid: device.udid, execution: this.execution, signal: this.input.context.signal });
     // Chrome custom-tab state is executor-owned runtime preconditioning.
     await session.terminateApplication("com.android.chrome", 5_000);
     await session.clearApplication("com.android.chrome");
     return session;
-  }
-
-  private async registerAllocated(resource: AppiumResource): Promise<void> {
-    let registered = false;
-    try {
-      this.input.context.signal?.throwIfAborted();
-      this.state = reduceAppiumLifecycle(this.state, { type: "register", resource });
-      registered = true;
-      this.input.context.signal?.throwIfAborted();
-    } catch (error) {
-      try { await resource.session.close(); }
-      catch (cleanupFailure) { this.state = reduceAppiumLifecycle(this.state, { type: "fail", error: cleanupFailure }); }
-      if (registered) this.state = reduceAppiumLifecycle(this.state, { type: "release", id: resource.id });
-      throw error;
-    }
   }
 
   private async assertCount(session: AppiumSession, query: string, expected: number) {
@@ -314,7 +266,7 @@ class AppiumExecution implements JourneyExecutorSession {
 
   private requireStarted(): void {
     this.input.context.signal?.throwIfAborted();
-    if (this.state.status !== "started") throw new Error(`Appium execution is not started (${this.state.status})`);
+    if (!this.started) throw new Error("Appium execution is not started");
   }
 }
 
@@ -359,4 +311,3 @@ function deepFreeze<T>(value: T): T {
   }
   return value;
 }
-function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }

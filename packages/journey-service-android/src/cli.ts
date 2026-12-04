@@ -12,7 +12,7 @@ export const cli: CliDefinition = {
       description: [
         "Check that the Android target in services.<key>.options has an API level and system image that agree. Prints a confirmation line.",
         "--require-locale also requires the target's locale pin to equal <locale>, for a caller whose models depend on it; no locale is assumed without it.",
-        "--github-output writes api-level, target, arch and profile to GITHUB_OUTPUT, for a step that configures android-emulator-runner."
+        "--github-output writes api-level, target, arch and deviceProfile to GITHUB_OUTPUT, for a step that configures android-emulator-runner."
       ]
     }
   },
@@ -35,7 +35,7 @@ export async function main(args: readonly string[]): Promise<number> {
       if (!process.env.GITHUB_OUTPUT) throw new Error("--github-output requires GITHUB_OUTPUT");
       const [, , imageTarget, arch] = target.image.split(";");
       await appendFile(process.env.GITHUB_OUTPUT, [
-        `api-level=${target.api}`, `target=${imageTarget}`, `arch=${arch}`, `profile=${target.profile}`, ""
+        `api-level=${target.api}`, `target=${imageTarget}`, `arch=${arch}`, `deviceProfile=${target.deviceProfile}`, ""
       ].join("\n"));
     }
     console.log(`Android target's API level and system image agree (services.${service}).`);

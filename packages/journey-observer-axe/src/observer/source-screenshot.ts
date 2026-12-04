@@ -24,7 +24,7 @@ export async function captureStateSourceScreenshot(
     observation.signal?.throwIfAborted();
     const artifact = await options.artifacts.write({
       name: `${safeFileSegment(journeyItem.auditId)}.source.playwright-screenshot.png`, data, contentType: "image/png",
-      scope: { runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id, operationId: observation.operation.id }
+      scope: { runId: observation.execution.runId, executionId: observation.execution.executionId, inputModeId: observation.execution.inputMode.id, operationId: observation.operation.id }
     });
     return Object.freeze({ kind: "captured", href: artifact.href });
   } catch (error) {

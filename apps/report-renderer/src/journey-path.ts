@@ -1,14 +1,14 @@
-import type { ProfileModel, StepOutcome } from "@openuji/journey-reporter/model";
+import type { InputModeModel, StepOutcome } from "@openuji/journey-reporter/model";
 
 export type PathState = { id: string; journeyRef: string; type: "State"; label: string };
 export type PathDocument = { journey: { id: string; label: string; entries: Record<string, { stateRef: string; label: string }>; defaultEntryRef: string; states: Record<string, PathState>; transitions: { id: string; label: string; from: string; to: string }[] } };
 export type PathGraph = { document: PathDocument; states: Record<string, { outcome: StepOutcome; screenshot?: string; error?: string }> };
-export type PathView = { title: string; profileId: string; graphs: PathGraph[] };
+export type PathView = { title: string; inputModeId: string; graphs: PathGraph[] };
 
-/** Project one profile's steps into the vendored journey-path display format: one linear graph per journey segment. */
-export function projectJourneyPath(title: string, profile: ProfileModel, journeyItems: readonly string[] = []): PathView {
-  const groups = new Map<string, ProfileModel["steps"][number][]>();
-  for (const step of profile.steps) {
+/** Project one input mode's steps into the vendored journey-path display format: one linear graph per journey segment. */
+export function projectJourneyPath(title: string, inputMode: InputModeModel, journeyItems: readonly string[] = []): PathView {
+  const groups = new Map<string, InputModeModel["steps"][number][]>();
+  for (const step of inputMode.steps) {
     const item = step.segment ?? "journey";
     if (journeyItems.length && !journeyItems.includes(item)) continue;
     groups.set(item, [...(groups.get(item) ?? []), step]);
@@ -32,5 +32,5 @@ export function projectJourneyPath(title: string, profile: ProfileModel, journey
     }
     graphs.push(graph);
   }
-  return { title, profileId: profile.id, graphs };
+  return { title, inputModeId: inputMode.id, graphs };
 }

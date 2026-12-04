@@ -1,4 +1,4 @@
-import { defineEnvironmentPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
+import { declaredEffectIds, defineEnvironmentPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
 import { httpEnvironment, validateEffectChecks, type HttpOptions, type RequestStep, type Assertion } from "./index.js";
 
 const jsonPointer = (value: unknown): string => {
@@ -10,7 +10,7 @@ const strings = (raw: unknown) => Object.fromEntries(Object.entries(optionsObjec
 export const journeyMeshPlugin = defineEnvironmentPlugin({
   kind: "environment",
   parse(options, context): HttpOptions {
-    knownOptions(options, ["clients", "setup", "effects", "timeoutMs", "cleanupTimeoutMs"]);
+    knownOptions(options, ["clients", "setup", "effects", "timeoutMs"]);
     const clients = Object.fromEntries(Object.entries(optionsObject(options.clients, "clients")).map(([name, raw]) => {
       const item = optionsObject(raw, `client ${name}`); knownOptions(item, ["baseURL", "headers", "auth"]);
       const baseURL = requiredString(item.baseURL, "baseURL"); const url = new URL(baseURL);
@@ -55,10 +55,11 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     };
     const effects = Object.fromEntries(Object.entries(optionsObject(options.effects ?? {}, "effects")).map(([id, steps]) => [id, parseSteps(steps)]));
     validateEffectChecks(effects);
-    const required = new Set(context.operations.flatMap((op) => op.kind === "transition" ? op.effects.map((effect) => effect.id) : []));
-    for (const id of new Set([...required, ...Object.keys(effects)])) if (!required.has(id) || !Object.hasOwn(effects, id)) throw new Error(`Missing or unknown HTTP effect ${id}`);
+    const declared = new Set(declaredEffectIds(context.operations));
+    for (const id of Object.keys(effects)) if (!declared.has(id)) throw new Error(`Unknown HTTP effect ${id}`);
     return { clients, setup: parseSteps(options.setup ?? []), effects,
-      timeoutMs: positiveNumber(options.timeoutMs, 30_000), cleanupTimeoutMs: positiveNumber(options.cleanupTimeoutMs, 30_000) };
+      timeoutMs: positiveNumber(options.timeoutMs, 30_000) };
   },
+  verifiedEffects: (settings) => Object.keys(settings.effects),
   create(settings, context) { return httpEnvironment(settings, context.artifacts); }
 });

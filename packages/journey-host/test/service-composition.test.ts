@@ -11,13 +11,13 @@ async function setup() {
   const directory = await mkdtemp(join(tmpdir(), "service-outputs-"));
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
   const config = { kind: "suite", target: { service: "install", output: "identity" },
-    model: { use: plugin("model") }, profiles: { default: { use: plugin("profile") } },
+    model: { use: plugin("model") }, modalitySelectors: { default: { use: plugin("modality-selector") } },
     executors: { web: { use: plugin("executor"), options: { name: "web", log: "events.jsonl" } } },
     services: {
       install: { use: plugin("install-service"), inputs: { source: { service: "source", output: "source" } }, options: { fail: false } },
       source: { use: plugin("source-service"), options: { headFile: "head" } }
     }, tests: { task: { services: ["install"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-      profiles: [{ id: "default", journeys: { task: "default" } }] } } };
+      inputModes: [{ id: "default", journeys: { task: "default" } }] } } };
   await writeFile(join(directory, "head"), "a".repeat(40));
   const path = join(directory, "mesh.yaml");
   const save = () => writeFile(path, stringify(config)); await save();
@@ -133,7 +133,7 @@ test("a returned service lease is registered before declared outputs are validat
 test("all runtime tests are constructed before the first fixture or execution", async () => {
   const s = await inputSetup();
   Object.assign(s.config.executors, { broken: { use: plugin("input-executor"), options: { failConstruction: true } } });
-  Object.assign(s.config.tests, { later: { ...s.config.tests.task, journeys: [{ id: "later", source: "model.json", select: "task", executor: "broken" }], profiles: [{ id: "default", journeys: { later: "default" } }] } });
+  Object.assign(s.config.tests, { later: { ...s.config.tests.task, journeys: [{ id: "later", source: "model.json", select: "task", executor: "broken" }], inputModes: [{ id: "default", journeys: { later: "default" } }] } });
   await s.save();
   const result = await runSuite(s.path);
   assert.equal(result.ok, false); assert.equal(result.tests.length, 0);

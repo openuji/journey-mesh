@@ -18,7 +18,7 @@ export const journeyMeshPlugin = {
         let closed = false;
         return {
           async start() {
-            await log("start", execution.profile.id);
+            await log("start", execution.inputMode.id);
             if (options.startDelay) await new Promise((resolve) => setTimeout(resolve, options.startDelay));
             if (execution.signal?.aborted) { await log("late-resource-released"); execution.signal.throwIfAborted(); }
             if (options.failStart) throw new Error("Fixture startup failure");

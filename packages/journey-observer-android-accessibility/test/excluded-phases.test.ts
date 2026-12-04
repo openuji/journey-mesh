@@ -17,7 +17,7 @@ test("excluded phases journal frozen not-applicable evidence without device or a
   });
   await observer.observeOperation!({
     stage: "state-asserted",
-    execution: { runId: "run", executionId: "execution", profile: { id: "profile" } },
+    execution: { runId: "run", executionId: "execution", inputMode: { id: "inputMode" } },
     operation: Object.freeze({
       id: "setup-state",
       kind: "state",
@@ -56,17 +56,17 @@ test("native capture records a detached journal, measurements and evidence files
   const operation = { id: "compiled-state", sequence: 0, kind: "state" as const, actorId: "actor", touchpointId: "device", entry: { id: "entry", stateId: "state" }, state: { id: "state" }, surface: { id: "surface" }, target: { bindings: [], expectedMatchCount: 0, observation: { bindings: [], stateId: "state", surfaceId: "surface", expectedMatchCount: 0 } } };
   const plan = { id: "manual-plan", operations: [operation] };
   const observer = androidAccessibilityObserver({ reportId: "native", screenshots: true, writeArtifact: (input) => store.write(input), now: () => "2026-11-19" });
-  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  const execution = { runId: "run", executionId: "execution", inputMode: { id: "touch" }, plan };
   observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({ stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [], session: { async source() { return '<hierarchy><node class="android.widget.TextView" text="Example" bounds="[0,0][100,100]"/></hierarchy>'; }, async deviceMetrics() { return { densityDpi: 160 }; }, async screenshot() { return "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8R8AAAAASUVORK5CYII="; } } } as never);
-  const result: import("@openuji/journey-runner").RunResult = { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }], executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }], evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] }, errors: [] };
+  const result: import("@openuji/journey-runner").RunResult = { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", inputMode: { id: "touch" } }], executions: [{ executionId: "execution", inputModeId: "touch", outcome: { kind: "passed" } }], evidence: { executions: [{ executionId: "execution", inputModeId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] }, errors: [] };
   const output = observer.output(result);
   assert.ok(isAndroidAccessibilityOutput(JSON.parse(JSON.stringify(output))));
   assert.deepEqual(Object.keys(output).sort(), ["errors", "evidence", "id", "kind", "measurements"]);
   assert.deepEqual({ reportId: output.evidence.reportId, createdAt: output.evidence.createdAt, strict: output.evidence.strict, facts: output.evidence.journal.length }, { reportId: "native", createdAt: "2026-11-19", strict: false, facts: 2 });
   assert.equal(output.measurements[0].id, "android/hierarchy-findings");
   assert.equal(output.measurements[0].status, "available");
-  assert.deepEqual(store.files.map((file) => [file.contentType, file.scope?.profileId]), [["application/xml", "touch"], ["image/png", "touch"]]);
+  assert.deepEqual(store.files.map((file) => [file.contentType, file.scope?.inputModeId]), [["application/xml", "touch"], ["image/png", "touch"]]);
   assert.ok(store.files.every((file) => file.href.startsWith("tests/native/files/android-")));
 });
 
@@ -83,7 +83,7 @@ test("Android capture failures do not throw during observation and surface as An
     screenshots: true,
     async writeArtifact() { return { href: "tests/native/files/mock" }; }
   });
-  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  const execution = { runId: "run", executionId: "execution", inputMode: { id: "touch" }, plan };
   observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({
     stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [],
@@ -95,9 +95,9 @@ test("Android capture failures do not throw during observation and surface as An
   } as never);
   const result: import("@openuji/journey-runner").RunResult = {
     resourceDisposition: { kind: "released" },
-    ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }],
-    executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }],
-    evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },
+    ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", inputMode: { id: "touch" } }],
+    executions: [{ executionId: "execution", inputModeId: "touch", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "execution", inputModeId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },
     errors: []
   };
   const output = observer.output(result);
@@ -117,7 +117,7 @@ test("aborted Android observation stops subsequent sequential captures and appen
     screenshots: true,
     async writeArtifact() { return { href: "tests/native/files/mock" }; }
   });
-  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  const execution = { runId: "run", executionId: "execution", inputMode: { id: "touch" }, plan };
   observer.onExecutionStarted!({ execution });
   await assert.rejects(
     async () => observer.observeOperation!({

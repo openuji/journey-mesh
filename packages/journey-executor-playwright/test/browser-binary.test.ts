@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { JourneyPlan } from "@openuji/journey-runner";
+import { withResourceScope, type JourneyPlan } from "@openuji/journey-runner";
 import { ensureChromiumInstalled } from "../src/browser-binary.js";
 import { playwrightExecutor } from "../src/index.js";
 
@@ -22,9 +22,12 @@ test("the default browser path (no supplied browser/browserType) provisions Chro
     resolveEntry: () => Object.freeze({ kind: "url" as const, url: "about:blank" }),
     resolveTransitionValue: () => undefined
   });
-  const execution = playwrightExecutor({ client }).createSession({
-    context: { runId: "run", executionId: "chromium-provisioning", profile: { id: "profile" }, plan: { id: "plan", operations: [] } as unknown as JourneyPlan }
+  const settlement = await withResourceScope({}, async (resources) => {
+    const execution = playwrightExecutor({ client }).createSession({
+      resources,
+      context: { runId: "run", executionId: "chromium-provisioning", inputMode: { id: "inputMode" }, plan: { id: "plan", operations: [] } as unknown as JourneyPlan }
+    });
+    await execution.start();
   });
-  await execution.start();
-  await execution.close({ executionFailed: false });
+  assert.deepEqual(settlement.disposition, { kind: "released" }, "the launched browser is closed with the scope");
 });

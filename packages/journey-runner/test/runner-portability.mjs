@@ -27,7 +27,7 @@ await entry.link((specifier, referencingModule) => {
 await entry.evaluate();
 
 const modality = { id: "portable:activate" };
-const modalityProfile = { id: "portable:input", modalities: [modality] };
+const inputModalityProfile = { id: "portable:input", modalities: [modality] };
 const vertex = { id: "portable:state", type: "State" };
 const surface = { id: "portable:surface" };
 const base = {
@@ -41,7 +41,7 @@ const input = {
   transition: { id: "portable:transition", from: vertex.id, to: vertex.id },
   activation: {
     transitionId: "portable:transition", eventId: "portable:activate", surfaceId: surface.id,
-    from: vertex, to: vertex, requiredInputModalityProfiles: [modalityProfile], bindings: []
+    from: vertex, to: vertex, requiredInputModalityProfiles: [inputModalityProfile], bindings: []
   },
   effects: [effect]
 };
@@ -69,12 +69,12 @@ async function exercise(failTransition) {
   const result = await entry.namespace.runJourney({
     runId: failTransition ? "portable-failure" : "portable-success",
     plan,
-    profiles: [{
-      id: "portable-profile",
+    inputModes: [{
+      id: "portable-input-mode",
       selectInputModality(operation, execution) {
         assert.equal(operation, input);
         calls.push("select");
-        return { profileId: execution.profile.id, inputModalityProfile: modalityProfile, modality };
+        return { inputModeId: execution.inputMode.id, inputModalityProfile: inputModalityProfile, modality };
       }
     }],
     progress: [{ publish(event) { progress.push(event.type); } }],
@@ -104,7 +104,7 @@ async function exercise(failTransition) {
             }
           },
           recordControlFlow() { calls.push("control"); },
-          close({ executionFailed }) { calls.push(`close:${executionFailed}`); }
+          close() { calls.push("close"); }
         };
       }
     }
@@ -114,7 +114,7 @@ async function exercise(failTransition) {
 
 const passed = await exercise(false);
 assert.equal(passed.result.ok, true, JSON.stringify(passed.result.errors));
-assert.deepEqual(passed.calls, ["setup", "start", "entry", "state", "select", "input", "effect", "automatic", "control", "close:false", "teardown:false"]);
+assert.deepEqual(passed.calls, ["setup", "start", "entry", "state", "select", "input", "effect", "automatic", "control", "close", "teardown:false"]);
 assert.equal(passed.progress.filter((event) => event === "operation-completed").length, 4);
 assert.equal(passed.result.evidence.executions[0].operations.length, 4);
 assert.equal(passed.result.evidence.executions[0].operations[1].executor.name, "portable-executor");
@@ -123,6 +123,6 @@ assert.ok(Object.isFrozen(passed.result.evidence.executions[0].operations));
 const failed = await exercise(true);
 assert.equal(failed.result.ok, false);
 assert.match(failed.result.errors[0].message, /Portable transition failed/);
-assert.deepEqual(failed.calls, ["setup", "start", "entry", "state", "select", "input", "close:true", "teardown:true"]);
+assert.deepEqual(failed.calls, ["setup", "start", "entry", "state", "select", "input", "close", "teardown:true"]);
 assert.ok(failed.progress.includes("operation-failed"));
 assert.equal(failed.result.evidence.executions[0].operations[1].outcome.kind, "failed");

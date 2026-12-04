@@ -22,7 +22,7 @@ export type IosCapture<T> =
 export type IosOperationEvidence = Immutable<{
   runId: string;
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   operation: JourneyPlanOperation;
   stage: IosAppiumOperationObservation["stage"];
   expectedMatchCount?: number;

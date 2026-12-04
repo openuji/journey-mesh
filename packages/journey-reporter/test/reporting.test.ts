@@ -5,26 +5,26 @@ import { testRecordFormat, type SuiteRun } from "@openuji/journey-run-record";
 import { compareMeasurements, inferPairings, validatePairings } from "../src/index.js";
 import { suiteRun } from "./fixtures.js";
 
-function suite(testId: string, profileId: string, value: number): SuiteRun {
+function suite(testId: string, inputModeId: string, value: number): SuiteRun {
   const runId = `${testId}-run`;
-  const metric: JourneyMeasurement = { id: "custom/effort", label: "Custom effort", method: "custom-provider", unit: "gesture", aggregation: "count", status: "available", value, scope: { runId, executionId: "execution", profileId, operationIds: [] } };
-  return immutableSnapshot(suiteRun([{ format: testRecordFormat, version: 2, id: testId, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] },
-    result: { resourceDisposition: { kind: "released" }, ok: true, runId, plan: { id: "plan" }, assessments: [{ kind: "applicable", profile: { id: profileId } }], executions: [{ executionId: "execution", profileId, outcome: { kind: "passed" } }], evidence: { executions: [] }, errors: [] },
+  const metric: JourneyMeasurement = { id: "custom/effort", label: "Custom effort", method: "custom-provider", unit: "gesture", aggregation: "count", status: "available", value, scope: { runId, executionId: "execution", inputModeId, operationIds: [] } };
+  return immutableSnapshot(suiteRun([{ format: testRecordFormat, version: 3, id: testId, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] },
+    result: { resourceDisposition: { kind: "released" }, ok: true, runId, plan: { id: "plan" }, assessments: [{ kind: "applicable", inputMode: { id: inputModeId } }], executions: [{ executionId: "execution", inputModeId, outcome: { kind: "passed" } }], evidence: { executions: [] }, errors: [] },
     observers: [{ id: "third-party-observer", kind: "unfamiliar", measurements: [metric], evidence: { proof: true }, errors: [] }], observerErrors: [], files: [] }]));
 }
-const explicit = [{ id: "same-purpose", baseline: { test: "old-journey", profile: "mouse" }, candidate: { test: "new-journey", profile: "touch" } }];
+const explicit = [{ id: "same-purpose", baseline: { test: "old-journey", inputMode: "mouse" }, candidate: { test: "new-journey", inputMode: "touch" } }];
 
-test("pairings are inferred from equal test and profile IDs; different IDs need explicit pairings", () => {
+test("pairings are inferred from equal test and input mode IDs; different IDs need explicit pairings", () => {
   const same = inferPairings(suite("task", "mouse", 1), suite("task", "mouse", 2));
-  assert.deepEqual(same.map((pairing) => [pairing.baseline.test, pairing.candidate.profile]), [["task", "mouse"]]);
+  assert.deepEqual(same.map((pairing) => [pairing.baseline.test, pairing.candidate.inputMode]), [["task", "mouse"]]);
   const different = inferPairings(suite("old-journey", "mouse", 1), suite("new-journey", "touch", 2));
   assert.equal(different.length, 2);
   assert.ok(different.every((pairing) => !pairing.baseline.test || !pairing.candidate.test));
-  assert.throws(() => validatePairings([{ ...explicit[0], candidate: { test: "missing", profile: "touch" } }], { baseline: suite("old-journey", "mouse", 1), candidate: suite("new-journey", "touch", 2) }), /Unknown candidate selection/);
+  assert.throws(() => validatePairings([{ ...explicit[0], candidate: { test: "missing", inputMode: "touch" } }], { baseline: suite("old-journey", "mouse", 1), candidate: suite("new-journey", "touch", 2) }), /Unknown candidate selection/);
   assert.throws(() => validatePairings([explicit[0], explicit[0]], { baseline: null, candidate: null }), /Duplicate pairing/);
 });
 
-test("unfamiliar provider metrics compare across different tests and profiles using explicit pairings", () => {
+test("unfamiliar provider metrics compare across different tests and input modes using explicit pairings", () => {
   const subjects = { baseline: suite("old-journey", "mouse", 6), candidate: suite("new-journey", "touch", 2) };
   const rows = compareMeasurements(validatePairings(explicit, subjects), subjects);
   assert.equal(rows.length, 1);

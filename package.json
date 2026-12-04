@@ -9,7 +9,7 @@
     "build": "tsc -b && pnpm -r --if-present run build:app",
     "typecheck": "tsc -b --pretty false && pnpm -r --if-present run typecheck:test",
     "lint": "node scripts/lint.mjs",
-    "test": "node --test scripts/complexity.test.mjs && pnpm -r --if-present run test"
+    "test": "node --test scripts/complexity.test.mjs scripts/vocabulary.test.mjs && pnpm -r --if-present run test"
   },
   "devDependencies": {
     "@openuji/journey-executor-appium": "workspace:*",
@@ -24,7 +24,7 @@
     "@openuji/journey-observer-android-accessibility": "workspace:*",
     "@openuji/journey-observer-ios-accessibility": "workspace:*",
     "@openuji/journey-observer-axe": "workspace:*",
-    "@openuji/journey-profiles": "workspace:*",
+    "@openuji/journey-modality-selectors": "workspace:*",
     "@openuji/journey-runner": "workspace:*",
     "@types/node": "^22.13.14",
     "@xmldom/xmldom": "0.9.12",

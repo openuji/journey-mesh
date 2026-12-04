@@ -26,21 +26,21 @@ test("the report model joins plan, execution, interpreter metrics and evidence f
   await access(join(directory, collectives.views.collectives.href));
   assert.deepEqual(collectives.maps.map((map) => [map.view, map.segments, map.rootStartIds]), [["collectives", ["sharing"], ["urn:composite:collective-own:sharing"]]]);
   assert.deepEqual(Object.values(collectives.maps[0].touchpoints), [["web"]]);
-  const profile = collectives.profiles.find((item) => item.id === "default")!;
-  const states = Object.values(profile.mapStates.collectives);
+  const inputMode = collectives.inputModes.find((item) => item.id === "default")!;
+  const states = Object.values(inputMode.mapStates.collectives);
   assert.ok(states.length > 0 && states.every((state) => state.outcome === "passed"));
   assert.equal(states.filter((state) => state.metrics?.kind === "axe").length, 2);
-  assert.ok(profile.steps.some((step) => step.excluded && step.phaseId === "urn:phase:setup"));
+  assert.ok(inputMode.steps.some((step) => step.excluded && step.phaseId === "urn:phase:setup"));
   // Manual plan: screenshots belong to the exact run and execution; outcomes and failures are explicit.
   const manual = await json<TestModel>(join(directory, model.tests[1].href));
-  const steps = manual.profiles[0].steps;
+  const steps = manual.inputModes[0].steps;
   assert.deepEqual(steps.map((step) => [step.id, step.outcome, step.screenshots.map((file) => file.href)]), [
     ["first-occurrence", "passed", ["tests/manual-plan/files/right.png"]],
     ["second-occurrence", "failed", []]
   ]);
   assert.equal(steps[1].error, "Completion failed");
   assert.deepEqual(manual.failures, [{ name: "Error", message: "Failure", source: "execution" }]);
-  assert.deepEqual(manual.profiles[0].error, { name: "Error", message: "Failure" });
+  assert.deepEqual(manual.inputModes[0].error, { name: "Error", message: "Failure" });
   // Every href resolves inside the run directory.
   const hrefs = JSON.stringify(manual).match(/"href":"[^"]+"/g)!.map((item) => item.slice(8, -1));
   for (const href of hrefs) if (!href.includes("wrong")) await access(join(directory, href));
@@ -61,7 +61,7 @@ test("interpreter failures are report errors: verdict and run record are untouch
 test("observers without an interpreter still report their measurements; nothing in report/ is HTML", async () => {
   const directory = await writeRun(await temporary("report-plain"), suiteRun([await collectivesTest()]));
   const { tests } = await buildReport(directory);
-  assert.equal(tests[0].profiles[0].steps.every((step) => !step.metrics), true);
+  assert.equal(tests[0].inputModes[0].steps.every((step) => !step.metrics), true);
   const files = await readdir(join(directory, "report"), { recursive: true });
   assert.ok(files.every((file) => !file.endsWith(".html")));
 });

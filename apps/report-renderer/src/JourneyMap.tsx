@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { JourneyPath, ResponsiveJourneyPath, Registry, type JourneyPathPreviewData, type UJGDocument } from "@openuji/journey-path";
-import type { JourneyMapModel, LoadedReport, MapState, ProfileModel, TestModel } from "@openuji/journey-reporter/model";
+import type { JourneyMapModel, LoadedReport, MapState, InputModeModel, TestModel } from "@openuji/journey-reporter/model";
 import { JourneyPathView } from "./JourneyPathView.js";
 import { fileUrl } from "./ui.js";
 
-type MapInput = { test: TestModel; profile: ProfileModel; report: LoadedReport; label: string };
+type MapInput = { test: TestModel; inputMode: InputModeModel; report: LoadedReport; label: string };
 
 /** The map overlay for the vendored renderer: outcomes, metrics and screenshots by model state ID. */
 function preview(states: Readonly<Record<string, MapState>>, report: LoadedReport): JourneyPathPreviewData {
@@ -28,9 +28,9 @@ function TouchpointChip({ label, platforms }: { label: string; platforms: readon
 const platformLabel = (executor: string) => executor === "ios" ? "iOS" : executor.charAt(0).toUpperCase() + executor.slice(1);
 
 /** `block` is injected by `ResponsiveJourneyPath` below its breakpoint. */
-function JourneyDocument({ registry, map, states, touchpointLabels, report, label, profile, block = false }: {
+function JourneyDocument({ registry, map, states, touchpointLabels, report, label, inputMode, block = false }: {
   registry: Registry; map: JourneyMapModel; states: Readonly<Record<string, MapState>>; touchpointLabels: ReadonlyMap<string, string>;
-  report: LoadedReport; label: string; profile: string; block?: boolean;
+  report: LoadedReport; label: string; inputMode: string; block?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const starts = registry.getRootStartOptions().filter((start) => map.rootStartIds.includes(start.id));
@@ -51,12 +51,12 @@ function JourneyDocument({ registry, map, states, touchpointLabels, report, labe
   if (!starts.length) return null;
   return <div ref={root} className="journey-document">
     <JourneyPath block={block} registry={registry} rootStartIds={starts.map((start) => start.id)} accessibilityDocument={preview(states, report)}
-      touchpointControls={controls} className="journey-path-island" ariaLabel={`${label}, ${profile}: planned journey with recorded outcomes`} />
+      touchpointControls={controls} className="journey-path-island" ariaLabel={`${label}, ${inputMode}: planned journey with recorded outcomes`} />
   </div>;
 }
 
 /** The journey map of one execution: the model's own journey documents with outcomes and metrics on each node. */
-export function JourneyMap({ test, profile, report, label }: MapInput) {
+export function JourneyMap({ test, inputMode, report, label }: MapInput) {
   const [documents, setDocuments] = useState<Record<string, UJGDocument>>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -71,13 +71,13 @@ export function JourneyMap({ test, profile, report, label }: MapInput) {
   // A document without touchpoint labels (e.g. a setup fragment) borrows them from the test's other documents.
   const touchpointLabels = useMemo(() => new Map(maps.flatMap(({ registry }) => [...registry.touchpoints].flatMap(([id, touchpoint]) => touchpoint.label ? [[id, touchpoint.label] as const] : []))), [maps]);
   const hasMap = Object.values(test.views).some((view) => view.format === "journey-map");
-  if (!hasMap) return <JourneyPathView test={test} profile={profile} report={report} label={label} />;
+  if (!hasMap) return <JourneyPathView test={test} inputMode={inputMode} report={report} label={label} />;
   const errors = [...test.mapErrors, ...(error ? [error] : [])];
-  return <div className="journey-map" data-journey-map={profile.id}>
+  return <div className="journey-map" data-journey-map={inputMode.id}>
     {errors.length > 0 && <div role="alert"><p>Journey map could not be rendered.</p><ul className="errors">{errors.map((item) => <li key={item}>{item}</li>)}</ul></div>}
     {!documents && !error && test.maps.length > 0 && <p role="status">Loading journey map…</p>}
     {maps.map(({ map, registry }) => <ResponsiveJourneyPath breakpoint={900} key={map.view}>
-      <JourneyDocument registry={registry} map={map} states={profile.mapStates[map.view] ?? {}} touchpointLabels={touchpointLabels} report={report} label={label} profile={profile.id} />
+      <JourneyDocument registry={registry} map={map} states={inputMode.mapStates[map.view] ?? {}} touchpointLabels={touchpointLabels} report={report} label={label} inputMode={inputMode.id} />
     </ResponsiveJourneyPath>)}
     {!test.maps.length && !test.mapErrors.length && <p className="empty">All selected journeys are excluded from this report by its phase settings.</p>}
   </div>;

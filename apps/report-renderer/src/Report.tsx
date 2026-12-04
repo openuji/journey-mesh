@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LoadedReport, ProfileModel, TestModel, TestSummary } from "@openuji/journey-reporter/model";
+import type { LoadedReport, InputModeModel, TestModel, TestSummary } from "@openuji/journey-reporter/model";
 import { JourneyMap, MetricsLegend } from "./JourneyMap.js";
 import { DataPage } from "./providers/index.js";
 import { dataHash, display, Errors, fileUrl, hashParams, Status, testHash } from "./ui.js";
@@ -15,23 +15,23 @@ function DataLinks({ test, report, children }: { test: TestModel; report: Loaded
   </div> : null;
 }
 
-function ProfileSwitch({ profiles, value, onChange }: { profiles: readonly string[]; value: string; onChange: (profile: string) => void }) {
-  if (profiles.length < 2) return null;
-  return <div className="profile-switch" role="group" aria-label="Interaction profile">
-    {profiles.map((profile) => <button type="button" key={profile} aria-pressed={profile === value} onClick={() => onChange(profile)}>{profile}</button>)}
+function InputModeSwitch({ inputModes, value, onChange }: { inputModes: readonly string[]; value: string; onChange: (inputMode: string) => void }) {
+  if (inputModes.length < 2) return null;
+  return <div className="input-mode-switch" role="group" aria-label="Test input mode">
+    {inputModes.map((inputMode) => <button type="button" key={inputMode} aria-pressed={inputMode === value} onClick={() => onChange(inputMode)}>{inputMode}</button>)}
   </div>;
 }
 
 /** Everything below the map: steps, evidence, measurements. Collapsed, for people who need to dig. */
-function TestDetails({ test, profile, report }: { test: TestModel; profile: ProfileModel; report: LoadedReport }) {
-  const screenshots = profile.steps.flatMap((step) => step.screenshots.map((file) => ({ file, label: step.label })));
-  const downloads = [...profile.steps.flatMap((step) => step.files), ...profile.files, ...test.files];
+function TestDetails({ test, inputMode, report }: { test: TestModel; inputMode: InputModeModel; report: LoadedReport }) {
+  const screenshots = inputMode.steps.flatMap((step) => step.screenshots.map((file) => ({ file, label: step.label })));
+  const downloads = [...inputMode.steps.flatMap((step) => step.files), ...inputMode.files, ...test.files];
   const observerFailures = test.failures.filter((item) => item.source === "observer");
   return <div className="details">
     {observerFailures.length > 0 && <details><summary>Observer policy findings</summary><Errors items={observerFailures} /></details>}
     <details><summary>Executed steps and outcomes</summary>
-      {profile.executionId ? <table className="operation-table"><thead><tr><th scope="col">Planned step</th><th scope="col">Outcome</th></tr></thead><tbody>
-        {profile.steps.map((step) => <tr key={step.id}><th scope="row" title={step.id}><small>{step.segment ? `${step.segment} · ${step.kind}` : step.kind}</small>{step.label}</th><td>{step.outcome}</td></tr>)}
+      {inputMode.executionId ? <table className="operation-table"><thead><tr><th scope="col">Planned step</th><th scope="col">Outcome</th></tr></thead><tbody>
+        {inputMode.steps.map((step) => <tr key={step.id}><th scope="row" title={step.id}><small>{step.segment ? `${step.segment} · ${step.kind}` : step.kind}</small>{step.label}</th><td>{step.outcome}</td></tr>)}
       </tbody></table> : <p>No execution was started.</p>}
     </details>
     <details><summary>Evidence and screenshots</summary>
@@ -39,29 +39,29 @@ function TestDetails({ test, profile, report }: { test: TestModel; profile: Prof
         <a href={fileUrl(report, file.href)}><img loading="lazy" src={fileUrl(report, file.href)} alt={label} /></a><figcaption>{label}</figcaption>
       </figure>)}</div>
       <ul className="artifact-links">{downloads.map((file) => <li key={file.href}>
-        <a href={file.format ? dataHash(report, file.href, file.format, file.name) : fileUrl(report, file.href)}>{file.name}</a>{!file.scope && <small>All profiles</small>}
+        <a href={file.format ? dataHash(report, file.href, file.format, file.name) : fileUrl(report, file.href)}>{file.name}</a>{!file.scope && <small>All input modes</small>}
       </li>)}</ul>
       {!screenshots.length && !downloads.length && <p>No evidence was captured.</p>}
     </details>
     <details><summary>Observer measurements</summary>
-      {profile.measurements.length ? <table className="measurement-table"><thead><tr><th scope="col">Measurement</th><th scope="col">Value</th><th scope="col">Status</th></tr></thead><tbody>
-        {profile.measurements.map((metric, index) => <tr key={index}><th scope="row">{metric.label}<small>{metric.unit}</small></th><td>{display(metric.value)}</td><td>{metric.status}{metric.reason && <small>{metric.reason}</small>}</td></tr>)}
+      {inputMode.measurements.length ? <table className="measurement-table"><thead><tr><th scope="col">Measurement</th><th scope="col">Value</th><th scope="col">Status</th></tr></thead><tbody>
+        {inputMode.measurements.map((metric, index) => <tr key={index}><th scope="row">{metric.label}<small>{metric.unit}</small></th><td>{display(metric.value)}</td><td>{metric.status}{metric.reason && <small>{metric.reason}</small>}</td></tr>)}
       </tbody></table> : <p>No measurements were provided.</p>}
     </details>
   </div>;
 }
 
 /** One test: the journey map with node metrics first, then links and collapsed details. */
-function TestSection({ test, profileId, select, report }: { test: TestModel; profileId: string; select: (profile: string) => void; report: LoadedReport }) {
-  const profile = test.profiles.find((item) => item.id === profileId) ?? test.profiles[0];
+function TestSection({ test, inputModeId, select, report }: { test: TestModel; inputModeId: string; select: (inputMode: string) => void; report: LoadedReport }) {
+  const inputMode = test.inputModes.find((item) => item.id === inputModeId) ?? test.inputModes[0];
   return <section className="test-page" id={testAnchor(test.id)} data-test={test.id}>
-    <div className="test-heading"><h2>{test.id}</h2>{profile && <Status outcome={profile.outcome} />}</div>
-    <ProfileSwitch profiles={test.profiles.map((item) => item.id)} value={profile?.id ?? ""} onChange={select} />
-    <Errors items={[...(profile?.error ? [profile.error] : []), ...test.failures.filter((item) => item.source === "execution" && item.message !== profile?.error?.message)]} />
-    {profile?.reason && <p className="empty">{profile.reason}</p>}
-    {profile?.executionId ? <JourneyMap test={test} profile={profile} report={report} label={test.id} /> : <p className="empty">This profile was not executed.</p>}
+    <div className="test-heading"><h2>{test.id}</h2>{inputMode && <Status outcome={inputMode.outcome} />}</div>
+    <InputModeSwitch inputModes={test.inputModes.map((item) => item.id)} value={inputMode?.id ?? ""} onChange={select} />
+    <Errors items={[...(inputMode?.error ? [inputMode.error] : []), ...test.failures.filter((item) => item.source === "execution" && item.message !== inputMode?.error?.message)]} />
+    {inputMode?.reason && <p className="empty">{inputMode.reason}</p>}
+    {inputMode?.executionId ? <JourneyMap test={test} inputMode={inputMode} report={report} label={test.id} /> : <p className="empty">This input mode was not executed.</p>}
     <DataLinks test={test} report={report} />
-    {profile && <TestDetails test={test} profile={profile} report={report} />}
+    {inputMode && <TestDetails test={test} inputMode={inputMode} report={report} />}
   </section>;
 }
 
@@ -81,20 +81,20 @@ function useTest(report: LoadedReport | null, id: string, enabled = true) {
 
 function LazyTestSection({ report, entry, params }: { report: LoadedReport; entry: TestSummary; params: URLSearchParams }) {
   const root = useRef<HTMLDivElement>(null);
-  const profiles = entry.profiles.map((profile) => profile.id);
-  const requested = params.get("test") === entry.id ? params.get("profile") : null;
+  const inputModes = entry.inputModes.map((inputMode) => inputMode.id);
+  const requested = params.get("test") === entry.id ? params.get("inputMode") : null;
   const [visible, setVisible] = useState(params.get("test") === entry.id);
-  const [profile, setProfile] = useState(profiles.find((id) => id === requested) ?? profiles[0] ?? "");
-  useEffect(() => { if (requested && profiles.includes(requested)) setProfile(requested); }, [requested]);
+  const [inputMode, setInputMode] = useState(inputModes.find((id) => id === requested) ?? inputModes[0] ?? "");
+  useEffect(() => { if (requested && inputModes.includes(requested)) setInputMode(requested); }, [requested]);
   useEffect(() => {
     const observer = new IntersectionObserver((items) => { if (items.some((item) => item.isIntersecting)) setVisible(true); }, { rootMargin: "300px" });
     if (root.current) observer.observe(root.current);
     return () => observer.disconnect();
   }, []);
   const { test, error, retry } = useTest(report, entry.id, visible);
-  const select = (next: string) => { setProfile(next); history.replaceState(null, "", testHash(report, entry.id, next)); };
+  const select = (next: string) => { setInputMode(next); history.replaceState(null, "", testHash(report, entry.id, next)); };
   return <div ref={root}>
-    {test ? <TestSection test={test} profileId={profile} select={select} report={report} /> : <section className="test-page" id={testAnchor(entry.id)} data-test={entry.id}>
+    {test ? <TestSection test={test} inputModeId={inputMode} select={select} report={report} /> : <section className="test-page" id={testAnchor(entry.id)} data-test={entry.id}>
       <h2>{entry.id}</h2><p role="status">{error ?? "Loading test data…"}</p>{error && <button onClick={retry}>Retry loading test</button>}
     </section>}
   </div>;
@@ -123,49 +123,49 @@ function useSubject(report: LoadedReport, side: "baseline" | "candidate") {
 
 function Comparison({ report }: { report: LoadedReport }) {
   const comparison = report.model.comparison!;
-  const pairings = comparison.pairings.length ? comparison.pairings : [{ id: "unavailable", baseline: { test: "", profile: "" }, candidate: { test: "", profile: "" } }];
+  const pairings = comparison.pairings.length ? comparison.pairings : [{ id: "unavailable", baseline: { test: "", inputMode: "" }, candidate: { test: "", inputMode: "" } }];
   const selections = pairings.map((pair) => ({
     ...pair,
     scenario: JSON.stringify([pair.baseline.test, pair.candidate.test]),
     scenarioLabel: pair.baseline.test === pair.candidate.test ? pair.baseline.test || "Unavailable" : `${pair.baseline.test || "Unavailable"} / ${pair.candidate.test || "Unavailable"}`,
-    profileLabel: pair.baseline.profile === pair.candidate.profile ? pair.baseline.profile || "Unavailable" : `${pair.baseline.profile || "Unavailable"} / ${pair.candidate.profile || "Unavailable"}`
+    inputModeLabel: pair.baseline.inputMode === pair.candidate.inputMode ? pair.baseline.inputMode || "Unavailable" : `${pair.baseline.inputMode || "Unavailable"} / ${pair.candidate.inputMode || "Unavailable"}`
   }));
   const [selectedId, setSelectedId] = useState(selections[0].id);
   const selected = selections.find((pair) => pair.id === selectedId) ?? selections[0];
   const scenarios = [...new Map(selections.map((pair) => [pair.scenario, pair])).values()];
-  const profiles = selections.filter((pair) => pair.scenario === selected.scenario);
+  const inputModes = selections.filter((pair) => pair.scenario === selected.scenario);
   const subjects = { baseline: useSubject(report, "baseline"), candidate: useSubject(report, "candidate") };
   const loaded = { baseline: useTest(subjects.baseline ?? null, selected.baseline.test), candidate: useTest(subjects.candidate ?? null, selected.candidate.test) };
   const rows = comparison.differences.filter((row) => row.pairing === selected.id);
   const sides = (["baseline", "candidate"] as const).map((side) => {
     const subject = comparison.subjects[side];
     const test = loaded[side].test;
-    return { side, subject, loadedReport: subjects[side], selection: selected[side], test, profile: test?.profiles.find((item) => item.id === selected[side].profile),
+    return { side, subject, loadedReport: subjects[side], selection: selected[side], test, inputMode: test?.inputModes.find((item) => item.id === selected[side].inputMode),
       error: loaded[side].error, retry: loaded[side].retry, label: subject.label ?? (side === "baseline" ? "Baseline" : "Candidate") };
   });
-  const kinds = new Set(sides.flatMap(({ profile }) => profile?.steps.flatMap((step) => step.metrics ? [step.metrics.kind] : []) ?? []));
+  const kinds = new Set(sides.flatMap(({ inputMode }) => inputMode?.steps.flatMap((step) => step.metrics ? [step.metrics.kind] : []) ?? []));
   return <>
     <div className="run-summary"><Status outcome={report.model.ok ? "passed" : "failed"} /><span>{report.model.ok ? "Both subjects passed" : "Contains failed or incomplete executions"}</span><time dateTime={report.model.generatedAt}>Generated {report.model.generatedAt}</time></div>
     <div className="controls">
       <div><label htmlFor="scenario">Scenario</label><select id="scenario" value={selected.scenario} onChange={(event) => {
         const available = selections.filter((pair) => pair.scenario === event.target.value);
-        setSelectedId((available.find((pair) => pair.profileLabel === selected.profileLabel) ?? available[0]).id);
+        setSelectedId((available.find((pair) => pair.inputModeLabel === selected.inputModeLabel) ?? available[0]).id);
       }}>{scenarios.map((pair) => <option key={pair.scenario} value={pair.scenario}>{pair.scenarioLabel}</option>)}</select></div>
-      <div><label htmlFor="profile">Profile</label><select id="profile" value={selected.id} onChange={(event) => setSelectedId(event.target.value)}>{profiles.map((pair) => <option key={pair.id} value={pair.id}>{pair.profileLabel}</option>)}</select></div>
+      <div><label htmlFor="inputMode">Input mode</label><select id="inputMode" value={selected.id} onChange={(event) => setSelectedId(event.target.value)}>{inputModes.map((pair) => <option key={pair.id} value={pair.id}>{pair.inputModeLabel}</option>)}</select></div>
     </div>
-    <p id="selection-status" role="status">{selected.scenarioLabel} / {selected.profileLabel} · baseline and candidate</p>
+    <p id="selection-status" role="status">{selected.scenarioLabel} / {selected.inputModeLabel} · baseline and candidate</p>
     <section data-comparison-pair={selected.id} key={selected.id}>
-      <div className="subjects" aria-label="Baseline and candidate journey maps">{sides.map(({ side, subject, loadedReport, selection, test, profile, label, error, retry }) =>
-        <article className="subject" key={side} data-subject={side} data-test={selection.test} data-profile={selection.profile}>
+      <div className="subjects" aria-label="Baseline and candidate journey maps">{sides.map(({ side, subject, loadedReport, selection, test, inputMode, label, error, retry }) =>
+        <article className="subject" key={side} data-subject={side} data-test={selection.test} data-input-mode={selection.inputMode}>
           <div className="subject-heading">
-            <div><p className="subject-meta">{side === "baseline" ? "Baseline" : "Candidate"} · {selection.profile || "No execution"}</p><h2>{label}</h2></div>
-            <Status outcome={profile?.outcome ?? "not-executed"} />
+            <div><p className="subject-meta">{side === "baseline" ? "Baseline" : "Candidate"} · {selection.inputMode || "No execution"}</p><h2>{label}</h2></div>
+            <Status outcome={inputMode?.outcome ?? "not-executed"} />
           </div>
           <Errors items={subject.errors} />
-          {test && profile && loadedReport ? <>
-            {profile.executionId ? <JourneyMap test={test} profile={profile} report={loadedReport} label={label} /> : <p className="empty">This profile was not executed.</p>}
+          {test && inputMode && loadedReport ? <>
+            {inputMode.executionId ? <JourneyMap test={test} inputMode={inputMode} report={loadedReport} label={label} /> : <p className="empty">This input mode was not executed.</p>}
             <DataLinks test={test} report={loadedReport}>
-              <a className="details-link" href={testHash(loadedReport, test.id, selection.profile)}>Open {label} details</a>
+              <a className="details-link" href={testHash(loadedReport, test.id, selection.inputMode)}>Open {label} details</a>
             </DataLinks>
           </> : <><p className="empty" role="status">{error ?? (subject.directory ? "Loading execution data…" : "The subject did not produce a run record.")}</p>{error && <button onClick={retry}>Retry loading execution</button>}</>}
         </article>)}</div>

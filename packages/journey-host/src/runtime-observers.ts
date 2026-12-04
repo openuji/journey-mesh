@@ -89,16 +89,20 @@ export function runtimeObservers(loaded: LoadedSuiteConfig, recipes: readonly Lo
     }
 
     const close = serialClose(observer);
+    let startSettled = false;
+    const markStartSettled = () => { startSettled = true; };
     const startPending = Promise.resolve().then(() => observer.start(scope.source));
+    startPending.then(markStartSettled, markStartSettled);
     try {
       await withDeadline(() => startPending, { label: `${componentId} start`, timeoutMs });
       active.push(Object.freeze({ componentId, scope, store, close }));
     } catch (error) {
+      const pendingAtFailure = !startSettled;
       detach();
       recordFailure(componentId, error);
       await closeBounded(componentId, close);
-      // A start that completes after its failure acquired more; close again, after the first close.
-      compensate(componentId, "start", startPending.then(close, () => {}));
+      // A start still pending when it failed may settle after/during close; close again however it settles.
+      if (pendingAtFailure) compensate(componentId, "start", startPending.then(close, close));
     }
   }
 

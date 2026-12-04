@@ -8,11 +8,9 @@ import type {
 
 import type {
   JourneyExecutor,
-  JourneyExecutorCloseInput,
   JourneyExecutorSession,
   JourneyExecutorSessionInput
 } from "./contracts.js";
-import { closeExecutorSession, compositeCleanup } from "./cleanup.js";
 import { componentDescriptor } from "../observers/contracts.js";
 
 /** Route operations without introducing runtime or model-specific configuration. */
@@ -30,14 +28,16 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
       const executor = select(operation);
       return componentDescriptor(executor.describeOperation?.(operation) ?? executor);
     },
-    createSession(input) { return compositeCleanup(new RoutedExecutorSession(input, select)); }
+    createSession(input) { return new RoutedExecutorSession(input, select); }
   };
 }
 
+/**
+ * Owns no resources itself: each child's close is registered with the input mode's resource scope before
+ * the child starts, so children close in reverse, each within its own cleanup window, before teardown.
+ */
 class RoutedExecutorSession implements JourneyExecutorSession {
   private readonly executions = new Map<JourneyExecutor, JourneyExecutorSession>();
-  private closing: Promise<void> | undefined;
-  private lifecycle: "created" | "starting" | "started" | "closing" | "closed" = "created";
 
   constructor(
     private readonly input: JourneyExecutorSessionInput,
@@ -45,24 +45,19 @@ class RoutedExecutorSession implements JourneyExecutorSession {
   ) {}
 
   async start(): Promise<void> {
-    if (this.lifecycle !== "created") {
-      throw new Error(`Routed executor execution cannot start from ${this.lifecycle}`);
-    }
-    this.lifecycle = "starting";
-
-    // Resolve the whole plan before allocating resources or running fixture setup.
+    // Resolve the whole plan before allocating resources.
     const executors = new Set(
       this.input.context.plan.operations.map((operation) => this.resolve(operation))
     );
     for (const executor of executors) {
       this.input.context.signal?.throwIfAborted();
       const execution = executor.createSession(this.input);
-      // Track before start so partially allocated runtimes are also closed.
+      // Registered before start, so a partially started child is closed too.
+      this.input.resources.defer(`Executor ${executor.name} cleanup`, () => execution.close?.());
       this.executions.set(executor, execution);
       await execution.start();
     }
     this.input.context.signal?.throwIfAborted();
-    this.lifecycle = "started";
   }
 
   async openEntry(operation: JourneyPlanOperation): Promise<void> {
@@ -84,38 +79,7 @@ class RoutedExecutorSession implements JourneyExecutorSession {
     await this.executionForOperation(operation).recordControlFlow(operation);
   }
 
-  close(input: JourneyExecutorCloseInput): Promise<void> {
-    if (!this.closing) {
-      this.lifecycle = "closing";
-      this.closing = Promise.resolve().then(() => this.closeChildren(input));
-    }
-    return this.closing;
-  }
-
-  private async closeChildren(input: JourneyExecutorCloseInput): Promise<void> {
-    const failures: unknown[] = [];
-
-    for (const [executor, execution] of [...this.executions.entries()].reverse()) {
-      try {
-        await closeExecutorSession(execution, input, `Executor ${executor.name} cleanup`);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    this.executions.clear();
-    this.lifecycle = "closed";
-
-    if (failures.length === 1) throw failures[0];
-    if (failures.length > 1) {
-      const messages = failures.map((error) => error instanceof Error ? error.message : String(error));
-      throw new AggregateError(failures, `Routed executor cleanup failed: ${messages.join("; ")}`);
-    }
-  }
-
   private executionForOperation(operation: JourneyPlanOperation): JourneyExecutorSession {
-    if (this.lifecycle !== "started") {
-      throw new Error(`Routed executor execution is not started (${this.lifecycle})`);
-    }
     const executor = this.resolve(operation);
     const execution = this.executions.get(executor);
     if (!execution) {

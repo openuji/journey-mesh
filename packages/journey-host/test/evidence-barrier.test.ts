@@ -38,10 +38,10 @@ async function setup(t: test.TestContext) {
   const path = join(root, "mesh.yaml");
   await writeFile(path, stringify({ kind: "suite", outputDir: "results", cleanupTimeoutMs: 200,
     runtimeObserverTimeoutMs: 10, runtimeObservers: [{ use: observer }],
-    model: { use: fixture("model") }, profiles: { basic: { use: fixture("profile") } },
+    model: { use: fixture("model") }, modalitySelectors: { basic: { use: fixture("modality-selector") } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
     tests: { task: { journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-      environment: { use: environment }, profiles: [{ id: "default", journeys: { task: "basic" } }] } }
+      environment: { use: environment }, inputModes: [{ id: "default", journeys: { task: "basic" } }] } }
   }));
   return { root, path };
 }

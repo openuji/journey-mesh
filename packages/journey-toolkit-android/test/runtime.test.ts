@@ -10,7 +10,7 @@ import {
 const target: AndroidRuntimeTarget = {
   api: 35, avd: "journey-mesh-api35", image: "system-images;android-35;google_apis;x86_64",
   localImages: { "darwin-arm64": "system-images;android-35;google_apis;arm64-v8a", "linux-x64": "system-images;android-35;google_apis;x86_64" },
-  profile: "pixel_6", locale: "en-US", requiredPackages: ["com.android.chrome"]
+  deviceProfile: "pixel_6", locale: "en-US", requiredPackages: ["com.android.chrome"]
 };
 
 async function fixture(t: TestContext, { existing, incompatible = false }: { existing?: boolean; incompatible?: boolean } = {}) {

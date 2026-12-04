@@ -15,7 +15,7 @@ export const iosExecutorName = "@openuji/journey-executor-appium/ios";
 /** How one planned operation of one execution was assessed. */
 export type IosOperationAssessment = Immutable<{
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   operationId: string;
   kind: JourneyPlanOperation["kind"];
   status: "checked" | "skipped" | "not-applicable" | "error";
@@ -35,7 +35,7 @@ export function assessIosOperations(
       const { observed: observation, attempted, operation } = target;
       const base = {
         executionId: target.executionId,
-        profileId: target.profileId,
+        inputModeId: target.inputModeId,
         operationId: operation.id,
         kind: operation.kind,
         ...(attempted ? { outcome: attempted.outcome } : {}),

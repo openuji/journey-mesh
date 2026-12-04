@@ -64,7 +64,7 @@ jobs:
           api-level: ${{ steps.android-runtime.outputs.api-level }}
           target: ${{ steps.android-runtime.outputs.target }}
           arch: ${{ steps.android-runtime.outputs.arch }}
-          profile: ${{ steps.android-runtime.outputs.profile }}
+          profile: ${{ steps.android-runtime.outputs.deviceProfile }}
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none

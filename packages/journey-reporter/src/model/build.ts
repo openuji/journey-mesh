@@ -4,7 +4,7 @@ import { selectJourneyMaps } from "../journey-maps.js";
 import type { NodeSummary } from "../interpreter.js";
 import {
   reportModelFormat, testModelFormat,
-  type DataRef, type FileRef, type JourneyMapModel, type MapState, type ModelError, type NodeMetrics, type Outcome, type ProfileModel,
+  type DataRef, type FileRef, type JourneyMapModel, type MapState, type ModelError, type NodeMetrics, type Outcome, type InputModeModel,
   type ReportError, type ReportModel, type StepModel, type StepOutcome, type TestModel, type TestSummary, type ViewRef
 } from "./types.js";
 
@@ -31,10 +31,10 @@ function pickMetrics(nodes: readonly NodeSummary[]): NodeMetrics | undefined {
   return nodes.find((node) => node.metrics.kind !== "skipped")?.metrics ?? nodes[0]?.metrics;
 }
 
-function buildProfile(test: TestRecord, profileId: string, interpreted: readonly Interpreted[], maps: readonly JourneyMapModel[], excluded: ReadonlySet<string>): ProfileModel {
+function buildInputMode(test: TestRecord, inputModeId: string, interpreted: readonly Interpreted[], maps: readonly JourneyMapModel[], excluded: ReadonlySet<string>): InputModeModel {
   const { result } = test;
-  const assessment = result.assessments.find((item) => item.profile.id === profileId);
-  const execution = result.executions.find((item) => item.profileId === profileId);
+  const assessment = result.assessments.find((item) => item.inputMode.id === inputModeId);
+  const execution = result.executions.find((item) => item.inputModeId === inputModeId);
   const recorded = execution && result.evidence.executions.find((item) => item.executionId === execution.executionId);
   const scoped = (file: EvidenceFile) => !!execution && file.scope?.runId === result.runId && file.scope.executionId === execution.executionId;
   const nodes = execution ? interpreted.flatMap((item) => item.nodes).filter((node) => node.executionId === execution.executionId) : [];
@@ -71,7 +71,7 @@ function buildProfile(test: TestRecord, profileId: string, interpreted: readonly
   else if (assessment?.kind === "failed") outcome = "failed";
   const failure = execution?.outcome.kind === "failed" ? execution.outcome.error : assessment?.kind === "failed" ? assessment.error : undefined;
   return {
-    id: profileId, ...(execution ? { executionId: execution.executionId } : {}), outcome,
+    id: inputModeId, ...(execution ? { executionId: execution.executionId } : {}), outcome,
     ...(failure ? { error: error(failure) } : {}),
     ...(assessment?.kind === "not-applicable" ? { reason: assessment.reason } : {}),
     steps, mapStates,
@@ -97,7 +97,7 @@ export function buildTestModel(input: Readonly<{
     }
     return { view: map.view, segments, rootStartIds: map.rootStartIds, touchpoints };
   });
-  const profileIds = [...new Set([...test.result.assessments.map((item) => item.profile.id), ...test.result.executions.map((item) => item.profileId)])];
+  const inputModeIds = [...new Set([...test.result.assessments.map((item) => item.inputMode.id), ...test.result.executions.map((item) => item.inputModeId)])];
   const excluded = new Set(input.excludedPhaseIds);
   return {
     format: testModelFormat, version: 1, id: test.id, ok: test.ok,
@@ -111,16 +111,16 @@ export function buildTestModel(input: Readonly<{
     maps, mapErrors: selection.errors,
     data: interpreted.flatMap((item) => item.data),
     files: test.files.filter((file) => !file.scope).map(fileRef),
-    profiles: profileIds.map((id) => buildProfile(test, id, interpreted, maps, excluded))
+    inputModes: inputModeIds.map((id) => buildInputMode(test, id, interpreted, maps, excluded))
   };
 }
 
 export function testSummary(model: TestModel): TestSummary {
   return {
     id: model.id, ok: model.ok, href: testModelHref(model.id),
-    metricKinds: [...new Set(model.profiles.flatMap((profile) => profile.steps.flatMap((step) => step.metrics ? [step.metrics.kind] : [])))],
-    profiles: model.profiles.map((profile) => ({ id: profile.id, outcome: profile.outcome, steps: profile.steps.length,
-      failedSteps: profile.steps.filter((step) => step.outcome === "failed").length }))
+    metricKinds: [...new Set(model.inputModes.flatMap((inputMode) => inputMode.steps.flatMap((step) => step.metrics ? [step.metrics.kind] : [])))],
+    inputModes: model.inputModes.map((inputMode) => ({ id: inputMode.id, outcome: inputMode.outcome, steps: inputMode.steps.length,
+      failedSteps: inputMode.steps.filter((step) => step.outcome === "failed").length }))
   };
 }
 

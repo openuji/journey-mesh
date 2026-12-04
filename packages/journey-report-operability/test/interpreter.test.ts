@@ -38,19 +38,19 @@ const plan = {
 } as never;
 
 const action = (executionId: string, operationId: string, id: string, status: JourneyInputAction["status"], extra: Partial<JourneyInputAction>): JourneyInputAction => ({
-  id, runId: "run", executionId, profileId: executionId, operationId, modalityId: "m", command: "move", unit: "adapter-command", status, ...extra
+  id, runId: "run", executionId, inputModeId: executionId, operationId, modalityId: "m", command: "move", unit: "adapter-command", status, ...extra
 });
 
 const result = {
   resourceDisposition: { kind: "released" },
   runId: "run", plan: { id: "plan" }, ok: false, assessments: [], errors: [],
-  executions: [{ executionId: "keyboard-only", profileId: "keyboard-only" }, { executionId: "default", profileId: "default" }],
+  executions: [{ executionId: "keyboard-only", inputModeId: "keyboard-only" }, { executionId: "default", inputModeId: "default" }],
   evidence: { executions: [
-    { executionId: "keyboard-only", profileId: "keyboard-only", operations: [
+    { executionId: "keyboard-only", inputModeId: "keyboard-only", operations: [
       { operationId: "login", operationKind: "transition", outcome: { kind: "passed" } },
       { operationId: "select-drafts", operationKind: "transition", outcome: { kind: "failed", error: { name: "Error", message: "focus did not move" } } }
     ] },
-    { executionId: "default", profileId: "default", operations: [
+    { executionId: "default", inputModeId: "default", operations: [
       { operationId: "select-drafts", operationKind: "transition", outcome: { kind: "passed" } },
       { operationId: "enter-title", operationKind: "transition", outcome: { kind: "passed" } }
     ] }
@@ -60,9 +60,9 @@ const result = {
 const evidence = {
   format: operabilityEvidenceFormat as typeof operabilityEvidenceFormat, version: 1 as const,
   decisions: [
-    { runId: "run", executionId: "keyboard-only", profileId: "keyboard-only", operationId: "select-drafts", inputModalityProfileId: "urn:p:keyboard", modalityId: keyboard.id, materializationId: "urn:material:keyboard" },
-    { runId: "run", executionId: "default", profileId: "default", operationId: "select-drafts", inputModalityProfileId: "urn:p:pointer", modalityId: pointer.id, materializationId: "urn:material:pointer" },
-    { runId: "run", executionId: "default", profileId: "default", operationId: "enter-title", inputModalityProfileId: "urn:p:text", modalityId: textEntry.id }
+    { runId: "run", executionId: "keyboard-only", inputModeId: "keyboard-only", operationId: "select-drafts", inputModalityProfileId: "urn:p:keyboard", modalityId: keyboard.id, materializationId: "urn:material:keyboard" },
+    { runId: "run", executionId: "default", inputModeId: "default", operationId: "select-drafts", inputModalityProfileId: "urn:p:pointer", modalityId: pointer.id, materializationId: "urn:material:pointer" },
+    { runId: "run", executionId: "default", inputModeId: "default", operationId: "enter-title", inputModalityProfileId: "urn:p:text", modalityId: textEntry.id }
   ],
   actions: [
     action("keyboard-only", "select-drafts", "k/0", "completed", { stepId: "urn:step:k1", gesture: "Tab" }),
@@ -73,7 +73,7 @@ const evidence = {
   ]
 };
 
-test("each transition shows its declared steps with the key used and the outcome, per profile", () => {
+test("each transition shows its declared steps with the key used and the outcome, per input mode", () => {
   const report = buildOperabilityReport({ observerId: "input-steps", test: { plan, result }, evidence, excludedPhaseIds: ["urn:phase:setup"] });
   assert.equal(report.format, operabilityReportFormat);
   const [keyboardRun, defaultRun] = report.executions;
@@ -122,11 +122,11 @@ test("executor-scoped operationIds omit transitions of other executors and prese
   const mixedResult = {
     resourceDisposition: { kind: "released" },
     runId: "run",
-    executions: [{ executionId: "touch-01", profileId: "default-web-touch-ios" }],
+    executions: [{ executionId: "touch-01", inputModeId: "default-web-touch-ios" }],
     evidence: {
       executions: [{
         executionId: "touch-01",
-        profileId: "default-web-touch-ios",
+        inputModeId: "default-web-touch-ios",
         operations: [
           { operationId: "select-drafts", operationKind: "transition", outcome: { kind: "passed" } },
           { operationId: "bob-refreshes-files", operationKind: "transition", outcome: { kind: "passed" } }
@@ -141,7 +141,7 @@ test("executor-scoped operationIds omit transitions of other executors and prese
     decisions: [{
       runId: "run",
       executionId: "touch-01",
-      profileId: "default-web-touch-ios",
+      inputModeId: "default-web-touch-ios",
       operationId: "bob-refreshes-files",
       inputModalityProfileId: "urn:input-modality-profile:touch",
       modalityId: touch.id,

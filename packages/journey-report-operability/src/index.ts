@@ -65,7 +65,7 @@ export type OperabilityTransitionReport = Readonly<{
 
 export type OperabilityExecutionReport = Readonly<{
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   transitions: readonly OperabilityTransitionReport[];
 }>;
 
@@ -96,7 +96,7 @@ export function buildOperabilityReport(input: Readonly<{
     const outcomes = test.result.evidence.executions.find((item) => item.executionId === execution.executionId)?.operations ?? [];
     return {
       executionId: execution.executionId,
-      profileId: execution.profileId,
+      inputModeId: execution.inputModeId,
       transitions: transitions.map((operation): OperabilityTransitionReport => {
         const recorded = outcomes.find((item) => item.operationId === operation.id);
         const decision = evidence.decisions.find((item) => item.executionId === execution.executionId && item.operationId === operation.id);

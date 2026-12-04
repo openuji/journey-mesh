@@ -80,5 +80,6 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     createNextcloudFederatedSharingEnvironment(settings);
     return settings;
   },
+  verifiedEffects: (settings) => Object.values(settings.effectIds),
   create(settings) { return createNextcloudFederatedSharingEnvironment(settings); }
 });

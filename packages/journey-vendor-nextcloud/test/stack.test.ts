@@ -23,6 +23,7 @@ async function fixture() {
   const systemConfig = new Map<string, string>();
   const execute: StackExecutor = async (command, args) => {
     (calls as string[][]).push([command, ...args]);
+    if (command === "docker" && args[0] === "info") return "engine-test-id";
     const occ = args.indexOf("occ");
     if (occ >= 0 && args[occ + 1] === "config:system:set") {
       systemConfig.set(args.slice(occ + 2).filter((arg) => !arg.startsWith("--")).join(" "), args.find((arg) => arg.startsWith("--value="))!.slice("--value=".length));
@@ -34,8 +35,12 @@ async function fixture() {
     if (args.includes("inspect")) return "sha256:actual-image";
     return "";
   };
-  return { options, artifacts, calls, systemConfig, execute, ports: { artifacts, observations: recordingPublisher(() => {}) } };
+  const claims = join(directory, "claims");
+  return { options, artifacts, calls, systemConfig, execute, claims, ports: { artifacts, observations: recordingPublisher(() => {}) } };
 }
+
+const stackRuntime = (options: StackOptions, ports: Parameters<typeof nextcloudStackRuntime>[1], execute: StackExecutor, claims = join(options.directory, "claims")) =>
+  nextcloudStackRuntime(options, ports, execute, undefined, claims);
 
 /** The image's entrypoint still runs as PID 1 for the first `checks` reads of /proc/1/cmdline, then execs Apache. */
 function entrypointRunning(inner: StackExecutor, checks: number): StackExecutor {
@@ -47,7 +52,7 @@ function entrypointRunning(inner: StackExecutor, checks: number): StackExecutor 
 
 test("configuration waits until the image's entrypoint has finished writing config.php", async () => {
   const { options, ports, calls, execute } = await fixture();
-  const lease = await nextcloudStackRuntime(options, ports, entrypointRunning(execute, 1)).start({}); await lease.release();
+  const lease = await stackRuntime(options, ports, entrypointRunning(execute, 1)).start({}); await lease.release();
   const firstWrite = calls.findIndex((call) => call.includes("config:system:set"));
   const statusPolls = calls.filter((call, index) => index < firstWrite && call.includes("status"));
   assert.equal(statusPolls.length, 2, "polls again while the entrypoint is still PID 1");
@@ -60,13 +65,13 @@ test("a service whose container exits during installation fails at once, naming 
     if (args.includes("status")) throw new Error("service is not running");
     return execute(command, args, context);
   };
-  await assert.rejects(nextcloudStackRuntime(options, ports, crashed).start({}), /first: its container exited before it was ready: Nextcloud is not installed/);
+  await assert.rejects(stackRuntime(options, ports, crashed).start({}), /first: its container exited before it was ready: Nextcloud is not installed/);
   assert.ok(calls.some((call) => call.includes("down")));
 });
 
 test("readyTimeoutMs bounds the wait and says what was still missing", async () => {
   const { options, ports, execute } = await fixture();
-  const runtime = nextcloudStackRuntime({ ...options, readyTimeoutMs: 20 }, ports, entrypointRunning(execute, Number.POSITIVE_INFINITY));
+  const runtime = stackRuntime({ ...options, readyTimeoutMs: 20 }, ports, entrypointRunning(execute, Number.POSITIVE_INFINITY));
   await assert.rejects(runtime.start({}), /first: not ready after 0s: the image's entrypoint script did not finish/);
 });
 
@@ -78,12 +83,12 @@ test("a setting another config.php writer dropped is applied again, and one that
     if (!dropped && args.includes("config:system:get") && args.at(-1) === "allow_local_remote_servers") { dropped = true; return "false"; }
     return result;
   };
-  const lease = await nextcloudStackRuntime(flaky.options, flaky.ports, dropOnce).start({}); await lease.release();
+  const lease = await stackRuntime(flaky.options, flaky.ports, dropOnce).start({}); await lease.release();
   assert.equal(flaky.calls.filter((call) => call.includes("config:system:set") && call.includes("allow_local_remote_servers")).length, 2);
   const stuck = await fixture();
   const neverSticks: StackExecutor = async (command, args, context) =>
     args.includes("config:system:get") && args.at(-1) === "allow_local_remote_servers" ? "false" : stuck.execute(command, args, context);
-  await assert.rejects(nextcloudStackRuntime(stuck.options, stuck.ports, neverSticks).start({}), /first: allow_local_remote_servers did not keep the configured value/);
+  await assert.rejects(stackRuntime(stuck.options, stuck.ports, neverSticks).start({}), /first: allow_local_remote_servers did not keep the configured value/);
   assert.ok(stuck.calls.some((call) => call.includes("down")), "the failed acquisition is released");
 });
 
@@ -94,10 +99,10 @@ function recordingPublisher(observe: (value: ComposeLifecycleObservation) => Pro
 
 test("Nextcloud lifecycle owns provisioning, verifies image identity, and publishes credential-free provenance", async () => {
   const { options, artifacts, calls, execute, ports } = await fixture();
-  const runtime = nextcloudStackRuntime(options, ports, execute);
+  const runtime = stackRuntime(options, ports, execute);
   assert.equal(calls.length, 0);
   const lease = await runtime.start({}); await lease.release();
-  assert.ok(calls.every((call) => call[0] !== "docker" || call[1] === "image" || call[1] === "inspect" || call.includes(options.project) || call.includes(`label=com.docker.compose.project=${options.project}`)));
+  assert.ok(calls.every((call) => call[0] !== "docker" || call[1] === "info" || call[1] === "image" || call[1] === "inspect" || call.includes(options.project) || call.includes(`label=com.docker.compose.project=${options.project}`)));
   assert.ok(calls.some((call) => call.includes("allow_local_remote_servers")));
   assert.ok(calls.some((call) => call.includes("--volumes")));
   const identity = JSON.stringify(lease.provenance);
@@ -109,7 +114,7 @@ test("Nextcloud lifecycle owns provisioning, verifies image identity, and publis
 
 test("identity mismatch fails verification rather than publishing a successful deployment", async () => {
   const { options, artifacts, execute, ports } = await fixture();
-  const runtime = nextcloudStackRuntime(options, ports, async (command, args, context) => args[0] === "image" ? "sha256:unexpected" : execute(command, args, context));
+  const runtime = stackRuntime(options, ports, async (command, args, context) => args[0] === "image" ? "sha256:unexpected" : execute(command, args, context));
   await assert.rejects(runtime.start({}), /image mismatch/);
   assert.equal(artifacts.files.length, 0);
 });
@@ -128,7 +133,7 @@ test("the stack exposes its owned Compose lifecycle and awaits observers before 
     phases.push(value.phase);
   });
   const controller = new AbortController();
-  const runtime = nextcloudStackRuntime(options, { artifacts, observations }, execute);
+  const runtime = stackRuntime(options, { artifacts, observations }, execute);
   const lease = await runtime.start({ signal: controller.signal });
   controller.abort();
   await lease.release(); await lease.release();
@@ -145,7 +150,7 @@ test("partial startup failure publishes before-release before compensating its a
     assert.ok(!calls.some((call) => call.includes("down")));
     phases.push(phase);
   });
-  const runtime = nextcloudStackRuntime(options, { artifacts, observations }, (command, args, context) =>
+  const runtime = stackRuntime(options, { artifacts, observations }, (command, args, context) =>
     args[0] === "image" ? Promise.resolve("sha256:unexpected") : execute(command, args, context));
   await assert.rejects(runtime.start({}), /image mismatch/);
   assert.deepEqual(phases, ["allocated", "before-release"]);
@@ -154,7 +159,7 @@ test("partial startup failure publishes before-release before compensating its a
 
 test("declared system settings preserve boolean and integer types", async () => {
   const { options, ports, calls, execute } = await fixture();
-  const runtime = nextcloudStackRuntime({ ...options, systemConfig: { "fixture.enabled": false, "fixture.limit": 3 } }, ports, execute);
+  const runtime = stackRuntime({ ...options, systemConfig: { "fixture.enabled": false, "fixture.limit": 3 } }, ports, execute);
   const lease = await runtime.start({}); await lease.release();
   assert.ok(calls.some((args) => args.includes("fixture.enabled") && args.includes("--type=boolean") && args.includes("--value=false")));
   assert.ok(calls.some((args) => args.includes("fixture.limit") && args.includes("--type=integer") && args.includes("--value=3")));
@@ -169,7 +174,7 @@ test("untrusted source pins and shared service origins are rejected before alloc
 
 test("rejecting an existing project does not delete its containers or volumes during cleanup", async () => {
   const { options, ports, calls, execute } = await fixture();
-  const runtime = nextcloudStackRuntime(options, ports, async (command, args, context) => args.includes("ps") ? "existing-container" : execute(command, args, context));
+  const runtime = stackRuntime(options, ports, async (command, args, context) => args.includes("ps") ? "existing-container" : execute(command, args, context));
   await assert.rejects(runtime.start({}), /already has containers/);
   assert.ok(!calls.some((call) => call.includes("down") || call.includes("up")));
 });
@@ -197,7 +202,7 @@ async function pullRequestFixture(version = "36.0.0 dev", sha = head) {
 
 test("a pull request is resolved to its head commit, which names the image and sets the expected version", async () => {
   const { options, ports, calls, execute } = await pullRequestFixture();
-  const runtime = nextcloudStackRuntime(options, ports, async (command, args, context) => args.includes("status") && command === "docker" ? JSON.stringify({ installed: true, versionstring: "36.0.0 dev" }) : execute(command, args, context));
+  const runtime = stackRuntime(options, ports, async (command, args, context) => args.includes("status") && command === "docker" ? JSON.stringify({ installed: true, versionstring: "36.0.0 dev" }) : execute(command, args, context));
   const lease = await runtime.start({});
   const image = `journey/nextcloud:pr66147-${head.slice(0, 12)}`;
   assert.ok(calls.some((call) => call.join(" ") === "git fetch origin refs/pull/66147/head"), "fetches the pull request ref, not a commit");
@@ -211,13 +216,13 @@ test("a pull request is resolved to its head commit, which names the image and s
 test("a pull request built on another Nextcloud is checked against that version, not a pinned one", async () => {
   const { options, ports, execute } = await pullRequestFixture("36.0.0 dev");
   // The installed server reports a different version than the source says it is.
-  const runtime = nextcloudStackRuntime(options, ports, async (command, args, context) => args.includes("status") && command === "docker" ? JSON.stringify({ installed: true, versionstring: "34.0.2" }) : execute(command, args, context));
+  const runtime = stackRuntime(options, ports, async (command, args, context) => args.includes("status") && command === "docker" ? JSON.stringify({ installed: true, versionstring: "34.0.2" }) : execute(command, args, context));
   await assert.rejects(runtime.start({}), /installed version does not match 36\.0\.0 dev/);
 });
 
 test("a pull request that does not exist fails naming the ref, before any container is created", async () => {
   const { options, ports, calls, execute } = await pullRequestFixture();
-  const runtime = nextcloudStackRuntime({ ...options, build: { ...options.build!, pullRequest: 404 } as StackOptions["build"] }, ports, async (command, args, context) => {
+  const runtime = stackRuntime({ ...options, build: { ...options.build!, pullRequest: 404 } as StackOptions["build"] }, ports, async (command, args, context) => {
     if (command === "git" && args[0] === "fetch") throw new Error("git fetch failed (128): fatal: couldn't find remote ref refs/pull/404/head");
     return execute(command, args, context);
   });
@@ -245,7 +250,7 @@ test("a fresh clone is built even though git reports an empty checkout as modifi
     return execute(command, args, context);
   };
   const installed = (inner: StackExecutor): StackExecutor => (command, args, context) => command === "docker" && args.includes("status") ? Promise.resolve(JSON.stringify({ installed: true, versionstring: "36.0.0 dev" })) : inner(command, args, context);
-  await nextcloudStackRuntime(options, ports, installed(git(""))).start({});
+  await stackRuntime(options, ports, installed(git(""))).start({});
   const reused = await pullRequestFixture();
-  await assert.rejects(nextcloudStackRuntime(reused.options, reused.ports, installed(git((reused.options.build as { directory: string }).directory))).start({}), /Refusing to build modified source/);
+  await assert.rejects(stackRuntime(reused.options, reused.ports, installed(git((reused.options.build as { directory: string }).directory))).start({}), /Refusing to build modified source/);
 });

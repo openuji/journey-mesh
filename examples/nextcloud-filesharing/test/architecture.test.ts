@@ -227,7 +227,7 @@ test("Android and iOS device pins and Nextcloud application configs live in mesh
   const androidRuntime = loaded.config.services.android?.options as Record<string, unknown> | undefined;
   assert.ok(androidRuntime);
   assert.equal(androidRuntime?.api, 35);
-  assert.equal(androidRuntime?.profile, "pixel_6");
+  assert.equal(androidRuntime?.deviceProfile, "pixel_6");
   assert.ok(Array.isArray(androidRuntime?.requiredPackages));
   const androidExecutorOptions = loaded.config.executors.android?.options as Record<string, unknown> | undefined;
   assert.ok(androidExecutorOptions?.application);

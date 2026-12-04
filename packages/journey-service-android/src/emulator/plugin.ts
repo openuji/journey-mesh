@@ -53,7 +53,7 @@ export function androidPoolService(root: string, pool: AndroidPool, context: Jou
           ? { path: publication.path, content: publication.content, ...(previous.publication.previous === undefined ? {} : { previous: previous.publication.previous }) }
           : publication;
         await writeJsonRecord(path, { ...lease, ...(persistedPublication ? { publication: persistedPublication } : {}), devices: [...(previous?.devices ?? []), ...acquired] });
-        return startedService({ devices }, Object.fromEntries(Object.entries(pool.targets).map(([name, target]) => [name, { avd: target.avd, api: target.api, profile: target.profile }])), async () => {
+        return startedService({ devices }, Object.fromEntries(Object.entries(pool.targets).map(([name, target]) => [name, { avd: target.avd, api: target.api, deviceProfile: target.deviceProfile }])), async () => {
           if ((await readJsonRecord<PoolOwnership>(path))?.token !== lease.token) return;
           await releasePool(lease, release);
           if (publication) await releaseText(publication);

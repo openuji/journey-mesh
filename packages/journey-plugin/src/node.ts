@@ -1,7 +1,7 @@
 /** Node-only resource ports. Never re-exported from the browser-safe plugin entry. */
 import { createHash, randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { closeSync, openSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
@@ -12,10 +12,18 @@ export function ownershipPath(configPath: string, componentId: string): string {
 export async function readJsonRecord<T>(path: string): Promise<T | undefined> {
   try { return JSON.parse(await readFile(path, "utf8")) as T; } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw error; }
 }
+/** Atomically replace the record at `path`. */
 export async function writeJsonRecord(path: string, value: unknown): Promise<void> {
+  await placeJsonRecord(path, value, rename);
+}
+/** Atomically create the record at `path`; an existing record is left alone and rejects with `EEXIST`. */
+export async function createJsonRecord(path: string, value: unknown): Promise<void> {
+  await placeJsonRecord(path, value, link);
+}
+async function placeJsonRecord(path: string, value: unknown, place: (temporary: string, path: string) => Promise<void>): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const temporary = `${path}.${randomUUID()}.tmp`;
-  try { await writeFile(temporary, JSON.stringify(value) + "\n", { mode: 0o600 }); await rename(temporary, path); }
+  try { await writeFile(temporary, JSON.stringify(value) + "\n", { mode: 0o600 }); await place(temporary, path); }
   finally { await rm(temporary, { force: true }); }
 }
 export async function removeOwnership(path: string): Promise<void> { await rm(path, { force: true }); }

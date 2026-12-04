@@ -10,7 +10,7 @@ export function consoleJourneyProgress(
   return {
     publish(event) {
       if (event.type === "execution-started") {
-        stream.write(`Profile: ${event.profileId}\n\n`);
+        stream.write(`Input mode: ${event.inputModeId}\n\n`);
         return;
       }
 
@@ -31,13 +31,13 @@ export function consoleJourneyProgress(
         stream.write(`         ${event.error.message}\n\n`);
       }
 
-      if (event.type === "profiles-assessed") {
+      if (event.type === "input-modes-assessed") {
         for (const assessment of event.assessments) {
           if (assessment.kind === "not-applicable") {
-            stream.write(`Profile: ${assessment.profile.id}\n  Not applicable: ${assessment.reason}\n\n`);
+            stream.write(`Input mode: ${assessment.inputMode.id}\n  Not applicable: ${assessment.reason}\n\n`);
           }
           if (assessment.kind === "failed") {
-            stream.write(`Profile: ${assessment.profile.id}\n  Assessment failed: ${assessment.error.message}\n\n`);
+            stream.write(`Input mode: ${assessment.inputMode.id}\n  Assessment failed: ${assessment.error.message}\n\n`);
           }
         }
       }

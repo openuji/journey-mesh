@@ -9,10 +9,10 @@
         "executionId": {
           "type": "string"
         },
-        "operationId": {
+        "inputModeId": {
           "type": "string"
         },
-        "profileId": {
+        "operationId": {
           "type": "string"
         },
         "runId": {
@@ -22,7 +22,7 @@
       "required": [
         "runId",
         "executionId",
-        "profileId"
+        "inputModeId"
       ],
       "type": "object"
     },
@@ -75,7 +75,7 @@
         "baseline": {
           "additionalProperties": false,
           "properties": {
-            "profile": {
+            "inputMode": {
               "type": "string"
             },
             "test": {
@@ -84,14 +84,14 @@
           },
           "required": [
             "test",
-            "profile"
+            "inputMode"
           ],
           "type": "object"
         },
         "candidate": {
           "additionalProperties": false,
           "properties": {
-            "profile": {
+            "inputMode": {
               "type": "string"
             },
             "test": {
@@ -100,7 +100,7 @@
           },
           "required": [
             "test",
-            "profile"
+            "inputMode"
           ],
           "type": "object"
         },
@@ -197,6 +197,89 @@
         "href",
         "name",
         "contentType"
+      ],
+      "type": "object"
+    },
+    "InputModeModel": {
+      "additionalProperties": false,
+      "properties": {
+        "error": {
+          "$ref": "#/definitions/ModelError"
+        },
+        "executionId": {
+          "type": "string"
+        },
+        "files": {
+          "description": "Files of this execution that belong to no single step.",
+          "items": {
+            "$ref": "#/definitions/FileRef"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mapStates": {
+          "additionalProperties": {
+            "additionalProperties": {
+              "$ref": "#/definitions/MapState"
+            },
+            "type": "object"
+          },
+          "description": "View key → model state ID → overlay for the journey map.",
+          "type": "object"
+        },
+        "measurements": {
+          "items": {
+            "$ref": "#/definitions/JourneyMeasurement"
+          },
+          "type": "array"
+        },
+        "outcome": {
+          "$ref": "#/definitions/Outcome"
+        },
+        "reason": {
+          "description": "Why the input mode was not applicable.",
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/definitions/StepModel"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "outcome",
+        "steps",
+        "mapStates",
+        "measurements",
+        "files"
+      ],
+      "type": "object"
+    },
+    "InputModeSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "failedSteps": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "outcome": {
+          "$ref": "#/definitions/Outcome"
+        },
+        "steps": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "outcome",
+        "steps",
+        "failedSteps"
       ],
       "type": "object"
     },
@@ -397,14 +480,14 @@
         "executionId": {
           "type": "string"
         },
+        "inputModeId": {
+          "type": "string"
+        },
         "operationIds": {
           "items": {
             "type": "string"
           },
           "type": "array"
-        },
-        "profileId": {
-          "type": "string"
         },
         "runId": {
           "type": "string"
@@ -413,7 +496,7 @@
       "required": [
         "runId",
         "executionId",
-        "profileId",
+        "inputModeId",
         "operationIds"
       ],
       "type": "object"
@@ -448,7 +531,7 @@
       "type": "object"
     },
     "Outcome": {
-      "description": "Profile level: an execution outcome, or why the profile did not execute.",
+      "description": "Input mode level: an execution outcome, or why the input mode did not execute.",
       "enum": [
         "passed",
         "failed",
@@ -456,89 +539,6 @@
         "not-applicable"
       ],
       "type": "string"
-    },
-    "ProfileModel": {
-      "additionalProperties": false,
-      "properties": {
-        "error": {
-          "$ref": "#/definitions/ModelError"
-        },
-        "executionId": {
-          "type": "string"
-        },
-        "files": {
-          "description": "Files of this execution that belong to no single step.",
-          "items": {
-            "$ref": "#/definitions/FileRef"
-          },
-          "type": "array"
-        },
-        "id": {
-          "type": "string"
-        },
-        "mapStates": {
-          "additionalProperties": {
-            "additionalProperties": {
-              "$ref": "#/definitions/MapState"
-            },
-            "type": "object"
-          },
-          "description": "View key → model state ID → overlay for the journey map.",
-          "type": "object"
-        },
-        "measurements": {
-          "items": {
-            "$ref": "#/definitions/JourneyMeasurement"
-          },
-          "type": "array"
-        },
-        "outcome": {
-          "$ref": "#/definitions/Outcome"
-        },
-        "reason": {
-          "description": "Why the profile was not applicable.",
-          "type": "string"
-        },
-        "steps": {
-          "items": {
-            "$ref": "#/definitions/StepModel"
-          },
-          "type": "array"
-        }
-      },
-      "required": [
-        "id",
-        "outcome",
-        "steps",
-        "mapStates",
-        "measurements",
-        "files"
-      ],
-      "type": "object"
-    },
-    "ProfileSummary": {
-      "additionalProperties": false,
-      "properties": {
-        "failedSteps": {
-          "type": "number"
-        },
-        "id": {
-          "type": "string"
-        },
-        "outcome": {
-          "$ref": "#/definitions/Outcome"
-        },
-        "steps": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "id",
-        "outcome",
-        "steps",
-        "failedSteps"
-      ],
-      "type": "object"
     },
     "ReportError": {
       "additionalProperties": false,
@@ -821,6 +821,12 @@
         "id": {
           "type": "string"
         },
+        "inputModes": {
+          "items": {
+            "$ref": "#/definitions/InputModeModel"
+          },
+          "type": "array"
+        },
         "journeys": {
           "items": {
             "additionalProperties": false,
@@ -862,12 +868,6 @@
         "ok": {
           "type": "boolean"
         },
-        "profiles": {
-          "items": {
-            "$ref": "#/definitions/ProfileModel"
-          },
-          "type": "array"
-        },
         "version": {
           "const": 1,
           "type": "number"
@@ -893,7 +893,7 @@
         "mapErrors",
         "data",
         "files",
-        "profiles"
+        "inputModes"
       ],
       "type": "object"
     },
@@ -907,6 +907,12 @@
         "id": {
           "type": "string"
         },
+        "inputModes": {
+          "items": {
+            "$ref": "#/definitions/InputModeSummary"
+          },
+          "type": "array"
+        },
         "metricKinds": {
           "items": {
             "type": "string"
@@ -915,12 +921,6 @@
         },
         "ok": {
           "type": "boolean"
-        },
-        "profiles": {
-          "items": {
-            "$ref": "#/definitions/ProfileSummary"
-          },
-          "type": "array"
         }
       },
       "required": [
@@ -928,7 +928,7 @@
         "ok",
         "href",
         "metricKinds",
-        "profiles"
+        "inputModes"
       ],
       "type": "object"
     },

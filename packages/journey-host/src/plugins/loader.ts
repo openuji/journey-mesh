@@ -2,8 +2,18 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type {
-  ExecutorDependencies, ExecutorDiscoveryInput, ExecutorPlugin, ServicePlugin, ServiceDependencies, JourneyMeshPlugin, JourneyPluginContext, JourneyPluginKind, PluginOfKind
+import {
+  requireEffectCoverage,
+  type EnvironmentPlugin,
+  type ExecutorDependencies,
+  type ExecutorDiscoveryInput,
+  type ExecutorPlugin,
+  type ServicePlugin,
+  type ServiceDependencies,
+  type JourneyMeshPlugin,
+  type JourneyPluginContext,
+  type JourneyPluginKind,
+  type PluginOfKind
 } from "@openuji/journey-plugin";
 import { configContext } from "./context.js";
 import { interpolate, type Environment } from "../config/load.js";
@@ -25,9 +35,9 @@ export type PluginLoader = <K extends JourneyPluginKind>(
   compatible?: (plugin: PluginOfKind<K>) => void, inputNames?: readonly string[], management?: boolean
 ) => Promise<LoadedPlugin<K>>;
 
-const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "executor-observer", "runtime-observer", "profile", "environment", "service"];
-/** Plugin kinds renamed by the client/executor terminology; configurations and plugins are not migrated silently. */
-const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer" };
+const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "executor-observer", "runtime-observer", "modality-selector", "environment", "service"];
+/** Plugin kinds renamed by the client/executor/modality-selector terminology; configurations and plugins are not migrated silently. */
+const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer", "profile": "modality-selector", policy: "modality-selector" };
 const fn = (value: unknown, key: string) => typeof (value as Record<string, unknown> | null)?.[key] === "function";
 
 /** Runtime shape checks at the dynamic-import boundary, so the rest of the host can rely on the types. */
@@ -37,7 +47,7 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   client: (value) => value !== null && typeof value === "object",
   "executor-observer": (value) => (value as { observer?: unknown } | null)?.observer !== undefined && fn(value, "output"),
   "runtime-observer": (value) => fn(value, "start") && fn(value, "close"),
-  profile: (value) => typeof (value as { id?: unknown } | null)?.id === "string" && !!(value as { id: string }).id,
+  "modality-selector": (value) => typeof (value as { id?: unknown } | null)?.id === "string" && !!(value as { id: string }).id,
   environment: (value) => value !== null && typeof value === "object",
   service: (value) => fn(value, "start")
 };
@@ -81,7 +91,12 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     compatible?.(typed);
     const options = management ? {} : interpolate(component.options, env, `${label}.options`);
     let settings: unknown;
-    try { settings = management ? undefined : immutableSnapshot(await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) }))); }
+    try {
+      settings = management ? undefined : immutableSnapshot(await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) })));
+      if (!management && typed.kind === "environment") {
+        requireEffectCoverage(context.operations, (typed as EnvironmentPlugin).verifiedEffects?.(settings) ?? []);
+      }
+    }
     catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : "invalid options"}`); }
     return Object.freeze({
       plugin: typed,

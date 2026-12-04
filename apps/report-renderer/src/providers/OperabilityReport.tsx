@@ -59,8 +59,8 @@ export function OperabilityReport({ value }: { value: unknown }) {
       ["Failed steps", report.summary.failedSteps],
       ...(report.excludedPhaseIds.length ? [["Phases not shown", report.excludedPhaseIds.join(", ")] as const] : [])
     ]} />
-    {report.executions.map((execution) => <section key={execution.executionId} data-profile={execution.profileId}>
-      <h2>{execution.profileId}</h2>
+    {report.executions.map((execution) => <section key={execution.executionId} data-input-mode={execution.inputModeId}>
+      <h2>{execution.inputModeId}</h2>
       {execution.transitions.map((transition) => <Transition key={transition.operationId} transition={transition} />)}
     </section>)}
   </article>;

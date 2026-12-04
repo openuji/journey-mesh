@@ -14,19 +14,19 @@ export async function collectivesTest(): Promise<TestRecord> {
     const child = await compileUjgJourneyPlan(document, { journeyId: segment.journeyId });
     for (const operation of child.operations) operations.push({ ...operation, id: `${segment.id}/${operation.id}`, segment: segment.id, sequence: operations.length });
   }
-  const profiles = ["default", "keyboard-only"];
+  const inputModes = ["default", "keyboard-only"];
   const sharing = operations.filter((operation) => operation.segment === "sharing" && operation.kind === "state");
   const counts = { violations: 0, incomplete: 0, passes: 15, inapplicable: 45 };
   return {
-    format: testRecordFormat, version: 2, ok: true,
+    format: testRecordFormat, version: 3, ok: true,
     id: "collective-own", segments, views: { collectives: { format: "journey-map", document: toJourneyMapDocument(document) } },
     plan: { id: "plan", operations }, observerErrors: [], files: [],
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "saved", plan: { id: "plan" }, errors: [],
-      assessments: profiles.map((id) => ({ kind: "applicable", profile: { id } })),
-      executions: profiles.map((id) => ({ executionId: id, profileId: id, outcome: { kind: "passed" } })),
-      evidence: { executions: profiles.map((id) => ({ executionId: id, profileId: id, operations: operations.map((operation) => ({ operationId: operation.id, operationKind: operation.kind, outcome: { kind: "passed" } })) })) }
+      assessments: inputModes.map((id) => ({ kind: "applicable", inputMode: { id } })),
+      executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, outcome: { kind: "passed" } })),
+      evidence: { executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, operations: operations.map((operation) => ({ operationId: operation.id, operationKind: operation.kind, outcome: { kind: "passed" } })) })) }
     },
-    observers: [{ id: "axe", kind: "fixture-nodes", measurements: [], errors: [], evidence: { nodes: profiles.flatMap((id) => [
+    observers: [{ id: "axe", kind: "fixture-nodes", measurements: [], errors: [], evidence: { nodes: inputModes.flatMap((id) => [
       { executionId: id, operationId: sharing[0].id, metrics: { kind: "axe", pageState: { ...counts, violations: id === "default" ? 6 : 2, incomplete: 3 }, matchedSurface: { ...counts, violations: 3, incomplete: 1 } } },
       { executionId: id, operationId: sharing[1].id, metrics: { kind: "skipped", reason: "No audit" } },
       { executionId: id, operationId: sharing[2].id, metrics: { kind: "axe", pageState: counts, matchedSurface: counts } }

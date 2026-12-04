@@ -18,12 +18,12 @@ const interpreter = fileURLToPath(new URL("./fixtures/interpreter.mjs", import.m
 /** Two ordinary suites; a comparison only ever sees their run directories. */
 async function setup(baselineIds = ["task", "default"], candidateIds = ["task", "default"]) {
   const directory = await mkdtemp(join(tmpdir(), "journey-comparison-"));
-  const mesh = (side: string, [testId, profile]: string[]) => ({
+  const mesh = (side: string, [testId, inputMode]: string[]) => ({
     kind: "suite", label: `${side} system`, outputDir: `${side}-results`, model: { use: fixture("model") },
     executors: { executor: { use: fixture("executor"), options: { name: side, log: "events.jsonl" } as Record<string, unknown>, observers: [{ use: fixture("executor-observer") }] } },
-    profiles: { default: { use: fixture("profile") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     report: { interpreters: [{ use: interpreter }] },
-    tests: { [testId]: { journeys: [{ id: "task", source: "model.json", select: testId, executor: "executor" }], profiles: [{ id: profile, journeys: { task: "default" } }] } }
+    tests: { [testId]: { journeys: [{ id: "task", source: "model.json", select: testId, executor: "executor" }], inputModes: [{ id: inputMode, journeys: { task: "default" } }] } }
   });
   const meshes = { baseline: mesh("baseline", baselineIds), candidate: mesh("candidate", candidateIds) };
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: [...new Set([baselineIds[0], candidateIds[0]])] }));
@@ -39,12 +39,12 @@ async function setup(baselineIds = ["task", "default"], candidateIds = ["task", 
   return { directory, meshes, save, runAll, run, output: join(directory, "comparison") };
 }
 
-test("runs pair by test and profile ID; subjects keep their records, evidence and reports", async () => {
+test("runs pair by test and input mode ID; subjects keep their records, evidence and reports", async () => {
   const suite = await setup(); await suite.runAll();
   const result = await compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output, title: "Release check" });
   assert.equal(result.ok, true);
   assert.equal(result.kind, "comparison");
-  assert.deepEqual(result.comparison!.pairings.map((pairing) => [pairing.baseline.test, pairing.candidate.profile]), [["task", "default"]]);
+  assert.deepEqual(result.comparison!.pairings.map((pairing) => [pairing.baseline.test, pairing.candidate.inputMode]), [["task", "default"]]);
   assert.equal(result.comparison!.subjects.baseline.label, "baseline system");
   assert.equal(result.comparison!.subjects.candidate.directory, "subjects/candidate");
   for (const side of ["baseline", "candidate"] as const) {
@@ -57,14 +57,14 @@ test("runs pair by test and profile ID; subjects keep their records, evidence an
   await assert.rejects(access(join(suite.output, "index.html")));
 });
 
-test("different test and profile IDs need explicit pairings", async () => {
+test("different test and input mode IDs need explicit pairings", async () => {
   const suite = await setup(["first-journey", "pointer"], ["different-journey", "keyboard"]); await suite.runAll();
   const inferred = await compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output });
   assert.ok(inferred.comparison!.pairings.every((pairing) => !pairing.baseline.test || !pairing.candidate.test));
-  const pairings = [{ id: "same-purpose", baseline: { test: "first-journey", profile: "pointer" }, candidate: { test: "different-journey", profile: "keyboard" } }];
+  const pairings = [{ id: "same-purpose", baseline: { test: "first-journey", inputMode: "pointer" }, candidate: { test: "different-journey", inputMode: "keyboard" } }];
   const explicit = await compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output, pairings });
   assert.deepEqual(explicit.comparison!.pairings, pairings);
-  await assert.rejects(compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output, pairings: [{ ...pairings[0], candidate: { test: "missing", profile: "keyboard" } }] }), /Unknown candidate selection/);
+  await assert.rejects(compareRuns({ baseline: suite.run("baseline"), candidate: suite.run("candidate"), outputDir: suite.output, pairings: [{ ...pairings[0], candidate: { test: "missing", inputMode: "keyboard" } }] }), /Unknown candidate selection/);
 });
 
 test("a failed subject keeps its evidence; a missing subject is reported without hiding the other", async () => {

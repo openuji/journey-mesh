@@ -21,12 +21,12 @@ export type JourneyItemConfig = Readonly<{
   /** Stable names for model operations, e.g. `goal: urn:transition:…`, referenced as `<id>.<name>`. */
   operations: Readonly<Record<string, string>>;
 }>;
-/** One execution of a test: which profile drives each journey item. */
-export type ProfileCombinationConfig = Readonly<{ id: string; journeys: Readonly<Record<string, string>> }>;
+/** One execution of a test: which modality selector drives each journey item. */
+export type InputModeConfig = Readonly<{ id: string; journeys: Readonly<Record<string, string>> }>;
 export type TestConfig = Readonly<{
   id: string;
   journeys: readonly JourneyItemConfig[];
-  profiles: readonly ProfileCombinationConfig[];
+  inputModes: readonly InputModeConfig[];
   environment?: ComponentConfig;
   timeoutMs?: number | string;
   services: readonly string[];
@@ -40,7 +40,7 @@ export type SuiteConfig = Readonly<{
   envFiles: readonly EnvFileConfig[];
   model: ComponentConfig;
   executors: Readonly<Record<string, ExecutorConfig>>;
-  profiles: Readonly<Record<string, ComponentConfig>>;
+  modalitySelectors: Readonly<Record<string, ComponentConfig>>;
   services: Readonly<Record<string, ServiceConfig>>;
   runtimeObservers: readonly ComponentConfig[];
   /** The longest a resource owner waits for any runtime observer per event; observers may only ask for less. */
@@ -65,10 +65,10 @@ export const defaultCleanupTimeoutMs = 30_000;
 const known = (value: Record<string, unknown>, keys: readonly string[], label: string) => {
   for (const key of Object.keys(value)) if (!keys.includes(key)) throw new Error(`Unknown setting ${label}.${key}`);
 };
-/** Keys renamed by the client/executor terminology. Old configurations fail and name the replacement; they are never migrated silently. */
+/** Renamed configuration keys. Old configurations fail and name the replacement; they are never migrated silently. */
 const renamed = (value: Record<string, unknown>, keys: Readonly<Record<string, string>>, label: string) => {
   for (const [from, to] of Object.entries(keys)) {
-    if (Object.hasOwn(value, from)) throw new Error(`${label ? `${label}.` : ""}\`${from}:\` was renamed to \`${to}:\``);
+    if (Object.hasOwn(value, from)) throw new JourneyConfigError(`${label ? `${label}.` : ""}\`${from}:\` was renamed to \`${to}:\``);
   }
 };
 const list = (value: unknown, label: string): unknown[] => {
@@ -85,9 +85,10 @@ function component(value: unknown, label: string, extra: readonly string[] = [])
   return { ...raw, use: requiredString(raw.use, `${label}.use`), options: optionsObject(raw.options ?? {}, `${label}.options`) };
 }
 
-function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" | "profiles" | "services">): TestConfig {
+function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" | "modalitySelectors" | "services">): TestConfig {
   const raw = optionsObject(value, `tests.${id}`);
-  known(raw, ["journeys", "profiles", "environment", "timeoutMs", "services", reportingSection], `tests.${id}`);
+  renamed(raw, { "profiles": "inputModes" }, `tests.${id}`);
+  known(raw, ["journeys", "inputModes", "environment", "timeoutMs", "services", reportingSection], `tests.${id}`);
   const journeys = list(raw.journeys, `tests.${id}.journeys`).map((item, index): JourneyItemConfig => {
     const label = `tests.${id}.journeys[${index}]`;
     const journey = optionsObject(item, label);
@@ -107,23 +108,23 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
     if (itemIds.has(item.id)) throw new Error(`Duplicate journey item ${item.id} in test ${id}`);
     itemIds.add(item.id);
   }
-  const combinationIds = new Set<string>();
-  const profiles = list(raw.profiles, `tests.${id}.profiles`).map((item): ProfileCombinationConfig => {
-    const combination = optionsObject(item, `test ${id} profile`);
-    known(combination, ["id", "journeys"], `test ${id} profile`);
-    const combinationId = requiredString(combination.id, "profile combination id");
-    if (combinationIds.has(combinationId)) throw new Error(`Duplicate profile combination ${combinationId}`);
-    combinationIds.add(combinationId);
-    const assignments = optionsObject(combination.journeys, `profile ${combinationId}.journeys`);
-    for (const key of Object.keys(assignments)) if (!itemIds.has(key)) throw new Error(`Unknown journey ${key} in profile ${combinationId}`);
+  const inputModeIds = new Set<string>();
+  const inputModes = list(raw.inputModes, `tests.${id}.inputModes`).map((item): InputModeConfig => {
+    const inputMode = optionsObject(item, `test ${id} input mode`);
+    known(inputMode, ["id", "journeys"], `test ${id} input mode`);
+    const inputModeId = requiredString(inputMode.id, "input mode id");
+    if (inputModeIds.has(inputModeId)) throw new Error(`Duplicate input mode ${inputModeId}`);
+    inputModeIds.add(inputModeId);
+    const assignments = optionsObject(inputMode.journeys, `input mode ${inputModeId}.journeys`);
+    for (const key of Object.keys(assignments)) if (!itemIds.has(key)) throw new Error(`Unknown journey ${key} in input mode ${inputModeId}`);
     const journeysByItem = Object.fromEntries([...itemIds].map((itemId) => {
-      const name = requiredString(assignments[itemId], `profile ${combinationId}.journeys.${itemId}`);
-      if (!Object.hasOwn(suite.profiles, name)) throw new Error(`Unknown profile ${name}`);
+      const name = requiredString(assignments[itemId], `input mode ${inputModeId}.journeys.${itemId}`);
+      if (!Object.hasOwn(suite.modalitySelectors, name)) throw new Error(`Unknown modality selector ${name}`);
       return [itemId, name];
     }));
-    return { id: combinationId, journeys: journeysByItem };
+    return { id: inputModeId, journeys: journeysByItem };
   });
-  if (!profiles.length) throw new Error(`Test ${id} needs at least one profile combination`);
+  if (!inputModes.length) throw new Error(`Test ${id} needs at least one input mode`);
   const services = list(raw.services, `tests.${id}.services`).map((key) => {
     const name = requiredString(key, `tests.${id}.services`);
     if (!Object.hasOwn(suite.services, name)) throw new Error(`tests.${id}.services references unknown service ${name}`);
@@ -131,7 +132,7 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
   });
   if (raw.timeoutMs !== undefined && typeof raw.timeoutMs !== "number" && typeof raw.timeoutMs !== "string") throw new Error(`tests.${id}.timeoutMs must be a number`);
   return {
-    id, journeys, profiles, services,
+    id, journeys, inputModes, services,
     ...(raw.environment !== undefined ? { environment: component(raw.environment, `tests.${id}.environment`) } : {}),
     ...(raw.timeoutMs !== undefined ? { timeoutMs: raw.timeoutMs as number | string } : {})
   };
@@ -139,8 +140,8 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
 
 /** The only place raw YAML becomes typed configuration; every unknown key is rejected. */
 export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readonly string[]): SuiteConfig {
-  renamed(raw, { adapters: "executors" }, "");
-  known(raw, ["kind", "label", "outputDir", "envFiles", "model", "executors", "profiles", "services", "runtimeObservers", "runtimeObserverTimeoutMs", "observerTimeoutMs", "cleanupTimeoutMs", "tests", "target", reportingSection], "configuration");
+  renamed(raw, { adapters: "executors", "profiles": "modalitySelectors", policies: "modalitySelectors" }, "");
+  known(raw, ["kind", "label", "outputDir", "envFiles", "model", "executors", "modalitySelectors", "services", "runtimeObservers", "runtimeObserverTimeoutMs", "observerTimeoutMs", "cleanupTimeoutMs", "tests", "target", reportingSection], "configuration");
   if (raw.kind !== "suite") throw new Error("Configuration kind must be suite");
   const executors = record(raw.executors, "executors", (value, name): ExecutorConfig => {
     renamed(optionsObject(value, `executors.${name}`), { driver: "client" }, `executors.${name}`);
@@ -152,7 +153,7 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
       observers: list(executor.observers, `executors.${name}.observers`).map((item, index) => component(item, `executors.${name}.observers[${index}]`))
     };
   });
-  const profiles = record(raw.profiles, "profiles", (value, name) => component(value, `profiles.${name}`));
+  const modalitySelectors = record(raw.modalitySelectors, "modalitySelectors", (value, name) => component(value, `modalitySelectors.${name}`));
   const services = record(raw.services, "services", (value, name): ServiceConfig => {
     const service = component(value, `services.${name}`, ["dependsOn", "inputs"]);
     const inputs = record(service.inputs, `services.${name}.inputs`, (ref, key) => outputRef(ref, `services.${name}.inputs.${key}`));
@@ -181,14 +182,14 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
   const runtimeObserverTimeoutMs = timeoutMs(raw.runtimeObserverTimeoutMs, defaultRuntimeObserverTimeoutMs, "runtimeObserverTimeoutMs");
   const observerTimeoutMs = timeoutMs(raw.observerTimeoutMs, defaultObserverTimeoutMs, "observerTimeoutMs");
   const cleanupTimeoutMs = timeoutMs(raw.cleanupTimeoutMs, defaultCleanupTimeoutMs, "cleanupTimeoutMs");
-  const suite = { executors, profiles, services };
+  const suite = { executors, modalitySelectors, services };
   const tests = testOrder.map((id) => {
     try { return test(id, (raw.tests as Record<string, unknown>)[id], suite); }
     // A structural error is not fixed by selecting another test, so no alternatives are offered.
     catch (error) { throw new JourneyConfigError(error instanceof Error ? error.message : "Invalid test", { testId: id }); }
   });
   return Object.freeze({
-    kind: "suite", ...(target ? { target } : {}), envFiles, model: component(raw.model, "model"), executors, profiles, services, tests,
+    kind: "suite", ...(target ? { target } : {}), envFiles, model: component(raw.model, "model"), executors, modalitySelectors, services, tests,
     runtimeObservers: list(raw.runtimeObservers, "runtimeObservers").map((entry, index) => component(entry, `runtimeObservers[${index}]`)),
     runtimeObserverTimeoutMs, observerTimeoutMs, cleanupTimeoutMs,
     ...(raw.label !== undefined ? { label: requiredString(raw.label, "label") } : {}),

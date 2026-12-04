@@ -23,7 +23,7 @@ test("excluded phases journal frozen not-applicable evidence without device or a
   });
   await observer.observeOperation!({
     stage: "state-asserted",
-    execution: { runId: "run", executionId: "execution", profile: { id: "profile" } },
+    execution: { runId: "run", executionId: "execution", inputMode: { id: "inputMode" } },
     operation: Object.freeze({
       id: "setup-state",
       kind: "state",
@@ -115,7 +115,7 @@ test("native iOS capture records a detached journal, measurements and evidence f
     writeArtifact: (input) => store.write(input),
     now: () => "2026-11-24"
   });
-  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  const execution = { runId: "run", executionId: "execution", inputMode: { id: "touch" }, plan };
   observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({
     stage: "state-asserted",
@@ -140,13 +140,13 @@ test("native iOS capture records a detached journal, measurements and evidence f
     ok: true,
     runId: "run",
     plan: { id: plan.id },
-    assessments: [{ kind: "applicable", profile: { id: "touch" } }],
-    executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }],
+    assessments: [{ kind: "applicable", inputMode: { id: "touch" } }],
+    executions: [{ executionId: "execution", inputModeId: "touch", outcome: { kind: "passed" } }],
     evidence: {
       executions: [
         {
           executionId: "execution",
-          profileId: "touch",
+          inputModeId: "touch",
           operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }]
         }
       ]
@@ -160,7 +160,7 @@ test("native iOS capture records a detached journal, measurements and evidence f
   assert.equal(output.measurements[0].status, "available");
   assert.equal(output.measurements[0].value, 0);
   assert.deepEqual(
-    store.files.map((file) => [file.contentType, file.scope?.profileId]),
+    store.files.map((file) => [file.contentType, file.scope?.inputModeId]),
     [
       ["application/xml", "touch"],
       ["image/png", "touch"]
@@ -182,7 +182,7 @@ test("iOS capture failures do not throw during observation and surface as IosCap
     screenshots: true,
     async writeArtifact() { return { href: "tests/native/files/mock" }; }
   });
-  const execution = { runId: "run", executionId: "execution", profile: { id: "touch" }, plan };
+  const execution = { runId: "run", executionId: "execution", inputMode: { id: "touch" }, plan };
   observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({
     stage: "state-asserted", execution, operation, expectedMatchCount: 0, targets: [],
@@ -194,9 +194,9 @@ test("iOS capture failures do not throw during observation and surface as IosCap
   } as never);
   const result: import("@openuji/journey-runner").RunResult = {
     resourceDisposition: { kind: "released" },
-    ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", profile: { id: "touch" } }],
-    executions: [{ executionId: "execution", profileId: "touch", outcome: { kind: "passed" } }],
-    evidence: { executions: [{ executionId: "execution", profileId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },
+    ok: true, runId: "run", plan: { id: plan.id }, assessments: [{ kind: "applicable", inputMode: { id: "touch" } }],
+    executions: [{ executionId: "execution", inputModeId: "touch", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "execution", inputModeId: "touch", operations: [{ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } }] }] },
     errors: []
   };
   const output = observer.output(result);

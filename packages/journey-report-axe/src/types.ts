@@ -91,7 +91,7 @@ export type AxeAccessibilitySummaryEntry = {
   additionalItems?: AxeAccessibilitySummaryEntry[];
 };
 
-export type AxeAccessibilitySummaryProfile = {
+export type AxeAccessibilitySummaryInputMode = {
   states: Record<string, AxeAccessibilitySummaryEntry>;
   transitions: Record<string, AxeAccessibilitySummaryEntry>;
 };
@@ -109,7 +109,7 @@ export type AxeAccessibilitySummaryReport = Immutable<{
   };
   states?: Record<string, AxeAccessibilitySummaryEntry>;
   transitions?: Record<string, AxeAccessibilitySummaryEntry>;
-  profiles?: Record<string, AxeAccessibilitySummaryProfile>;
+  inputModes?: Record<string, AxeAccessibilitySummaryInputMode>;
 }>;
 
 export type AxePathSourceFields = {

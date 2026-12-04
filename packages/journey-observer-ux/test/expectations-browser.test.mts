@@ -18,8 +18,8 @@ const step: JourneyPlanOperation = {
   state: { id: "orphaned-step" }, surface: { id: "tour" },
   target: { expectedMatchCount: 1, bindings: dialog, observation: { stateId: "orphaned-step", surfaceId: "tour", expectedMatchCount: 1, bindings: dialog } }
 } as unknown as JourneyPlanOperation;
-const result: RunResult = { ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", profileId: "pointer", outcome: { kind: "passed" } }],
-  evidence: { executions: [{ executionId: "pointer-01", profileId: "pointer", operations: [{ operationId: step.id, operationKind: "state", outcome: { kind: "passed" } }] }] } };
+const result: RunResult = { ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", inputModeId: "pointer", outcome: { kind: "passed" } }],
+  evidence: { executions: [{ executionId: "pointer-01", inputModeId: "pointer", operations: [{ operationId: step.id, operationKind: "state", outcome: { kind: "passed" } }] }] } };
 
 function memoryStore(): JourneyArtifactStore & { contents: Map<string, string | Uint8Array> } {
   const files: JourneyArtifact[] = [];
@@ -53,7 +53,7 @@ async function observe(placement: "fixed" | "page-top" | "absent", expect: UXPro
     probes: [{ id: "dialog", label: "Tour dialog", at: step.id, target: step.id, expect, screenshot: true }] }, artifacts);
   const state = () => tab.evaluate("({ scrollY, focused: document.activeElement && document.activeElement.id })");
   const before = await state();
-  await observer.observeOperation!({ stage: "state-asserted", execution: { runId: "run", executionId: "pointer-01", profile: { id: "pointer" }, plan: { id: "plan", operations: [step] } },
+  await observer.observeOperation!({ stage: "state-asserted", execution: { runId: "run", executionId: "pointer-01", inputMode: { id: "pointer" }, plan: { id: "plan", operations: [step] } },
     operation: step, page: tab, locator: tab.locator("main"), expectedMatchCount: 1 } as never);
   const afterwards = await state();
   await tab.close();

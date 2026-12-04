@@ -16,6 +16,7 @@ test("bootstrap can tell whether an image has finished its entrypoint script", a
   const directory = await mkdtemp(join(tmpdir(), "compose-entrypoint-"));
   const pid1: Record<string, string | Error> = { starting: "/bin/sh\0/entrypoint.sh\0apache2-foreground", serving: "apache2-foreground", custom: "/usr/local/bin/moodle-entrypoint\0apache2", gone: new Error("no such service") };
   const execute: ComposeExecutor = async (_command, args) => {
+    if (args[0] === "info") return "engine-test-id";
     if (args.at(-1) !== "/proc/1/cmdline") return "";
     const answer = pid1[args.at(-3)!]!;
     if (answer instanceof Error) throw answer;
@@ -23,7 +24,7 @@ test("bootstrap can tell whether an image has finished its entrypoint script", a
   };
   const observations: ObservationPublisher = { async publish() {} };
   const seen: Record<string, boolean> = {};
-  const lease = await startComposeStack({ label: "Example", project: "example", composeFiles: ["/compose.yaml"], directory, environment: {}, envFileVariable: "EXAMPLE_ENV_FILE", services: ["app"], ownershipFile: join(directory, "ownership.json") }, {
+  const lease = await startComposeStack({ label: "Example", project: "example", composeFiles: ["/compose.yaml"], directory, environment: {}, envFileVariable: "EXAMPLE_ENV_FILE", services: ["app"], ownershipFile: join(directory, "ownership.json"), claimsDirectory: join(directory, "claims") }, {
     async bootstrap({ entrypointFinished }) {
       seen.starting = await entrypointFinished("starting", "entrypoint.sh");
       seen.serving = await entrypointFinished("serving", "entrypoint.sh");

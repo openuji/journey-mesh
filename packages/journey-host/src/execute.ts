@@ -1,16 +1,15 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
-import { releaseService, startService, serviceOutputs } from "./services.js";
+import { releaseService, startService, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
-import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
+import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type LateCompensationFailure, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
-import type { LoadedService, ActiveService } from "./services.js";
+import type { LoadedService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
-import type { ServiceValues } from "./inputs.js";
 import type { LoadedPlugin } from "./plugins/loader.js";
 import { runtimeObservers } from "./runtime-observers.js";
 import type { SuiteDiscovery } from "./discovery.js";
@@ -46,7 +45,7 @@ function validateMeasurement(metric: JourneyObserverOutput["measurements"][numbe
   if (keys.has(key)) throw new Error(`Duplicate measurement ${metric.id}`);
   keys.add(key);
   const matched = metric.scope.runId === result.runId
-    && result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.profileId === metric.scope.profileId);
+    && result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.inputModeId === metric.scope.inputModeId);
   if (!matched) throw new Error(`Measurement ${metric.id} does not match the execution`);
   if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
 }
@@ -82,8 +81,9 @@ export async function collectObserverOutputs(
     const abandoned = quarantine?.has(component.observer);
     const label = `Observer[${index}] output${abandoned ? " (awaiting its abandoned invocation)" : ""}`;
     try {
-      const raw = await withDeadline(async () => {
+      const raw = await withDeadline(async (signal) => {
         await quarantine?.settled(component.observer);
+        signal?.throwIfAborted();
         return component.output({ result });
       }, { label, timeoutMs });
       const validated = validateObserverOutput(immutableSnapshot(raw), seenIds, result);
@@ -105,15 +105,23 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
 }
 
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
+type LateCompensationHandler = (failure: LateCompensationFailure) => void;
 
-async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery): Promise<TestRecord> {
+async function executeTest(
+  test: AssembledTest,
+  deadlines: TestDeadlines,
+  options: ExecuteOptions,
+  diagnosticDelivery: JourneyDiagnosticDelivery,
+  onLateCompensationError: LateCompensationHandler
+): Promise<TestRecord> {
   // The test's observer instances live for its run and its output collection, and so does their quarantine.
   const quarantine = createObserverQuarantine();
   const result = await runJourney({
-    plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
+    plan: test.plan, executor: test.executor, inputModes: test.inputModes, environment: test.environment,
     signal: options.signal, progress: options.progress, diagnosticDelivery,
     executionTimeoutMs: test.timeoutMs, executionTimeoutLabel: `Test ${test.id}`,
-    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs, observerQuarantine: quarantine
+    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
+    observerQuarantine: quarantine, onLateCompensationError
   });
   const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs, quarantine });
   const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
@@ -121,13 +129,19 @@ async function executeTest(test: AssembledTest, deadlines: TestDeadlines, option
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
 
-async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery) {
+async function executeTests(
+  runtimeTests: readonly AssembledTest[],
+  deadlines: TestDeadlines,
+  options: ExecuteOptions,
+  diagnosticDelivery: JourneyDiagnosticDelivery,
+  onLateCompensationError: LateCompensationHandler
+) {
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
   try {
     for (const test of runtimeTests) {
       if (options.signal?.aborted) break;
-      const record = await executeTest(test, deadlines, options, diagnosticDelivery);
+      const record = await executeTest(test, deadlines, options, diagnosticDelivery, onLateCompensationError);
       tests.push(record);
       if (record.result.resourceDisposition.kind === "unknown") {
         errors.push(Object.freeze({ name: "CleanupQuarantineError",
@@ -139,56 +153,61 @@ async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: T
   return { tests, errors };
 }
 
-async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, workspace: RunWorkspace, options: ExecuteOptions): Promise<SuiteRun> {
+async function runSuiteInWorkspace(
+  prepared: PreparedSuite,
+  workDir: string,
+  workspace: RunWorkspace,
+  options: ExecuteOptions,
+  onLateCompensationError: LateCompensationHandler
+): Promise<SuiteRun> {
   const startedAt = new Date().toISOString();
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
-  const active: ActiveService[] = [];
   const attempts: JourneyArtifactStore[] = [];
   const provenance = new Map<string, unknown>();
-  let values: ServiceValues = Object.freeze({});
   const observation = runtimeObservers(prepared.loaded, prepared.runtimeObservers ?? [], workspace.sealableEvidenceStore);
+  const publisher = (key: string) => observation.observable.publisher(`services.${key}`);
   const runtimeTests: AssembledTest[] = [];
   let target: SuiteRun["target"];
-  let ready = true;
-
-  try {
-    await observation.start();
-    for (const entry of prepared.services) {
-      options.signal?.throwIfAborted();
-      const artifacts = workspace.evidenceStore(serviceFilesPrefix(entry.key));
-      attempts.push(artifacts);
-      const acquired = await startService(entry, prepared.loaded, values, workDir, options.signal, artifacts, observation.observable.publisher(`services.${entry.key}`));
-      active.push(acquired);
-      values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, acquired.lease) });
-      if (acquired.lease.provenance !== undefined) provenance.set(entry.key, immutableSnapshot(acquired.lease.provenance));
-      options.signal?.throwIfAborted();
-    }
-    if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
-    for (const test of prepared.tests) {
-      runtimeTests.push(await test.assemble({
-        values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
-      }));
-    }
-  } catch (error) { ready = false; errors.push(errorToJourneyRunError(error)); }
-
   const deadlines: TestDeadlines = {
     observerTimeoutMs: prepared.loaded.config.observerTimeoutMs,
     cleanupTimeoutMs: prepared.loaded.config.cleanupTimeoutMs
   };
-  try {
-    if (ready) {
-      const completed = await executeTests(runtimeTests, deadlines, options, observation.observable);
-      tests.push(...completed.tests);
-      errors.push(...completed.errors);
+
+  // One scope holds the suite's services around every test and releases them in reverse, each in its own window.
+  const { disposition } = await withResourceScope({
+    signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
+    diagnosticDelivery: observation.observable, onLateCompensationError
+  }, async (resources) => {
+    try {
+      await observation.start();
+      const values = await startServices(resources, prepared.services, {
+        start(entry, inputs) {
+          const artifacts = workspace.evidenceStore(serviceFilesPrefix(entry.key));
+          attempts.push(artifacts);
+          return startService(entry, prepared.loaded, inputs, workDir, options.signal, artifacts, publisher(entry.key));
+        },
+        release: (service) => releaseService(service, publisher(service.key)),
+        started(service) {
+          if (service.lease.provenance !== undefined) provenance.set(service.key, immutableSnapshot(service.lease.provenance));
+        }
+      });
+      if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
+      for (const test of prepared.tests) {
+        runtimeTests.push(await test.assemble({
+          values, artifacts: workspace.evidenceStore(testFilesPrefix(test.id)), observations: observation.observable
+        }));
+      }
+    } catch (error) {
+      errors.push(errorToJourneyRunError(error));
+      return;
     }
-  } finally {
-    for (const service of [...active].reverse()) {
-      try { await releaseService(service, observation.observable.publisher(`services.${service.key}`)); }
-      catch (error) { errors.push(errorToJourneyRunError(error)); }
-    }
-    try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
-  }
+    const completed = await executeTests(runtimeTests, deadlines, options, observation.observable, onLateCompensationError);
+    tests.push(...completed.tests);
+    errors.push(...completed.errors);
+  });
+  if (disposition.kind === "unknown") errors.push(...disposition.errors);
+  try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
 
   await workspace.seal();
   const artifactsByTest = new Map(runtimeTests.map((test) => [test.id, test.artifacts]));
@@ -222,5 +241,8 @@ export async function executeSuite(prepared: PreparedSuite, options: ExecuteOpti
   const onCleanupError = options.onCleanupError ?? ((error: unknown) => {
     console.warn(`Warning: temporary run workspace cleanup: ${error instanceof Error ? error.message : String(error)}`);
   });
-  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
+  const onLateCompensationError: LateCompensationHandler = (failure) => {
+    onCleanupError(new Error(`Late compensation failed for ${failure.label}: ${failure.error.message}`));
+  };
+  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options, onLateCompensationError), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
 }

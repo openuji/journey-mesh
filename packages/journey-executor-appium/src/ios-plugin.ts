@@ -144,7 +144,7 @@ export const journeyMeshPlugin = defineExecutorPlugin({
             data: JSON.stringify(evidence, null, 2) + "\n",
             contentType: "application/json",
             format: "journey-mesh/ios-installation",
-            scope: { runId: execution.runId, executionId: execution.executionId, profileId: execution.profile.id }
+            scope: { runId: execution.runId, executionId: execution.executionId, inputModeId: execution.inputMode.id }
           });
           if (!evidence.matches) throw new Error(`Installed iOS app differs from the built application on ${udid}`);
         }

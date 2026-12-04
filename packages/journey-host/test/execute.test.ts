@@ -12,8 +12,8 @@ import { readRunRecord } from "@openuji/journey-run-record/node";
 import { collectObserverOutputs, runSuite } from "../src/index.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
-const result = { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "execution", profileId: "default", outcome: { kind: "passed" } }], evidence: { executions: [] } } as unknown as RunResult;
-const metric = (overrides: Partial<JourneyMeasurement> = {}): JourneyMeasurement => ({ id: "effort", label: "Effort", method: "count", unit: "command", aggregation: "count", status: "available", value: 1, scope: { runId: "run", executionId: "execution", profileId: "default", operationIds: [] }, ...overrides });
+const result = { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "execution", inputModeId: "default", outcome: { kind: "passed" } }], evidence: { executions: [] } } as unknown as RunResult;
+const metric = (overrides: Partial<JourneyMeasurement> = {}): JourneyMeasurement => ({ id: "effort", label: "Effort", method: "count", unit: "command", aggregation: "count", status: "available", value: 1, scope: { runId: "run", executionId: "execution", inputModeId: "default", operationIds: [] }, ...overrides });
 const observer = (output: () => unknown): JourneyObserverComponent => ({ observer: {}, output: async () => output() as JourneyObserverOutput });
 const valid = (id: string, measurements = [metric()]) => ({ id, kind: "custom", measurements, evidence: {}, errors: [] });
 
@@ -23,7 +23,7 @@ test("observer outputs are checked against the run and failures never hide other
     observer(() => { throw new Error("observer crashed"); }),
     observer(() => ({ id: "broken" })),
     observer(() => valid("first")),
-    observer(() => valid("foreign", [metric({ scope: { runId: "another-run", executionId: "execution", profileId: "default", operationIds: [] } })])),
+    observer(() => valid("foreign", [metric({ scope: { runId: "another-run", executionId: "execution", inputModeId: "default", operationIds: [] } })])),
     observer(() => valid("twice", [metric(), metric()])),
     observer(() => valid("infinite", [metric({ value: Number.POSITIVE_INFINITY })])),
     observer(() => valid("last"))
@@ -42,8 +42,8 @@ test("service provenance and evidence reach the run record with relative hrefs",
     kind: "suite", label: "Fixture system", outputDir: "results", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1.2.3" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
-    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const run = await runSuite(join(directory, "mesh.yaml"));
   assert.equal(run.ok, true);
@@ -79,8 +79,8 @@ test("evidence written by a service before failed startup remains in the failed 
     kind: "suite", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", failUp: true, identity: { version: "failed-start" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
-    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const run = await runSuite(path);
   assert.equal(run.ok, false); assert.equal(run.tests.length, 0);
@@ -97,8 +97,8 @@ test("live evidence writes stay out of an existing outputDir until publication a
     kind: "suite", outputDir: "results", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
-    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
 
   await writeConfig("v1");
@@ -139,8 +139,8 @@ test("executeSuite rejects a source workspace outputDir before starting any serv
     kind: "suite", outputDir: "workspace", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
-    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   await assert.rejects(runSuite(join(directory, "mesh.yaml")), /source workspace/);
   await assert.rejects(access(join(directory, "events.jsonl")));
@@ -155,8 +155,8 @@ test("executeSuite refuses outputDir '.' on a standalone project directory witho
     kind: "suite", outputDir: ".", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
-    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
+    tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   await assert.rejects(runSuite(configPath), /suite configuration|not owned by Journey Mesh/);
   await assert.rejects(access(join(directory, "events.jsonl")));
@@ -174,8 +174,8 @@ test("service keys with traversal characters stay isolated under services/ and n
     kind: "suite", outputDir: "results", model: { use: fixture("model") },
     services: { [evilKey]: { use: fixture("service"), options: { name: "evil", log: "events.jsonl", identity: { version: "1" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
-    tests: { task: { services: [evilKey], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], profiles: [{ id: "default", journeys: { task: "default" } }] } }
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
+    tests: { task: { services: [evilKey], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const run = await runSuite(configPath);
   assert.equal(run.ok, true, JSON.stringify(run.errors));
@@ -223,7 +223,27 @@ test("a quarantined observer's output is read only after its abandoned invocatio
   assert.match(errors[0]!.message, /Observer\[1\] output \(awaiting its abandoned invocation\) exceeded its 40ms timeout/);
 });
 
-test("an executor observer that times out in one profile is not invoked by the next, and its output waits for the late call", async (t) => {
+test("a quarantined observer's output() is never called if its abandoned invocation settles after the output deadline", async () => {
+  const quarantine = createObserverQuarantine();
+  let outputCalls = 0;
+  let settleAbandoned!: () => void;
+  const stuck: JourneyObserverComponent = {
+    observer: { name: "late-settling" },
+    output: () => { outputCalls++; return valid("late-settling") as JourneyObserverOutput; }
+  };
+  quarantine.add(stuck.observer, new Promise<void>((resolve) => { settleAbandoned = resolve; }));
+
+  const { outputs, errors } = await collectObserverOutputs([stuck], result, { timeoutMs: 25, quarantine });
+  assert.deepEqual(outputs, []);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!.message, /Observer\[0\] output \(awaiting its abandoned invocation\) exceeded its 25ms timeout/);
+
+  settleAbandoned();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(outputCalls, 0);
+});
+
+test("an executor observer that times out in one input mode is not invoked by the next, and its output waits for the late call", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "journey-observer-quarantine-"));
   const stateKey = "__journeyObserverQuarantineTest";
   const state = { invocations: 0, active: 0, maxActive: 0, settled: false, outputSawSettled: [] as boolean[], release: () => {} };
@@ -294,17 +314,17 @@ export const journeyMeshPlugin = {
   await writeFile(configPath, stringify({
     kind: "suite", outputDir: "results", observerTimeoutMs: 40,
     model: { use: fixture("model") },
-    profiles: { default: { use: fixture("profile") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     executors: { web: { use: executorPath, observers: [{ use: observerPath }] } },
     tests: { task: {
       journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-      profiles: [{ id: "first", journeys: { task: "default" } }, { id: "second", journeys: { task: "default" } }]
+      inputModes: [{ id: "first", journeys: { task: "default" } }, { id: "second", journeys: { task: "default" } }]
     } }
   }));
   const run = await runSuite(configPath);
   const record = run.tests[0]!;
   assert.deepEqual(record.result.executions.map((execution) => execution.outcome.kind), ["passed", "passed"]);
-  assert.equal(state.invocations, 1, "the second profile must not invoke the quarantined observer");
+  assert.equal(state.invocations, 1, "the second input mode must not invoke the quarantined observer");
   assert.equal(state.maxActive, 1);
   assert.deepEqual(state.outputSawSettled, [true], "output() runs only after the abandoned call settled");
   assert.deepEqual(record.observers.map((item) => item.id), ["slow"]);
@@ -374,7 +394,7 @@ export const journeyMeshPlugin = {
     outputDir: "results",
     observerTimeoutMs: 40,
     model: { use: fixture("model") },
-    profiles: { default: { use: fixture("profile") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     executors: {
       web: {
         use: executorPath,
@@ -388,7 +408,7 @@ export const journeyMeshPlugin = {
     tests: {
       task: {
         journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-        profiles: [{ id: "default", journeys: { task: "default" } }]
+        inputModes: [{ id: "default", journeys: { task: "default" } }]
       }
     }
   }));
@@ -455,13 +475,13 @@ export const journeyMeshPlugin = {
     outputDir: "results",
     observerTimeoutMs: 110,
     model: { use: fixture("model") },
-    profiles: { default: { use: fixture("profile") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     executors: { web: { use: executorPath, observers: [{ use: observerPath }] } },
     tests: {
       task: {
         timeoutMs: 60,
         journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-        profiles: [{ id: "default", journeys: { task: "default" } }]
+        inputModes: [{ id: "default", journeys: { task: "default" } }]
       }
     }
   }));

@@ -26,7 +26,7 @@ flowchart LR
 
 | Layer       | Packages                                                                                                                                                                                                          | Knows about                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-profiles`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
+| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-modality-selectors`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
 | Reporting   | `journey-reporter`, `journey-report-*`                                                                                                                                                                            | Run records and evidence formats. Never runtimes. |
 | Rendering   | `apps/*`                                                                                                                                                                                                          | The report model. Never run records.              |
 | Composition | `journey-cli`, `apps/*`, `examples/*`                                                                                                                                                                             | Both sides; they wire them together.              |
@@ -39,8 +39,8 @@ the boundary contract that reporting reads.
 | Role               | Responsibility                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | Model binding      | Turns a journey description (UJG JSON-LD) into a `JourneyPlan`                                           |
-| Runner             | Decides what runs and when: profiles, operation order, failure propagation                               |
-| Profile            | Selects the input modality that performs each transition                                                 |
+| Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
+| Modality selector  | Selects the input modality that performs each transition                                                 |
 | Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |
 | Vendor             | Groups one ecosystem's clients, environments and services; a distribution boundary                       |
 | Client             | Resolves an application's entry targets and transition values for one platform; holds no session         |
@@ -54,6 +54,12 @@ the boundary contract that reporting reads.
 | Report interpreter | Turns one observer's recorded evidence into report data                                                  |
 
 ## Invariants
+
+### Vocabulary
+
+“Profile” is UJG’s InputModalityProfile only; a test runs in input modes, and each
+input mode assigns a modality selector per journey. Android hardware uses `deviceProfile`.
+Rule 14 of `pnpm lint` enforces this vocabulary in package and app source.
 
 ### Dependencies
 
@@ -84,15 +90,18 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **Preflight before effects.** Every selected test is loaded, compiled and
   prepared into an immutable recipe before any service starts: plugin kinds,
   options, timeouts, client contracts, observation contracts, service input
-  references, declared operation checks and profile selections are validated
+  references, declared operation checks and input mode selections are validated
   first. Runtime components that consume service outputs are constructed once
   services are ready, before any test fixture or session starts. `validate`
   never starts a service. A broken test leaves no fixtures or services behind.
-- **Pure preparation.** Plugin `parse` and `create` allocate no automation
-  resources and mutate no services. Each run gets fresh runtime instances and
-  evidence stores; nothing runtime is shared across runs.
-- **Sequential runner.** Profiles and operations run in order. A failed
-  operation stops its profile; executor cleanup and environment teardown still
+- **Pure preparation and pure modality selectors.** Plugin `parse` and `create`
+  allocate no automation resources and mutate no services. Each run gets fresh
+  runtime instances and evidence stores; nothing runtime is shared across runs.
+  Modality selectors must be pure and deterministic, and the host constructs a
+  fresh selector instance per input mode journey assignment so custom selectors
+  cannot leak state across input modes.
+- **Sequential runner.** Input modes and operations run in order. A failed
+  operation stops its input mode; executor cleanup and environment teardown still
   run, and their failures are kept next to the original one.
 - **Portable runner.** The runner never sees services, and its main entry loads
   no Node built-in or automation runtime
@@ -114,7 +123,7 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   `observerErrors` and `errors` in observer output via `testPassed`. An
   observer instance whose invocation is abandoned while running (timeout or
   cancellation), or leaves automation commands active, is revoked and
-  quarantined for its lifetime, the test's run: no later hook of any profile
+  quarantined for its lifetime, the test's run: no later hook of any input mode
   invokes it, so an abandoned callback never overlaps another. Its output is
   read only once every abandoned invocation has settled, within the output
   deadline; otherwise it is withheld as an observer error. Every
@@ -122,33 +131,66 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   after success, failure, cancellation or timeout. If a command remains active,
   execution stops with a session-integrity failure before the shared session is
   used again; the original failure or cancellation remains in recorded diagnostics.
-- **Separate lifecycle clocks and cleanup quarantine.** Functional execution
-  (`timeoutMs`) is tracked separately from observer hooks/outputs
-  (`observerTimeoutMs`), executor/environment cleanup (`cleanupTimeoutMs`),
-  runtime observer lifecycle/delivery (`runtimeObserverTimeoutMs`), and
-  best-effort progress sinks (which disable on timeout). The functional budget
-  is measured on a monotonic clock, and the runner rejects any deadline that is
-  not a positive timer interval (at most 2³¹−1 ms) before execution starts.
-  External cancellation
-  interrupts functional work; cleanup and evidence draining have independent
-  bounded windows. Observer/output completion retains its own lifecycle deadline.
-  Routed executors own their aggregate cleanup: every actual child gets its
-  own bounded cleanup attempt, including nested routes and identically named
-  executors, before environment teardown. Parents do not estimate child topology
-  or multiply deadlines. Any cleanup failure, abandoned startup/operation, or
-  unconfirmed observer session work makes resource disposition unknown,
-  quarantining subsequent profiles and tests across the suite. A successful
-  close alone cannot authorize reuse while resource-producing work may still
-  acquire or compensate resources. Late settlement never retroactively clears
-  quarantine. (Service startup/release and environment setup remain
-  cooperatively cancelled until consolidated under a shared resource scope.)
-- **Effects are verified by the environment**, not by observers, and effect
-  checks never mutate the application.
+- **Separate lifecycle clocks.** Functional execution (`timeoutMs`) is tracked
+  separately from observer hooks/outputs (`observerTimeoutMs`), disposal
+  (`cleanupTimeoutMs`), runtime observer lifecycle/delivery
+  (`runtimeObserverTimeoutMs`), and best-effort progress sinks (which disable on
+  timeout). Awaited diagnostic delivery pauses the clock of the work that
+  publishes, either the functional budget or a disposal step's cleanup window.
+  The functional budget is measured on a monotonic clock, and the
+  runner rejects any deadline that is not a positive timer interval (at most
+  2³¹−1 ms) before execution starts. External cancellation interrupts
+  functional work, never disposal or evidence draining.
+- **One resource scope per input mode execution**
+  ([`resource-scope.ts`](../packages/journey-runner/src/resource-scope.ts)) owns
+  its environment fixtures, executor session and routed children, and each
+  browser, page or device session an executor acquires. Environments register
+  their fixtures with the scope. Acquisition re-checks scope openness and
+  cancellation immediately before invoking allocation. Disposal is
+  registered before acquisition starts and runs once, in reverse, after any body
+  failure (synchronous throws included), each step in
+  its own `cleanupTimeoutMs` window; environment teardown runs last. Ownership
+  passes out of an acquisition scope only when no acquisition is pending and the
+  scope was not cancelled. Cancellation
+  abandons setup, startup and operations without terminating them. A disposal
+  failure or timeout, abandoned work, an acquisition that rejects after its wait
+  was abandoned, unconfirmed observer session work, or a
+  sent HTTP fixture whose cleanup cannot confirm disposal (HTTP fixture cleanup
+  waits for an in-flight setup request to settle within its cleanup window before
+  compensating, reconciles late if the request outlives the window, and marks
+  disposal unconfirmed whenever captures are missing or the request fails via
+  client-side abort/timeout without a server response)
+  makes resource disposition unknown, which prevents an overall passing verdict
+  and quarantines subsequent input modes and tests across the suite; a resource
+  that arrives late is still disposed, failures of late compensation are surfaced
+  through an explicit diagnostic callback without mutating the settled result,
+  and late settlement never clears quarantine.
+- **Every modeled effect is verified by the test's environment**, never by
+  observers, and effect checks never mutate the application. Environment plugins
+  declare `verifiedEffects`, and the host rejects any plan effect outside that
+  declaration in preflight (omitting `verifiedEffects` fails closed). A test
+  whose plan declares effects without an environment, or with effects its
+  environment cannot verify, fails preflight; the runner refuses to start a plan
+  whose effects no environment verifies. An effect is never skipped.
 - **Services own their effects.** Effects start at `start()`, which returns
-  outputs, provenance and a release handle. The host registers the handle
-  before validating outputs and releases handles in reverse order, also after
-  failure or cancellation. A service compensates its own partial acquisition,
-  and automatic release frees only what was acquired, never borrowed resources.
+  outputs, provenance and a release handle. A resource scope around the whole
+  suite owns each handle from the moment its start begins, before outputs are
+  validated, and releases independent services best-effort in reverse order, each
+  in its own `cleanupTimeoutMs` window, also after failure or cancellation. A
+  dependency service is not released while a dependent service is still starting
+  or releasing; its release is marked unconfirmed and reconciled once active
+  dependents settle. Cancellation
+  stops waiting for a start; a start that settles later is still released, and
+  one that outlives its window fails the run. `services up` releases only after
+  a failed start. A service compensates its own partial acquisition, and
+  automatic release frees only what was acquired, never borrowed resources: a
+  service claims the resource it provisions before it changes any shared runtime
+  file (for Compose: the Docker engine and project, not the configuration), an
+  ownership record is created exclusively, never replaced, persists the owning
+  Docker engine identity, and release holds an exclusive release lock while
+  re-verifying ownership, claim, engine identity, and containers before removing
+  anything; a release that finds another acquisition's record or a different
+  engine fails instead of skipping.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed
@@ -157,8 +199,9 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   compensation still pending when diagnostics are written is recorded as
   unconfirmed disposal. They
   cannot change a verdict or hold back execution or disposal longer than the
-  suite's `runtimeObserverTimeoutMs`. Awaited delivery pauses the functional
-  budget for executor, environment and profile publishers. Each subscription
+  suite's `runtimeObserverTimeoutMs`. Awaited delivery pauses the clock of the
+  work that publishes — either the functional budget or a disposal step's
+  cleanup window. Each subscription
   has at most one active callback; concurrent events share that delivery, and
   failures or timeouts disable it. Revocation aborts active delivery and releases
   its publisher without waiting for uncooperative callbacks. Accepted evidence
@@ -187,13 +230,14 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   not crash-atomic across the swap or safe for concurrent publishers.)
 - **One verdict rule**, `testPassed` in
   [`verdict.ts`](../packages/journey-run-record/src/verdict.ts): execution
-  passed, no invalid observer output, no observer errors. Nothing downstream
-  changes it.
+  passed, resource disposition is `released`, no invalid observer output, no
+  observer errors. Nothing downstream changes it.
 - Every `href` is a relative path inside the run directory; readers reject
   references that escape it, including through symlinks. A run directory can be
   moved or published as is.
-- Older format versions are normalized on read; consumers only see the current
-  version.
+- Readers validate format and version on both `run.json` and individual test
+  records, accepting only the current version and rejecting older, newer, or
+  mixed-version records without silent compatibility normalization.
 
 ### Reporting and rendering
 
@@ -201,7 +245,7 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   failing interpreter or broken journey map is a report error and never changes
   a verdict.
 - `compare` is reporting over two run directories: it executes nothing and
-  pairs executions by test and profile ID unless pairings are given. Numeric
+  pairs executions by test and input mode ID unless pairings are given. Numeric
   deltas require the same metric identity, method, unit and aggregation.
 - Rendering reads the report model and evidence files, never run records.
   Publication concerns (static sites, file-size limits, splitting) belong to the

@@ -14,7 +14,7 @@ export async function suiteFixture(options: { label?: string; output?: string; j
   const directory = await mkdtemp(join(tmpdir(), "journey-cli-"));
   const config = {
     kind: "suite", outputDir: options.output ?? "reports", ...(options.label ? { label: options.label } : {}), model: { use: hostFixture("model") },
-    profiles: { basic: { use: hostFixture("profile") } },
+    modalitySelectors: { basic: { use: hostFixture("modality-selector") } },
     executors: {
       first: { use: hostFixture("executor"), options: { name: "first-provider", log: "events.jsonl" } as Record<string, unknown>, observers: [{ use: hostFixture("executor-observer"), options: {} }] },
       second: { use: hostFixture("executor"), options: { name: "second-provider", log: "events.jsonl" } as Record<string, unknown>, observers: [] }
@@ -26,7 +26,7 @@ export async function suiteFixture(options: { label?: string; output?: string; j
           { id: "alice", source: "model.json", select: "alice", executor: "first" },
           { id: "bob", source: "model.json", select: "bob", executor: "second" }
         ],
-        profiles: [{ id: "default", journeys: { alice: "basic", bob: "basic" } }],
+        inputModes: [{ id: "default", journeys: { alice: "basic", bob: "basic" } }],
         environment: { use: hostFixture("environment"), options: { log: "events.jsonl" } },
         timeoutMs: 5_000
       }

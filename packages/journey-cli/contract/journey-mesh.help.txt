@@ -1,7 +1,7 @@
 Usage:
   journey-mesh test <config.yaml> [--test <id>] [--output <directory>] [--no-report]
   journey-mesh validate <config.yaml>... [--test <id>]
-  journey-mesh discover <config.yaml> [--test <id>] [--profile <id>] [--output <directory>] [--apply] [--rediscover]
+  journey-mesh discover <config.yaml> [--test <id>] [--input-mode <id>] [--output <directory>] [--apply] [--rediscover]
   journey-mesh report <run-directory> [--config <config.yaml>]
   journey-mesh export <run-directory> [--output <file.json>] [--data]
   journey-mesh compare <baseline-run> <candidate-run> [--pairings <file.yaml>] [--title <text>] [--config <config.yaml>] [--output <directory>]
@@ -32,11 +32,11 @@ Commands:
                  write it to --output and print Exported report: <path>. --data also inlines
                  every interpreter output.
   compare        Copy two run directories below --output and pair their executions by test
-                 and profile ID; runs nothing. A subject keeps its own report; --config
+                 and input mode ID; runs nothing. A subject keeps its own report; --config
                  builds a missing one. Prints PASS or FAIL per subject, then Comparison:
                  <path>. --pairings pairs different IDs with a YAML list of:
-                   - { id: <id>, baseline: { test: <id>, profile: <id> },
-                       candidate: { test: <id>, profile: <id> } }
+                   - { id: <id>, baseline: { test: <id>, inputMode: <id> },
+                       candidate: { test: <id>, inputMode: <id> } }
                  Defaults: --output comparison-results.
   services up    Start configured services and their dependencies outside a test run, and
                  leave them running. Without --service, every service in the YAML is
@@ -49,7 +49,7 @@ View a report or comparison with the workspace renderer:
 
 Exit codes:
   0  Success.
-  1  test: a test failed. discover: a test failed, a path was not found, profiles found
+  1  test: a test failed. discover: a test failed, a path was not found, input modes found
      different paths, or preflight still fails after --apply. compare: a subject did not
      pass. Any command: an unexpected error.
   2  Invalid arguments or configuration.

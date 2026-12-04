@@ -12,7 +12,7 @@ import { accessibilitySummaryFormat, axePathFormat, type AxePathAuditReport } fr
 
 export * from "./types.js";
 export { buildAxeObservedPathReport, buildAxePathAuditReport, buildAxePathItems, summarizePathItems } from "./path-report.js";
-export { buildAxeAccessibilitySummaryReport, profileIdForItem } from "./accessibility-summary.js";
+export { buildAxeAccessibilitySummaryReport, inputModeIdForItem } from "./accessibility-summary.js";
 
 export const pathReportName = "axe-path.json";
 export const summaryReportName = "accessibility-summary.json";

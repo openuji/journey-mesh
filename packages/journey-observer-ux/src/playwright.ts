@@ -55,7 +55,7 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
 
   async function record(observation: Extract<PlaywrightOperationObservation, { stage: "state-asserted" }>, probe: UXProbe, base: Omit<UXObservation, "files">): Promise<readonly string[]> {
     if (!artifacts || (!probe.expect?.length && !probe.screenshot)) return [];
-    const scope = { runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id, operationId: observation.operation.id };
+    const scope = { runId: observation.execution.runId, executionId: observation.execution.executionId, inputModeId: observation.execution.inputMode.id, operationId: observation.operation.id };
     const name = `${fileSegment(config.id)}.${fileSegment(probe.id)}.${fileSegment(observation.execution.executionId)}`;
     const expectations = (probe.expect ?? []).map((expectation) => ({ expectation, met: !unmetExpectation(expectation, base) }));
     // Geometry is recorded before the screenshot, so capturing it cannot influence the measurement.
@@ -86,7 +86,7 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
           const { visible, ...geometry } = await observeGeometry(observation.page, locator, !!probe.expect?.length);
           signal?.throwIfAborted();
           const base = {
-            runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id,
+            runId: observation.execution.runId, executionId: observation.execution.executionId, inputModeId: observation.execution.inputMode.id,
             operationId: observation.operation.id, probeId: probe.id, targetOperationId: target.id, visible, inViewport: visible && contained(geometry), geometry
           };
           const files = await record(observation, probe, base);
@@ -97,7 +97,7 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
           captureErrors.push(Object.freeze({
             runId: observation.execution.runId,
             executionId: observation.execution.executionId,
-            profileId: observation.execution.profile.id,
+            inputModeId: observation.execution.inputMode.id,
             operationId: observation.operation.id,
             probeId: probe.id,
             message: error instanceof Error ? error.message : String(error)

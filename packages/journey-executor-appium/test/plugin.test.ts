@@ -9,6 +9,7 @@ import { fileEvidenceStore } from "@openuji/journey-run-record/node";
 import { type JourneyPluginContext } from "@openuji/journey-plugin";
 import { androidApkContract } from "@openuji/journey-platform-android";
 import { journeyMeshPlugin } from "../src/plugin.js";
+import { unusedResources } from "./unused-resources.js";
 
 async function serveApk(data: Buffer): Promise<{ url: string; sha256: string; close: () => Promise<void> }> {
   const sha256 = createHash("sha256").update(data).digest("hex");
@@ -42,9 +43,8 @@ test("validation never downloads; the pinned APK is downloaded once, when the fi
     const executor = await journeyMeshPlugin.create(settings, ctx, { client, observers: [], inputs: {} });
     assert.equal(executor.name, "@openuji/journey-executor-appium");
     await assert.rejects(readFile(join(directory, ".android/app.apk")), /ENOENT/);
-    const execution = executor.createSession({ context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } });
+    const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } } });
     await execution.start();
-    await execution.close({ executionFailed: false });
     assert.deepEqual(await readFile(join(directory, ".android/app.apk")), data);
   } finally { await server.close(); }
 });
@@ -65,9 +65,8 @@ test("service inputs replace the pinned APK, endpoint and UDIDs, and resolve dur
   const execute = async (inputs: Record<string, unknown>) => {
     const ctx = await context(directory);
     const executor = await journeyMeshPlugin.create(await journeyMeshPlugin.parse(options, ctx, { names: Object.keys(inputs) }), ctx, { client, observers: [], inputs });
-    const execution = executor.createSession({ context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } });
+    const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } } });
     await execution.start();
-    await execution.close({ executionFailed: false });
   };
   await execute(values);
   await assert.rejects(execute({ ...values, application: { ...apk, package: "com.other" } }), /application input is com\.other/);

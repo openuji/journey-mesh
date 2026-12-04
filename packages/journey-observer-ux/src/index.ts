@@ -31,14 +31,14 @@ export type UXGeometry = Readonly<{
   stable: boolean;
 }>;
 export type UXObservation = Readonly<{
-  runId: string; executionId: string; profileId: string; operationId: string;
+  runId: string; executionId: string; inputModeId: string; operationId: string;
   probeId: string; targetOperationId: string; visible: boolean; inViewport: boolean;
   geometry?: UXGeometry;
   /** Hrefs of the geometry record and the viewport screenshot written for this probe. */
   files?: readonly string[];
 }>;
 export type UXCaptureFailure = Readonly<{
-  runId: string; executionId: string; profileId: string; operationId: string;
+  runId: string; executionId: string; inputModeId: string; operationId: string;
   probeId: string; message: string;
 }>;
 /** The format of a probe's geometry evidence file. */
@@ -96,9 +96,9 @@ export function deriveUXOutput(input: UXConfiguration & Readonly<{
   const measurements: JourneyMeasurement[] = [];
   const errors: { name: string; message: string }[] = [];
   for (const execution of input.result.evidence.executions) {
-    const matching = (fact: { runId: string; executionId: string; profileId: string }) => fact.runId === input.result.runId && fact.executionId === execution.executionId && fact.profileId === execution.profileId;
+    const matching = (fact: { runId: string; executionId: string; inputModeId: string }) => fact.runId === input.result.runId && fact.executionId === execution.executionId && fact.inputModeId === execution.inputModeId;
     const actions = [...new Map(input.actions.filter(matching).map((action) => [action.id, action])).values()];
-    const scope = (operationIds: readonly string[]) => ({ runId: input.result.runId, executionId: execution.executionId, profileId: execution.profileId, operationIds });
+    const scope = (operationIds: readonly string[]) => ({ runId: input.result.runId, executionId: execution.executionId, inputModeId: execution.inputModeId, operationIds });
     const passed = (id: string) => execution.operations.some((op) => op.operationId === id && op.outcome.kind === "passed");
     for (const counter of input.counters) {
       const from = input.operations.findIndex((op) => op.id === counter.from);

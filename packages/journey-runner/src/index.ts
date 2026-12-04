@@ -1,7 +1,7 @@
 export {
   componentDescriptor,
   executionDescriptor,
-  profileDescriptor
+  inputModeDescriptor
 } from "./observers/contracts.js";
 export { dispatchObservers } from "./observers/dispatch.js";
 export { createObserverQuarantine } from "./observers/quarantine.js";
@@ -17,6 +17,8 @@ export { errorToJourneyRunError } from "./errors.js";
 export { defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from "./run-journey.js";
 export { defaultProgressTimeoutMs } from "./progress/progress-dispatcher.js";
 export { routedExecutor } from "./executors/routed-executor.js";
+export { withAcquisitionScope, withResourceScope } from "./resource-scope.js";
+export type { LateCompensationFailure, ResourceOwner, ResourceScope, ResourceScopeOptions, ResourceScopeSettlement } from "./resource-scope.js";
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
 
@@ -59,11 +61,10 @@ export type { GuardObjectOptions, InvocationGuard } from "./observers/invocation
 export type {
   ExecutorSessionContext,
   JourneyExecutor,
-  JourneyExecutorCloseInput,
   JourneyExecutorSession,
   JourneyExecutorSessionInput,
   JourneyExecutionContext,
-  JourneyProfile
+  JourneyInputMode
 } from "./executors/contracts.js";
 export type { JourneyTouchpointExecutors } from "./executors/touchpoint-executor.js";
 export type { RunJourneyOptions } from "./run-journey.js";
@@ -75,7 +76,7 @@ export type {
   JourneyObserverExecutionStartedInput,
   JourneyObserverRunCompletedInput,
   JourneyObserverRunStartedInput,
-  JourneyProfileDescriptor
+  JourneyInputModeDescriptor
 } from "./observers/contracts.js";
 export type {
   JourneyProgressEvent,
@@ -86,12 +87,13 @@ export type {
   JourneyEnvironment,
   JourneyEnvironmentTeardownInput
 } from "./environment/contracts.js";
+export { declaredEffectIds } from "./environment/effects.js";
 export type {
   ExecutionResult,
   JourneyExecutionEvidence,
   JourneyOperationEvidence,
   JourneyOutcome,
-  JourneyProfileAssessment,
+  JourneyInputModeAssessment,
   ResourceDisposition,
   RunResult
 } from "./results/contracts.js";
