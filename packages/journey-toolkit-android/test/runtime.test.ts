@@ -88,7 +88,7 @@ test("AVD directory follows the Android tools' environment precedence", () => {
   assert.equal(androidAvdHome({ ANDROID_USER_HOME: environment.ANDROID_USER_HOME }), "/user/avd");
 });
 
-test("android lifecycle creates, boots, reuses, and stops only its managed AVD", async (t) => {
+test("android lifecycle creates, boots, and stops only its managed AVD", async (t) => {
   const setup = await fixture(t);
   const options = {
     root: setup.example, target, environment: Object.freeze({ ANDROID_HOME: setup.sdk, XDG_CONFIG_HOME: join(setup.root, ".config") }), hostPlatform: "darwin", hostArch: "arm64", avdHome: setup.avdHome,
@@ -99,9 +99,7 @@ test("android lifecycle creates, boots, reuses, and stops only its managed AVD",
   assert.ok(setup.events.some((event) => event.kind === "foreground" && event.args.includes("create")));
   await assert.rejects(readFile(join(setup.example, ".runtime/android.env")), /ENOENT/, "low-level acquisition does not publish environment files");
   const starts = setup.events.filter((event) => event.kind === "background").length;
-  const borrowed = await androidUp(options);
-  await releaseAndroidDevice(borrowed, { capture: setup.capture });
-  assert.equal(setup.state.devices.length, 1, "borrowed emulators survive release");
+  await assert.rejects(androidUp(options), /already running/);
   assert.equal(setup.events.filter((event) => event.kind === "background").length, starts);
   await releaseAndroidDevice(first, { capture: setup.capture, log: () => {}, stop: async (pid) => {
     assert.equal(pid, 4242);
@@ -185,41 +183,19 @@ test("android lifecycle refuses an incompatible pre-existing AVD", async (t) => 
   assert.ok(!setup.events.some((event) => event.kind === "background"));
 });
 
-test("reverse ports give the device localhost access to host services, on every boot or reuse", async (t) => {
+test("reverse ports give the device localhost access to host services, on a managed boot", async (t) => {
   const setup = await fixture(t);
   const reversed = { ...target, reversePorts: [18446] };
   assert.deepEqual(parseAndroidTarget({ ...target, reversePorts: ["18446"] }).reversePorts, [18446]);
   assert.throws(() => parseAndroidTarget({ ...target, reversePorts: [70000] }), /TCP ports/);
   const options = {
     root: setup.example, target: reversed, environment: { ANDROID_HOME: setup.sdk }, hostPlatform: "darwin", hostArch: "arm64", avdHome: setup.avdHome,
-    capture: setup.capture, foreground: setup.foreground, background: setup.background, choosePort: async () => 5568, pause: async () => {}, log: () => {},
-    environmentFile: false
+    capture: setup.capture, foreground: setup.foreground, background: setup.background, choosePort: async () => 5568, pause: async () => {}, log: () => {}
   };
   await androidUp(options);
-  await androidUp(options);
+  await assert.rejects(androidUp(options), /already running/);
   const reverses = setup.events.filter((event) => event.args.includes("reverse") && !event.args.includes("--list"));
-  assert.equal(reverses.length, 2);
+  assert.equal(reverses.length, 1);
   assert.deepEqual(reverses[0]!.args, ["-s", "emulator-5568", "reverse", "tcp:18446", "tcp:18446"]);
   await assert.rejects(readFile(join(setup.example, ".runtime/android.env")), /ENOENT/);
-});
-
-test("borrowed device release preserves pre-existing reverse mappings and removes only acquired mappings", async (t) => {
-  const setup = await fixture(t, { existing: true });
-  const mappings = new Map([[18446, 18446]]);
-  const capture = async (command: string, args: readonly string[]) => {
-    if (args.includes("reverse")) {
-      if (args.includes("--list")) return { stdout: [...mappings].map(([from, to]) => `emulator-5570 tcp:${from} tcp:${to}`).join("\n"), stderr: "" };
-      const ports = args.filter((arg) => arg.startsWith("tcp:")).map((arg) => Number(arg.slice(4)));
-      if (args.includes("--remove")) mappings.delete(ports[0]!); else mappings.set(ports[0]!, ports[1]!);
-      return { stdout: "", stderr: "" };
-    }
-    return setup.capture(command, args);
-  };
-  const acquired = await androidUp({ root: setup.example, target: { ...target, reversePorts: [18446, 18447] }, environment: { ANDROID_HOME: setup.sdk }, hostPlatform: "darwin", hostArch: "arm64", avdHome: setup.avdHome,
-    capture, foreground: setup.foreground, background: setup.background, pause: async () => {}, log: () => {} });
-  assert.equal(acquired.pid, undefined);
-  assert.deepEqual(acquired.reversePorts, [18447]);
-  await releaseAndroidDevice(acquired, { capture });
-  assert.deepEqual([...mappings], [[18446, 18446]]);
-  assert.equal(setup.state.devices.length, 1);
 });

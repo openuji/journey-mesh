@@ -1,138 +1,122 @@
 import { immutableSnapshot } from "@openuji/journey-core";
 import { dirname, resolve } from "node:path";
-import { serviceFilesPrefix } from "@openuji/journey-run-record";
-import { fileEvidenceStore } from "@openuji/journey-run-record/node";
-import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation, type ServicePlugin } from "@openuji/journey-plugin";
-import { withAcquisitionScope, withResourceScope, type ResourceOwner } from "@openuji/journey-runner";
+import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type ServiceBinding, type ServiceAcquisition, type ObservationPublisher, type ServicePlugin } from "@openuji/journey-plugin";
+import { type JourneyEnvironment, type ResourceOwner, type ResourceScope } from "@openuji/journey-runner";
 import { interpolate, loadSuiteConfig, JourneyConfigError, type Environment, type LoadedSuiteConfig } from "./config/load.js";
 import type { ComponentConfig, ServiceConfig } from "./config/schema.js";
 import { resolveInputs, validateInputs, type ServiceValues } from "./inputs.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
-import { pluginLoader, type LoadedServicePlugin, type PluginLoader } from "./plugins/loader.js";
+import { type LoadedServicePlugin, type PluginLoader } from "./plugins/loader.js";
 
 export type LoadedService = Readonly<{ key: string; definition: ServiceConfig; component: LoadedServicePlugin }>;
-export type ActiveService = Readonly<{ key: string; lease: StartedService; artifacts: JourneyArtifactStore }>;
 
-export function serviceContext(loaded: LoadedSuiteConfig, key: string, artifacts: JourneyArtifactStore, observations?: ObservationPublisher) {
-  return pluginContext({ configPath: loaded.path, env: loaded.env, testId: "service", componentId: `services.${key}`, artifacts, observations });
+export function serviceContext(loaded: LoadedSuiteConfig, key: string, artifacts: JourneyArtifactStore, observations?: ObservationPublisher, mode?: "manual") {
+  return pluginContext({ configPath: loaded.path, env: loaded.env, testId: "service", componentId: `services.${key}`, artifacts, observations, mode });
 }
 
-/** How one run starts, inspects and releases each of its services. */
-export type ServiceAcquisition = Readonly<{
-  start(entry: LoadedService, values: ServiceValues): Promise<ActiveService>;
-  release(service: ActiveService): Promise<void>;
-  /** Sees each handle once it is owned, before its outputs are validated. */
-  started?(service: ActiveService): void;
+type ServiceRuntime = Readonly<{
+  loaded: LoadedSuiteConfig;
+  signal?: AbortSignal;
+  mode?: "manual";
+  usage: ServiceUsage;
+  store(key: string): JourneyArtifactStore;
+  publisher?(key: string): ObservationPublisher;
+  bound?(key: string, binding: ServiceBinding): void;
 }>;
 
-type ServiceLifecycleState = { active: boolean; readonly settled: Promise<void>; finish(): void };
+/** Tracks actual work even after its caller stops waiting. Each use covers its transitive dependencies. */
+export class ServiceUsage {
+  private readonly active = new Set<{ label: string; services: readonly string[] }>();
+  constructor(private readonly services: LoadedSuiteConfig["config"]["services"]) {}
 
-function createServiceLifecycleState(): ServiceLifecycleState {
-  let finish!: () => void;
-  const settled = new Promise<void>((resolve) => { finish = resolve; });
-  return { active: false, settled, finish };
-}
-
-function buildDependentsMap(entries: readonly Readonly<{ key: string; definition: ServiceConfig }>[]): Map<string, string[]> {
-  const dependents = new Map<string, string[]>(entries.map((entry) => [entry.key, []]));
-  for (const entry of entries) {
-    for (const dependency of entry.definition.dependsOn) dependents.get(dependency)?.push(entry.key);
+  async during<T>(label: string, keys: readonly string[], work: () => T | Promise<T>): Promise<T> {
+    const use = { label, services: orderServices(this.services, keys) };
+    this.active.add(use);
+    try { return await work(); }
+    finally { this.active.delete(use); }
   }
-  return dependents;
+
+  assertReleasable(key: string) {
+    const blocker = [...this.active].find((use) => use.services.includes(key));
+    if (!blocker) return;
+    this.active.add({ label: `services.${key}`, services: orderServices(this.services, [key]) });
+    throw new Error(`services.${key} release unconfirmed while ${blocker.label} is active`);
+  }
+
+  environment(environment: JourneyEnvironment, keys: readonly string[]): JourneyEnvironment {
+    return {
+      ...(environment.setup && { setup: (context, owner) => this.during("environment setup", keys, () =>
+        environment.setup!(context, this.fixtureOwner(owner, keys))) }),
+      ...(environment.teardown && { teardown: (input) => this.during("environment teardown", keys, () => environment.teardown!(input)) }),
+      ...(environment.verifyEffect && { verifyEffect: (input) => this.during("environment effect verification", keys, () => environment.verifyEffect!(input)) })
+    };
+  }
+
+  /** A fixture can leave a nested allocation or disposal running after setup itself has settled. */
+  private fixtureOwner(owner: ResourceOwner, keys: readonly string[]): ResourceOwner {
+    return {
+      acquire: (label, allocate, dispose) => owner.acquire(label,
+        () => this.during(label, keys, allocate), (resource) => this.during(label, keys, () => dispose(resource))),
+      defer: (label, dispose) => owner.defer(label, (signal) => this.during(label, keys, () => dispose(signal))),
+      unconfirmed: owner.unconfirmed
+    };
+  }
 }
 
-/**
- * The one release policy, for a run's services and for `services down` alike: release `key` as a disposal step of
- * `owner`, unless a dependent is still active (starting, or releasing past its window). Then the release is marked
- * unconfirmed and runs once those dependents settle. A dependent whose release failed has settled and blocks nothing.
- */
-async function releaseWithBarrier(
-  key: string,
-  release: () => Promise<void>,
-  owner: ResourceOwner,
-  states: ReadonlyMap<string, ServiceLifecycleState>,
-  dependents: ReadonlyMap<string, readonly string[]>
-): Promise<void> {
-  const state = states.get(key)!;
-  const releaseOwn = async () => {
-    try { await release(); }
-    finally { state.active = false; state.finish(); }
-  };
-  const activeDependents = (dependents.get(key) ?? []).filter((dependent) => states.get(dependent)?.active);
-  if (!activeDependents.length) return releaseOwn();
-  owner.unconfirmed({
-    name: "DependentReleaseBlockedError",
-    message: `services.${key} release deferred because dependent service(s) ${activeDependents.join(", ")} are still active`
-  });
-  const waiting = activeDependents.map((dependent) => states.get(dependent)!.settled);
-  void Promise.all(waiting).then(() => {
-    owner.defer(`services.${key} late release`, releaseOwn);
+function releaseService(key: string, acquisition: ServiceAcquisition, usage: ServiceUsage, observations?: ObservationPublisher) {
+  usage.assertReleasable(key);
+  return usage.during(`services.${key}`, [key], async () => {
+    await observations?.publish(serviceLifecycle, { phase: "releasing" });
+    try { await acquisition.release(); }
+    catch (error) { await observations?.publish(serviceLifecycle, { phase: "failed" }); throw error; }
+    await observations?.publish(serviceLifecycle, { phase: "released" });
   });
 }
 
-/**
- * Start `entries` in dependency order. `owner` owns each handle from the moment its start begins, so
- * independent services release best-effort in reverse while a dependency waits for active dependents
- * to terminate (or reconciles late once they settle). Outputs are validated only once the handle is owned.
- */
-export async function startServices(owner: ResourceOwner, entries: readonly LoadedService[], acquisition: ServiceAcquisition): Promise<ServiceValues> {
-  const states = new Map(entries.map((entry) => [entry.key, createServiceLifecycleState()]));
-  const dependents = buildDependentsMap(entries);
-  let values: ServiceValues = Object.freeze({});
+export async function startServices(scope: ResourceScope, entries: readonly LoadedService[], runtime: ServiceRuntime): Promise<ServiceValues> {
+  const { usage } = runtime;
+  let values: ServiceValues = {};
   for (const entry of entries) {
-    const inputs = values;
-    const state = states.get(entry.key)!;
-    const service = await owner.acquire(
-      `services.${entry.key}`,
-      async () => {
-        state.active = true;
-        try { return await acquisition.start(entry, inputs); }
-        catch (error) { state.active = false; state.finish(); throw error; }
-      },
-      (started) => releaseWithBarrier(entry.key, () => acquisition.release(started), owner, states, dependents)
-    );
-    const outputs = serviceOutputs(entry, service.lease);
-    acquisition.started?.(service);
-    values = Object.freeze({ ...values, [entry.key]: outputs });
+    const { key } = entry;
+    const label = `services.${key}`;
+    const publisher = runtime.publisher?.(key);
+    const context = serviceContext(runtime.loaded, key, runtime.store(key), publisher, runtime.mode);
+    const inputs = resolveInputs(entry.definition.inputs, values, entry.component.plugin, label);
+    const service = await scope.run(label, () => usage.during(label, [key], () => entry.component.create({ inputs }, context)));
+    const request = { signal: runtime.signal, cleanupTimeoutMs: runtime.loaded.config.cleanupTimeoutMs };
+    await publisher?.publish(serviceLifecycle, { phase: "starting" });
+    try {
+      const binding = "acquire" in service
+        ? await scope.acquire(label, () => usage.during(label, [key], () => service.acquire(request)),
+          (lease) => releaseService(key, lease, usage, publisher))
+        : await scope.run(label, () => usage.during(label, [key], () => service.resolve(request)));
+      if ("acquire" in service && typeof (binding as ServiceAcquisition)?.release !== "function") {
+        throw new Error("Managed service must return a release handle");
+      }
+      const outputs = serviceOutputs(entry, binding);
+      values = Object.freeze({ ...values, [key]: outputs });
+      runtime.bound?.(key, binding);
+    } catch (error) {
+      await publisher?.publish(serviceLifecycle, { phase: "failed" });
+      throw new Error(`${label}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+    await publisher?.publish(serviceLifecycle, { phase: "ready" });
   }
   return values;
 }
 
-function assertReleasableHandle(key: string, lease: unknown): StartedService {
-  const item = lease as Partial<StartedService> | null;
-  if (!item || typeof item !== "object" || typeof item.release !== "function") {
-    throw new Error(`services.${key} did not return an acquisition handle`);
+function validateAccess(key: string, access: unknown): void {
+  if (access === undefined) return;
+  if (!Array.isArray(access) || !access.every((line) => typeof line === "string" && !/[\x00-\x1f\x7f]/.test(line))) {
+    throw new Error(`services.${key} access details must be printable lines`);
   }
-  return item as StartedService;
 }
 
-/** Acquires a handle for `startServices`, which owns it before outputs are inspected. */
-export async function startService(entry: LoadedService, loaded: LoadedSuiteConfig, values: ServiceValues, outputDir: string, signal?: AbortSignal, artifacts = fileEvidenceStore(outputDir, serviceFilesPrefix(entry.key)), observations?: ObservationPublisher): Promise<ActiveService> {
-  await publishPhase(observations, "starting");
-  let lease: StartedService;
-  try {
-    const inputs = resolveInputs(entry.definition.inputs, values, entry.component.plugin, `services.${entry.key}`);
-    const service = await entry.component.create({ inputs }, serviceContext(loaded, entry.key, artifacts, observations));
-    try { lease = assertReleasableHandle(entry.key, await service.start({ signal })); } catch (error) { throw new Error(`services.${entry.key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
-  } catch (error) { await publishPhase(observations, "failed"); throw error; }
-  await publishPhase(observations, "ready");
-  return Object.freeze({ key: entry.key, lease, artifacts });
-}
-
-async function publishPhase(observations: ObservationPublisher | undefined, phase: ServiceLifecycleObservation["phase"]): Promise<void> {
-  await observations?.publish(serviceLifecycle, { phase });
-}
-
-export async function releaseService(service: ActiveService, observations?: ObservationPublisher): Promise<void> {
-  await publishPhase(observations, "releasing");
-  try { await service.lease.release(); } catch (error) { await publishPhase(observations, "failed"); throw error; }
-  await publishPhase(observations, "released");
-}
-
-export function serviceOutputs(entry: LoadedService, lease: StartedService): Readonly<Record<string, unknown>> {
-  if (!lease || typeof lease.release !== "function" || !lease.outputs || typeof lease.outputs !== "object" || Array.isArray(lease.outputs)) {
-    throw new Error(`services.${entry.key} did not return an acquisition handle`);
+export function serviceOutputs(entry: LoadedService, lease: ServiceBinding): Readonly<Record<string, unknown>> {
+  if (!lease || !lease.outputs || typeof lease.outputs !== "object" || Array.isArray(lease.outputs)) {
+    throw new Error(`services.${entry.key} did not return service outputs`);
   }
+  validateAccess(entry.key, lease.access);
   const declared = entry.component.plugin.outputs ?? {};
   const parsed: Record<string, unknown> = { ...lease.outputs };
   for (const [name, contract] of Object.entries(declared)) {
@@ -163,11 +147,11 @@ function validateServiceInputs(plugin: ServicePlugin, key: string, definition: S
   validateInputs(plugin, definition.inputs, Object.fromEntries(before.map((entry) => [entry.key, entry.plugin.outputs ?? {}])), `services.${key}`);
 }
 
-export async function loadServices(loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[]): Promise<LoadedService[]> {
+export async function loadServices(loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[], mode?: "manual"): Promise<LoadedService[]> {
   const result: LoadedService[] = [];
   for (const key of keys) {
     const definition = loaded.config.services[key];
-    const component = await plugins.loadService(definition, `services.${key}`, serviceContext(loaded, key, preflightArtifacts), Object.keys(definition.inputs));
+    const component = await plugins.loadService(definition, `services.${key}`, serviceContext(loaded, key, preflightArtifacts, undefined, mode), Object.keys(definition.inputs));
     validateServiceInputs(component.plugin, key, definition, result.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
     result.push(Object.freeze({ key, definition, component }));
   }
@@ -182,55 +166,9 @@ export function assertSourceIdentityTarget(loaded: LoadedSuiteConfig, services: 
   }
 }
 
-/**
- * Explicit shutdown: every service stops what it persisted, dependents first, under the release policy of a run:
- * each stop in its own `cleanupTimeoutMs` window, and a dependency waits while a dependent's stop still runs.
- * Options are neither interpolated nor parsed and no service is created, but inputs are still checked.
- */
-async function stopConfiguredServices(loaded: LoadedSuiteConfig, keys: readonly string[]): Promise<void> {
-  const plugins = pluginLoader(loaded.path, loaded.env);
-  const resolved: Readonly<{ key: string; definition: ServiceConfig; plugin: ServicePlugin }>[] = [];
-  for (const key of keys) {
-    const definition = loaded.config.services[key];
-    const plugin = await plugins.resolve("service", definition.use, `services.${key}`);
-    validateServiceInputs(plugin, key, definition, resolved);
-    resolved.push({ key, definition, plugin });
-  }
-  // Every selected service is active until its stop settles.
-  const states = new Map(resolved.map(({ key }) => [key, Object.assign(createServiceLifecycleState(), { active: true })]));
-  const dependents = buildDependentsMap(resolved);
-  const settlement = await withResourceScope({ cleanupTimeoutMs: loaded.config.cleanupTimeoutMs }, async (owner) => {
-    for (const { key, plugin } of resolved) {
-      owner.defer(`services.${key}`, () => releaseWithBarrier(key, () => stopConfiguredService(loaded, key, plugin), owner, states, dependents));
-    }
-  });
-  if (settlement.kind === "failed") throw settlement.error;
-  if (settlement.disposition.kind === "unknown") {
-    const errors = settlement.disposition.errors;
-    throw new AggregateError(errors, `Stopping configured services failed: ${errors.map((error) => `${error.name}: ${error.message}`).join("; ")}`);
-  }
-}
-
-async function stopConfiguredService(loaded: LoadedSuiteConfig, key: string, plugin: ServicePlugin): Promise<void> {
-  try { await plugin.stopConfigured?.(serviceContext(loaded, key, preflightArtifacts)); }
-  catch (error) { throw new Error(`services.${key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
-}
-
 export function outputDirectory(loaded: LoadedSuiteConfig, override?: string): string {
   return override ?? resolve(dirname(loaded.path), loaded.config.outputDir ?? "test-results");
 }
-/** Separate explicit service-management diagnostics from published run outputs. */
-export function serviceDiagnosticsDirectory(loaded: LoadedSuiteConfig, override?: string): string {
-  return override ? resolve(override) : resolve(dirname(loaded.path), ".runtime/service-diagnostics");
-}
-export type ServicesOptions = {
-  service?: string;
-  env?: Record<string, string | undefined>;
-  /** Diagnostics directory for explicit service management; defaults to `.runtime/service-diagnostics` next to the config. */
-  outputDir?: string;
-  signal?: AbortSignal;
-};
-
 /**
  * One service's configured options with environment references resolved, for tools that check a service
  * target without loading or starting the service.
@@ -242,20 +180,4 @@ export async function configuredServiceOptions(
   const raw = loaded.config.services[service]?.options;
   if (!raw) throw new Error(`${path} is missing services.${service}.options`);
   return interpolate(raw, loaded.env, `services.${service}.options`);
-}
-
-/** Explicit management always selects the dependency closure; successful up leaves owned resources running. */
-export async function runConfiguredServices(path: string, action: "up" | "down", options: ServicesOptions = {}): Promise<void> {
-  const loaded = await loadSuiteConfig(path, options.env, action !== "down");
-  const keys = orderServices(loaded.config.services, options.service === undefined ? undefined : [options.service]);
-  if (action === "down") return stopConfiguredServices(loaded, keys);
-  const directory = serviceDiagnosticsDirectory(loaded, options.outputDir);
-  const services = await loadServices(loaded, pluginLoader(loaded.path, loaded.env), keys);
-  // A failed start releases what already started; a successful one leaves every service running.
-  await withAcquisitionScope({ signal: options.signal, cleanupTimeoutMs: loaded.config.cleanupTimeoutMs }, (owner) => startServices(owner, services, {
-    start: (entry, values) => startService(entry, loaded, values, directory, options.signal),
-    release: (service) => releaseService(service)
-  })).catch((error: unknown) => {
-    throw new Error(`Service startup failed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-  });
 }

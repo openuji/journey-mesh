@@ -1,18 +1,14 @@
 import { optionsObject, requiredString } from "@openuji/journey-plugin";
 import { parseIosTarget, validateIosTarget, type IosRuntimeTarget } from "./simctl.js";
 
-/**
- * The simulators one service manages. A single top-level `simulator` is the single-device form:
- * one device named `default` that also records `.runtime/ios.env`. `devices` names several
- * simulators sharing the same pins; they are reported only as the service's `devices` output.
- */
-export type IosPool = Readonly<{ targets: Readonly<Record<string, IosRuntimeTarget>>; environmentFile: boolean }>;
+/** Named ios targets sharing platform pins. */
+export type IosPool = Readonly<{ targets: Readonly<Record<string, IosRuntimeTarget>> }>;
 
 export function parseIosPool(options: Record<string, unknown>): IosPool {
   if (options.devices === undefined) {
     const target = parseIosTarget(options);
     validateIosTarget(target);
-    return Object.freeze({ targets: Object.freeze({ default: target }), environmentFile: true });
+    return Object.freeze({ targets: Object.freeze({ default: target }) });
   }
   const { devices: raw, ...pins } = options;
   if (pins.simulator !== undefined) throw new Error("ios service takes either simulator or devices, not both");
@@ -30,5 +26,5 @@ export function parseIosPool(options: Record<string, unknown>): IosPool {
     validateIosTarget(target);
     return [name, target];
   }));
-  return Object.freeze({ targets: Object.freeze(targets), environmentFile: false });
+  return Object.freeze({ targets: Object.freeze(targets) });
 }

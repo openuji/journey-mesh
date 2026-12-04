@@ -16,7 +16,6 @@ export const cli: CliDefinition = {
       description: ["Install the pinned UiAutomator2 or XCUITest driver into APPIUM_HOME (default: a driver-specific, version-keyed directory under .tmp/) if it is missing."]
     }
   },
-  notes: ["To keep Appium running across tests, use the configured service instead:", "  journey-mesh services up|down <config.yaml> --service appium"],
   exits: { 0: "Success.", 1: "The command failed.", 2: "Invalid arguments." }
 };
 

@@ -4,7 +4,7 @@ import { iosAppContract, iosClientContract, iosDevicesContract, type IosAppBundl
 import { defineExecutorPlugin, knownOptions, optionalString, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
 import { appiumIosExecutor, validateAppiumIosOperation } from "./ios.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
-import { appiumConnection, appiumEndpoint, assertManagedAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
+import { appiumConnection, appiumEndpoint, assertLocalAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
 import { appiumServerContract, type AppiumServer } from "./server.js";
 
 const ios = Object.freeze({ id: "ios", artifactLabel: "iOS app" });
@@ -71,7 +71,7 @@ export const journeyMeshPlugin = defineExecutorPlugin({
     const pool = inputs.devices as IosDevices | undefined;
     const resolvedDevices = resolveAppiumDevices(devices, pool);
     const serverUrl = appiumEndpoint((inputs.server as AppiumServer | undefined)?.url ?? url);
-    if (built) assertManagedAppiumDevices(ios, serverUrl, resolvedDevices, pool);
+    if (built) assertLocalAppiumDevices(ios, serverUrl, resolvedDevices, pool);
     const prepare = async (signal?: AbortSignal) => {
       signal?.throwIfAborted();
       if (source.kind === "local") {
@@ -95,7 +95,7 @@ export const journeyMeshPlugin = defineExecutorPlugin({
       },
       devices: resolvedDevices,
       connection: appiumConnection(serverUrl),
-      ...(built ? { verifyInstallation: installationEvidence(ios, context, (udid, signal) => verifyInstalledIosApp(built, udid, { signal })) } : {})
+      ...(built ? { verifyInstallation: installationEvidence(ios, context, (udid, signal) => verifyInstalledIosApp(built, udid, { signal, env: { ...process.env, ...context.env } })) } : {})
     });
   }
 });

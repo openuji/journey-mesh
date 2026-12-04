@@ -11,7 +11,7 @@ export type AppiumPluginPlatform = Readonly<{
 
 /** A touchpoint's device: a fixed UDID, or a named device of the `devices` input. */
 export type AppiumDeviceSource = Readonly<{ udid?: string; device?: string; capabilities: Readonly<Record<string, unknown>> }>;
-type ManagedDevices = Readonly<Record<string, Readonly<{ udid: string }>>>;
+type BoundDevices = Readonly<Record<string, Readonly<{ udid: string }>>>;
 
 export function appiumEndpoint(value: unknown): URL {
   if (typeof value !== "string") throw new Error("Appium endpoint must be an HTTP(S) URL");
@@ -41,7 +41,7 @@ export function parseAppiumDevices(options: Record<string, unknown>, inputs: rea
 }
 
 /** Each touchpoint's device: its own UDID, or the UDID of the device it names in the `devices` input. */
-export function resolveAppiumDevices(devices: Readonly<Record<string, AppiumDeviceSource>>, pool: ManagedDevices | undefined): Record<string, AppiumDeviceConfig> {
+export function resolveAppiumDevices(devices: Readonly<Record<string, AppiumDeviceSource>>, pool: BoundDevices | undefined): Record<string, AppiumDeviceConfig> {
   return Object.fromEntries(Object.entries(devices).map(([touchpoint, device]) => {
     const udid = device.udid ?? pool?.[device.device!]?.udid;
     if (!udid) throw new Error(`The devices input has no device ${device.device} for ${touchpoint}`);
@@ -49,13 +49,13 @@ export function resolveAppiumDevices(devices: Readonly<Record<string, AppiumDevi
   }));
 }
 
-/** A built application is verified only through a local Appium, on devices of the managed `devices` input. */
-export function assertManagedAppiumDevices(platform: AppiumPluginPlatform, server: URL, devices: Readonly<Record<string, AppiumDeviceConfig>>, pool: ManagedDevices | undefined): void {
+/** A built application is verified only through a local Appium, on devices of the bound `devices` input. */
+export function assertLocalAppiumDevices(platform: AppiumPluginPlatform, server: URL, devices: Readonly<Record<string, AppiumDeviceConfig>>, pool: BoundDevices | undefined): void {
   if (!pool || !["localhost", "127.0.0.1", "[::1]"].includes(server.hostname)) {
-    throw new Error(`Built ${platform.artifactLabel} verification requires local Appium and the managed devices input`);
+    throw new Error(`Built ${platform.artifactLabel} verification requires local Appium and the bound devices input`);
   }
   if (Object.values(devices).some((device) => !Object.values(pool).some((managed) => managed.udid === device.udid))) {
-    throw new Error(`Built ${platform.artifactLabel} devices must belong to the managed devices input`);
+    throw new Error(`Built ${platform.artifactLabel} devices must belong to the bound devices input`);
   }
 }
 

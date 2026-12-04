@@ -3,7 +3,7 @@ import { JourneyConfigError } from "./errors.js";
 
 /** A plugin reference. `use` and `options` may contain `${VAR}` and are interpolated only when selected. */
 export type ComponentConfig = Readonly<{ use: string; options: Readonly<Record<string, unknown>> }>;
-/** Infrastructure managed by `journey-mesh services up|down` or started for the tests that list it. */
+/** A reference to a named output in the suite dependency graph. */
 export type ServiceOutputRef = Readonly<{ service: string; output: string }>;
 /** `inputs` bind service outputs; a test using the executor also starts those services. */
 export type ExecutorConfig = ComponentConfig & Readonly<{
@@ -27,7 +27,11 @@ export type TestConfig = Readonly<{
   id: string;
   journeys: readonly JourneyItemConfig[];
   inputModes: readonly InputModeConfig[];
-  environment?: ComponentConfig;
+  environment?: ComponentConfig & Readonly<{
+    /** Additional fixture dependencies. Defaults to the test's listed services. */
+    dependsOn?: readonly string[];
+    inputs: Readonly<Record<string, ServiceOutputRef>>;
+  }>;
   timeoutMs?: number | string;
   services: readonly string[];
 }>;
@@ -85,6 +89,13 @@ function component(value: unknown, label: string, extra: readonly string[] = [])
   return { ...raw, use: requiredString(raw.use, `${label}.use`), options: optionsObject(raw.options ?? {}, `${label}.options`) };
 }
 
+function fixtureEnvironment(value: unknown, label: string) {
+  const definition = component(value, label, ["inputs", "dependsOn"]);
+  const inputs = record(definition.inputs, label + ".inputs", (ref, key) => outputRef(ref, label + ".inputs." + key));
+  return { use: definition.use, options: definition.options, inputs,
+    ...(definition.dependsOn === undefined ? {} : { dependsOn: stringArray(definition.dependsOn, label + ".dependsOn") }) };
+}
+
 function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" | "modalitySelectors" | "services">): TestConfig {
   const raw = optionsObject(value, `tests.${id}`);
   renamed(raw, { "profiles": "inputModes" }, `tests.${id}`);
@@ -133,7 +144,7 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
   if (raw.timeoutMs !== undefined && typeof raw.timeoutMs !== "number" && typeof raw.timeoutMs !== "string") throw new Error(`tests.${id}.timeoutMs must be a number`);
   return {
     id, journeys, inputModes, services,
-    ...(raw.environment !== undefined ? { environment: component(raw.environment, `tests.${id}.environment`) } : {}),
+    ...(raw.environment !== undefined ? { environment: fixtureEnvironment(raw.environment, `tests.${id}.environment`) } : {}),
     ...(raw.timeoutMs !== undefined ? { timeoutMs: raw.timeoutMs as number | string } : {})
   };
 }

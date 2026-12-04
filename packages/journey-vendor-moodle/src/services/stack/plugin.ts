@@ -1,8 +1,7 @@
 import { defineServicePlugin, knownOptions, optionsObject, requiredString, sourceIdentityContract } from "@openuji/journey-plugin";
-import { ownershipPath } from "@openuji/journey-plugin/node";
 import { composeStackContract } from "@openuji/journey-service-docker/compose";
 import { moodleImageContract, type MoodleImage } from "../contracts.js";
-import { moodleStackRuntime, stopMoodleStack, validateMoodleStackOptions, type MoodleStackOptions } from "./stack.js";
+import { moodleStackRuntime, validateMoodleStackOptions, type MoodleStackOptions } from "./stack.js";
 
 const record = (value: unknown, label: string, keys: readonly string[]): Record<string, string> => {
   const item = optionsObject(value, label);
@@ -37,7 +36,6 @@ export const journeyMeshPlugin = defineServicePlugin({
   create(settings, context, { inputs }) {
     const image = inputs.image as MoodleImage | undefined;
     if (!image?.identity.version) throw new Error("Missing built Moodle image or release");
-    return moodleStackRuntime(settings, image, context, undefined, ownershipPath(context.configPath, context.componentId));
-  },
-  stopConfigured: stopMoodleStack
+    return moodleStackRuntime(settings, image, context);
+  }
 });

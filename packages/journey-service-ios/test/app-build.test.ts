@@ -92,7 +92,7 @@ test("the build lays out source, sibling and files, reports app bundle identity,
     source: { directory: f.source, identity: identity("a") },
     sibling: { directory: f.sibling, identity: identity("b", "https://github.com/nextcloud/NextcloudKit.git") }
   };
-  const lease = await iosAppBuildService(f.settings, f.dependencies, inputs).start({});
+  const lease = await iosAppBuildService(f.settings, f.dependencies, inputs).resolve({});
   const first = lease.outputs as Record<string, any>;
   assert.equal(f.runs.length, 1);
   assert.ok(f.runs[0]!.args.includes("iphonesimulator"));
@@ -109,20 +109,20 @@ test("the build lays out source, sibling and files, reports app bundle identity,
   assert.ok(!provenance.includes(f.root), "provenance must not contain working paths");
   assert.match(provenance, /26\.6/);
 
-  const again = (await iosAppBuildService(f.settings, f.dependencies, inputs).start({})).outputs as Record<string, any>;
+  const again = (await iosAppBuildService(f.settings, f.dependencies, inputs).resolve({})).outputs as Record<string, any>;
   assert.equal(f.runs.length, 1, "an unchanged source pair reuses the built .app bundle");
   assert.deepEqual(again.app, first.app);
 
-  await iosAppBuildService(f.settings, f.dependencies, { ...inputs, sibling: { ...inputs.sibling, identity: identity("c") } }).start({});
+  await iosAppBuildService(f.settings, f.dependencies, { ...inputs, sibling: { ...inputs.sibling, identity: identity("c") } }).resolve({});
   assert.equal(f.runs.length, 2, "a new sibling head rebuilds");
 });
 
 test("cached builds retain current PR selection, invalidate on toolchain change, and preserve earlier generations", async (t) => {
   const f = await fixture(t);
   const inputs = { source: { directory: f.source, identity: identity("a") }, sibling: { directory: f.sibling, identity: identity("b") } };
-  const first = await iosAppBuildService(f.settings, f.dependencies, inputs).start({});
+  const first = await iosAppBuildService(f.settings, f.dependencies, inputs).resolve({});
   const changed = { ...inputs, source: { ...inputs.source, identity: { ...inputs.source.identity, pullRequest: 4490 } } };
-  const next = await iosAppBuildService(f.settings, f.dependencies, changed).start({});
+  const next = await iosAppBuildService(f.settings, f.dependencies, changed).resolve({});
   assert.equal((next.outputs.identity as any).pullRequest, 4490);
   assert.equal((next.provenance as any).build.source.pullRequest, 4489);
   assert.equal((next.provenance as any).cache.reused, true);
@@ -131,7 +131,7 @@ test("cached builds retain current PR selection, invalidate on toolchain change,
   await iosAppBuildService(f.settings, {
     ...f.dependencies,
     toolchain: async () => ({ ...await f.dependencies.toolchain(), fingerprint: "changed" })
-  }, changed).start({});
+  }, changed).resolve({});
   assert.equal(f.runs.length, 2);
   assert.equal(await readFile(join((first.outputs.app as any).path, "Nextcloud"), "utf8").then(() => true), true);
 });

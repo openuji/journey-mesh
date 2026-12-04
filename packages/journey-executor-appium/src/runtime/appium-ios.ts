@@ -7,7 +7,6 @@ export const iosAppiumRuntime: AppiumRuntime = Object.freeze({
   name: "appium-ios",
   defaultPort: 4725,
   noDevicesMessage: "Appium iOS needs at least one simulator device",
-  notReadyHint: "stop it before retrying",
   driver: "xcuitest",
   environment: async (environment) => ({ ...environment }),
   async checkDevices(devices, capture) {

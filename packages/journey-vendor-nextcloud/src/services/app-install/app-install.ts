@@ -2,17 +2,17 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { randomUUID } from "node:crypto";
 import { execute, type Command } from "@openuji/journey-service-git";
-import { startedService, sourceIdentity, type JourneyService, type SourceIdentity } from "@openuji/journey-plugin";
+import { serviceBinding, sourceIdentity, type BindingService } from "@openuji/journey-plugin";
 import { composeCommand } from "@openuji/journey-service-docker/compose";
 import type { AppBuild, ManagedStack } from "../contracts.js";
 
 export type InstallOptions = Readonly<{ directory: string; services: readonly string[]; enable: boolean }>;
 type AppList = { enabled?: Record<string, string>; disabled?: Record<string, string> };
-export function appInstall(options: InstallOptions, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): JourneyService {
+export function appInstall(options: InstallOptions, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): BindingService {
   options = structuredClone(options);
   return {
     name: "nextcloud-app-install",
-    async start(input) {
+    async resolve(input) {
       const app = inputs.app as AppBuild | undefined;
       const stack = inputs.stack as ManagedStack | undefined;
       if (!app || !/^[a-z_]+$/.test(app.id) || !stack) throw new Error("Missing app build or managed stack");
@@ -51,7 +51,7 @@ export function appInstall(options: InstallOptions, run: Command = execute, inpu
           const apps = await listApps();
           if ((options.enable ? apps.enabled?.[app.id] : apps.enabled?.[app.id] ?? apps.disabled?.[app.id]) !== expected.version) throw new Error("Installed app version mismatch");
         }
-        return startedService({ identity: expected }, expected);
+        return serviceBinding({ identity: expected }, expected);
       } catch (error) { failure = error; throw error; }
       finally {
         const failures: unknown[] = [];

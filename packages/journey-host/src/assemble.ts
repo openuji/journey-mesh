@@ -1,6 +1,7 @@
 import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
 import { declaredEffectIds, declaredInputModalityDecision, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
+import type { ServiceUsage } from "./services.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
 import type { ExecutorConfig, InputModeConfig, TestConfig } from "./config/schema.js";
 import { segmentOf, type CompiledTest } from "./compile.js";
@@ -18,7 +19,7 @@ export type AssembledTest = Readonly<{
   inputModes: readonly JourneyInputMode[];
   environment?: JourneyEnvironment;
   observers: readonly JourneyObserverComponent[];
-  /** Listed services and those the test's executor inputs reference. */
+  /** Listed fixtures and services bound to the environment or an executor. */
   services: readonly string[];
   evidenceFiles(): JourneyArtifactStore["files"];
   timeoutMs: number;
@@ -27,6 +28,7 @@ export type AssembledTest = Readonly<{
 export type RuntimeAssemblyInput = Readonly<{
   createStore(componentPath: string): JourneyArtifactStore;
   values: ServiceValues;
+  usage: ServiceUsage;
   observations?: RuntimeObservable;
 }>;
 
@@ -84,9 +86,19 @@ function compatible(executor: ExecutorPlugin, child: ClientPlugin | ExecutorObse
   }
 }
 
+function environmentServices(test: TestConfig): readonly string[] {
+  const inputs = Object.values(test.environment?.inputs ?? {}).map((ref) => ref.service);
+  const dependencies = test.environment?.dependsOn ?? test.services;
+  return [...new Set([...dependencies, ...inputs])];
+}
+
+export function fixtureServices(test: TestConfig): readonly string[] {
+  return [...new Set([...test.services, ...environmentServices(test)])];
+}
+
 function requiredServices(test: TestConfig, loaded: LoadedSuiteConfig): readonly string[] {
   const fromInputs = test.journeys.flatMap((item) => Object.values(loaded.config.executors[item.executor].inputs).map((ref) => ref.service));
-  return Object.freeze([...new Set([...test.services, ...fromInputs])]);
+  return Object.freeze([...new Set([...fixtureServices(test), ...fromInputs])]);
 }
 
 async function prepareExecutor(
@@ -168,7 +180,8 @@ async function buildInputModes(
 }
 
 /** Modality selection is resource-free; verify applicable combinations, and that each choice is declared by the model, before any service starts. */
-async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<void> {
+async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<JourneyInputMode[]> {
+  const applicableModes: JourneyInputMode[] = [];
   for (const inputMode of inputModes) {
     const preflight = { runId: "preflight", executionId: "preflight", plan, inputMode };
     let applicable = true;
@@ -176,12 +189,14 @@ async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyI
       if (!await inputMode.appliesTo!(operation, preflight)) { applicable = false; break; }
     }
     if (!applicable) continue;
+    applicableModes.push(inputMode);
     for (const operation of plan.operations) {
       if (operation.kind === "transition" && operation.activation.requiredInputModalityProfiles.length) {
         declaredInputModalityDecision(operation, await inputMode.selectInputModality!(operation, preflight), inputMode.id);
       }
     }
   }
+  return applicableModes;
 }
 
 async function assembleExecutors(
@@ -243,7 +258,6 @@ function requireEffectVerifier(test: TestConfig, plan: JourneyPlan): void {
 
 export async function prepareTest(test: TestConfig, compiled: CompiledTest, input: PrepareInput): Promise<PreparedTest> {
   const { loaded, plugins, artifacts, discovery } = input;
-  requireEffectVerifier(test, compiled.plan);
   const resolvedTimeoutMs = timeoutMs(interpolate(test.timeoutMs, loaded.env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
   const common = { configPath: loaded.path, env: loaded.env, testId: test.id, aliases: compiled.aliases, mode: modeOf(discovery) };
   const contextFor: ContextFactory = (operations) => pluginContext({ ...common, operations, artifacts });
@@ -252,17 +266,14 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
     executorRecipes.push(await prepareExecutor(name, test, compiled, loaded, plugins, contextFor, discovery));
   }
-  const selectorContext = contextFor(compiled.plan.operations);
-  const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, plugins, selectorContext);
-  await verifyInputModes(compiled.plan, await buildInputModes(compiled, test.inputModes, selectorRecipes, () => selectorContext));
-  const environmentRecipe = test.environment
-    ? await plugins.load("environment", test.environment, `tests.${test.id}.environment`, contextFor(compiled.plan.operations))
-    : undefined;
+  const fixtures = await prepareFixtures(test, compiled, loaded, plugins, contextFor(compiled.plan.operations));
+  const { selectorRecipes } = fixtures;
   const services = requiredServices(test, loaded);
 
   return Object.freeze({
     id: test.id, compiled, services, timeoutMs: resolvedTimeoutMs,
     validateInputs(contracts: ServiceContracts) {
+      fixtures.validateInputs(contracts);
       for (const recipe of executorRecipes) {
         validateInputs(recipe.component.plugin, recipe.definition.inputs, contracts, `executors.${recipe.name}`);
       }
@@ -278,9 +289,8 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
       const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, discovery);
       const inputModes = await buildInputModes(compiled, test.inputModes, selectorRecipes, (mode, journey) =>
         runtimeContextFor(compiled.plan.operations, `input-modes/${mode}/journeys/${journey}`, `tests.${test.id}.inputModes`));
-      const environment = environmentRecipe
-        ? await environmentRecipe.create(runtimeContextFor(compiled.plan.operations, "environment", `tests.${test.id}.environment`))
-        : undefined;
+      const environment = await fixtures.createEnvironment(runtime.values, runtime.usage, () =>
+        runtimeContextFor(compiled.plan.operations, "environment", `tests.${test.id}.environment`));
       return Object.freeze({
         id: test.id, plan: compiled.plan, compiled, executor, inputModes, observers, services,
         evidenceFiles: () => stores.flatMap((store) => store.files),
@@ -289,4 +299,30 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
       });
     }
   });
+}
+
+/** Shared, effect-free fixture and modality preparation for automated and manual executions. */
+export async function prepareFixtures(test: TestConfig, compiled: CompiledTest, loaded: LoadedSuiteConfig, plugins: PluginLoader, context: JourneyPluginContext) {
+  requireEffectVerifier(test, compiled.plan);
+  const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, plugins, context);
+  const modes = await buildInputModes(compiled, test.inputModes, selectorRecipes, () => context);
+  const applicable = await verifyInputModes(compiled.plan, modes);
+  const label = `tests.${test.id}.environment`;
+  const refs = test.environment?.inputs ?? {};
+  const environmentRecipe = test.environment
+    ? await plugins.loadEnvironment(test.environment, label, context, Object.keys(refs))
+    : undefined;
+  return {
+    selectorRecipes, applicable,
+    async createEnvironment(values: ServiceValues, usage: ServiceUsage, contextForEnvironment: () => JourneyPluginContext) {
+      if (!environmentRecipe) return;
+      const dependencies = environmentServices(test);
+      const inputs = resolveInputs(refs, values, environmentRecipe.plugin, label);
+      const environment = await usage.during("environment creation", dependencies, () => environmentRecipe.create({ inputs }, contextForEnvironment()));
+      return usage.environment(environment, dependencies);
+    },
+    validateInputs(contracts: ServiceContracts) {
+      if (environmentRecipe) validateInputs(environmentRecipe.plugin, refs, contracts, label);
+    }
+  };
 }

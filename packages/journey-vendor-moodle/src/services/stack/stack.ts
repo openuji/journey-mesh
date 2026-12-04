@@ -1,8 +1,6 @@
-import { resolve } from "node:path";
-import type { JourneyPluginContext, JourneyService } from "@openuji/journey-plugin";
-import { ownershipPath } from "@openuji/journey-plugin/node";
+import type { JourneyPluginContext, ManagedService } from "@openuji/journey-plugin";
 import {
-  executeComposeCommand, releaseComposeStack, startComposeStack, validateComposeConfiguration, type ComposeExecutor, type ComposeStack
+  executeComposeCommand, startComposeStack, validateComposeConfiguration, type ComposeExecutor
 } from "@openuji/journey-service-docker/compose";
 import type { MoodleImage } from "../contracts.js";
 
@@ -42,26 +40,22 @@ export function validateMoodleStackOptions(options: MoodleStackOptions): void {
   for (const [key, value] of Object.entries(options.config)) if (!/^[a-z0-9_]+$/.test(key) || /[\r\n]/.test(value)) throw new Error(`Invalid config entry ${key}`);
 }
 
-export async function stopMoodleStack(context: JourneyPluginContext): Promise<void> {
-  await releaseComposeStack(ownershipPath(context.configPath, context.componentId), { envFileVariable });
-}
 
 export type StackPorts = Pick<JourneyPluginContext, "artifacts" | "observations">;
 
 /** A Moodle site installed fresh from a built image, verified against that image before journeys use it. */
-export function moodleStackRuntime(options: MoodleStackOptions, image: MoodleImage, { artifacts, observations }: StackPorts, execute: ComposeExecutor = executeComposeCommand, ownershipFile = resolve(options.directory, "ownership.json"), claimsDirectory?: string): JourneyService {
+export function moodleStackRuntime(options: MoodleStackOptions, image: MoodleImage, { artifacts, observations }: StackPorts, execute: ComposeExecutor = executeComposeCommand): ManagedService {
   options = structuredClone(options);
   validateMoodleStackOptions(options);
   const { service } = options;
   return {
     name: `moodle-stack:${options.project}`,
-    async start(input) {
-      const envFile = resolve(options.directory, "stack.env");
+    async acquire(input) {
       return startComposeStack({
         label: "Moodle", project: options.project, composeFiles: options.composeFiles, directory: options.directory,
-        environment: { ...options.environment, MOODLE_IMAGE: image.image }, envFileVariable, services: [service], ownershipFile, claimsDirectory
+        environment: { ...options.environment, MOODLE_IMAGE: image.image }, envFileVariable, services: [service]
       }, {
-        async bootstrap({ run, compose, entrypointFinished, signal }) {
+        async bootstrap({ stack, run, compose, entrypointFinished, signal }) {
           // The installer and the journeys need Apache, which the image starts only after its entrypoint.
           let started = false;
           for (let attempt = 0; attempt < 120 && !(started = await entrypointFinished(service, entrypointScript)); attempt++) {
@@ -95,8 +89,7 @@ export function moodleStackRuntime(options: MoodleStackOptions, image: MoodleIma
           if (imageId !== expectedImageId) throw new Error(`${service}: installed image mismatch`);
           const identity = { project: options.project, service, image: image.image, imageId, release, sourceSha: sha, files: image.files, verifiedAt: new Date().toISOString() };
           await artifacts.write({ name: `${options.project}.identity.json`, data: JSON.stringify(identity, null, 2), contentType: "application/json" });
-          const stack: ComposeStack = { project: options.project, composeFiles: options.composeFiles, envFile, services: [service] };
-          return { outputs: { stack, identity: image.identity }, provenance: identity };
+          return { outputs: { stack, identity: image.identity }, access: [new URL(options.baseURL).origin], provenance: identity };
         }
       }, { observations }, { execute, signal: input.signal });
     }

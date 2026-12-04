@@ -24,7 +24,7 @@ test("bootstrap can tell whether an image has finished its entrypoint script", a
   };
   const observations: ObservationPublisher = { async publish() {} };
   const seen: Record<string, boolean> = {};
-  const lease = await startComposeStack({ label: "Example", project: "example", composeFiles: ["/compose.yaml"], directory, environment: {}, envFileVariable: "EXAMPLE_ENV_FILE", services: ["app"], ownershipFile: join(directory, "ownership.json"), claimsDirectory: join(directory, "claims") }, {
+  const lease = await startComposeStack({ label: "Example", project: "example", composeFiles: ["/compose.yaml"], directory, environment: {}, envFileVariable: "EXAMPLE_ENV_FILE", services: ["app"] }, {
     async bootstrap({ entrypointFinished }) {
       seen.starting = await entrypointFinished("starting", "entrypoint.sh");
       seen.serving = await entrypointFinished("serving", "entrypoint.sh");

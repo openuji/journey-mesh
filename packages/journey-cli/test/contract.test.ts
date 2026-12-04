@@ -3,7 +3,10 @@
  * tools parse this output, so a failure here means either the behaviour or the contract changed by accident.
  */
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+import { execFile, spawn } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -16,7 +19,11 @@ import { cli, suiteFixture } from "./suite-fixture.js";
 const exec = promisify(execFile);
 const contract = fileURLToPath(new URL("../contract/journey-mesh.help.txt", import.meta.url));
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const run = (args: readonly string[], cwd?: string) => exec(process.execPath, [cli, ...args], cwd ? { cwd } : {});
+const run = (args: readonly string[], cwd?: string) => {
+  const command = exec(process.execPath, [cli, ...args], { cwd });
+  command.child.stdin?.end();
+  return command;
+};
 const fails = (args: readonly string[], code: number, stderr: RegExp) => assert.rejects(run(args), (error: unknown) => {
   const failure = error as { code: number; stderr: string };
   assert.equal(failure.code, code);
@@ -33,8 +40,9 @@ test("--help matches contract/journey-mesh.help.txt (UPDATE_CLI_CONTRACT=1 pnpm 
 test("exit 2: argument errors name the problem on their first line", async () => {
   await fails(["bogus"], 2, /^Unknown command "bogus"\. Run journey-mesh --help for the commands\.\n$/);
   await fails(["toString"], 2, /^Unknown command "toString"/);
-  await fails(["services"], 2, /^Unknown command "services": use "services up" or "services down"\.\n$/);
-  await fails(["services", "restart", "mesh.yaml"], 2, /^Unknown command "services restart": use "services up" or "services down"\./);
+  await fails(["services", "up", "mesh.yaml"], 2, /^Unknown command "services"/);
+  await fails(["services", "down", "mesh.yaml"], 2, /^Unknown command "services"/);
+  await fails(["manual", "mesh.yaml"], 2, /--test/);
   await fails(["test"], 2, /^Missing arguments for test\.\nUsage: journey-mesh test <config\.yaml>/);
   await fails(["test", "a.yaml", "b.yaml"], 2, /^Unexpected argument "b\.yaml" for test\./);
   await fails(["test", "a.yaml", "--tset", "x"], 2, /^Unknown option --tset for test\./);
@@ -69,6 +77,103 @@ test("validate: takes several configurations, prints Valid tests: <config>#<id>,
   const { stdout } = await run(["validate", first.path, second.path]);
   assert.equal(stdout, `Valid tests: ${first.path}#sharing, ${second.path}#sharing\n`);
   for (const suite of [first, second]) await assert.rejects(access(join(suite.directory, "events.jsonl")));
+});
+
+for (const [signal, mode] of [["SIGINT", "default"], ["SIGTERM", "selected"]] as const) {
+  test(`manual holds fixtures until ${signal} and releases them without publishing or opening a session`, { timeout: 15_000 }, async (t) => {
+    const suite = await suiteFixture();
+    const fixture = (name: string) => fileURLToPath(new URL(`../../journey-host/test/fixtures/${name}.mjs`, import.meta.url));
+    const task = suite.config.tests.sharing as { inputModes: { id: string; journeys: { alice: string; bob: string } }[] };
+    task.inputModes.push({ ...task.inputModes[0], id: "selected" });
+    Object.assign(task, { timeoutMs: 350 });
+    const environment = (suite.config.tests.sharing as { environment: { options: Record<string, unknown> } }).environment;
+    Object.assign(environment.options, { requireBinding: true, setupDelay: 230 });
+    Object.assign(environment, { inputs: { fixture: { service: "binding", output: "token" } } });
+    Object.assign(suite.config, { services: { binding: { use: fixture("binding"), dependsOn: ["stack"] },
+      stack: { use: fixture("service"), options: { name: "stack", log: "services.jsonl", startDelayMs: 230 } }, automation: { use: "./missing-service.mjs" } } });
+    Object.assign(suite.config.executors.first, { inputs: { automation: { service: "automation", output: "endpoint" } } });
+    await suite.save();
+    await mkdir(suite.output);
+    await writeFile(join(suite.output, "run.json"), "previous publication");
+    const flags = mode === "selected" ? ["--input-mode", mode] : [];
+    const child = spawn(process.execPath, [cli, "manual", suite.path, "--test", "sharing", ...flags], { stdio: ["ignore", "pipe", "pipe"] });
+    t.after(() => { if (child.exitCode === null && child.signalCode === null) child.kill(); });
+    const exit = once(child, "exit");
+    const lines = createInterface({ input: child.stdout });
+    const printed: string[] = [];
+    for await (const line of lines) {
+      printed.push(line);
+      if (line.startsWith("Ready ")) break;
+    }
+    assert.deepEqual(printed, ["Fixture available", `Ready sharing ${mode}`]);
+    await delay(400);
+    assert.deepEqual(await suite.events(), [{ event: "setup" }]);
+    child.kill(signal);
+    assert.deepEqual(await exit, [0, null]);
+    assert.deepEqual(await suite.events(), [{ event: "setup" }, { event: "teardown" }]);
+    assert.equal(await readFile(join(suite.output, "run.json"), "utf8"), "previous publication");
+  });
+}
+
+test("manual reports invalid selection before setup and returns failure for abandoned setup or failed teardown", async () => {
+  const suite = await suiteFixture();
+  const args = ["manual", suite.path, "--test", "sharing"];
+  await fails([...args, "--input-mode", "missing"], 2, /Unknown input mode missing/);
+  await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
+  const task = suite.config.tests.sharing as { timeoutMs: number; environment: { options: Record<string, unknown> } };
+  task.timeoutMs = 100;
+  Object.assign(task.environment.options, { setupDelay: 1000, failTeardown: true });
+  await suite.save();
+  await assert.rejects(run(args), (error: { code?: number; stderr?: string; stdout?: string }) => {
+    assert.equal(error.code, 1);
+    assert.match(error.stderr!, /Manual setup exceeded/);
+    assert.match(error.stderr!, /Fixture teardown failure/);
+    assert.doesNotMatch(error.stdout!, /^Ready /m);
+    return true;
+  });
+  assert.deepEqual(await suite.events(), [{ event: "setup" }, { event: "teardown" }]);
+});
+
+test("manual bounds an uncooperative compiler with closed stdin before fixture effects", async () => {
+  const suite = await suiteFixture();
+  suite.config.model.use = "./stuck-model.mjs";
+  await writeFile(join(suite.directory, "stuck-model.mjs"), `export const journeyMeshPlugin = {
+    kind: "model", parse() {}, create() { return { resolveOperation() {}, compile: () => new Promise(() => {}) }; }
+  };`);
+  Object.assign(suite.config.tests.sharing as object, { timeoutMs: 180 });
+  await suite.save();
+  await fails(["manual", suite.path, "--test", "sharing"], 1, /Manual preflight exceeded its 180ms timeout/);
+  await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
+});
+
+test("abandoned manual setup retains transitive fixture dependencies and releases an independent service", async () => {
+  const suite = await suiteFixture();
+  const use = (name: string) => fileURLToPath(new URL(`../../journey-host/test/fixtures/${name}.mjs`, import.meta.url));
+  const service = (name: string) => ({ use: use("service"), options: { name, log: "services.jsonl" } });
+  Object.assign(suite.config, { cleanupTimeoutMs: 80, services: {
+    stack: service("stack"), token: { use: use("binding"), dependsOn: ["stack"] }, independent: service("independent")
+  } });
+  const task = suite.config.tests.sharing as { environment: { options: Record<string, unknown> } };
+  Object.assign(task, { timeoutMs: 200, services: ["independent"] });
+  Object.assign(task.environment, { inputs: { fixture: { service: "token", output: "token" } }, dependsOn: [] });
+  Object.assign(task.environment.options, { requireBinding: true, uncooperativeSetupMs: 500 });
+  await suite.save();
+  await fails(["manual", suite.path, "--test", "sharing"], 1, /services\.stack release unconfirmed while environment setup is active/);
+  const events = (await readFile(join(suite.directory, "services.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(events.filter((e) => e.event === "down").map((e) => e.name), ["independent"]);
+  assert.ok((await suite.events()).some((e) => e.event === "setup done"));
+});
+
+test("manual bounds an uncooperative service resolver before starting the fixture", async () => {
+  const suite = await suiteFixture();
+  await writeFile(join(suite.directory, "pending-service.mjs"), `export const journeyMeshPlugin = {
+    kind: "service", parse() {}, create() { return { name: "pending", resolve: () => new Promise(() => {}) }; }
+  };`);
+  Object.assign(suite.config, { services: { pending: { use: "./pending-service.mjs" } } });
+  Object.assign(suite.config.tests.sharing as object, { timeoutMs: 200, services: ["pending"] });
+  await suite.save();
+  await fails(["manual", suite.path, "--test", "sharing"], 1, /Manual provisioning exceeded 200ms/);
+  await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
 });
 
 test("discover: --input-mode runs only the named execution", async () => {

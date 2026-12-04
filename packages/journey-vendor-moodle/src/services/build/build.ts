@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, normalize, resolve } from "node:path";
-import { startedService, sourceIdentity, type JourneyService, type SourceCheckout } from "@openuji/journey-plugin";
+import { serviceBinding, sourceIdentity, type BindingService, type SourceCheckout } from "@openuji/journey-plugin";
 import { execute, type Command } from "@openuji/journey-service-git";
 import type { MoodleImage } from "../contracts.js";
 
@@ -47,12 +47,12 @@ export async function moodleRelease(directory: string): Promise<string> {
  * works on an isolated copy. Dependencies come from the committed `composer.lock`; compiled JavaScript is
  * taken as committed, so the image runs exactly the source's assets.
  */
-export function moodleBuildService(options: MoodleBuildOptions, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): JourneyService {
+export function moodleBuildService(options: MoodleBuildOptions, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): BindingService {
   options = structuredClone(options);
   validateMoodleBuild(options);
   return {
     name: "moodle-build",
-    async start(input) {
+    async resolve(input) {
       const source = inputs.source as SourceCheckout | undefined;
       if (!source?.directory) throw new Error("Missing source checkout");
       const identity = sourceIdentity({ ...sourceIdentity(source.identity), version: await moodleRelease(source.directory) });
@@ -76,7 +76,7 @@ RUN cd /var/www/html && composer install --no-dev --no-interaction --prefer-dist
         const image = `${options.image}:journey-${key}`;
         await run("docker", ["build", "-f", join(context, "Dockerfile.journey"), "-t", image, context], resolve(options.directory), input?.signal);
         const built: MoodleImage = { image, identity, files };
-        return startedService({ image: built }, identity);
+        return serviceBinding({ image: built }, identity);
       } finally { await rm(temporary, { recursive: true, force: true }); }
     }
   };

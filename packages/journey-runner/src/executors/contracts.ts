@@ -16,7 +16,7 @@ export type JourneyExecutionContext = {
   readonly executionId: string;
   readonly inputMode: JourneyInputMode;
   readonly plan: JourneyPlan;
-  /** Functional cancellation signal (fires on external abort or functional budget exhaustion). */
+  /** Functional cancellation during execution. Teardown gets the signal for its own cleanup window. */
   readonly signal?: AbortSignal;
   /**
    * The run's observer policy: pass it to `dispatchObservers` as `{ ...observerDispatch, hook }`.

@@ -1,6 +1,4 @@
 import { appendFile } from "node:fs/promises";
-import { startedService } from "@openuji/journey-plugin";
-import { ownershipPath, readJsonRecord, writeJsonRecord, removeOwnership } from "@openuji/journey-plugin/node";
 
 const gates = new Map();
 
@@ -38,7 +36,6 @@ async function stop(options, context) {
     if (gate) await gate._waitDown();
     if (options.failDown) throw new Error(`Fixture service ${options.name} down failure`);
     if (options.hangDown) await new Promise(() => {});
-    await removeOwnership(ownershipPath(context.configPath, context.componentId));
   } finally {
     gate?._finishDown();
   }
@@ -47,22 +44,17 @@ export const journeyMeshPlugin = {
   kind: "service",
   parse(options) { if (!options.name || !options.log) throw new Error("Fixture service needs name and log"); return options; },
   create(options, context) {
-    return { name: options.name, async start() {
+    return { name: options.name, async acquire() {
       const gate = options.gateId ? gates.get(options.gateId) : undefined;
       await appendFile(context.resolvePath(options.log), JSON.stringify({ event: "up", name: options.name }) + "\n");
-      await writeJsonRecord(ownershipPath(context.configPath, context.componentId), options);
       try {
         // Ignores cancellation, as a slow start that cannot be interrupted would.
         if (gate) await gate._waitStart();
         if (options.startDelayMs) await new Promise((done) => setTimeout(done, options.startDelayMs));
         if (options.identity) await context.artifacts.write({ name: `${options.name}.identity.json`, data: JSON.stringify(options.identity), contentType: "application/json" });
         if (options.failUp) throw new Error(`Fixture service ${options.name} up failure`);
-        return startedService({}, options.identity, () => stop(options, context));
+        return { outputs: {}, provenance: options.identity, release: () => stop(options, context) };
       } catch (error) { await stop(options, context); throw error; }
     } };
-  },
-  async stopConfigured(context) {
-    const options = await readJsonRecord(ownershipPath(context.configPath, context.componentId));
-    if (options) await stop(options, context);
   }
 };

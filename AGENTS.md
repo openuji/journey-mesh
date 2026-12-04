@@ -20,6 +20,11 @@ the configuration schema, JSDoc, `--help`). When you change an invariant, change
 
 Keep fixes from eroding modularity or inflating complexity:
 
+- **Lifecycle boundaries:** Prefer eliminating a lifecycle responsibility or
+  delegating it to its infrastructure provider. Before adding persistent state,
+  locks or recovery, identify the supported failure that requires them. Use
+  explicit bindings and isolated allocations. Repeated lifecycle fixes warrant
+  revisiting which component owns the guarantee.
 - **Loose coupling & boundary encapsulation:** Never leak internal wiring types
   (such as `LoadedPlugin` or raw config definitions) onto public exports, and
   avoid forcing callers to reach through nested fields (Law of Demeter). Expose

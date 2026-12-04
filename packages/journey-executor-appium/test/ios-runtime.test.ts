@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { appiumDown } from "../src/runtime/appium.js";
 import { appiumIosUp } from "../src/runtime/appium-ios.js";
@@ -11,11 +11,7 @@ async function fixture(t: TestContext, { booted = true }: { booted?: boolean } =
   const example = join(root, "example");
   const events: { kind: string; command?: string; args?: string[]; pid?: number; name?: string }[] = [];
   const live = new Set<number>();
-  const put = async (path: string, value = ""): Promise<void> => {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, value);
-  };
-  await put(join(example, ".runtime/ios.env"), "IOS_UDID=SIM-UDID-1\n");
+  await mkdir(example);
   const capture = async (command: string, args: readonly string[]) => {
     events.push({ kind: "capture", command, args: [...args] });
     if (command === "xcrun" && args[0] === "simctl") {

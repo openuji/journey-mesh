@@ -1,18 +1,14 @@
 import { optionsObject, requiredString } from "@openuji/journey-plugin";
 import { parseAndroidTarget, validateAndroidTarget, type AndroidRuntimeTarget } from "./sdk.js";
 
-/**
- * The devices one service manages. A single top-level `avd` is the legacy form: one device named
- * `default` that also records `.runtime/android.env`. `devices` names several AVDs sharing the
- * same pins; they are reported only as the service's `devices` output.
- */
-export type AndroidPool = Readonly<{ targets: Readonly<Record<string, AndroidRuntimeTarget>>; environmentFile: boolean }>;
+/** Named android targets sharing platform pins. */
+export type AndroidPool = Readonly<{ targets: Readonly<Record<string, AndroidRuntimeTarget>> }>;
 
 export function parseAndroidPool(options: Record<string, unknown>): AndroidPool {
   if (options.devices === undefined) {
     const target = parseAndroidTarget(options);
     validateAndroidTarget(target);
-    return Object.freeze({ targets: Object.freeze({ default: target }), environmentFile: true });
+    return Object.freeze({ targets: Object.freeze({ default: target }) });
   }
   const { devices: raw, ...pins } = options;
   if (pins.avd !== undefined) throw new Error("android service takes either avd or devices, not both");
@@ -30,5 +26,5 @@ export function parseAndroidPool(options: Record<string, unknown>): AndroidPool 
     validateAndroidTarget(target);
     return [name, target];
   }));
-  return Object.freeze({ targets: Object.freeze(targets), environmentFile: false });
+  return Object.freeze({ targets: Object.freeze(targets) });
 }

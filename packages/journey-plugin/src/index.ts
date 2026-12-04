@@ -5,7 +5,7 @@
  */
 export type * from "./artifacts.js";
 export type {
-  ExecutorDependencies, ExecutorDiscovery, ExecutorPlugin, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, StartedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
+  ExecutorDependencies, ExecutorDiscovery, ExecutorPlugin, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
   JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelPlugin, ExecutorObserverPlugin,
   PluginOfKind, ModalitySelectorPlugin, ServicePlugin, RuntimeObserverPlugin
 } from "./plugins.js";
@@ -13,7 +13,7 @@ export {
   contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineExecutorObserverPlugin,
   defineModalitySelectorPlugin, defineServicePlugin, defineRuntimeObserverPlugin
 } from "./plugins.js";
-export { startedService } from "./started-service.js";
+export { serviceBinding } from "./service-binding.js";
 export { observedOperations, routedElsewhere } from "./observations.js";
 export type { ObservationFact, ObservedOperation } from "./observations.js";
 export { booleanOption, knownOptions, maxTimeoutMs, noOptions, optionalString, optionsObject, positiveNumber, requiredString, stringArray, timeoutMs } from "./options.js";

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, delimiter, isAbsolute, join, normalize, resolve } from "node:path";
-import { startedService, sourceIdentity, type JourneyService, type SourceCheckout, type SourceIdentity } from "@openuji/journey-plugin";
+import { serviceBinding, sourceIdentity, type BindingService, type SourceCheckout, type SourceIdentity } from "@openuji/journey-plugin";
 import { readJsonRecord, writeJsonRecord } from "@openuji/journey-plugin/node";
 import type { AndroidApk } from "@openuji/journey-platform-android";
 import { captureTool as capture, fileSha256 as sha256, hostToolchain, parseBadging, runGradle, type ApkBuildRunner, type ApkBuildToolchain } from "@openuji/journey-toolkit-android";
@@ -84,7 +84,7 @@ async function observations(path: string): Promise<Observations> {
 }
 
 /** Inputs are constructor values; cache records describe the historical build, never the current PR selection. */
-export function apkBuildService(options: ApkBuildOptions, dependencies: ApkBuildDependencies = {}, inputs: Readonly<Record<string, unknown>> = {}): JourneyService {
+export function apkBuildService(options: ApkBuildOptions, dependencies: ApkBuildDependencies = {}, inputs: Readonly<Record<string, unknown>> = {}): BindingService {
   options = structuredClone(options);
   validateApkBuild(options);
   const { toolchain = (major: number, versions: readonly number[], signal?: AbortSignal) => hostToolchain(major, versions, process.env, signal), run = runGradle, log = console.log } = dependencies;
@@ -92,7 +92,7 @@ export function apkBuildService(options: ApkBuildOptions, dependencies: ApkBuild
   const signed = dependencies.signed ?? (async (tool: string, path: string, signal?: AbortSignal) => { await capture(tool, ["verify", path], signal); });
   return Object.freeze({
     name: "android-apk-build",
-    async start({ signal }) {
+    async resolve({ signal }) {
       signal?.throwIfAborted();
       const source = inputs.source as SourceCheckout | undefined;
       const siblingCheckout = inputs.sibling as SourceCheckout | undefined;
@@ -114,7 +114,7 @@ export function apkBuildService(options: ApkBuildOptions, dependencies: ApkBuild
       const cached = await cachedBuild(generation ? join(cacheRoot, generation.generation) : cacheRoot, key);
       const result = (record: BuildRecord, reused: boolean) => {
         const selection = sourceIdentity({ ...identity, version: record.apk.versionName });
-        return startedService({ apk: record.apk, identity: selection }, {
+        return serviceBinding({ apk: record.apk, identity: selection }, {
           selection: { source: selection, ...(sibling ? { sibling } : {}) }, cache: { reused, key },
           build: { source: record.source, ...(record.sibling ? { sibling: record.sibling } : {}), task: options.task,
             tools: { configured: { javaMajor: options.javaVersion, toolchainMajors: options.toolchains }, resolved: record.tools,

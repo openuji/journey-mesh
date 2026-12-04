@@ -6,7 +6,10 @@
   "type": "module",
   "exports": {
     "./emulator/service": "./src/emulator/plugin.ts",
-    "./apk-build/service": "./src/apk-build/plugin.ts"
+    "./apk-build/service": "./src/apk-build/plugin.ts",
+    "./external": "./src/external.ts",
+    "./install": "./src/install.ts",
+    "./pinned-apk": "./src/pinned-apk.ts"
   },
   "bin": {
     "journey-service-android": "./bin/journey-service-android.mjs"

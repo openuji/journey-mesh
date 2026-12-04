@@ -15,7 +15,7 @@ export type ContextInput = Readonly<{
   aliases?: ReadonlyMap<string, string>;
   /** Component-scoped identity for resource ownership. */
   componentId?: string;
-  /** Omitted where no runtime observer runs, e.g. explicit `services up`. */
+  /** Omitted where no runtime observer runs, e.g. a manual walkthrough. */
   observations?: ObservationPublisher;
   /** `discovery` only in a run of `journey-mesh discover`. */
   mode?: JourneyRunMode;

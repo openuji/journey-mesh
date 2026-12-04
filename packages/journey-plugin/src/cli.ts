@@ -22,7 +22,7 @@ export type CliCommand = Readonly<{
 export type CliDefinition = Readonly<{
   /** How the CLI is invoked, for example `journey-mesh`. */
   program: string;
-  /** Commands by name. A name may have several words, such as `services up`. */
+  /** Commands by name. A name may have several words, such as `appium serve`. */
   commands: Readonly<Record<string, CliCommand>>;
   /** Help paragraphs after the commands. A paragraph that starts with two spaces is printed as is. */
   notes?: readonly string[];

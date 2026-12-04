@@ -1,14 +1,13 @@
 /** Node-only resource ports. Never re-exported from the browser-safe plugin entry. */
-import { randomUUID } from "node:crypto";
-import { dirname } from "node:path";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { closeSync, openSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 export * from "./records.js";
-export * from "./ownership.js";
-export { deviceClaim, type DeviceClaim } from "./claims.js";
+export { acquirePool } from "./pool.js";
+export type PartState = "running" | "absent" | Readonly<{ unknown: string }>;
+export { releaseOnce } from "./release-once.js";
+
 export { processAlive } from "./process-alive.js";
 
 /** Subprocess failure that keeps raw stdout/stderr off Error.message so persisted run records stay bounded and clean. */
@@ -109,29 +108,6 @@ export async function stopProcessGroup(pid: number, {
     for (let elapsed = 0; elapsed < waitMs && processGroupAlive(pid); elapsed += 100) await delay(Math.min(100, waitMs - elapsed));
   }
   if (processGroupAlive(pid)) throw new Error(`Process group ${pid} did not stop after SIGKILL; the operating system refuses to signal it (EPERM) or it is stuck`);
-}
-
-export type TextPublication = Readonly<{ path: string; content: string; previous?: string }>;
-/** Compatibility env files are published at the service boundary, with restoration on release. */
-export async function publishText(path: string, content: string): Promise<TextPublication> {
-  const previous = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return undefined; throw error; });
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try { await writeFile(temporary, content, { mode: 0o600 }); await rename(temporary, path); }
-  finally { await rm(temporary, { force: true }); }
-  return Object.freeze({ path, content, ...(previous === undefined ? {} : { previous }) });
-}
-/** A recorded TextPublication, or undefined when `value` is not one. */
-export function textPublication(value: unknown): TextPublication | undefined {
-  const { path, content, previous } = (value ?? {}) as Partial<Record<keyof TextPublication, unknown>>;
-  if (typeof path !== "string" || typeof content !== "string" || (previous !== undefined && typeof previous !== "string")) return undefined;
-  return Object.freeze({ path, content, ...(previous === undefined ? {} : { previous }) });
-}
-export async function releaseText(publication: TextPublication): Promise<void> {
-  const current = await readFile(publication.path, "utf8").catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return undefined; throw error; });
-  if (current !== publication.content) return;
-  if (publication.previous === undefined) await rm(publication.path, { force: true });
-  else await publishText(publication.path, publication.previous);
 }
 
 /** Detached background process acquisition; startup errors are observed before returning ownership. */

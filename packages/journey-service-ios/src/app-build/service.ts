@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, normalize, resolve } from "node:path";
-import { startedService, sourceIdentity, type JourneyService, type SourceCheckout, type SourceIdentity } from "@openuji/journey-plugin";
+import { serviceBinding, sourceIdentity, type BindingService, type SourceCheckout, type SourceIdentity } from "@openuji/journey-plugin";
 import { readJsonRecord, writeJsonRecord } from "@openuji/journey-plugin/node";
 import type { IosAppBundle } from "@openuji/journey-platform-ios";
 import {
@@ -111,7 +111,7 @@ export function iosAppBuildService(
   options: IosAppBuildOptions,
   dependencies: IosAppBuildDependencies = {},
   inputs: Readonly<Record<string, unknown>> = {}
-): JourneyService {
+): BindingService {
   options = structuredClone(options);
   validateIosAppBuild(options);
   const toolchain = dependencies.toolchain ?? ((version, signal) => hostXcodeToolchain(version, process.env, signal));
@@ -121,7 +121,7 @@ export function iosAppBuildService(
 
   return Object.freeze({
     name: "ios-app-build",
-    async start({ signal }) {
+    async resolve({ signal }) {
       signal?.throwIfAborted();
       const source = inputs.source as SourceCheckout | undefined;
       const siblingCheckout = inputs.sibling as SourceCheckout | undefined;
@@ -164,7 +164,7 @@ export function iosAppBuildService(
 
       const result = (record: BuildRecord, reused: boolean) => {
         const selection = sourceIdentity({ ...identity, version: record.app.bundleShortVersionString });
-        return startedService({ app: record.app, identity: selection }, {
+        return serviceBinding({ app: record.app, identity: selection }, {
           selection: { source: selection, ...(sibling ? { sibling } : {}) },
           cache: { reused, key },
           build: {

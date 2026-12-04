@@ -5,7 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import type { JourneyPluginContext } from "@openuji/journey-plugin";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
-import { appiumEndpoint, assertManagedAppiumDevices, installationEvidence } from "../src/plugin-options.js";
+import { appiumEndpoint, assertLocalAppiumDevices, installationEvidence } from "../src/plugin-options.js";
 
 test("installation evidence is recorded per execution and device, and a differing installation is refused", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "journey-appium-installation-"));
@@ -27,5 +27,5 @@ test("installation evidence is recorded per execution and device, and a differin
 
 test("an Appium endpoint carries no credentials, and a built application needs local Appium with managed devices", () => {
   assert.throws(() => appiumEndpoint("http://user:secret@127.0.0.1:4723/"), /without credentials, query or fragment/);
-  assert.throws(() => assertManagedAppiumDevices({ id: "android", artifactLabel: "APK" }, new URL("http://127.0.0.1:4723/"), {}, undefined), /^Error: Built APK verification requires local Appium and the managed devices input$/);
+  assert.throws(() => assertLocalAppiumDevices({ id: "android", artifactLabel: "APK" }, new URL("http://127.0.0.1:4723/"), {}, undefined), /^Error: Built APK verification requires local Appium and the bound devices input$/);
 });

@@ -8,3 +8,4 @@ export * from "./pool.js";
 export * from "./apk.js";
 export * from "./installation.js";
 export * from "./gradle.js";
+export { ensureApk } from "./download.js";

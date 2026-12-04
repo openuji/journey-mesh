@@ -28,7 +28,7 @@ test("app recipe builds the supplied source without modifying it and carries its
       assert.equal(await readlink(join(dirname(args[2]), "relative-link")), "appinfo");
       return "";
     }, { source: { directory: source, identity } });
-  const result = (await build.start({})).outputs;
+  const result = (await build.resolve({})).outputs;
   const app = result!.app as AppBuild;
   assert.equal(app.id, "example"); assert.equal(app.identity.version, "1.2.3");
   assert.equal(app.identity.sourceSha, identity.sourceSha);
@@ -46,7 +46,7 @@ test("app recipe builds the supplied source without modifying it and carries its
     if (args.includes("app:list")) return JSON.stringify({ enabled: copied ? { example: "1.2.3" } : {} });
     return "";
   }, { app, stack });
-  const installed = (await install.start({})).outputs;
+  const installed = (await install.resolve({})).outputs;
   assert.deepEqual(installed!.identity, app.identity);
   const copy = calls.findIndex((call) => call[0] === "compose" && call.includes("cp"));
   const enable = calls.findIndex((call) => call.includes("app:enable"));
@@ -62,7 +62,7 @@ test("installation never reports success on a source mismatch and still cleans u
     if (args.includes("app:getpath")) return "/var/www/html/custom_apps/example";
     return args.includes("cat") ? "b".repeat(40) : "";
   }, { app, stack });
-  await assert.rejects(installer.start({}), /source mismatch/);
+  await assert.rejects(installer.resolve({}), /source mismatch/);
   assert.ok(calls.some((call) => call[0] === "rm"));
   assert.ok(!calls.some((call) => call.includes("app:enable")));
 });
@@ -90,7 +90,7 @@ test("installation replaces each instance's resolved app without leaving a compe
     if (args.includes("app:enable")) enabled.add(service);
     return "";
   }, { app, stack });
-  const result = (await installer.start({})).outputs;
+  const result = (await installer.resolve({})).outputs;
   assert.deepEqual(result!.identity, app.identity);
   assert.deepEqual([...enabled], Object.keys(paths));
 });
@@ -106,7 +106,7 @@ test("installation rejects a shadowed copy before enabling it or publishing its 
     if (args.includes("app:enable")) enabled = true;
     return "";
   }, { app, stack });
-  await assert.rejects(installer.start({}), /app path mismatch/);
+  await assert.rejects(installer.resolve({}), /app path mismatch/);
   assert.equal(enabled, false); assert.equal(cleaned, true);
 });
 
@@ -119,7 +119,7 @@ test("installation refuses an invalid resolved path before removing any app file
     if (args[0] === "compose" && args.includes("rm")) removed = true;
     return "";
   }, { app, stack });
-  await assert.rejects(installer.start({}), /Invalid installed app path/);
+  await assert.rejects(installer.resolve({}), /Invalid installed app path/);
   assert.equal(removed, false);
 });
 
@@ -134,7 +134,7 @@ test("composerScripts runs the app's composer scripts only when asked, and only 
       ...(composerScripts === undefined ? {} : { composerScripts }), ...(composerIgnorePlatformReqs ? { composerIgnorePlatformReqs } : {}) }, false,
       async (_command, args) => { recipe = await readFile(args[2], "utf8"); return ""; },
       { source: { directory: source, identity: { repository: "https://example.test/example.git", sourceSha: "c".repeat(40) } } });
-    await build.start({});
+    await build.resolve({});
     return recipe;
   };
   assert.match(await recipeFor(), /composer install --no-dev --no-interaction --prefer-dist --no-scripts\n/);

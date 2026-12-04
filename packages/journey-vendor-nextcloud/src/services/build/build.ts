@@ -2,7 +2,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execute, type Command } from "@openuji/journey-service-git";
-import { startedService, sourceIdentity, type JourneyService, type SourceCheckout, type SourceIdentity } from "@openuji/journey-plugin";
+import { serviceBinding, sourceIdentity, type BindingService, type SourceCheckout } from "@openuji/journey-plugin";
 
 export type BuildOptions = Readonly<{
   directory: string; image: string; nodeImage: string; composerImage: string; runtimeImage?: string;
@@ -25,19 +25,18 @@ export function validateBuild(options: BuildOptions, server: boolean): void {
     if (typeof value !== "string" || !/^[a-z0-9][a-z0-9._/:-]*@sha256:[a-f0-9]{64}$/.test(value)) throw new Error("Build tool and runtime images must be pinned by digest");
   }
 }
-export function buildService(options: BuildOptions, server: boolean, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): JourneyService {
+export function buildService(options: BuildOptions, server: boolean, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): BindingService {
   options = structuredClone(options);
   validateBuild(options, server);
   return {
     name: server ? "nextcloud-server-build" : "nextcloud-app-build",
-    async start(input) {
+    async resolve(input) {
       const source = inputs.source as SourceCheckout | undefined;
       if (!source?.directory) throw new Error("Missing source checkout");
       let identity = sourceIdentity(source.identity);
       let id: string | undefined;
       let version: string;
       if (server) {
-        await run("git", ["submodule", "update", "--init", "--depth", "1"], source.directory, input?.signal);
         const text = await readFile(join(source.directory, "version.php"), "utf8");
         version = /\$OC_VersionString\s*=\s*'([^']+)'/.exec(text)?.[1] ?? "";
       } else {
@@ -83,7 +82,7 @@ RUN cd /usr/src/nextcloud && composer install --no-dev --no-interaction --prefer
         const key = createHash("sha256").update(identity.sourceSha + recipe).digest("hex").slice(0, 16);
         const image = `${options.image}:journey-${key}`;
         await run("docker", ["build", "-f", join(context, "Dockerfile.journey"), "-t", image, context], resolve(options.directory), input?.signal);
-        return startedService(server ? { image: { image, identity } } : { app: { image, identity, id } }, identity);
+        return serviceBinding(server ? { image: { image, identity } } : { app: { image, identity, id } }, identity);
       } finally { await rm(temporary, { recursive: true, force: true }); }
     }
   };

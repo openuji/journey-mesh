@@ -18,6 +18,8 @@ jobs:
     timeout-minutes: 40
     env:
       ANDROID_UDID: emulator-5554
+      ANDROID_DEVICE_PROVIDER: "@openuji/journey-service-android/external"
+      ANDROID_APPIUM_PROVIDER: "@openuji/journey-executor-appium/external"
       APPIUM_HOME: ${{ github.workspace }}/.tmp/appium
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

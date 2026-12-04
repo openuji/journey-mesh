@@ -11,8 +11,6 @@ export const androidAppiumRuntime: AppiumRuntime = Object.freeze({
   name: "appium",
   defaultPort: 4723,
   noDevicesMessage: "Appium needs at least one Android device",
-  // The example's package scripts expose the shutdown command.
-  notReadyHint: "run pnpm appium:down before retrying",
   driver: "uiautomator2",
   async environment(environment) {
     const sdk = await findSdk(environment);

@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
-import { releaseService, startService, startServices } from "./services.js";
+import { ServiceUsage, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
@@ -176,7 +176,6 @@ async function executeTests(
 
 async function runSuiteInWorkspace(
   prepared: SuiteRecipe,
-  workDir: string,
   workspace: RunWorkspace,
   options: ExecuteOptions,
   onLateCompensationError: LateCompensationHandler
@@ -202,21 +201,22 @@ async function runSuiteInWorkspace(
   }, async (resources) => {
     try {
       await observation.start();
+      const usage = new ServiceUsage(prepared.loaded.config.services);
       const values = await startServices(resources, prepared.services, {
-        start(entry, inputs) {
-          const artifacts = workspace.evidenceStore(serviceFilesPrefix(entry.key));
+        loaded: prepared.loaded, signal: options.signal, publisher, usage,
+        store(key) {
+          const artifacts = workspace.evidenceStore(serviceFilesPrefix(key));
           attempts.push(artifacts);
-          return startService(entry, prepared.loaded, inputs, workDir, options.signal, artifacts, publisher(entry.key));
+          return artifacts;
         },
-        release: (service) => releaseService(service, publisher(service.key)),
-        started(service) {
-          if (service.lease.provenance !== undefined) provenance.set(service.key, immutableSnapshot(service.lease.provenance));
+        bound(key, binding) {
+          if (binding.provenance !== undefined) provenance.set(key, immutableSnapshot(binding.provenance));
         }
       });
       if (prepared.target) target = sourceIdentity(values[prepared.target.service]?.[prepared.target.output]);
       for (const test of prepared.tests) {
         runtimeTests.push(await test.assemble({
-          values, createStore: (componentPath) => workspace.evidenceStore(`${testFilesPrefix(test.id)}/${componentPath}`), observations: observation.observable
+          values, usage, createStore: (componentPath) => workspace.evidenceStore(`${testFilesPrefix(test.id)}/${componentPath}`), observations: observation.observable
         }));
       }
     } catch (error) {
@@ -268,5 +268,5 @@ export async function executeSuite(suite: PreparedSuite, options: ExecuteOptions
   const onLateCompensationError: LateCompensationHandler = (failure) => {
     onCleanupError(new Error(`Late compensation failed for ${failure.label}: ${failure.error.message}`));
   };
-  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options, onLateCompensationError), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
+  return publishRun(outputDir, (_workDir, workspace) => runSuiteInWorkspace(prepared, workspace, options, onLateCompensationError), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
 }

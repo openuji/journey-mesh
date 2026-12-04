@@ -11,7 +11,9 @@
     "./plugin": "./src/plugin.ts",
     "./ios/plugin": "./src/ios-plugin.ts",
     "./service": "./src/runtime/plugin.ts",
-    "./ios/service": "./src/runtime/ios-plugin.ts"
+    "./ios/service": "./src/runtime/ios-plugin.ts",
+    "./external": "./src/runtime/external.ts",
+    "./ios/external": "./src/runtime/ios-external.ts"
   },
   "types": "./src/index.ts",
   "bin": {

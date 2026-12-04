@@ -308,7 +308,7 @@ async function executeWithResources(
     signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget,
     diagnosticDelivery: input.diagnosticDelivery, onLateCompensationError: input.onLateCompensationError
   }, async (resources) => {
-    resources.defer("Environment teardown", () => environment?.teardown?.({ context, executionFailed }));
+    resources.defer("Environment teardown", (signal) => environment?.teardown?.({ context: { ...context, signal }, executionFailed }));
     const result = await attemptBatch(() => executeSession(input, resources, executors));
     executionFailed = result.outcome.kind === "failed";
     return result;

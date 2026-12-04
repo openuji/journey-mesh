@@ -1,3 +1,4 @@
+import { androidDevicesContract } from "@openuji/journey-platform-android";
 import { join } from "node:path";
 import { defineEnvironmentPlugin, requiredString } from "@openuji/journey-plugin";
 import { runOwnedProcess } from "@openuji/journey-plugin/node";
@@ -6,18 +7,20 @@ import { journeyMeshPlugin as sharing } from "./plugin.js";
 
 /** Each input mode signs in through a clean Chrome custom tab on the fixture emulator. */
 export const journeyMeshPlugin = defineEnvironmentPlugin({
-  kind: "environment",
+  kind: "environment", inputs: { devices: androidDevicesContract },
   async parse({ browserEmulator, ...options }, context) {
-    return { udid: requiredString(browserEmulator, "browserEmulator"), sharing: await sharing.parse(options, context) };
+    return { device: requiredString(browserEmulator, "browserEmulator"), sharing: await sharing.parse(options, context) };
   },
   verifiedEffects: (settings) => sharing.verifiedEffects?.(settings.sharing) ?? [],
-  async create(settings, context) {
-    const environment = await sharing.create(settings.sharing, context);
+  async create(settings, context, { inputs }) {
+    const device = inputs.devices[settings.device];
+    if (!device) throw new Error(`Missing fixture device ${settings.device}`);
+    const environment = await sharing.create(settings.sharing, context, { inputs: {} });
     return {
       ...environment,
       async setup(execution, resources) {
         const adb = join(await findSdk(context.env), "platform-tools", "adb");
-        const shell = (...args: string[]) => runOwnedProcess(adb, ["-s", settings.udid, "shell", ...args], { signal: execution.signal, timeoutMs: 30_000 });
+        const shell = (...args: string[]) => runOwnedProcess(adb, ["-s", device.udid, "shell", ...args], { env: { ...process.env, ...context.env }, signal: execution.signal, timeoutMs: 30_000 });
         if ((await shell("getprop", "ro.kernel.qemu")).trim() !== "1") {
           throw new Error("The clean Chrome fixture requires an Android emulator");
         }

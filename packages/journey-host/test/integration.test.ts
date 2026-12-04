@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { stringify } from "yaml";
-import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, runConfiguredServices, configuredServiceOptions } from "@openuji/journey-host";
+import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, configuredServiceOptions } from "@openuji/journey-host";
 import { fileEvidenceStore, readRunRecord } from "@openuji/journey-run-record/node";
 import { suiteRecipe } from "../src/execute.js";
 // @ts-expect-error test fixture module without .d.ts
@@ -276,42 +276,6 @@ async function serviceEvents(directory: string) {
     .map((line) => JSON.parse(line) as { event: string; name: string });
 }
 
-test("services run in dependsOn order for up, reverse for down, and a single selection includes its dependencies", async () => {
-  const suite = await setup();
-  const config = { ...suite.config, services: { a: serviceEntry("a"), b: serviceEntry("b", {}, ["a"]) } };
-  await writeFile(suite.path, stringify(config));
-  await runConfiguredServices(suite.path, "up");
-  assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["a:up", "b:up"]);
-  await runConfiguredServices(suite.path, "down");
-  assert.deepEqual((await serviceEvents(suite.directory)).slice(2).map((event) => `${event.name}:${event.event}`), ["b:down", "a:down"]);
-  await writeFile(join(suite.directory, "service-events.jsonl"), "");
-  await runConfiguredServices(suite.path, "up", { service: "b" });
-  assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["a:up", "b:up"]);
-});
-
-test("services up stops at the first failure; down is best-effort across every entry", async () => {
-  const suite = await setup();
-  await writeFile(suite.path, stringify({
-    ...suite.config,
-    services: { a: serviceEntry("a", { failUp: true }), b: serviceEntry("b", {}, ["a"]) }
-  }));
-  await assert.rejects(runConfiguredServices(suite.path, "up"), /services\.a:.*up failure/);
-  assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["a:up", "a:down"]);
-  await writeFile(join(suite.directory, "service-events.jsonl"), "");
-  await writeFile(suite.path, stringify({
-    ...suite.config,
-    services: { a: serviceEntry("a", { failDown: true }), b: serviceEntry("b", { failDown: true }, ["a"]) }
-  }));
-  await runConfiguredServices(suite.path, "up");
-  await writeFile(join(suite.directory, "service-events.jsonl"), "");
-  await assert.rejects(runConfiguredServices(suite.path, "down"), (error: unknown) => {
-    assert.match((error as Error).message, /services\.b:.*down failure/s);
-    assert.match((error as Error).message, /services\.a:.*down failure/s);
-    return true;
-  });
-  assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["b:down", "a:down"]);
-});
-
 const eventNames = async (directory: string) => (await serviceEvents(directory)).map((event) => `${event.name}:${event.event}`);
 
 test("cancellation stops waiting for a service start, and a start that settles within its window is released", async (t) => {
@@ -385,7 +349,7 @@ test("a hanging independent service release is bounded; unrelated earlier servic
   assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
 });
 
-test("a dependency service is not released while a dependent service release is still active, and reconciles once it settles", async (t) => {
+test("a dependency service is not released while a dependent service release is still active, and its operator retains the dependency", async (t) => {
   const suite = await setup();
   const depGateId = `dep-hang-down-${Date.now()}-${Math.random()}`;
   const baseGateId = `base-after-dep-${Date.now()}-${Math.random()}`;
@@ -401,39 +365,14 @@ test("a dependency service is not released while a dependent service release is 
   const run = await runSuite(suite.path);
   assert.equal(run.ok, false);
   assert.ok(run.errors.some((error) => error.message === "services.b exceeded its 60ms timeout"), JSON.stringify(run.errors));
-  assert.ok(run.errors.some((error) => error.name === "DependentReleaseBlockedError" && /services\.a/.test(error.message)), JSON.stringify(run.errors));
+  assert.ok(run.errors.some((error) => /services\.a/.test(error.message)), JSON.stringify(run.errors));
   assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down"], "dependency a must not be torn down while b's release is still active");
   depGate.releaseDown();
-  await baseGate.finishedDown;
-  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
+  await depGate.finishedDown;
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down"]);
 });
 
-test("services down bounds a hanging stop, and stops a dependency only once its dependent's stop settles", async (t) => {
-  const suite = await setup();
-  const depGateId = `down-hang-${Date.now()}-${Math.random()}`;
-  const baseGateId = `down-base-${Date.now()}-${Math.random()}`;
-  const depGate = createServiceGate(depGateId, { holdStart: false, holdDown: true });
-  const baseGate = createServiceGate(baseGateId, { holdStart: false, holdDown: false });
-  t.after(() => { depGate.dispose(); baseGate.dispose(); });
-  Object.assign(suite.config, {
-    cleanupTimeoutMs: 60,
-    services: { a: serviceEntry("a", { gateId: baseGateId }), b: serviceEntry("b", { gateId: depGateId }, ["a"]) }
-  });
-  await suite.save();
-  await runConfiguredServices(suite.path, "up");
-  await writeFile(join(suite.directory, "service-events.jsonl"), "");
-  await assert.rejects(runConfiguredServices(suite.path, "down"), (error: unknown) => {
-    assert.match((error as Error).message, /services\.b exceeded its 60ms timeout/);
-    assert.match((error as Error).message, /DependentReleaseBlockedError: services\.a release deferred because dependent service\(s\) b are still active/);
-    return true;
-  });
-  assert.deepEqual(await eventNames(suite.directory), ["b:down"], "dependency a must not be stopped while b's stop still runs");
-  depGate.releaseDown();
-  await baseGate.finishedDown;
-  assert.deepEqual(await eventNames(suite.directory), ["b:down", "a:down"]);
-});
-
-test("a dependency service is not released while a cancelled dependent service is still provisioning, and reconciles after it settles", async (t) => {
+test("a dependency service is not released while a cancelled dependent service is still provisioning, including after late settlement", async (t) => {
   const suite = await setup();
   const depGateId = `dep-cancel-start-${Date.now()}-${Math.random()}`;
   const baseGateId = `base-after-dep-start-${Date.now()}-${Math.random()}`;
@@ -442,7 +381,7 @@ test("a dependency service is not released while a cancelled dependent service i
   t.after(() => { depGate.dispose(); baseGate.dispose(); });
   Object.assign(suite.config, {
     cleanupTimeoutMs: 60,
-    services: { a: serviceEntry("a", { gateId: baseGateId }), b: serviceEntry("b", { gateId: depGateId }, ["a"]) }
+    services: { a: serviceEntry("a", { gateId: baseGateId }), middle: { use: fixture("binding"), dependsOn: ["a"] }, b: serviceEntry("b", { gateId: depGateId }, ["middle"]) }
   });
   Object.assign(suite.config.tests.sharing, { services: ["b"] });
   await suite.save();
@@ -453,11 +392,11 @@ test("a dependency service is not released while a cancelled dependent service i
   const run = await running;
   assert.equal(run.ok, false);
   assert.ok(run.errors.some((error) => error.message === "services.b exceeded its 60ms timeout"), JSON.stringify(run.errors));
-  assert.ok(run.errors.some((error) => error.name === "DependentReleaseBlockedError" && /services\.a/.test(error.message)), JSON.stringify(run.errors));
+  assert.ok(run.errors.some((error) => /services\.a/.test(error.message)), JSON.stringify(run.errors));
   assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up"], "dependency a must remain intact while dependent b is still provisioning");
   depGate.releaseStart();
-  await baseGate.finishedDown;
-  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
+  await depGate.finishedDown;
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down"]);
 });
 
 test("configured service options resolve environment references without loading the service", async () => {
@@ -466,12 +405,6 @@ test("configured service options resolve environment references without loading 
   assert.deepEqual(await configuredServiceOptions(suite.path, "device", { env: { API_LEVEL: "35" } }), { api: "35", avd: "default" });
   await assert.rejects(configuredServiceOptions(suite.path, "missing"), { message: `${suite.path} is missing services.missing.options` });
   await assert.rejects(configuredServiceOptions(suite.path, "device", { env: {} }), /Missing environment variable API_LEVEL at services\.device\.options/);
-});
-
-test("an unknown service selection is rejected", async () => {
-  const suite = await setup();
-  await writeFile(suite.path, stringify({ ...suite.config, services: { a: serviceEntry("a") } }));
-  await assert.rejects(runConfiguredServices(suite.path, "up", { service: "missing" }), /Unknown service missing/);
 });
 
 test("managed services start dependencies once and clean up after partial startup failures", async () => {
@@ -502,58 +435,6 @@ test("operation aliases are resolved by the model binding before observers are c
   await assert.rejects(access(join(suite.directory, "events.jsonl")));
 });
 
-test("explicit shutdown reads persisted ownership without parsing missing input or environment settings", async () => {
-  const suite = await setup();
-  const services = { a: serviceEntry("a"), b: serviceEntry("b", {}, ["a"]) };
-  await writeFile(suite.path, stringify({ ...suite.config, services }));
-  await runConfiguredServices(suite.path, "up", { service: "b" });
-  services.a.options.name = "${MISSING_SHUTDOWN_VALUE}";
-  await writeFile(suite.path, stringify({ ...suite.config, envFiles: [{ env: "MISSING_SHUTDOWN_ENV_FILE" }], services }));
-  await runConfiguredServices(suite.path, "down", { service: "b" });
-  assert.deepEqual((await serviceEvents(suite.directory)).map((event) => `${event.name}:${event.event}`), ["a:up", "b:up", "b:down", "a:down"]);
-});
-
-test("explicit service management isolates diagnostics from published run outputs", async () => {
-  const suite = await setup();
-  const outputDir = join(suite.directory, suite.config.outputDir);
-  const managedService = (version: string) => serviceEntry("managed", { identity: { version } });
-  Object.assign(suite.config, { services: { managed: managedService("from-services-up") } });
-  Object.assign(suite.config.tests.sharing, { services: ["managed"] });
-  await suite.save();
-
-  // services up writes diagnostics outside test-results so a subsequent suite run can still publish.
-  await runConfiguredServices(suite.path, "up");
-  assert.equal(
-    await readFile(join(suite.directory, ".runtime/service-diagnostics/services/managed/managed.identity.json"), "utf8"),
-    JSON.stringify({ version: "from-services-up" })
-  );
-  await assert.rejects(access(outputDir));
-  await runConfiguredServices(suite.path, "down");
-
-  Object.assign(suite.config, { services: { managed: managedService("from-suite-run") } });
-  await suite.save();
-  const run = await runSuite(suite.path);
-  assert.equal(run.ok, true);
-  const publishedEvidence = join(outputDir, "services/managed/managed.identity.json");
-  const originalRunJson = await readFile(join(outputDir, "run.json"), "utf8");
-  assert.equal(await readFile(publishedEvidence, "utf8"), JSON.stringify({ version: "from-suite-run" }));
-
-  // Running services up after a suite publication never modifies published run evidence.
-  Object.assign(suite.config, { services: { managed: managedService("second-services-up") } });
-  await suite.save();
-  await runConfiguredServices(suite.path, "up");
-  try {
-    assert.equal(await readFile(join(outputDir, "run.json"), "utf8"), originalRunJson);
-    assert.equal(await readFile(publishedEvidence, "utf8"), JSON.stringify({ version: "from-suite-run" }));
-    assert.equal(
-      await readFile(join(suite.directory, ".runtime/service-diagnostics/services/managed/managed.identity.json"), "utf8"),
-      JSON.stringify({ version: "second-services-up" })
-    );
-  } finally {
-    await runConfiguredServices(suite.path, "down");
-  }
-});
-
 test("ordinary functional failure with successful cleanup permits subsequent tests", async () => {
   const suite = await setup();
   Object.assign(suite.config.executors.first.options, { fail: "alice" });
@@ -571,7 +452,8 @@ test("ordinary functional failure with successful cleanup permits subsequent tes
 
 for (const phase of ["executor", "environment"] as const) {
   for (const failure of ["throw", "hang"] as const) {
-    test(`${phase} cleanup ${failure} quarantines input modes and tests, then releases shared services`, async () => {
+    const activeFixture = phase === "environment" && failure === "hang";
+    test(`${phase} cleanup ${failure} quarantines later work and ${activeFixture ? "retains" : "releases"} the shared service`, async () => {
       const suite = await setup();
       Object.assign(suite.config, { cleanupTimeoutMs: 30,
         services: { shared: { use: fixture("service"), options: { name: "shared", log: "events.jsonl" } } } });
@@ -594,8 +476,15 @@ for (const phase of ["executor", "environment"] as const) {
       assert.equal(events.filter((event) => event.event === "setup").length, 1);
       assert.equal(events.filter((event) => event.event === "teardown").length, 1);
       assert.equal(events.filter((event) => event.event === "close").length, 2);
-      assert.equal(events.at(-1)?.event, "down");
-      assert.deepEqual((await readRunRecord(join(suite.directory, "reports"))).tests[0].result.resourceDisposition, result.resourceDisposition);
+      if (activeFixture) {
+        assert.ok(!events.some((event) => event.event === "down"));
+        assert.ok(run.errors.some((error) => error.message.includes("services.shared release unconfirmed while environment teardown is active")));
+      } else {
+        assert.equal(events.at(-1)?.event, "down");
+      }
+      const saved = await readRunRecord(join(suite.directory, "reports"));
+      assert.deepEqual(saved.tests[0].result.resourceDisposition, result.resourceDisposition);
+      assert.deepEqual(saved.errors, run.errors);
     });
   }
 }

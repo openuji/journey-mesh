@@ -62,21 +62,12 @@ test("browser selection validates without Android or iOS device or app configura
   assert.deepEqual((await validateSuite(config.pathname, { test: "browser-sharing", env: {} })).tests, ["browser-sharing"]);
   const loaded = await loadSuiteConfig(config.pathname, {});
   assert.equal(loaded.config.tests.length, 3);
-  assert.deepEqual(loaded.config.envFiles.filter((entry) => entry.path?.startsWith("./.runtime/")), [
-    { path: "./.runtime/android.env", optional: true },
-    { path: "./.runtime/appium.env", optional: true },
-    { path: "./.runtime/ios.env", optional: true },
-    { path: "./.runtime/appium-ios.env", optional: true }
-  ]);
+  assert.ok(loaded.config.envFiles.every((entry) => !entry.path?.startsWith("./.runtime/")));
   const legacy = await readdir(example);
   assert.ok(!legacy.includes("android.run.ts"));
   assert.ok(!legacy.includes("playwright.config.ts"));
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.equal(packageJson.scripts["android:local"], undefined);
-  assert.match(packageJson.scripts["android:up"], /journey-mesh services up mesh\.yaml --service android/);
-  assert.match(packageJson.scripts["appium:up"], /journey-mesh services up mesh\.yaml --service appium/);
-  assert.match(packageJson.scripts["ios:up"], /journey-mesh services up mesh\.yaml --service ios/);
-  assert.match(packageJson.scripts["appium:ios:up"], /journey-mesh services up mesh\.yaml --service appium-ios/);
 });
 
 test("tests select isolated packaged stacks and keep ports and directories disjoint", async () => {
@@ -84,7 +75,7 @@ test("tests select isolated packaged stacks and keep ports and directories disjo
     NEXTCLOUD_ANDROID_STACK_HOST: "192.0.2.40",
     NEXTCLOUD_IOS_STACK_HOST: "192.0.2.50"
   });
-  assert.deepEqual(config.tests.map((entry) => entry.services), [["web-stack"], ["android-stack"], ["ios-stack"]]);
+  assert.deepEqual(config.tests.map((entry) => entry.services), [["web-stack"], ["android-stack", "android-install"], ["ios-stack", "ios-install"]]);
   const web = interpolate(config.services["web-stack"].options, env, "web-stack");
   const native = interpolate(config.services["android-stack"].options, env, "android-stack");
   const ios = interpolate(config.services["ios-stack"].options, env, "ios-stack");
@@ -97,11 +88,7 @@ test("tests select isolated packaged stacks and keep ports and directories disjo
   assert.equal(new Set(ports).size, 6);
   assert.deepEqual(config.envFiles.map((entry) => entry.path), [
     "./deployment/.env.example",
-    "./deployment/.env",
-    "./.runtime/android.env",
-    "./.runtime/appium.env",
-    "./.runtime/ios.env",
-    "./.runtime/appium-ios.env"
+    "./deployment/.env"
   ]);
 });
 

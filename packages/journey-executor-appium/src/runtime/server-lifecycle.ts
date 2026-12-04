@@ -28,10 +28,8 @@ export type AppiumUpOptions = {
   signal?: (pid: number, name: NodeJS.Signals) => void;
   pause?: (ms: number) => Promise<void>;
   log?: (message: string) => void;
-  /** Device UDIDs that must be up; the service passes its devices input or its recorded device. */
+  /** Device UDIDs that must be up; the service passes its devices input. */
   devices?: readonly string[];
-  /** Awaited with the server as soon as its process is spawned, so the caller can record it. A failure stops it. */
-  onStarted?: (state: AppiumState) => Promise<void>;
 };
 
 export type AppiumDownOptions = {
@@ -54,8 +52,6 @@ export type AppiumRuntime = Readonly<{
   name: string;
   defaultPort: number;
   noDevicesMessage: string;
-  /** How to recover from a recorded server that runs but does not answer. */
-  notReadyHint: string;
   driver: AutomationDriver;
   /** The server's environment; Android adds its SDK. */
   environment(environment: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
@@ -71,12 +67,13 @@ export async function portAvailable(port: number): Promise<boolean> {
   });
 }
 
-export async function appiumReady(url: string): Promise<boolean> {
+export async function appiumReady(url: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    const response = await fetch(new URL("status", url), { signal: AbortSignal.timeout(5_000) });
+    const timeout = AbortSignal.timeout(5_000);
+    const response = await fetch(new URL("status", url.endsWith("/") ? url : url + "/"), { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!response.ok) return false;
     const body = await response.json() as { value?: { ready?: boolean } };
-    return body?.value?.ready !== false;
+    return body?.value?.ready === true;
   } catch { return false; }
 }
 
@@ -108,9 +105,9 @@ function cancellable(capture: Capture, abortSignal?: AbortSignal): Capture {
   };
 }
 
-/** Starts the platform's local Appium server; the devices must already be up. Whether one already runs is the service's ownership record to decide. */
+/** Starts the platform's local Appium server; the devices must already be up. An occupied port fails allocation. */
 export async function appiumServerUp(runtime: AppiumRuntime, options: AppiumUpOptions = {}): Promise<AppiumState> {
-  const { root = process.cwd(), port = runtime.defaultPort, log = console.log, onStarted = async () => {} } = options;
+  const { root = process.cwd(), port = runtime.defaultPort, log = console.log } = options;
   options.abortSignal?.throwIfAborted();
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Appium port must be an integer from 1 through 65535");
   const { env, appiumHome, capture, foreground } = await serverHost(runtime, root, options);
@@ -119,7 +116,6 @@ export async function appiumServerUp(runtime: AppiumRuntime, options: AppiumUpOp
   await ensureAutomationDriver(runtime.driver, { appiumHome, capture, foreground });
   const state = await startServer(runtime, { root, port, env, appiumHome }, options.background);
   try {
-    await onStarted(state);
     await awaitReady(runtime, state, options);
     return state;
   } catch (error) {

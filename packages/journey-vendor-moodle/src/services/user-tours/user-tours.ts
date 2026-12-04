@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { startedService, type JourneyService } from "@openuji/journey-plugin";
+import { serviceBinding, type BindingService } from "@openuji/journey-plugin";
 import { composeCommand, type ComposeStack } from "@openuji/journey-service-docker/compose";
 import { execute, type Command } from "@openuji/journey-service-git";
 import { importToursScript } from "./import-script.js";
@@ -20,12 +20,12 @@ export type UserToursOptions = Readonly<{
 type Tour = Readonly<{ id: number; name: string; enabled: boolean; imported: boolean }>;
 
 /** Imports user tours into the Moodle site of a running stack (the `stack` input) and verifies the result. */
-export function userToursService(options: UserToursOptions, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): JourneyService {
+export function userToursService(options: UserToursOptions, run: Command = execute, inputs: Readonly<Record<string, unknown>> = {}): BindingService {
   options = structuredClone(options);
   if (!options.tours.length) throw new Error("tours must list at least one tour export");
   return {
     name: "moodle-user-tours",
-    async start(input) {
+    async resolve(input) {
       const stack = inputs.stack as ComposeStack | undefined;
       if (!stack) throw new Error("Missing stack");
       // Any Compose stack satisfies the contract; this one must actually run the Moodle service.
@@ -60,7 +60,7 @@ export function userToursService(options: UserToursOptions, run: Command = execu
         }
         const stillEnabled = tours.filter((item) => !item.imported && item.enabled);
         if (options.disableOthers && stillEnabled.length) throw new Error(`Tours still enabled: ${stillEnabled.map((item) => item.name).join(", ")}`);
-        return startedService({}, {
+        return serviceBinding({}, {
           service: options.service,
           imported: exports.map((tour) => ({ file: basename(tour.path), name: tour.name, sha256: tour.sha256, id: tours.find((item) => item.imported && item.name === tour.name)!.id })),
           disabled: tours.filter((item) => !item.imported && !item.enabled).map((item) => item.name)

@@ -180,25 +180,37 @@ export async function publishRun(
   produce: (workDir: string, workspace: RunWorkspace) => Promise<SuiteRun>,
   options: PublishRunOptions = {}
 ): Promise<SuiteRun> {
-  const sealTimeoutMs = timeoutMs(options.sealTimeoutMs, 30_000, "sealTimeoutMs");
   const target = resolve(outputDir);
   await assertPublishableDirectory(target);
-  await mkdir(dirname(target), { recursive: true });
-  const workDir = await mkdtemp(join(dirname(target), ".journey-work-"));
-  const workspace = createRunWorkspace(workDir, sealTimeoutMs);
-  let sealed = false;
-  try {
+  return withEvidenceWorkspace(dirname(target), async (workDir, workspace) => {
     const run = await produce(workDir, workspace);
     await workspace.seal();
-    sealed = true;
     await publishAtomically(target, [workDir], (staging) => writeRunFiles(staging, run, workDir), false);
     return run;
-  } finally {
-    try { await workspace.seal(); sealed = true; }
+  }, options);
+}
+
+/** Scope private evidence I/O independently of publication. A failed drain retains the workspace. */
+export async function withEvidenceWorkspace<T>(
+  parent: string, work: (directory: string, workspace: RunWorkspace) => Promise<T>, options: PublishRunOptions = {}
+): Promise<T> {
+  const sealTimeoutMs = timeoutMs(options.sealTimeoutMs, 30_000, "sealTimeoutMs");
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, ".journey-work-"));
+  const workspace = createRunWorkspace(directory, sealTimeoutMs);
+  let completed = false;
+  try {
+    const result = await work(directory, workspace);
+    completed = true;
+    return result;
+  }
+  finally {
+    try { await workspace.seal(); await removeBestEffort(directory, options.onCleanupError); }
     catch (error) {
-      await reportCleanupError(new Error(`Temporary run workspace retained at ${workDir}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }), options.onCleanupError);
+      const failure = new Error(`Temporary run workspace retained at ${directory}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      await reportCleanupError(failure, options.onCleanupError);
+      if (completed) throw failure;
     }
-    if (sealed) await removeBestEffort(workDir, options.onCleanupError);
   }
 }
 
