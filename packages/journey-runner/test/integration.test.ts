@@ -553,3 +553,58 @@ test("unknown resource disposition cannot produce an overall passing result even
   assert.equal(secondStarts, 0);
   assert.deepEqual(result.errors.map((error) => error.name), ["UnconfirmedDisposal", "CleanupQuarantineError"]);
 });
+
+const declaredMaterialization = Object.freeze({
+  id: "urn:test:materialization",
+  transitionId: transition.transition.id,
+  modality,
+  steps: Object.freeze([Object.freeze({ id: "urn:test:step", kind: "activation" as const })])
+});
+const materializedTransition: TransitionPlanOperation = { ...transition, effects: [], materializations: [declaredMaterialization] };
+
+function recordingExecutor(performed: unknown[]): JourneyExecutor {
+  return {
+    name: "recording",
+    createSession: () => ({
+      start() {}, openEntry() {}, assertState() {}, recordControlFlow() {}, close() {},
+      performTransition(_operation, decision) { performed.push(decision); }
+    })
+  };
+}
+
+test("a modality selector cannot make an executor perform a materialization the transition does not declare", async () => {
+  const performed: unknown[] = [];
+  const invented = { ...declaredMaterialization, id: "urn:test:invented" };
+  const result = await runJourney({
+    plan: plan(materializedTransition),
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality, materialization: invented }) }],
+    executor: recordingExecutor(performed)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0]!.message, /TransitionMaterialization urn:test:invented, which the transition does not declare/);
+  assert.deepEqual(performed, [], "the executor is never asked to perform an undeclared choice");
+});
+
+test("a modality selector that alters a declared materialization gets the declaration, never its copy", async () => {
+  const performed: unknown[] = [];
+  const altered = { ...declaredMaterialization, steps: [{ id: "urn:test:injected", kind: "shortcut" as const }] };
+  const result = await runJourney({
+    plan: plan(materializedTransition),
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "someone-else", inputModalityProfile, modality, materialization: altered }) }],
+    executor: recordingExecutor(performed)
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(performed, [{ inputModeId: "inputMode", inputModalityProfile, modality, materialization: declaredMaterialization }]);
+});
+
+test("a modality selector cannot choose a modality the required InputModalityProfile does not declare", async () => {
+  const performed: unknown[] = [];
+  const result = await runJourney({
+    plan: plan({ ...transition, effects: [] }),
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality: { id: "urn:test:invented-modality" } }) }],
+    executor: recordingExecutor(performed)
+  });
+  assert.equal(result.ok, false);
+  assert.match(result.errors[0]!.message, /modality urn:test:invented-modality, which InputModalityProfile urn:test:profile does not declare/);
+  assert.deepEqual(performed, []);
+});

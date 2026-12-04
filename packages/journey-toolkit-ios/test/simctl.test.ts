@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { iosUp, parseIosTarget, releaseIosDevice, validateIosTarget } from "../src/simctl.js";
+import { iosSimulatorBooted, iosUp, parseIosTarget, releaseIosDevice, validateIosTarget } from "../src/simctl.js";
 
 const simctlJson = (state: "Shutdown" | "Booted" = "Shutdown", exists = true) => JSON.stringify({
   runtimes: [{ identifier: "com.apple.CoreSimulator.SimRuntime.iOS-26-2", name: "iOS 26.2", version: "26.2", isAvailable: true }],
@@ -80,4 +80,18 @@ test("iosUp rejects an existing simulator with mismatched deviceType", async () 
     iosUp({ target, hostPlatform: "darwin", capture: async () => ({ stdout: mismatched, stderr: "" }), log: () => {} }),
     /Simulator journey-mesh-ios is incompatible/
   );
+});
+
+test("a release confirms the simulator shut down, and fails while it still runs", async () => {
+  const device = { udid: "SIM-UDID-1", simulator: "journey-mesh-ios", deviceType: "iPhone-17", runtime: "iOS-26-2", platformVersion: "26.2", owned: true };
+  let state: "Booted" | "Shutdown" = "Booted";
+  const capture = async (_cmd: string, args: readonly string[]) => {
+    if (args[1] === "list") return { stdout: simctlJson(state), stderr: "" };
+    return { stdout: "", stderr: "Unable to shutdown device", failed: true };
+  };
+  assert.equal(await iosSimulatorBooted(device, { capture }), true);
+  await assert.rejects(releaseIosDevice(device, { capture }), /journey-mesh-ios \(SIM-UDID-1\) did not shut down; it is Booted: Unable to shutdown device/);
+  state = "Shutdown";
+  assert.equal(await iosSimulatorBooted(device, { capture }), false);
+  await releaseIosDevice(device, { capture });
 });

@@ -11,7 +11,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { contract, startedService, type ObservationPublisher, type StartedService } from "@openuji/journey-plugin";
-import { createJsonRecord, lineReader, readJsonRecord, removeOwnership, runOwnedProcess, writeJsonRecord } from "@openuji/journey-plugin/node";
+import { createJsonRecord, lineReader, readJsonRecord, releaseOnce, removeOwnership, runOwnedProcess, withReleaseLock, writeJsonRecord } from "@openuji/journey-plugin/node";
 import { composeLifecycle, composeProgress, type ComposeResource } from "./observations.js";
 
 /** Runs a command and returns its stdout; stderr is retained in the error on failure. `onOutput` sees both as they arrive. */
@@ -92,7 +92,30 @@ type ComposeOwnership = Readonly<{
   containers?: readonly string[];
 }>;
 type ComposeClaim = Readonly<{ token: string; project: string; engineId?: string; ownershipFile: string }>;
-type ComposeReleaseLock = Readonly<{ token: string; project: string }>;
+
+const isString = (value: unknown): value is string => typeof value === "string";
+const isStrings = (value: unknown) => Array.isArray(value) && value.every(isString);
+const absentOr = (value: unknown, check: (value: unknown) => boolean) => value === undefined || check(value);
+const unreadable = (kind: string, path: string) =>
+  new Error(`Compose ${kind} ${path} was not written by this version of journey-mesh; stop what it names, then remove it`);
+
+async function readComposeOwnership(path: string): Promise<ComposeOwnership | undefined> {
+  const record = await readJsonRecord<Partial<Record<keyof ComposeOwnership, unknown>> | null>(path);
+  if (record === undefined) return undefined;
+  const { token, project, envFile, directory, composeFiles, engineId, claim, containers } = record ?? {};
+  const valid = [token, project, envFile, directory].every(isString) && isStrings(composeFiles)
+    && absentOr(engineId, isString) && absentOr(claim, isString) && absentOr(containers, isStrings);
+  if (!valid) throw unreadable("ownership record", path);
+  return record as ComposeOwnership;
+}
+
+async function readComposeClaim(path: string): Promise<ComposeClaim | undefined> {
+  const record = await readJsonRecord<Partial<Record<keyof ComposeClaim, unknown>> | null>(path);
+  if (record === undefined) return undefined;
+  const { token, project, ownershipFile, engineId } = record ?? {};
+  if (![token, project, ownershipFile].every(isString) || !absentOr(engineId, isString)) throw unreadable("project claim", path);
+  return record as ComposeClaim;
+}
 
 export type ComposeReleaseOptions = Readonly<{
   envFileVariable: string;
@@ -103,26 +126,6 @@ export type ComposeReleaseOptions = Readonly<{
   beforeRelease?: () => Promise<void>;
 }>;
 
-/** Hold an exclusive lock file for the duration of a release so concurrent releases cannot interleave. */
-async function withReleaseLock<T>(
-  lockPath: string,
-  lock: ComposeReleaseLock,
-  work: (releaseLock: () => Promise<void>) => Promise<T>
-): Promise<T> {
-  await createJsonRecord(lockPath, lock).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-    throw new Error(`Compose project ${lock.project} release is already in progress (lock: ${lockPath})`, { cause: error });
-  });
-  let held = true;
-  const releaseLock = async () => {
-    if (!held) return;
-    held = false;
-    await removeOwnership(lockPath);
-  };
-  try { return await work(releaseLock); }
-  finally { await releaseLock(); }
-}
-
 async function verifyReleaseTarget(
   owned: ComposeOwnership,
   env: Record<string, string | undefined>,
@@ -130,7 +133,7 @@ async function verifyReleaseTarget(
   execute: ComposeExecutor
 ): Promise<void> {
   if (owned.claim) {
-    const currentClaim = await readJsonRecord<ComposeClaim>(owned.claim);
+    const currentClaim = await readComposeClaim(owned.claim);
     if (!currentClaim || currentClaim.token !== owned.token) {
       throw new Error(`Compose project ${owned.project} claim no longer belongs to this acquisition; release cannot be confirmed`);
     }
@@ -157,15 +160,15 @@ async function verifyReleaseTarget(
  * then drop the ownership record, release lock, and project claim.
  */
 export async function releaseComposeStack(path: string, { envFileVariable, expectedToken, execute = executeComposeCommand, beforeRelease }: ComposeReleaseOptions): Promise<void> {
-  const initial = await readJsonRecord<ComposeOwnership>(path);
-  if (!initial) return;
+  const initial = await readComposeOwnership(path);
+  if (!initial) return releasedBefore(path, expectedToken);
   if (expectedToken && initial.token !== expectedToken) {
     throw new Error(`Compose project ${initial.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
   }
   const lockPath = `${initial.claim ?? path}.release.lock`;
-  await withReleaseLock(lockPath, { token: initial.token, project: initial.project }, async (releaseLock) => {
-    const owned = await readJsonRecord<ComposeOwnership>(path);
-    if (!owned) return;
+  await withReleaseLock(lockPath, { label: `Compose project ${initial.project}`, token: initial.token }, async (releaseLock) => {
+    const owned = await readComposeOwnership(path);
+    if (!owned) return releasedBefore(path, expectedToken);
     if (owned.token !== initial.token || (expectedToken && owned.token !== expectedToken)) {
       throw new Error(`Compose project ${owned.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
     }
@@ -178,6 +181,11 @@ export async function releaseComposeStack(path: string, { envFileVariable, expec
     await releaseLock();
     await releaseClaim(owned.claim, owned.token);
   });
+}
+
+/** No record left: nothing to release for an explicit shutdown, but an acquisition cannot confirm its own release. */
+function releasedBefore(path: string, expectedToken: string | undefined): void {
+  if (expectedToken) throw new Error(`Compose ownership record ${path} is gone; this acquisition's release cannot be confirmed`);
 }
 
 /** Validation that holds for any Compose stack, before anything is allocated. */
@@ -230,7 +238,7 @@ async function dockerEngineId(run: ComposeTools["run"]): Promise<string> {
 async function acquireClaim(claimPath: string, claim: ComposeClaim): Promise<void> {
   await createJsonRecord(claimPath, claim).catch(async (error: NodeJS.ErrnoException) => {
     if (error.code !== "EEXIST") throw error;
-    const existing = await readJsonRecord<ComposeClaim>(claimPath).catch(() => undefined);
+    const existing = await readComposeClaim(claimPath).catch(() => undefined);
     const owner = existing?.ownershipFile ? ` (ownership record: ${existing.ownershipFile})` : "";
     throw new Error(
       `Compose project ${claim.project} is already claimed by another acquisition${owner}; remove stale claim ${claimPath} if no stack is running`,
@@ -241,7 +249,7 @@ async function acquireClaim(claimPath: string, claim: ComposeClaim): Promise<voi
 
 async function releaseClaim(claimPath: string | undefined, expectedToken: string): Promise<void> {
   if (!claimPath) return;
-  const current = await readJsonRecord<ComposeClaim>(claimPath);
+  const current = await readComposeClaim(claimPath);
   if (current?.token === expectedToken) await removeOwnership(claimPath);
 }
 
@@ -303,8 +311,8 @@ export async function startComposeStack(
   const owned = await prepareOwnedStack(stack, hooks, { run, docker, env, envFile, signal }, token, engineId, claimPath);
   const resource: ComposeResource = { id: token, project: stack.project, composeFiles: stack.composeFiles,
     envFile, directory: stack.directory, environment: { [stack.envFileVariable]: envFile }, services: stack.services };
-  const release = () => releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, expectedToken: token, execute,
-    beforeRelease: () => observations.publish(composeLifecycle, { phase: "before-release", resource }) });
+  const release = releaseOnce(() => releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, expectedToken: token, execute,
+    beforeRelease: () => observations.publish(composeLifecycle, { phase: "before-release", resource }) }));
   try {
     const seen = new Set<string>();
     let delivered = Promise.resolve();

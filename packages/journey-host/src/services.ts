@@ -3,7 +3,7 @@ import { dirname, resolve } from "node:path";
 import { serviceFilesPrefix } from "@openuji/journey-run-record";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
 import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type StartedService, type ObservationPublisher, type ServiceLifecycleObservation, type ServicePlugin } from "@openuji/journey-plugin";
-import { withAcquisitionScope, type ResourceOwner } from "@openuji/journey-runner";
+import { withAcquisitionScope, withResourceScope, type ResourceOwner } from "@openuji/journey-runner";
 import { interpolate, loadSuiteConfig, JourneyConfigError, type Environment, type LoadedSuiteConfig } from "./config/load.js";
 import type { ComponentConfig, ServiceConfig } from "./config/schema.js";
 import { resolveInputs, validateInputs, type ServiceValues } from "./inputs.js";
@@ -33,7 +33,7 @@ function createServiceLifecycleState(): ServiceLifecycleState {
   return { active: false, settled, finish };
 }
 
-function buildDependentsMap(entries: readonly LoadedService[]): Map<string, string[]> {
+function buildDependentsMap(entries: readonly Readonly<{ key: string; definition: ServiceConfig }>[]): Map<string, string[]> {
   const dependents = new Map<string, string[]>(entries.map((entry) => [entry.key, []]));
   for (const entry of entries) {
     for (const dependency of entry.definition.dependsOn) dependents.get(dependency)?.push(entry.key);
@@ -41,28 +41,32 @@ function buildDependentsMap(entries: readonly LoadedService[]): Map<string, stri
   return dependents;
 }
 
+/**
+ * The one release policy, for a run's services and for `services down` alike: release `key` as a disposal step of
+ * `owner`, unless a dependent is still active (starting, or releasing past its window). Then the release is marked
+ * unconfirmed and runs once those dependents settle. A dependent whose release failed has settled and blocks nothing.
+ */
 async function releaseWithBarrier(
-  entry: LoadedService,
-  started: ActiveService,
+  key: string,
+  release: () => Promise<void>,
   owner: ResourceOwner,
-  acquisition: ServiceAcquisition,
   states: ReadonlyMap<string, ServiceLifecycleState>,
   dependents: ReadonlyMap<string, readonly string[]>
 ): Promise<void> {
-  const state = states.get(entry.key)!;
+  const state = states.get(key)!;
   const releaseOwn = async () => {
-    try { await acquisition.release(started); }
+    try { await release(); }
     finally { state.active = false; state.finish(); }
   };
-  const activeDependents = (dependents.get(entry.key) ?? []).filter((key) => states.get(key)?.active);
+  const activeDependents = (dependents.get(key) ?? []).filter((dependent) => states.get(dependent)?.active);
   if (!activeDependents.length) return releaseOwn();
   owner.unconfirmed({
     name: "DependentReleaseBlockedError",
-    message: `services.${entry.key} release deferred because dependent service(s) ${activeDependents.join(", ")} are still active`
+    message: `services.${key} release deferred because dependent service(s) ${activeDependents.join(", ")} are still active`
   });
-  const waiting = activeDependents.map((key) => states.get(key)!.settled);
+  const waiting = activeDependents.map((dependent) => states.get(dependent)!.settled);
   void Promise.all(waiting).then(() => {
-    owner.defer(`services.${entry.key} late release`, releaseOwn);
+    owner.defer(`services.${key} late release`, releaseOwn);
   });
 }
 
@@ -85,7 +89,7 @@ export async function startServices(owner: ResourceOwner, entries: readonly Load
         try { return await acquisition.start(entry, inputs); }
         catch (error) { state.active = false; state.finish(); throw error; }
       },
-      (started) => releaseWithBarrier(entry, started, owner, acquisition, states, dependents)
+      (started) => releaseWithBarrier(entry.key, () => acquisition.release(started), owner, states, dependents)
     );
     const outputs = serviceOutputs(entry, service.lease);
     acquisition.started?.(service);
@@ -179,24 +183,37 @@ export function assertSourceIdentityTarget(loaded: LoadedSuiteConfig, services: 
 }
 
 /**
- * Explicit shutdown: every service stops what it persisted, dependents first. Options are neither
- * interpolated nor parsed and no service is created, but inputs are still checked.
+ * Explicit shutdown: every service stops what it persisted, dependents first, under the release policy of a run:
+ * each stop in its own `cleanupTimeoutMs` window, and a dependency waits while a dependent's stop still runs.
+ * Options are neither interpolated nor parsed and no service is created, but inputs are still checked.
  */
 async function stopConfiguredServices(loaded: LoadedSuiteConfig, keys: readonly string[]): Promise<void> {
   const plugins = pluginLoader(loaded.path, loaded.env);
-  const resolved: Readonly<{ key: string; plugin: ServicePlugin }>[] = [];
+  const resolved: Readonly<{ key: string; definition: ServiceConfig; plugin: ServicePlugin }>[] = [];
   for (const key of keys) {
     const definition = loaded.config.services[key];
     const plugin = await plugins.resolve("service", definition.use, `services.${key}`);
     validateServiceInputs(plugin, key, definition, resolved);
-    resolved.push({ key, plugin });
+    resolved.push({ key, definition, plugin });
   }
-  const errors: unknown[] = [];
-  for (const { key, plugin } of resolved.reverse()) {
-    try { await plugin.stopConfigured?.(serviceContext(loaded, key, preflightArtifacts)); }
-    catch (error) { errors.push(new Error(`services.${key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error })); }
+  // Every selected service is active until its stop settles.
+  const states = new Map(resolved.map(({ key }) => [key, Object.assign(createServiceLifecycleState(), { active: true })]));
+  const dependents = buildDependentsMap(resolved);
+  const settlement = await withResourceScope({ cleanupTimeoutMs: loaded.config.cleanupTimeoutMs }, async (owner) => {
+    for (const { key, plugin } of resolved) {
+      owner.defer(`services.${key}`, () => releaseWithBarrier(key, () => stopConfiguredService(loaded, key, plugin), owner, states, dependents));
+    }
+  });
+  if (settlement.kind === "failed") throw settlement.error;
+  if (settlement.disposition.kind === "unknown") {
+    const errors = settlement.disposition.errors;
+    throw new AggregateError(errors, `Stopping configured services failed: ${errors.map((error) => `${error.name}: ${error.message}`).join("; ")}`);
   }
-  if (errors.length) throw new AggregateError(errors, `Stopping configured services failed: ${errors.map(String).join("; ")}`);
+}
+
+async function stopConfiguredService(loaded: LoadedSuiteConfig, key: string, plugin: ServicePlugin): Promise<void> {
+  try { await plugin.stopConfigured?.(serviceContext(loaded, key, preflightArtifacts)); }
+  catch (error) { throw new Error(`services.${key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }); }
 }
 
 export function outputDirectory(loaded: LoadedSuiteConfig, override?: string): string {

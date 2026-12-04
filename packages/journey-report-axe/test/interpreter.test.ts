@@ -50,12 +50,12 @@ async function recordedRun(directory: string, inputModes: readonly string[], sta
     }
   }
   const output: AxeObserverOutput = { id: "axe-path", kind: "axe", measurements: [], errors: [], evidence: { reportId: "axe-path", createdAt: "now", wcagTags: ["wcag2a"], journal } };
-  const test: TestRecord = { format: testRecordFormat, version: 3, id: "axe", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [], files,
+  const test: TestRecord = { format: testRecordFormat, version: 4, id: "axe", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [], files,
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: inputModes.map((id) => ({ kind: "applicable", inputMode: { id } })),
       executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, outcome: { kind: "passed" } })),
       evidence: { executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, operations: operations.map((operation, index) => ({ operationId: operation.id, operationKind: "state",
         ...(index < states - 1 ? { executor: { name: "@openuji/journey-executor-playwright" } } : {}), outcome: { kind: "passed" } })) })) } } };
-  const run: SuiteRun = { ok: true, startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [test] };
+  const run: SuiteRun = { ok: true, selectedTests: [test.id], startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [test] };
   await writeRunRecord(directory, run);
   return run;
 }

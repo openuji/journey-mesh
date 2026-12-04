@@ -9,7 +9,7 @@ import { publishRun, readRunRecord, writeRunRecord } from "../src/node.js";
 function validTest(id = "task"): TestRecord {
   return {
     format: testRecordFormat,
-    version: 3,
+    version: 4,
     id,
     ok: true,
     segments: [],
@@ -34,6 +34,7 @@ function validTest(id = "task"): TestRecord {
 function validSuiteRun(tests: readonly TestRecord[] = [validTest()]): SuiteRun {
   return {
     ok: tests.every((item) => item.ok),
+    selectedTests: tests.map((item) => item.id),
     startedAt: "2026-12-04T10:00:00.000Z",
     finishedAt: "2026-12-04T10:01:00.000Z",
     errors: [],
@@ -87,4 +88,37 @@ test("writeRunRecord and publishRun reject non-JSON data and strip error stacks"
   await writeRunRecord(join(dir, "clean"), withStack);
   const saved = await readFile(join(dir, "clean/tests/task/run.json"), "utf8");
   assert.equal(saved.includes('"stack"'), false);
+});
+
+test("verdicts are derived at the record boundary, never trusted: a failed execution, a contradicting run ok, or an unrecorded selected test is refused", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "run-record-verdicts-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const failedExecution = { executionId: "exec-1", inputModeId: "default", outcome: { kind: "failed" as const, error: { name: "Error", message: "state failed" } } };
+
+  // A stored result.ok that a failed execution contradicts, kept consistent everywhere else.
+  const claimed = validTest();
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...claimed, result: { ...claimed.result, executions: [failedExecution] } }])), /contradicts testPassed/);
+  await writeRunRecord(dir, validSuiteRun());
+  const testPath = join(dir, "tests/task/run.json");
+  const testJson = JSON.parse(await readFile(testPath, "utf8")) as { result: { executions: unknown[] } };
+  testJson.result.executions = [failedExecution];
+  await writeFile(testPath, JSON.stringify(testJson));
+  await assert.rejects(readRunRecord(dir), /Test record task stored result\.ok \(true\) contradicts runResultPassed\(\)/);
+
+  // A run.json ok that its own suite errors contradict.
+  await writeRunRecord(dir, validSuiteRun());
+  const runPath = join(dir, "run.json");
+  const runJson = JSON.parse(await readFile(runPath, "utf8")) as { ok: boolean; errors: unknown[]; selectedTests: string[] };
+  await writeFile(runPath, JSON.stringify({ ...runJson, errors: [{ name: "AbortError", message: "Suite cancelled" }] }));
+  await assert.rejects(readRunRecord(dir), /run\.json stored ok \(true\) contradicts suitePassed\(\)/);
+
+  // A selected test that never ran makes the run fail; claiming otherwise is refused, on write and on read.
+  await assert.rejects(writeRunRecord(dir, { ...validSuiteRun(), selectedTests: ["task", "never-ran"] }), /Run stored ok \(true\) contradicts suitePassed\(\)/);
+  await writeFile(runPath, JSON.stringify({ ...runJson, selectedTests: ["task", "never-ran"] }));
+  await assert.rejects(readRunRecord(dir), /run\.json stored ok \(true\) contradicts suitePassed\(\)/);
+  await writeFile(runPath, JSON.stringify({ ...runJson, ok: false, selectedTests: ["task", "never-ran"] }));
+  assert.equal((await readRunRecord(dir)).ok, false);
+  const { selectedTests: _omitted, ...withoutSelection } = runJson;
+  await writeFile(runPath, JSON.stringify(withoutSelection));
+  await assert.rejects(readRunRecord(dir), /selectedTests must be an array of test IDs/);
 });

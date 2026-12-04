@@ -263,3 +263,65 @@ export const journeyMeshPlugin = {
   await assert.rejects(runSuite(path), expected);
   await assert.rejects(access(join(directory, "events.jsonl")));
 });
+
+test("a modality selector that chooses an undeclared TransitionMaterialization fails preflight before any service starts", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "journey-preflight-selector-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(join(directory, "model.json"), "{}");
+  await writeFile(join(directory, "materialized-model.mjs"), `
+const vertex = { id: "task", type: "State" };
+const modality = { id: "observability:pointer" };
+export const journeyMeshPlugin = {
+  kind: "model",
+  parse() {},
+  create() {
+    return {
+      resolveOperation(plan, selector) { return plan.operations.find((op) => op.id === selector); },
+      async compile() {
+        return { id: "selector-plan", operations: [{
+          id: "open", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
+          entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
+          transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, surface: { id: "surface" },
+          activation: { transitionId: "open", eventId: "event", from: vertex, to: vertex, surfaceId: "surface",
+            requiredInputModalityProfiles: [{ id: "profile", modalities: [modality] }], bindings: [] },
+          materializations: [{ id: "declared", transitionId: "open", modality, steps: [] }],
+          effects: []
+        }] };
+      }
+    };
+  }
+};
+`);
+  await writeFile(join(directory, "inventing-selector.mjs"), `
+const modality = { id: "observability:pointer" };
+export const journeyMeshPlugin = {
+  kind: "modality-selector", parse() {},
+  create() {
+    return {
+      id: "inventing",
+      selectInputModality: () => ({ inputModeId: "inventing", inputModalityProfile: { id: "profile", modalities: [modality] }, modality,
+        materialization: { id: "invented", transitionId: "open", modality, steps: [] } })
+    };
+  }
+};
+`);
+  const path = join(directory, "mesh.yaml");
+  await writeFile(path, stringify({
+    kind: "suite",
+    model: { use: join(directory, "materialized-model.mjs") },
+    services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
+    executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
+    modalitySelectors: { inventing: { use: join(directory, "inventing-selector.mjs") } },
+    tests: {
+      task: {
+        services: ["stack"],
+        journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
+        inputModes: [{ id: "default", journeys: { task: "inventing" } }]
+      }
+    }
+  }));
+  const expected = /TransitionMaterialization invented, which the transition does not declare/;
+  await assert.rejects(validateSuite(path), expected);
+  await assert.rejects(runSuite(path), expected);
+  await assert.rejects(access(join(directory, "events.jsonl")), "no service started");
+});

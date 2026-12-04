@@ -4,6 +4,7 @@ import type {
   JourneyPlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
+import { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
 
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { createFunctionalBudget, type FunctionalBudget } from "./clock.js";
@@ -277,18 +278,20 @@ async function runInputModeBody(
   input: InputModeExecutionInput,
   descriptor: JourneyExecutionDescriptor
 ): Promise<InputModeBatch> {
+  let executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>;
   try {
     input.context.signal?.throwIfAborted();
     await input.observerDispatcher.executionStarted(descriptor);
     // Routing is resolved before shared fixture setup can change service state.
-    const executors = new Map(input.context.plan.operations.map((operation) => [
+    executors = new Map(input.context.plan.operations.map((operation) => [
       operation,
       Object.freeze(componentDescriptor(input.executor.describeOperation?.(operation) ?? input.executor))
     ]));
-    return await executeWithResources(input, executors);
   } catch (error) {
+    // Nothing is acquired before the resource scope opens, so nothing can be left behind.
     return Object.freeze({ ...emptyBatch(failedOutcome(error)), resourceDisposition: releasedResources });
   }
+  return executeWithResources(input, executors);
 }
 
 /**
@@ -301,7 +304,7 @@ async function executeWithResources(
 ): Promise<InputModeBatch> {
   const { context, environment } = input;
   let executionFailed = false;
-  const { value: batch, cleanupErrors, disposition } = await withResourceScope({
+  const settlement = await withResourceScope({
     signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget,
     diagnosticDelivery: input.diagnosticDelivery, onLateCompensationError: input.onLateCompensationError
   }, async (resources) => {
@@ -310,8 +313,9 @@ async function executeWithResources(
     executionFailed = result.outcome.kind === "failed";
     return result;
   });
-  const outcome = cleanupErrors.reduce((combined, error) => combineOutcomes(combined, failedOutcome(error), "cleanup"), batch.outcome);
-  return Object.freeze({ ...batch, outcome, resourceDisposition: disposition });
+  const batch = settlement.kind === "completed" ? settlement.value : emptyBatch(failedOutcome(settlement.error));
+  const outcome = settlement.cleanupErrors.reduce((combined, error) => combineOutcomes(combined, failedOutcome(error), "cleanup"), batch.outcome);
+  return Object.freeze({ ...batch, outcome, resourceDisposition: settlement.disposition });
 }
 
 async function executeSession(
@@ -429,7 +433,8 @@ async function selectInputModality(
   if (!context.inputMode.selectInputModality) {
     throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
   }
-  return context.inputMode.selectInputModality(operation, context);
+  // The selector chooses; the model defines what it chose.
+  return declaredInputModalityDecision(operation, await context.inputMode.selectInputModality(operation, context), context.inputMode.id);
 }
 
 async function ensureEntryOpen(

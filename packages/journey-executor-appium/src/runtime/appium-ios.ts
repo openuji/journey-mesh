@@ -1,6 +1,7 @@
 import { appiumServerUp, type AppiumRuntime, type AppiumState, type AppiumUpOptions } from "./server-lifecycle.js";
 
-const iosRuntime: AppiumRuntime = Object.freeze({
+/** The iOS (XCUITest) Appium server. */
+export const iosAppiumRuntime: AppiumRuntime = Object.freeze({
   label: "Appium iOS",
   logTag: "appium:ios",
   name: "appium-ios",
@@ -20,7 +21,7 @@ const iosRuntime: AppiumRuntime = Object.freeze({
   }
 });
 
-/** Starts or reuses a local Appium server with XCUITest; never requires Android SDK tooling. */
-export async function appiumIosUp(options: AppiumUpOptions = {}): Promise<AppiumState & { owned: boolean }> {
-  return appiumServerUp(iosRuntime, options);
+/** Starts a local Appium server with XCUITest; never requires Android SDK tooling. */
+export async function appiumIosUp(options: AppiumUpOptions = {}): Promise<AppiumState> {
+  return appiumServerUp(iosAppiumRuntime, options);
 }

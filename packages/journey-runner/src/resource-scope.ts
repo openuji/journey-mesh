@@ -48,18 +48,18 @@ export type ResourceScopeOptions = Readonly<{
   onLateCompensationError?: (failure: LateCompensationFailure) => void;
 }>;
 
+/** How the body ended, next to what its disposal confirmed. A failed body never hides the disposition. */
 export type ResourceScopeSettlement<T> = Readonly<{
-  value: T;
   cleanupErrors: readonly JourneyRunError[];
   /** Unknown after a failed or timed-out disposal, abandoned work, or unconfirmed disposal. */
   disposition: ResourceDisposition;
-}>;
+}> & (Readonly<{ kind: "completed"; value: T }> | Readonly<{ kind: "failed"; error: unknown }>);
 
 /**
  * Run `body` with a resource scope, then dispose everything it registered, in reverse order, each step
  * bounded by `cleanupTimeoutMs`. A step that outlives its window keeps running and still disposes a late
- * resource, but the disposition stays unknown. If `body` throws, the scope still closes and the error is
- * rethrown, together with any cleanup failure.
+ * resource, but the disposition stays unknown. If `body` throws, the scope still closes and the failure
+ * is returned with the disposition, so a caller cannot mistake unconfirmed disposal for a release.
  */
 export async function withResourceScope<T>(
   options: ResourceScopeOptions,
@@ -67,9 +67,11 @@ export async function withResourceScope<T>(
 ): Promise<ResourceScopeSettlement<T>> {
   const scope = openScope(options);
   const result = await settle(() => body(scope.owner));
-  const cleanupErrors = await closeScope(scope, options);
-  if ("error" in result) throw withCleanupErrors(result.error, cleanupErrors);
-  return Object.freeze({ value: result.value, cleanupErrors: Object.freeze(cleanupErrors), disposition: scope.disposition(cleanupErrors) });
+  const cleanupErrors = Object.freeze(await closeScope(scope, options));
+  const disposition = scope.disposition(cleanupErrors);
+  return Object.freeze("error" in result
+    ? { kind: "failed" as const, error: result.error, cleanupErrors, disposition }
+    : { kind: "completed" as const, value: result.value, cleanupErrors, disposition });
 }
 
 /**

@@ -19,7 +19,7 @@ async function temporary(t: test.TestContext) {
   return root;
 }
 
-const run = (): SuiteRun => ({ ok: true, startedAt: "start", finishedAt: "finish", errors: [], provenance: {}, files: [], tests: [] });
+const run = (): SuiteRun => ({ ok: true, selectedTests: [], startedAt: "start", finishedAt: "finish", errors: [], provenance: {}, files: [], tests: [] });
 const input = (data = "complete") => ({ name: "held.txt", data, contentType: "text/plain" });
 
 function holdWrites(t: test.TestContext) {

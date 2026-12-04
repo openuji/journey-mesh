@@ -228,10 +228,8 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     const modalityId = decision.modality.id;
     if (!playwrightPerformsModality(modalityId)) throw new Error(`Playwright executor does not support input modality ${modalityId}`);
     const textEntry = modalityId === keyboardTextEntryInputModalityId;
+    // The runner resolved the decision against the model: the materialization is declared and goes through `modalityId`.
     const materialization = decision.materialization;
-    if (materialization && materialization.modality.id !== modalityId) {
-      throw new Error(`Transition ${operation.transition.id}: materialization ${materialization.id} is through ${materialization.modality.id}, not the selected ${modalityId}`);
-    }
     const discovery = this.discovery;
     // Rediscovery measures a new path where the model declares one; a test run never does.
     const declared = discovery?.rediscover ? undefined : materialization;

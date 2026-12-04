@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runJourney, withResourceScope, type JourneyPlan } from "@openuji/journey-runner";
+import { runJourney, withResourceScope, type JourneyPlan, type ResourceScopeSettlement } from "@openuji/journey-runner";
 import { playwrightExecutor, toPlaywrightLocator } from "../src/index.js";
+
+/** The body must complete: a scope whose body failed fails the test with the original error. */
+async function completed<T>(settlement: Promise<ResourceScopeSettlement<T>>): Promise<ResourceScopeSettlement<T>> {
+  const result = await settlement;
+  if (result.kind === "failed") throw result.error;
+  return result;
+}
 
 const operation = {
   id: "state-operation", sequence: 0, kind: "state",
@@ -106,7 +113,7 @@ test("concurrent requests for one actor share one context, closed once with the 
       };
     }
   };
-  const settlement = await withResourceScope({}, async (resources) => {
+  const settlement = await completed(withResourceScope({}, async (resources) => {
     const execution = playwrightExecutor({ client, browser: browser as never }).createSession({
       resources,
       context: { runId: "run", executionId: "shared-session", inputMode: { id: "inputMode" }, plan }
@@ -114,7 +121,7 @@ test("concurrent requests for one actor share one context, closed once with the 
     await execution.start();
     await Promise.all([execution.openEntry(operation), execution.openEntry(operation)]);
     assert.deepEqual(contexts.map((context) => context.closeCalls), [0]);
-  });
+  }));
   assert.deepEqual(settlement.disposition, { kind: "released" });
   assert.deepEqual(contexts.map((context) => context.closeCalls), [1]);
 });
@@ -132,13 +139,13 @@ test("HAR evidence has a distinct path for each actor, input mode, and run", asy
   };
   const executor = playwrightExecutor({ client, browser: browser as never, contextOptions: { recordHar } });
   for (const [runId, executionId] of [["run-1", "input-mode-1"], ["run-1", "input-mode-2"], ["run-2", "input-mode-1"]]) {
-    await withResourceScope({}, async (resources) => {
+    await completed(withResourceScope({}, async (resources) => {
       const execution = executor.createSession({ resources, context: { runId, executionId, inputMode: { id: executionId }, plan } });
       await execution.start();
       await execution.openEntry(operation);
       await execution.openEntry(operation);
       await execution.openEntry({ ...operation, actorId: "another-actor" });
-    });
+    }));
   }
   assert.equal(paths.length, 6, "An existing session reuses its context");
   assert.equal(new Set(paths).size, paths.length, "No context may overwrite another context's HAR");

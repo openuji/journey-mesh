@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { JourneyInputAction } from "@openuji/journey-core";
-import { runJourney, withResourceScope } from "@openuji/journey-runner";
+import { runJourney, withResourceScope, type ResourceScopeSettlement } from "@openuji/journey-runner";
 import { touchTapInputModalityId } from "../src/index.js";
 import { NativeSession, nativePlatforms, plan, selecting, state, transition } from "./native-harness.js";
+
+/** The body must complete: a scope whose body failed fails the test with the original error. */
+async function completed<T>(settlement: Promise<ResourceScopeSettlement<T>>): Promise<ResourceScopeSettlement<T>> {
+  const result = await settlement;
+  if (result.kind === "failed") throw result.error;
+  return result;
+}
 
 for (const platform of nativePlatforms) describe(platform.label, () => {
   const { label, udid } = platform;
@@ -94,7 +101,7 @@ for (const platform of nativePlatforms) describe(platform.label, () => {
 
   test("concurrent requests share one device session, and another actor cannot take the device", async () => {
     const sessions: NativeSession[] = [];
-    const settlement = await withResourceScope({}, async (resources) => {
+    const settlement = await completed(withResourceScope({}, async (resources) => {
       const execution = platform.executor(new NativeSession(), {
         sessionFactory: async () => {
           const session = new NativeSession();
@@ -105,7 +112,7 @@ for (const platform of nativePlatforms) describe(platform.label, () => {
       await execution.start();
       await Promise.all([execution.openEntry(state), execution.openEntry(state)]);
       await assert.rejects(async () => execution.openEntry({ ...state, actorId: "another-actor" }), new RegExp(`${udid} is already allocated to another actor/touchpoint session`));
-    });
+    }));
     assert.deepEqual(settlement.disposition, { kind: "released" });
     assert.equal(sessions.length, 1);
     assert.equal(sessions[0]!.calls.filter((call) => call === "close").length, 1);

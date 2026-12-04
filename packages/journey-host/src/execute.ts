@@ -4,7 +4,7 @@ import { releaseService, startService, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
-import { runRecordVersion, sanitizeSuiteRun, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, sanitizeSuiteRun, serviceFilesPrefix, suitePassed, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
 import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type LateCompensationFailure, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
@@ -196,7 +196,7 @@ async function runSuiteInWorkspace(
   };
 
   // One scope holds the suite's services around every test and releases them in reverse, each in its own window.
-  const { disposition } = await withResourceScope({
+  const suite = await withResourceScope({
     signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
     diagnosticDelivery: observation.observable, onLateCompensationError
   }, async (resources) => {
@@ -227,7 +227,8 @@ async function runSuiteInWorkspace(
     tests.push(...completed.tests);
     errors.push(...completed.errors);
   });
-  if (disposition.kind === "unknown") errors.push(...disposition.errors);
+  if (suite.kind === "failed") errors.push(errorToJourneyRunError(suite.error));
+  if (suite.disposition.kind === "unknown") errors.push(...suite.disposition.errors);
   try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
 
   await workspace.seal();
@@ -237,9 +238,10 @@ async function runSuiteInWorkspace(
   // Service stores live below the private workspace, so their hrefs are already run-relative.
   const files = [...attempts.flatMap((artifacts) => artifacts.files), ...observation.files];
   if (options.signal?.aborted) errors.push(errorToJourneyRunError(options.signal.reason ?? new Error("Suite cancelled")));
-  const ok = !errors.length && !options.signal?.aborted && tests.length === prepared.tests.length && tests.every((test) => test.ok);
+  const selectedTests = prepared.tests.map((test) => test.id);
   return sanitizeSuiteRun({
-    ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}), ok,
+    ...(prepared.label ? { label: prepared.label } : {}), ...(target ? { target } : {}),
+    ok: suitePassed({ errors, selectedTests, tests }), selectedTests,
     startedAt, finishedAt: new Date().toISOString(), errors, provenance: Object.fromEntries(provenance), files, tests: finalizedTests
   });
 }

@@ -408,6 +408,31 @@ test("a dependency service is not released while a dependent service release is 
   assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
 });
 
+test("services down bounds a hanging stop, and stops a dependency only once its dependent's stop settles", async (t) => {
+  const suite = await setup();
+  const depGateId = `down-hang-${Date.now()}-${Math.random()}`;
+  const baseGateId = `down-base-${Date.now()}-${Math.random()}`;
+  const depGate = createServiceGate(depGateId, { holdStart: false, holdDown: true });
+  const baseGate = createServiceGate(baseGateId, { holdStart: false, holdDown: false });
+  t.after(() => { depGate.dispose(); baseGate.dispose(); });
+  Object.assign(suite.config, {
+    cleanupTimeoutMs: 60,
+    services: { a: serviceEntry("a", { gateId: baseGateId }), b: serviceEntry("b", { gateId: depGateId }, ["a"]) }
+  });
+  await suite.save();
+  await runConfiguredServices(suite.path, "up");
+  await writeFile(join(suite.directory, "service-events.jsonl"), "");
+  await assert.rejects(runConfiguredServices(suite.path, "down"), (error: unknown) => {
+    assert.match((error as Error).message, /services\.b exceeded its 60ms timeout/);
+    assert.match((error as Error).message, /DependentReleaseBlockedError: services\.a release deferred because dependent service\(s\) b are still active/);
+    return true;
+  });
+  assert.deepEqual(await eventNames(suite.directory), ["b:down"], "dependency a must not be stopped while b's stop still runs");
+  depGate.releaseDown();
+  await baseGate.finishedDown;
+  assert.deepEqual(await eventNames(suite.directory), ["b:down", "a:down"]);
+});
+
 test("a dependency service is not released while a cancelled dependent service is still provisioning, and reconciles after it settles", async (t) => {
   const suite = await setup();
   const depGateId = `dep-cancel-start-${Date.now()}-${Math.random()}`;

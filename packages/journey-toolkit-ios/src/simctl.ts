@@ -269,6 +269,18 @@ export async function iosUp({
   }
 }
 
+/** The simulator's state as simctl lists it (e.g. `Booted`, `Shutdown`), or undefined when it no longer exists. */
+async function simulatorState(udid: string, capture: IosCapture): Promise<string | undefined> {
+  const list = JSON.parse((await capture("xcrun", ["simctl", "list", "devices", "--json"])).stdout) as Pick<SimctlList, "devices">;
+  return Object.values(list.devices ?? {}).flat().find((device) => device.udid === udid)?.state;
+}
+
+/** Whether the acquired simulator is booted. A simctl that does not answer throws. */
+export async function iosSimulatorBooted(device: IosAcquisition, options: { capture?: IosCapture } = {}): Promise<boolean> {
+  return await simulatorState(device.udid, options.capture ?? defaultCapture(process.env, process.cwd())) === "Booted";
+}
+
+/** Shuts down a simulator this acquisition booted and confirms it is shut down or gone; a borrowed one is left alone. */
 export async function releaseIosDevice(
   device: IosAcquisition,
   options: { capture?: IosCapture; log?: (message: string) => void } = {}
@@ -276,5 +288,10 @@ export async function releaseIosDevice(
   if (!device.owned) return;
   const capture = options.capture ?? defaultCapture(process.env, process.cwd());
   options.log?.(`[ios:release] Shutdown ${device.simulator} (${device.udid})`);
-  await capture("xcrun", ["simctl", "shutdown", device.udid], { optional: true, timeout: 60_000 });
+  // Shutting down a simulator that is already shut down fails; the state below decides.
+  const shutdown = await capture("xcrun", ["simctl", "shutdown", device.udid], { optional: true, timeout: 60_000 });
+  const state = await simulatorState(device.udid, capture);
+  if (state !== undefined && state !== "Shutdown") {
+    throw new Error(`iOS simulator ${device.simulator} (${device.udid}) did not shut down; it is ${state}${shutdown.failed ? `: ${shutdown.stderr}` : ""}`);
+  }
 }

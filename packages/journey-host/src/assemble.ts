@@ -1,5 +1,5 @@
 import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
-import { declaredEffectIds, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
+import { declaredEffectIds, declaredInputModalityDecision, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
 import type { ExecutorConfig, InputModeConfig, TestConfig } from "./config/schema.js";
@@ -167,7 +167,7 @@ async function buildInputModes(
   return inputModes;
 }
 
-/** Modality selection is resource-free; verify applicable combinations before any service starts. */
+/** Modality selection is resource-free; verify applicable combinations, and that each choice is declared by the model, before any service starts. */
 async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<void> {
   for (const inputMode of inputModes) {
     const preflight = { runId: "preflight", executionId: "preflight", plan, inputMode };
@@ -178,7 +178,7 @@ async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyI
     if (!applicable) continue;
     for (const operation of plan.operations) {
       if (operation.kind === "transition" && operation.activation.requiredInputModalityProfiles.length) {
-        await inputMode.selectInputModality!(operation, preflight);
+        declaredInputModalityDecision(operation, await inputMode.selectInputModality!(operation, preflight), inputMode.id);
       }
     }
   }

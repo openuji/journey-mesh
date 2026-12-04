@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
-  releaseAndroidDevice, androidAvdHome, androidUp, parseAndroidTarget, selectSystemImage, validateAndroidTarget, type AndroidRuntimeTarget
+  releaseAndroidDevice, androidAvdHome, androidDeviceRunning, androidUp, parseAndroidTarget, selectSystemImage, validateAndroidTarget, type AndroidRuntimeTarget
 } from "../src/sdk.js";
 
 const target: AndroidRuntimeTarget = {
@@ -123,6 +123,30 @@ test("ADB discovery failure still stops the verified owned emulator and retains 
   assert.deepEqual(stopped, [4242]);
   await assert.rejects(releaseAndroidDevice({ ...device, pid: undefined }, { capture, stop }), /ADB is unavailable/);
   assert.deepEqual(stopped, [4242], "borrowed emulators are never stopped");
+});
+
+test("a release fails when it cannot confirm the owned emulator stopped or its reverse ports were removed", async () => {
+  const device = { serial: "emulator-5556", avd: target.avd, image: target.image, sdk: "/sdk", pid: 4242, reversePorts: [18446] };
+  const online = async (_command: string, args: readonly string[]) => {
+    if (args[0] === "devices") return { stdout: "List of devices attached\nemulator-5556\tdevice", stderr: "" };
+    if (args.includes("name")) return { stdout: `${target.avd}\nOK\n`, stderr: "" };
+    return undefined;
+  };
+  const psFails = async (command: string, args: readonly string[]) => await online(command, args)
+    ?? (command === "ps" ? { stdout: "", stderr: "ps: operation not permitted", failed: true } : { stdout: "", stderr: "" });
+  assert.equal(await androidDeviceRunning(device, { capture: psFails }), true);
+  const stopped: number[] = [];
+  const stop = async (pid: number) => { stopped.push(pid); };
+  await assert.rejects(releaseAndroidDevice(device, { capture: psFails, stop, alive: () => true }), /pid 4242\) still runs, but ps cannot confirm it: ps: operation not permitted/);
+  await releaseAndroidDevice(device, { capture: psFails, stop, alive: () => false });
+  assert.deepEqual(stopped, [], "a process ps cannot name is never signalled");
+  const removalFails = async (command: string, args: readonly string[]) => {
+    if (args.includes("--list")) return { stdout: "emulator-5556 tcp:18446 tcp:18446", stderr: "" };
+    if (args.includes("--remove")) throw new Error("adb: reverse removal failed");
+    return await online(command, args) ?? { stdout: `emulator -avd ${target.avd}`, stderr: "" };
+  };
+  await assert.rejects(releaseAndroidDevice(device, { capture: removalFails, stop }), /reverse removal failed/);
+  assert.deepEqual(stopped, [4242], "the emulator is still stopped");
 });
 
 test("android lifecycle refuses an incompatible pre-existing AVD", async (t) => {

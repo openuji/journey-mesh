@@ -12,7 +12,7 @@
     "complexity": 14
   },
   "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
-    "complexity": 24
+    "complexity": 22
   },
   "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
     "complexity": 19
@@ -84,16 +84,10 @@
   "packages/journey-service-android/src/apk-build/service.ts#start": {
     "complexity": 14
   },
-  "packages/journey-service-android/src/emulator/plugin.ts#start": {
-    "complexity": 13
-  },
   "packages/journey-service-ios/src/app-build/service.ts#start": {
     "complexity": 20
   },
   "packages/journey-service-ios/src/app-build/service.ts#validateIosAppBuild": {
-    "complexity": 13
-  },
-  "packages/journey-service-ios/src/simulator/plugin.ts#start": {
     "complexity": 13
   },
   "packages/journey-toolkit-android/src/sdk.ts#androidUp": {

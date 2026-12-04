@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ObservationPublisher } from "@openuji/journey-plugin";
@@ -186,6 +186,15 @@ test("a release whose ownership record now names another acquisition fails and r
   assert.deepEqual(JSON.parse(await readFile(stack.ownershipFile, "utf8")), replaced);
 });
 
+test("an acquisition whose ownership record is gone cannot confirm its release, while an explicit shutdown finds nothing to do", async () => {
+  const { stack, calls, execute, observations } = await fixture();
+  const lease = await startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute });
+  await rm(stack.ownershipFile);
+  await assert.rejects(lease.release(), /Compose ownership record .* is gone; this acquisition's release cannot be confirmed/);
+  await releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, execute });
+  assert.ok(!calls.some((call) => call.includes("down")));
+});
+
 test("concurrent releases cannot both destroy a project, and a reacquisition cannot race an in-flight release", async () => {
   const { stack, calls, execute, observations } = await fixture();
   let enteredDown!: () => void;
@@ -219,10 +228,10 @@ test("concurrent releases cannot both destroy a project, and a reacquisition can
   await firstRelease;
   assert.equal(calls.filter((call) => call.includes("down")).length, 1);
 
-  // Reacquisition after the first release completes succeeds cleanly, and a delayed release with the old token cannot touch it.
+  // Reacquisition after the first release completes succeeds cleanly, and the old acquisition's release, already confirmed, cannot touch it.
   const secondLease = await startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute });
   const secondRecord = JSON.parse(await readFile(stack.ownershipFile, "utf8")) as { token: string; claim: string };
-  await assert.rejects(lease.release(), /moodle-stack is now owned by another acquisition/);
+  await lease.release();
   assert.equal(calls.filter((call) => call.includes("down")).length, 1);
   assert.equal((JSON.parse(await readFile(stack.ownershipFile, "utf8")) as { token: string }).token, secondRecord.token);
   await secondLease.release();

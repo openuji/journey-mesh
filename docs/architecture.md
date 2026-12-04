@@ -109,6 +109,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **The model is the script.** A model binding lowers into the runner's existing
   operation kinds; unsupported source features fail explicitly. Executors
   perform what the model declares and never invent a path, step or locator.
+  A modality selector chooses among declared alternatives and never defines
+  them: preflight and the runner take the InputModalityProfile, modality and
+  TransitionMaterialization of every choice from the operation by `id`, and
+  reject a choice the operation does not declare.
   Native locator polls only inspect the device. Application prompts that require
   interaction belong in the journey. Device and browser fixtures are prepared
   before modeled interaction. A native executor rechecks functional cancellation
@@ -168,7 +172,9 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   and quarantines subsequent input modes and tests across the suite; a resource
   that arrives late is still disposed, failures of late compensation are surfaced
   through an explicit diagnostic callback without mutating the settled result,
-  and late settlement never clears quarantine.
+  and late settlement never clears quarantine. A scope reports its disposition
+  after a failed body too, so no caller can take unconfirmed disposal for a
+  release.
 - **Every modeled effect is verified by the test's environment**, never by
   observers, and effect checks never mutate the application. Environment plugins
   declare `verifiedEffects`, and the host rejects any plan effect outside that
@@ -186,15 +192,28 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   dependents settle. Cancellation
   stops waiting for a start; a start that settles later is still released, and
   one that outlives its window fails the run. `services up` releases only after
-  a failed start. A service compensates its own partial acquisition, and
-  automatic release frees only what was acquired, never borrowed resources: a
-  service claims the resource it provisions before it changes any shared runtime
-  file (for Compose: the Docker engine and project, not the configuration), an
-  ownership record is created exclusively, never replaced, persists the owning
-  Docker engine identity, and release holds an exclusive release lock while
-  re-verifying ownership, claim, engine identity, and containers before removing
-  anything; a release that finds another acquisition's record or a different
-  engine fails instead of skipping.
+  a failed start. `services down` stops what each selected service persisted
+  under the same policy: dependents first, each stop in its own
+  `cleanupTimeoutMs` window, and a dependency deferred and reported unconfirmed
+  while a dependent's stop still runs. A service compensates its own partial acquisition, and
+  automatic release frees only what was acquired, never borrowed resources.
+  Every service whose resource outlives a run (a device pool, a server, a
+  Compose stack) follows one ownership protocol: it claims an ownership record
+  exclusively before it starts anything or changes a shared runtime file; only
+  the claimant completes that record, and nothing replaces it; a release holds
+  an exclusive release lock, re-verifies the record, and removes it only after
+  the resource is confirmed stopped. A release that finds the record gone or
+  naming another acquisition fails instead of skipping, and so does a release
+  that cannot confirm a stop; a confirmed release stays confirmed, and a failed
+  one can be retried. A device pool or server that finds its record with
+  every part running borrows it, leaving the record alone, and its release does
+  nothing; a record with no part running is stale and is released before it is
+  claimed again; a record with only some parts running, or still being
+  acquired, fails the start. Compose refuses an existing project instead of
+  borrowing it, claims the Docker engine and project rather than the
+  configuration, records the engine identity, and its release also re-verifies
+  the engine identity and the project's containers, failing on a different
+  engine.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed
@@ -253,13 +272,20 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **One verdict rule**, `testPassed` in
   [`verdict.ts`](../packages/journey-run-record/src/verdict.ts): execution
   passed, resource disposition is `released`, no invalid observer output, no
-  observer errors. Nothing downstream changes it.
+  observer errors. Execution passed is derived from the executions themselves
+  by the runner's `runResultPassed` (no error, confirmed disposal, at least one
+  execution, each passed), never taken from a stored `ok`. A suite passes by
+  `suitePassed`: no suite error (cancellation is one), every selected test
+  recorded, and every recorded test passed; the run record keeps the selected
+  test IDs so a reader can tell. Nothing downstream changes either verdict.
 - Every `href` is a relative path inside the run directory; readers reject
   references that escape it, including through symlinks. A run directory can be
   moved or published as is.
 - Readers and writers validate format, version, relative `href` containment, and
-  verdict agreement (`test.ok === testPassed(test)` and `run.json` index match)
-  on both `run.json` and individual test records, accepting only the current
+  verdict agreement (`result.ok === runResultPassed(result)`,
+  `test.ok === testPassed(test)`, the `run.json` index match, and
+  `run.ok === suitePassed(run)`) on both `run.json` and individual test
+  records, accepting only the current
   version and rejecting older, newer, or mixed-version records without silent
   compatibility normalization.
 

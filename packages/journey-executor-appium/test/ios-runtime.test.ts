@@ -6,10 +6,9 @@ import test, { type TestContext } from "node:test";
 import { appiumDown } from "../src/runtime/appium.js";
 import { appiumIosUp } from "../src/runtime/appium-ios.js";
 
-async function fixture(t: TestContext, { stale = false, booted = true }: { stale?: boolean; booted?: boolean } = {}) {
+async function fixture(t: TestContext, { booted = true }: { booted?: boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), "journey-appium-ios-runtime-"));
   const example = join(root, "example");
-  const statePath = join(example, ".runtime/appium-ios.json");
   const events: { kind: string; command?: string; args?: string[]; pid?: number; name?: string }[] = [];
   const live = new Set<number>();
   const put = async (path: string, value = ""): Promise<void> => {
@@ -17,7 +16,6 @@ async function fixture(t: TestContext, { stale = false, booted = true }: { stale
     await writeFile(path, value);
   };
   await put(join(example, ".runtime/ios.env"), "IOS_UDID=SIM-UDID-1\n");
-  if (stale) await put(statePath, JSON.stringify({ pid: 111, port: 4725, url: "http://127.0.0.1:4725/" }));
   const capture = async (command: string, args: readonly string[]) => {
     events.push({ kind: "capture", command, args: [...args] });
     if (command === "xcrun" && args[0] === "simctl") {
@@ -50,15 +48,14 @@ async function fixture(t: TestContext, { stale = false, booted = true }: { stale
     live.delete(pid);
   };
   t.after(() => rm(root, { recursive: true, force: true }));
-  return { root, example, statePath, events, live, capture, foreground, background, alive, signal };
+  return { root, example, events, live, capture, foreground, background, alive, signal };
 }
 
-test("Appium iOS lifecycle verifies booted simulator without Android SDK, installs xcuitest, reuses, and stops", async (t) => {
+test("Appium iOS lifecycle verifies booted simulator without Android SDK, installs xcuitest, and stops", async (t) => {
   const setup = await fixture(t);
   const options = {
     devices: ["SIM-UDID-1"],
     root: setup.example,
-    statePath: setup.statePath,
     environment: {},
     capture: setup.capture,
     foreground: setup.foreground,
@@ -83,12 +80,9 @@ test("Appium iOS lifecycle verifies booted simulator without Android SDK, instal
     )
   );
   await assert.rejects(readFile(join(setup.example, ".runtime/appium-ios.env")), /ENOENT/);
-  const reused = await appiumIosUp(options);
-  assert.equal(reused.owned, false);
-  assert.equal(setup.events.filter((event) => event.kind === "background").length, 1);
   await appiumDown({
+    state,
     root: setup.example,
-    statePath: setup.statePath,
     capture: setup.capture,
     alive: setup.alive,
     signal: setup.signal,
@@ -104,7 +98,6 @@ test("Appium iOS rejects unbooted simulator UDIDs and occupied ports", async (t)
     appiumIosUp({
       devices: ["SIM-UDID-1"],
       root: unbooted.example,
-      statePath: unbooted.statePath,
       environment: {},
       capture: unbooted.capture,
       foreground: unbooted.foreground,
@@ -118,17 +111,16 @@ test("Appium iOS rejects unbooted simulator UDIDs and occupied ports", async (t)
     /is not booted/
   );
 
-  const stale = await fixture(t, { stale: true });
+  const occupied = await fixture(t);
   await assert.rejects(
     appiumIosUp({
       devices: ["SIM-UDID-1"],
-      root: stale.example,
-      statePath: stale.statePath,
+      root: occupied.example,
       environment: {},
-      capture: stale.capture,
-      foreground: stale.foreground,
-      background: stale.background,
-      alive: stale.alive,
+      capture: occupied.capture,
+      foreground: occupied.foreground,
+      background: occupied.background,
+      alive: occupied.alive,
       ready: async () => true,
       isPortAvailable: async () => false,
       pause: async () => {},

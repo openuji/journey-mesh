@@ -11,10 +11,11 @@ const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-"
   return dir;
 });
 function record(id: string, overrides: Partial<TestRecord> = {}): TestRecord {
-  return { format: testRecordFormat, version: 3, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
-    result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [], evidence: { executions: [] } }, ...overrides };
+  return { format: testRecordFormat, version: 4, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
+    result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [],
+      executions: [{ executionId: "execution", inputModeId: "default", outcome: { kind: "passed" } }], evidence: { executions: [] } }, ...overrides };
 }
-const run = (tests: readonly TestRecord[]): SuiteRun => ({ ok: true, startedAt: "2026-11-19T10:00:00.000Z", finishedAt: "2026-11-19T10:01:00.000Z", errors: [], provenance: { stack: { version: "1" } }, files: [], tests });
+const run = (tests: readonly TestRecord[]): SuiteRun => ({ ok: true, selectedTests: tests.map((test) => test.id), startedAt: "2026-11-19T10:00:00.000Z", finishedAt: "2026-11-19T10:01:00.000Z", errors: [], provenance: { stack: { version: "1" } }, files: [], tests });
 
 test("a run record round-trips as plain JSON with run-relative evidence", async () => {
   const directory = await temporary();
@@ -80,15 +81,15 @@ test("readers reject other formats and unsupported or mixed run-record versions"
   await writeFile(join(directory, "run.json"), JSON.stringify({ format: "journey-mesh/report", version: 1 }));
   await assert.rejects(openRunRecord(runReader(directory)), /Expected a Journey Mesh run record/);
 
-  for (const version of [1, 2, 4, undefined]) {
+  for (const version of [1, 2, 3, 5, undefined]) {
     const dir = await temporary(t);
     const payload: Record<string, unknown> = { format: "journey-mesh/run", tests: [] };
     if (version !== undefined) payload.version = version;
     await writeFile(join(dir, "run.json"), JSON.stringify(payload));
-    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 3/);
+    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 4/);
   }
 
-  for (const testVersion of [1, 2, 4, undefined]) {
+  for (const testVersion of [1, 2, 3, 5, undefined]) {
     const dir = await temporary(t);
     await writeRunRecord(dir, run([record("mixed")]));
     const testPath = join(dir, testRecordHref("mixed"));
@@ -96,7 +97,7 @@ test("readers reject other formats and unsupported or mixed run-record versions"
     if (testVersion === undefined) delete savedTest.version;
     else savedTest.version = testVersion;
     await writeFile(testPath, JSON.stringify(savedTest));
-    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 3\)/);
+    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 4\)/);
   }
 });
 
@@ -299,7 +300,7 @@ test("publishRun seals workspace evidence stores so late detached callbacks cann
     capturedWorkDir = workDir;
     leakedStore = workspace.evidenceStore("tests/sealed/files");
     const artifact = await leakedStore.write({ name: "before.txt", data: "ok", contentType: "text/plain" });
-    return { ok: true, startedAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:00:01Z", errors: [], provenance: {}, files: [artifact], tests: [] };
+    return { ok: true, selectedTests: [], startedAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:00:01Z", errors: [], provenance: {}, files: [artifact], tests: [] };
   });
   assert.equal(run.ok, true);
   assert.equal(await readFile(join(outputDir, "tests/sealed/files/before.txt"), "utf8"), "ok");

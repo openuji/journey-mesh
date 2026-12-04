@@ -5,11 +5,12 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { JourneyPluginContext, ServicePlugin } from "@openuji/journey-plugin";
 import { fileEvidenceStore } from "@openuji/journey-run-record/node";
-import { appiumDown, appiumUp } from "../src/runtime/appium.js";
+import { androidAppiumRuntime, appiumDown, appiumUp } from "../src/runtime/appium.js";
+import { startAppiumServer, stopAppiumServer } from "../src/runtime/server-service.js";
 import { journeyMeshPlugin as iosService } from "../src/runtime/ios-plugin.js";
 import { journeyMeshPlugin as androidService } from "../src/runtime/plugin.js";
 
-async function fixture(t: TestContext, { stale = false }: { stale?: boolean } = {}) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "journey-appium-runtime-"));
   const example = join(root, "example");
   const sdk = join(root, "sdk");
@@ -18,7 +19,6 @@ async function fixture(t: TestContext, { stale = false }: { stale?: boolean } = 
   const put = async (path: string, value = ""): Promise<void> => { await mkdir(dirname(path), { recursive: true }); await writeFile(path, value); };
   await put(join(example, ".runtime/android.env"), "ANDROID_UDID=emulator-5554\n");
   await put(join(sdk, "platform-tools/adb"));
-  if (stale) await put(join(example, ".runtime/appium.json"), JSON.stringify({ pid: 111, port: 4723, url: "http://127.0.0.1:4723/" }));
   const capture = async (_command: string, args: readonly string[]) => {
     events.push({ kind: "capture", args: [...args] });
     if (args.includes("get-state")) return { stdout: "device\n", stderr: "" };
@@ -31,44 +31,72 @@ async function fixture(t: TestContext, { stale = false }: { stale?: boolean } = 
   const alive = (pid: number) => live.has(pid);
   const signal = (pid: number, name: string) => { events.push({ kind: "signal", pid, name }); live.delete(pid); };
   t.after(() => rm(root, { recursive: true, force: true }));
-  return { root, example, sdk, events, live, capture, foreground, background, alive, signal };
+  const path = join(example, ".runtime/services/appium.json");
+  const ports = {
+    environment: { ANDROID_HOME: sdk }, capture, foreground, background, alive, signal,
+    ready: async () => true, isPortAvailable: async () => true, pause: async () => {}, log: () => {}
+  };
+  const start = (overrides: object = {}, port?: number) =>
+    startAppiumServer(androidAppiumRuntime, { file: "appium.env", key: "APPIUM_URL" }, path, { root: example, devices: ["emulator-5554"], ...(port ? { port } : {}) }, { ...ports, ...overrides });
+  return { root, example, sdk, events, live, capture, foreground, background, alive, signal, path, start };
 }
 
-test("Appium lifecycle installs its driver, publishes readiness, reuses, and stops its process", async (t) => {
+const recorded = (setup: { path: string }) => readFile(setup.path, "utf8").then((text) => JSON.parse(text) as { token: string; resource: { server: { pid: number } } });
+
+test("an Appium server is started and recorded once, borrowed while it runs, and stopped only by its owner's release", async (t) => {
   const setup = await fixture(t);
-  const options = {
-    devices: ["emulator-5554"], root: setup.example, environment: { ANDROID_HOME: setup.sdk }, capture: setup.capture, foreground: setup.foreground,
-    background: setup.background, alive: setup.alive, signal: setup.signal, ready: async () => true, isPortAvailable: async () => true, pause: async () => {}, log: () => {}
-  };
-  const state = await appiumUp(options);
-  assert.equal(state.pid, 222);
+  const owner = await setup.start();
   assert.ok(setup.events.some((event) => event.kind === "foreground" && event.args?.includes("install")));
-  await assert.rejects(readFile(join(setup.example, ".runtime/appium.env")), /ENOENT/);
-  await appiumUp(options);
+  assert.equal(await readFile(join(setup.example, ".runtime/appium.env"), "utf8"), "APPIUM_URL=http://127.0.0.1:4723/\n");
+  const record = await recorded(setup);
+  assert.equal(record.resource.server.pid, 222);
+  const borrower = await setup.start();
   assert.equal(setup.events.filter((event) => event.kind === "background").length, 1);
-  await appiumDown({ root: setup.example, capture: setup.capture, alive: setup.alive, signal: setup.signal, pause: async () => {}, log: () => {} });
+  assert.deepEqual(borrower.outputs, owner.outputs);
+  assert.deepEqual(borrower.provenance, owner.provenance);
+  await borrower.release();
+  assert.ok(!setup.events.some((event) => event.kind === "signal"));
+  assert.deepEqual(await recorded(setup), record);
+  await owner.release();
   assert.ok(setup.events.some((event) => event.kind === "signal" && event.pid === 222 && event.name === "SIGTERM"));
   await assert.rejects(readFile(join(setup.example, ".runtime/appium.env")), /ENOENT/);
+  await assert.rejects(readFile(setup.path), /ENOENT/);
 });
 
-test("Appium lifecycle replaces dead state and rejects an occupied port", async (t) => {
-  const setup = await fixture(t, { stale: true });
-  const base = {
-    devices: ["emulator-5554"], root: setup.example, environment: { ANDROID_HOME: setup.sdk }, capture: setup.capture, foreground: setup.foreground,
-    background: setup.background, alive: setup.alive, ready: async () => true, pause: async () => {}, log: () => {}
-  };
-  await assert.rejects(appiumUp({ ...base, isPortAvailable: async () => false }), /already in use/);
-  const state = await appiumUp({ ...base, isPortAvailable: async () => true });
-  assert.equal(state.pid, 222);
-});
-
-test("failed Appium shutdown retains its ownership record for a later retry", async (t) => {
+test("a recorded Appium server is borrowed only on its configured port and while it answers", async (t) => {
   const setup = await fixture(t);
-  await appiumUp({ devices: ["emulator-5554"], root: setup.example, environment: { ANDROID_HOME: setup.sdk },
-    capture: setup.capture, foreground: setup.foreground, background: setup.background, alive: setup.alive,
-    ready: async () => true, isPortAvailable: async () => true, pause: async () => {}, log: () => {} });
-  await assert.rejects(appiumDown({ root: setup.example, capture: setup.capture, alive: () => true, signal: () => {}, pause: async () => {}, log: () => {} }), /did not stop/);
-  assert.equal(JSON.parse(await readFile(join(setup.example, ".runtime/appium.json"), "utf8")).pid, 222);
+  await setup.start();
+  await assert.rejects(setup.start({}, 4799), /Recorded Appium listens on port 4723, not the configured 4799; stop it with journey-mesh services down/);
+  await assert.rejects(setup.start({ ready: async () => false }), /Recorded Appium process 222 is running but not ready; run pnpm appium:down before retrying/);
+  assert.equal(setup.events.filter((event) => event.kind === "background").length, 1);
+});
+
+test("a recorded Appium server that no longer runs is released and replaced, and an occupied port is refused", async (t) => {
+  const setup = await fixture(t);
+  const envFile = join(setup.example, ".runtime/appium.env");
+  await mkdir(dirname(setup.path), { recursive: true });
+  await writeFile(envFile, "APPIUM_URL=http://127.0.0.1:4723/\n");
+  await writeFile(setup.path, JSON.stringify({ token: "stale", resource: {
+    server: { pid: 111, port: 4723, url: "http://127.0.0.1:4723/", logPath: "/stale.log", appiumHome: "/appium" },
+    publication: { path: envFile, content: "APPIUM_URL=http://127.0.0.1:4723/\n" }
+  } }));
+  await assert.rejects(setup.start({ isPortAvailable: async () => false }), /already in use/);
+  await assert.rejects(readFile(setup.path), /ENOENT/, "the stale record is released, and the failed start drops its claim");
+  await assert.rejects(readFile(envFile), /ENOENT/);
+  await setup.start();
+  const record = await recorded(setup);
+  assert.notEqual(record.token, "stale");
+  assert.equal(record.resource.server.pid, 222);
+});
+
+test("a failed Appium shutdown keeps its ownership record, so a later shutdown can retry", async (t) => {
+  const setup = await fixture(t);
+  await setup.start();
+  const stop = (overrides: object) => stopAppiumServer(androidAppiumRuntime, setup.path, { root: setup.example, capture: setup.capture, pause: async () => {}, log: () => {}, ...overrides });
+  await assert.rejects(stop({ alive: () => true, signal: () => {} }), /did not stop/);
+  assert.equal((await recorded(setup)).resource.server.pid, 222);
+  await stop({ alive: setup.alive, signal: setup.signal });
+  await assert.rejects(readFile(setup.path), /ENOENT/);
 });
 
 test("the Android device check reads only standard output, so adb diagnostics on stderr do not hide an online device", async (t) => {
@@ -80,7 +108,7 @@ test("the Android device check reads only standard output, so adb diagnostics on
   await assert.rejects(appiumUp({ devices: ["emulator-5554"], root: setup.example, environment: { ANDROID_HOME: setup.sdk }, isPortAvailable: async () => false, log: () => {} }), /already in use/);
 });
 
-test("Appium refuses a mismatched driver, reports a timed-out startup it cannot stop, and stop forgets dead, foreign and unreadable records", async (t) => {
+test("Appium refuses a mismatched driver, reports a timed-out startup it cannot stop, leaves a process alone that is no longer Appium, and refuses records it cannot read", async (t) => {
   const setup = await fixture(t);
   const options = {
     devices: ["emulator-5554"], root: setup.example, environment: { ANDROID_HOME: setup.sdk }, capture: setup.capture, foreground: setup.foreground,
@@ -89,18 +117,19 @@ test("Appium refuses a mismatched driver, reports a timed-out startup it cannot 
   const installed = JSON.stringify({ uiautomator2: { version: "0.0.0" } });
   await assert.rejects(appiumUp({ ...options, capture: async (command, args) => args.includes("list") ? { stdout: installed, stderr: "" } : setup.capture(command, args) }), /APPIUM_HOME contains .* 0\.0\.0; expected/);
   await assert.rejects(appiumUp(options), (error) => error instanceof AggregateError && error.message === "Appium startup and cleanup failed" && /Appium startup timed out/.test(String(error.errors[0])) && /did not stop/.test(String(error.errors[1])));
-  const statePath = join(setup.example, ".runtime/appium.json");
-  const record = JSON.stringify({ pid: 111, port: 4723, url: "http://127.0.0.1:4723/" });
+  const state = { pid: 111, port: 4723, url: "http://127.0.0.1:4723/", logPath: "/appium.log", appiumHome: "/appium" };
   const logs: string[] = [];
-  const down = (overrides: object) => appiumDown({ root: setup.example, capture: setup.capture, pause: async () => {}, log: (line) => { logs.push(line); }, ...overrides });
-  await writeFile(statePath, record);
+  const down = (overrides: object) => appiumDown({ root: setup.example, state, capture: setup.capture, pause: async () => {}, log: (line) => { logs.push(line); }, ...overrides });
   await down({ alive: () => false });
-  await writeFile(statePath, record);
   await down({ alive: () => true, capture: async () => ({ stdout: "node other.js\n", stderr: "" }) });
-  assert.deepEqual(logs, ["[appium:down] Appium is not running", "[appium:down] Recorded pid 111 no longer belongs to this Appium runtime"]);
-  await assert.rejects(readFile(statePath), /ENOENT/);
-  await writeFile(statePath, "{");
-  await assert.rejects(down({}), SyntaxError);
+  assert.deepEqual(logs, Array(2).fill("[appium:down] Appium http://127.0.0.1:4723/ (pid 111) no longer runs"));
+  await assert.rejects(down({ alive: () => true, capture: async () => { throw new Error("ps failed: operation not permitted"); } }), /ps failed/);
+  const stop = () => stopAppiumServer(androidAppiumRuntime, setup.path, { root: setup.example, capture: setup.capture, log: () => {} });
+  await mkdir(dirname(setup.path), { recursive: true });
+  await writeFile(setup.path, "{");
+  await assert.rejects(stop(), SyntaxError);
+  await writeFile(setup.path, JSON.stringify(state));
+  await assert.rejects(stop(), /Appium ownership record .* was not written by this version of journey-mesh; stop what it names, then remove it/);
 });
 
 test("Appium services parse their port and take devices from the devices input or the recorded device file", async (t) => {

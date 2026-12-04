@@ -68,7 +68,7 @@ function recordedTest(): TestRecord {
     ] }] }
   };
   return {
-    format: testRecordFormat, version: 3, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
+    format: testRecordFormat, version: 4, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
     result, observers: [observer.output(result as never)], observerErrors: [], files: []
   };
 }

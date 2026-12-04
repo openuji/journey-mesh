@@ -1,8 +1,10 @@
 import { androidDevicesContract } from "@openuji/journey-platform-android";
-import { appiumUp } from "./appium.js";
+import { androidAppiumRuntime } from "./appium.js";
 import { appiumServicePlugin } from "./server-service.js";
 
-export * from "./appium.js";
+export {
+  appiumDown, appiumUp, type AppiumDownOptions, type AppiumState, type AppiumUpOptions, type Background, type BackgroundHandle
+} from "./appium.js";
 export * from "./appium-server.js";
 
 /**
@@ -11,11 +13,9 @@ export * from "./appium-server.js";
  * One server drives every device: UiAutomator2 assigns each session its own system port.
  */
 export const journeyMeshPlugin = appiumServicePlugin({
-  name: "appium",
-  label: "Appium",
+  runtime: androidAppiumRuntime,
   devices: androidDevicesContract,
   recordedDevice: { file: "android.env", key: "ANDROID_UDID" },
   missingDeviceMessage: "Android service did not provide a device",
-  publication: { file: "appium.env", key: "APPIUM_URL" },
-  up: appiumUp
+  publication: { file: "appium.env", key: "APPIUM_URL" }
 });

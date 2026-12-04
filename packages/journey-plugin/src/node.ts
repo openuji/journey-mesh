@@ -1,32 +1,13 @@
 /** Node-only resource ports. Never re-exported from the browser-safe plugin entry. */
-import { createHash, randomUUID } from "node:crypto";
-import { dirname, resolve } from "node:path";
-import { link, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { dirname } from "node:path";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { closeSync, openSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
-export function ownershipPath(configPath: string, componentId: string): string {
-  return resolve(dirname(configPath), ".runtime/services", createHash("sha256").update(configPath + "\0" + componentId).digest("hex").slice(0, 24) + ".json");
-}
-export async function readJsonRecord<T>(path: string): Promise<T | undefined> {
-  try { return JSON.parse(await readFile(path, "utf8")) as T; } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw error; }
-}
-/** Atomically replace the record at `path`. */
-export async function writeJsonRecord(path: string, value: unknown): Promise<void> {
-  await placeJsonRecord(path, value, rename);
-}
-/** Atomically create the record at `path`; an existing record is left alone and rejects with `EEXIST`. */
-export async function createJsonRecord(path: string, value: unknown): Promise<void> {
-  await placeJsonRecord(path, value, link);
-}
-async function placeJsonRecord(path: string, value: unknown, place: (temporary: string, path: string) => Promise<void>): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try { await writeFile(temporary, JSON.stringify(value) + "\n", { mode: 0o600 }); await place(temporary, path); }
-  finally { await rm(temporary, { force: true }); }
-}
-export async function removeOwnership(path: string): Promise<void> { await rm(path, { force: true }); }
+export * from "./records.js";
+export * from "./ownership.js";
 
 /** Subprocess failure that keeps raw stdout/stderr off Error.message so persisted run records stay bounded and clean. */
 export class OwnedProcessError extends Error {
@@ -97,6 +78,12 @@ export function lineReader(onLine: (line: string) => void): Readonly<{ write(chu
 
 const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
+/** Whether a process with `pid` exists. EPERM means it exists but belongs to someone else. */
+export function processAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { if (errorCode(error) === "ESRCH") return false; if (errorCode(error) === "EPERM") return true; throw error; }
+}
+
 /** EPERM means the group exists but a member cannot be signalled (macOS reports this for a zombie member), so it counts as alive. */
 function processGroupAlive(pid: number): boolean {
   try { process.kill(-pid, 0); return true; }
@@ -136,6 +123,12 @@ export async function publishText(path: string, content: string): Promise<TextPu
   const temporary = `${path}.${randomUUID()}.tmp`;
   try { await writeFile(temporary, content, { mode: 0o600 }); await rename(temporary, path); }
   finally { await rm(temporary, { force: true }); }
+  return Object.freeze({ path, content, ...(previous === undefined ? {} : { previous }) });
+}
+/** A recorded TextPublication, or undefined when `value` is not one. */
+export function textPublication(value: unknown): TextPublication | undefined {
+  const { path, content, previous } = (value ?? {}) as Partial<Record<keyof TextPublication, unknown>>;
+  if (typeof path !== "string" || typeof content !== "string" || (previous !== undefined && typeof previous !== "string")) return undefined;
   return Object.freeze({ path, content, ...(previous === undefined ? {} : { previous }) });
 }
 export async function releaseText(publication: TextPublication): Promise<void> {

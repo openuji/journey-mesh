@@ -27,11 +27,11 @@ test("a recorded native journal becomes an evidence report and native node metri
       checks: [{ rule: "actionable-label", nodeId: "/0", status: "finding", message: "Missing label" }, { rule: "touch-target-size", nodeId: "/0", status: "passed", message: "OK" }] } }
   ];
   const output: JourneyObserverOutput = { id: "native", kind: "test-accessibility", measurements: [], errors: [], evidence: { reportId: "native", createdAt: "now", strict: false, journal } };
-  const record: TestRecord = { format: testRecordFormat, version: 3, id: "native", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [],
+  const record: TestRecord = { format: testRecordFormat, version: 4, id: "native", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [],
     files: [{ name: "test-1.hierarchy.xml", href: hierarchy, contentType: "application/xml", scope: { runId: "run", executionId: "execution", inputModeId: "touch", operationId: "checked" } }],
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [{ kind: "applicable", inputMode: { id: "touch" } }], executions: [{ executionId: "execution", inputModeId: "touch", outcome: { kind: "passed" } }],
       evidence: { executions: [{ executionId: "execution", inputModeId: "touch", operations: [{ operationId: "checked", operationKind: "state", outcome: { kind: "passed" } }] }] } } };
-  await writeRunRecord(directory, { ok: true, startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [record] });
+  await writeRunRecord(directory, { ok: true, selectedTests: [record.id], startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [record] });
   const { model, tests } = await buildReport(directory, { config: parseReportConfig({ report: { interpreters: [{ use: interpreter }] } }) });
   assert.deepEqual(model.errors, []);
   assert.deepEqual(tests[0].inputModes[0].steps.map((step) => step.metrics), [{ kind: "native", findings: 1, passes: 1 }, { kind: "skipped", reason: "No native evidence was collected before execution ended." }]);
@@ -42,7 +42,7 @@ test("a recorded native journal becomes an evidence report and native node metri
   assert.deepEqual(report.limits, ["Test heuristics only."]);
   assert.equal(report.items[0].observation?.hierarchy?.kind, "captured");
   const scoped = { ...output, evidence: { reportId: "native", createdAt: "now", strict: false, journal, operationIds: ["checked"] } };
-  await writeRunRecord(directory, { ok: true, startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [{ ...record, observers: [scoped] }] });
+  await writeRunRecord(directory, { ok: true, selectedTests: [record.id], startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [{ ...record, observers: [scoped] }] });
   const rebuilt = await buildReport(directory, { config: parseReportConfig({ report: { interpreters: [{ use: interpreter }] } }) });
   const scopedReport = JSON.parse(await readFile(join(directory, rebuilt.tests[0].data[0].href), "utf8")) as NativeAccessibilityReport<"test", { status: string }>;
   assert.deepEqual(scopedReport.items.map((item) => item.status), ["checked", "not-applicable"]);
