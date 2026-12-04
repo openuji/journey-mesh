@@ -2,6 +2,7 @@ import type { JourneyInputAction } from "@openuji/journey-core";
 import type { ResolvedTransitionMaterialization, TransitionPlanOperation } from "@openuji/journey-execution-model";
 import { type IosJourneyClient } from "@openuji/journey-platform-ios";
 import {
+  dispatchObservers,
   executionDescriptor,
   type JourneyExecutor,
   type JourneyExecutorSession,
@@ -27,6 +28,7 @@ import {
   xpathLiteral
 } from "./queries.js";
 import { appiumIosLocatorQuery, appiumIosObservationQuery } from "./ios-queries.js";
+import { guardedIosSession } from "./guarded-session.js";
 import { createIosWebdriverIoSession } from "./ios-session.js";
 import { appiumSessionKey } from "./index.js";
 
@@ -199,9 +201,11 @@ class AppiumIosExecution implements JourneyExecutorSession {
     try {
       await this.options.prepare?.(this.input.context.signal);
       this.input.context.signal?.throwIfAborted();
-      for (const observer of this.options.executionObservers ?? []) {
-        await observer.onExecutionStarted?.({ execution: this.execution });
-      }
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+        { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
+      );
       this.input.context.signal?.throwIfAborted();
       this.state = reduceIosAppiumLifecycle(this.state, { type: "started" });
     } catch (error) {
@@ -317,7 +321,17 @@ class AppiumIosExecution implements JourneyExecutorSession {
       status: "attempted"
     });
     const notify = async (event: JourneyInputAction) => {
-      for (const observer of this.options.executionObservers ?? []) await observer.onAction?.(Object.freeze(event));
+      const frozen = Object.freeze(event);
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onAction?.(frozen),
+        {
+          ...this.input.context.observerDispatch,
+          hook: "onAction",
+          // Keep failed-action delivery decoupled from cancellation so it cannot mask the primary action failure.
+          ...(event.status === "failed" ? { signal: undefined } : {})
+        }
+      );
     };
     await notify(action);
     try {
@@ -430,10 +444,15 @@ class AppiumIosExecution implements JourneyExecutorSession {
   }
 
   private async observe(observation: IosAppiumOperationObservation): Promise<void> {
-    for (const observer of this.options.executionObservers ?? []) {
-      this.input.context.signal?.throwIfAborted();
-      await observer.observeOperation?.(observation);
-    }
+    await dispatchObservers(
+      this.options.executionObservers ?? [],
+      (observer, guard) => observer.observeOperation?.(
+        "session" in observation
+          ? Object.freeze({ ...observation, session: guardedIosSession(observation.session, guard), signal: guard.signal })
+          : Object.freeze({ ...observation, signal: guard.signal })
+      ),
+      { ...this.input.context.observerDispatch, hook: `observeOperation:${observation.stage}` }
+    );
   }
 
   private requireStarted(): void {

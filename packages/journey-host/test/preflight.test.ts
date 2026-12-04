@@ -47,6 +47,16 @@ test("runtimeObserverTimeoutMs exceeding 32-bit timer range fails preflight", as
   await assert.rejects(validateSuite(suite.path), /runtimeObserverTimeoutMs/);
 });
 
+test("invalid observerTimeoutMs and cleanupTimeoutMs fail preflight before any service starts", async (t) => {
+  for (const field of ["observerTimeoutMs", "cleanupTimeoutMs"] as const) {
+    for (const invalid of [0, -5, 1.5, "soon", 2_147_483_648]) {
+      const suite = await createTimeoutSuite(t, 5_000, { [field]: invalid });
+      await assert.rejects(validateSuite(suite.path), new RegExp(field));
+      await assert.rejects(access(join(suite.directory, "events.jsonl")));
+    }
+  }
+});
+
 test("operation-aware executor parse() receives consistent scoped operations and runs once across prepare and repeated executions", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "journey-preflight-recipe-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

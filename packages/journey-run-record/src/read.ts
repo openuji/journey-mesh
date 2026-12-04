@@ -30,7 +30,7 @@ export async function openRunRecord(read: RunReader): Promise<RunRecordHandle> {
       const test = await json(read, entry.href) as { format?: unknown; version?: unknown; id?: unknown } | null;
       // A test record has the version of the run that wrote it.
       if (test?.format !== testRecordFormat || test.version !== version || test.id !== id) throw new Error(`Invalid test record for ${id}`);
-      return version === 1 ? normalizeV1Test(test) : test as TestRecord;
+      return normalizeDisposition(version === 1 ? normalizeV1Test(test) : test as TestRecord);
     }
   };
 }
@@ -42,4 +42,11 @@ export async function loadSuiteRun(read: RunReader): Promise<SuiteRun> {
   const tests: TestRecord[] = [];
   for (const entry of entries) tests.push(await loadTest(entry.id));
   return { ...summary, tests };
+}
+
+/** Historical verdicts remain intact; missing cleanup confirmation is not proof of release. */
+function normalizeDisposition(test: TestRecord): TestRecord {
+  if (test.result.resourceDisposition) return test;
+  return { ...test, result: { ...test.result,
+    resourceDisposition: Object.freeze({ kind: "unknown", errors: Object.freeze([]) }) } };
 }

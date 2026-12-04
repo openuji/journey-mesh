@@ -77,6 +77,7 @@ function result(
   fail?: string,
 ): RunResult {
   return immutableSnapshot({
+    resourceDisposition: { kind: "released" },
     ok: !fail,
     runId: "run-a",
     plan: { id: "plan" },

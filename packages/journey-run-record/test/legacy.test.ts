@@ -17,8 +17,12 @@ test("a version-1 run record reads as its version-2 equivalent: executor fields 
   assert.equal(legacy.run.version, runRecordVersion);
   const normalized = await legacy.loadTest("mixed");
   assert.deepEqual(normalized, await current.loadTest("mixed"));
-  // Field order is kept, so normalized records serialize exactly like records written as version 2.
-  assert.equal(JSON.stringify(normalized), JSON.stringify(await json(join(fixture(2), "tests/mixed/run.json"))));
+  // Missing cleanup confirmation is normalized without rewriting the historical verdict.
+  const historical = await json(join(fixture(2), "tests/mixed/run.json"));
+  historical.result.resourceDisposition = { kind: "unknown", errors: [] };
+  assert.equal(JSON.stringify(normalized), JSON.stringify(historical));
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.result.ok, true);
   const names = normalized.result.evidence.executions[0].operations.map((operation) => operation.executor?.name);
   assert.deepEqual(names, [
     "@openuji/journey-executor-playwright", "@openuji/journey-executor-appium", "@openuji/journey-runner/routed-executor",

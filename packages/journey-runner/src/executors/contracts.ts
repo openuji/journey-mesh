@@ -7,6 +7,7 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 import type { JourneyComponentDescriptor } from "../observers/contracts.js";
+import type { ObserverDispatchPolicy } from "../observers/dispatch.js";
 
 /** Runner-owned context. Automation handles stay inside executor executions. */
 export type JourneyExecutionContext = {
@@ -14,7 +15,14 @@ export type JourneyExecutionContext = {
   readonly executionId: string;
   readonly profile: JourneyProfile;
   readonly plan: JourneyPlan;
+  /** Functional cancellation signal (fires on external abort or functional budget exhaustion). */
   readonly signal?: AbortSignal;
+  /**
+   * The run's observer policy: pass it to `dispatchObservers` as `{ ...observerDispatch, hook }`.
+   * It carries the external cancellation signal (never the functional budget), the per-hook deadline,
+   * the run's observer quarantine, error reporting, and the clock pause for observation.
+   */
+  readonly observerDispatch?: ObserverDispatchPolicy;
 };
 
 /** @deprecated Use JourneyExecutionContext. */
@@ -22,6 +30,8 @@ export type ExecutorSessionContext = JourneyExecutionContext;
 
 export type JourneyExecutorCloseInput = {
   readonly executionFailed: boolean;
+  /** Per-child cleanup deadline when closing composite/routed executors. */
+  readonly timeoutMs?: number;
 };
 
 /**
@@ -33,6 +43,7 @@ export type JourneyExecutor = {
   readonly version?: string;
   /** Describe the child before setup; may reject unsupported model targets without allocating handles. */
   describeOperation?(operation: JourneyPlanOperation): JourneyComponentDescriptor;
+  /** Return the cleanup handle before allocating runtime resources; acquisition begins in start/operations. */
   createSession(input: JourneyExecutorSessionInput): JourneyExecutorSession;
 };
 

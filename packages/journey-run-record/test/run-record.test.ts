@@ -12,7 +12,7 @@ const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-"
 });
 function record(id: string, overrides: Partial<TestRecord> = {}): TestRecord {
   return { format: testRecordFormat, version: 2, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
-    result: { ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [], evidence: { executions: [] } }, ...overrides };
+    result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [], evidence: { executions: [] } }, ...overrides };
 }
 const run = (tests: readonly TestRecord[]): SuiteRun => ({ ok: true, startedAt: "2026-11-19T10:00:00.000Z", finishedAt: "2026-11-19T10:01:00.000Z", errors: [], provenance: { stack: { version: "1" } }, files: [], tests });
 
@@ -259,4 +259,24 @@ test("publishRun cleanup callback errors never mask a committed result or a prod
   } finally {
     for (const dir of lockedDirs) await chmod(dir, 0o755).catch(() => {});
   }
+});
+
+test("publishRun seals workspace evidence stores so late detached callbacks cannot write or recreate a deleted workspace", async () => {
+  const root = await mkdtemp(join(tmpdir(), "journey-sealed-store-"));
+  const outputDir = join(root, "results");
+  let leakedStore!: import("@openuji/journey-plugin").JourneyArtifactStore;
+  let capturedWorkDir = "";
+  const run = await publishRun(outputDir, async (workDir, workspace) => {
+    capturedWorkDir = workDir;
+    leakedStore = workspace.evidenceStore("tests/sealed/files");
+    const artifact = await leakedStore.write({ name: "before.txt", data: "ok", contentType: "text/plain" });
+    return { ok: true, startedAt: "2026-01-01T00:00:00Z", finishedAt: "2026-01-01T00:00:01Z", errors: [], provenance: {}, files: [artifact], tests: [] };
+  });
+  assert.equal(run.ok, true);
+  assert.equal(await readFile(join(outputDir, "tests/sealed/files/before.txt"), "utf8"), "ok");
+  await assert.rejects(
+    leakedStore.write({ name: "late.txt", data: "too late", contentType: "text/plain" }),
+    /Evidence store is sealed/
+  );
+  await assert.rejects(access(capturedWorkDir), "late write must not recreate the deleted workspace");
 });

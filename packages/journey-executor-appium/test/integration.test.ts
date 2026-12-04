@@ -201,10 +201,7 @@ test("an Appium startup failure is reported once and not relabeled as cleanup fa
     profiles: [{ id: "startup-failure" }],
     executor: appiumExecutor({
       ...options(new Session()),
-      executionObservers: [{
-        name: "failing-start-observer",
-        onExecutionStarted() { throw new Error("Appium startup failed"); }
-      }]
+      async prepare() { throw new Error("Appium startup failed"); }
     })
   });
   assert.equal(result.ok, false);
@@ -250,6 +247,7 @@ test("a session allocated after cancellation is transactionally closed", async (
     })
   });
   assert.equal(result.ok, false);
+  assert.equal(result.resourceDisposition.kind, "unknown");
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);
@@ -304,3 +302,142 @@ test("declared materializations are refused, not tapped past", async () => {
   // The fixture's platform-prompt handling may tap during the state check; the transition itself must not type.
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
 });
+
+test("crashing or hanging Android observers never abort execution or suppress later observers", async () => {
+  const seen: string[] = [];
+  const session = new Session();
+  const result = await runJourney({
+    plan: { id: "android-observer-isolation", operations: [state, transition] },
+    profiles: [{ id: "touch", selectInputModality: () => ({ profileId: "touch", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    observerTimeoutMs: 30,
+    executor: appiumExecutor({
+      ...options(session),
+      executionObservers: [
+        {
+          name: "broken-android",
+          onExecutionStarted() { throw new Error("start failed"); },
+          onAction() { throw new Error("action log failed"); },
+          observeOperation(obs) {
+            if (obs.stage === "state-asserted") throw new Error("capture failed");
+            return new Promise(() => {});
+          }
+        },
+        {
+          name: "healthy-android",
+          onExecutionStarted() { seen.push("started"); },
+          onAction(action) { seen.push(`action:${action.status}`); },
+          observeOperation(obs) { seen.push(`observe:${obs.stage}`); }
+        }
+      ]
+    })
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(seen, ["started", "observe:state-asserted", "observe:transition-ready", "action:attempted", "action:completed"]);
+  // After timing out on transition-ready, broken-android is disabled so onAction is skipped.
+  assert.equal(result.observerErrors?.length, 3);
+  assert.ok(result.observerErrors!.some((error) => /broken-android \(observeOperation:state-asserted\): capture failed/.test(error.message)));
+  assert.ok(result.observerErrors!.some((error) => /broken-android \(observeOperation:transition-ready\) exceeded its 30ms timeout/.test(error.message)));
+});
+
+test("Appium observation sessions are read-only, revoked on deferred resume, and stop execution on in-flight timeout", async () => {
+  let releaseIdle!: () => void;
+  const idleGate = new Promise<void>((resolve) => { releaseIdle = resolve; });
+  let lateError: unknown;
+  let invocations = 0;
+  const session = new Session();
+  const secondState = { ...state, id: "state-2", sequence: 1 };
+  const cleanResult = await runJourney({
+    plan: { id: "appium-revocation", operations: [state, secondState] },
+    profiles: [{ id: "touch" }],
+    observerTimeoutMs: 30,
+    executor: appiumExecutor({
+      ...options(session),
+      executionObservers: [
+        {
+          name: "mutating-observer",
+          async observeOperation(obs) {
+            if ("session" in obs) await obs.session.setValue("target", "injected");
+          }
+        },
+        {
+          name: "deferred-idle",
+          async observeOperation(obs) {
+            invocations++;
+            if (!("session" in obs)) return;
+            await idleGate;
+            try { await obs.session.source(); }
+            catch (error) { lateError = error; }
+          }
+        }
+      ]
+    })
+  });
+  releaseIdle();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(cleanResult.ok, true, JSON.stringify(cleanResult.errors));
+  assert.equal(invocations, 1, "timed-out observer must be disabled for state-2");
+  assert.equal(session.calls.some((call) => call.startsWith("type:")), false, "read-only facade must block mutating session.setValue");
+  assert.equal(session.calls.includes("source"), false, "revoked observer must not call session.source");
+  assert.ok(lateError instanceof Error && lateError.name === "ObservationRevokedError");
+  assert.ok(cleanResult.observerErrors!.some((error) => /cannot invoke mutating Appium method setValue/.test(error.message)));
+
+  // Active in-flight screenshot command during timeout taints the shared Appium session.
+  let releaseScreenshot!: () => void;
+  const screenshotGate = new Promise<string>((resolve) => { releaseScreenshot = () => resolve(""); });
+  class SlowScreenshotSession extends Session {
+    override screenshot() { return screenshotGate; }
+  }
+  const slowSession = new SlowScreenshotSession();
+  const tainted = await runJourney({
+    plan: { id: "appium-tainted", operations: [state, secondState] },
+    profiles: [{ id: "touch" }],
+    observerTimeoutMs: 30,
+    executor: appiumExecutor({
+      ...options(slowSession),
+      executionObservers: [{
+        name: "stuck-native-screenshot",
+        async observeOperation(obs) {
+          if ("session" in obs) await obs.session.screenshot();
+        }
+      }]
+    })
+  });
+  releaseScreenshot();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(tainted.ok, false);
+  assert.equal(tainted.errors[0]!.name, "ObserverSessionIntegrityError");
+  assert.equal(tainted.evidence.executions[0]!.operations.length, 1, "state-2 must not run on a tainted Appium session");
+});
+
+for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
+  test(`Appium observer ${completion} with a pending command stops session use and retains diagnostics`, async () => {
+    const controller = new AbortController();
+    let release!: () => void;
+    const pending = new Promise<string>((resolve) => { release = () => resolve(""); });
+    class PendingSession extends Session { override screenshot() { return pending; } }
+    const session = new PendingSession();
+    try {
+      const result = await runJourney({
+        plan: { id: "pending-native-command", operations: [state, { ...state, id: "later", sequence: 1 }] },
+        profiles: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
+        executor: appiumExecutor({ ...options(session), executionObservers: [{
+          name: "unfinished",
+          async observeOperation(obs) {
+            if (!("session" in obs)) return;
+            const command = obs.session.screenshot();
+            void command.catch(() => {});
+            if (completion === "throw") throw new Error("processing failed");
+            if (completion === "cancel") controller.abort(new Error("observer cancelled"));
+            if (completion === "cancel" || completion === "timeout") await command;
+          }
+        }] })
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.evidence.executions[0].operations.length, 1);
+      assert.ok(result.errors.some((error) => error.name === "ObserverSessionIntegrityError"));
+      if (completion === "throw") assert.match(JSON.stringify(result), /processing failed/);
+      if (completion === "cancel") assert.match(JSON.stringify(result), /observer cancelled/);
+      assert.ok(session.calls.includes("close"));
+    } finally { release(); }
+  });
+}

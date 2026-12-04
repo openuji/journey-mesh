@@ -15,17 +15,20 @@ export async function captureStateSourceScreenshot(
     return Object.freeze({ kind: "not-requested" });
   }
 
+  observation.signal?.throwIfAborted();
   try {
     const data = await observation.page.screenshot({
       fullPage: options.sourceScreenshots.fullPage ?? true,
       timeout: options.sourceScreenshots.timeoutMs
     });
+    observation.signal?.throwIfAborted();
     const artifact = await options.artifacts.write({
       name: `${safeFileSegment(journeyItem.auditId)}.source.playwright-screenshot.png`, data, contentType: "image/png",
       scope: { runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id, operationId: observation.operation.id }
     });
     return Object.freeze({ kind: "captured", href: artifact.href });
   } catch (error) {
+    if (observation.signal?.aborted) throw error;
     return immutableSnapshot({ kind: "failed", error: errorToJourneyRunError(error) });
   }
 }

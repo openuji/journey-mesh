@@ -1,14 +1,14 @@
-import { toPlaywrightObservationLocator, type PlaywrightExecutionObserver, type PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
+import { toPlaywrightObservationLocator, type PlaywrightObservationLocator, type PlaywrightExecutionObserver, type PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
 import type { JourneyInputAction, JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore } from "@openuji/journey-plugin";
 import type { RunResult } from "@openuji/journey-runner";
-import { deriveUXOutput, immutableSnapshot, unmetExpectation, uxGeometryFormat, validateUXConfiguration, type UXConfiguration, type UXGeometry, type UXObservation, type UXProbe } from "./index.js";
+import { deriveUXOutput, immutableSnapshot, unmetExpectation, uxGeometryFormat, validateUXConfiguration, type UXCaptureFailure, type UXConfiguration, type UXGeometry, type UXObservation, type UXProbe } from "./index.js";
 
 /** Bounded stabilization for probes with expectations: re-read until two consecutive readings agree. */
 const stabilization = Object.freeze({ reads: 10, intervalMs: 100 });
 
 type Page = Extract<PlaywrightOperationObservation, { page: unknown }>["page"];
-type Locator = Awaited<ReturnType<typeof toPlaywrightObservationLocator>>;
+type Locator = PlaywrightObservationLocator;
 
 /**
  * One read of the target, the viewport and the page scroll. Every call is read-only: no scrolling,
@@ -51,6 +51,7 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
   const config = immutableSnapshot(options);
   let facts: readonly UXObservation[] = Object.freeze([]);
   let actions: readonly JourneyInputAction[] = Object.freeze([]);
+  const captureErrors: UXCaptureFailure[] = [];
 
   async function record(observation: Extract<PlaywrightOperationObservation, { stage: "state-asserted" }>, probe: UXProbe, base: Omit<UXObservation, "files">): Promise<readonly string[]> {
     if (!artifacts || (!probe.expect?.length && !probe.screenshot)) return [];
@@ -73,19 +74,37 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
     onAction(action) { actions = Object.freeze([...actions, immutableSnapshot(action)]); },
     async observeOperation(observation) {
       if (observation.stage !== "state-asserted") return;
+      const signal = observation.signal;
+      signal?.throwIfAborted();
       for (const probe of config.probes.filter((item) => item.at === observation.operation.id)) {
-        const target = config.operations.find((op) => op.id === probe.target)!;
-        if (target.kind === "control-flow") throw new Error(`Probe target is not observable: ${probe.target}`);
-        const locator = await toPlaywrightObservationLocator(observation.page, target.kind === "state" ? target.target.bindings : target.activation.bindings);
-        const { visible, ...geometry } = await observeGeometry(observation.page, locator, !!probe.expect?.length);
-        const base = {
-          runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id,
-          operationId: observation.operation.id, probeId: probe.id, targetOperationId: target.id, visible, inViewport: visible && contained(geometry), geometry
-        };
-        const files = await record(observation, probe, base);
-        facts = Object.freeze([...facts, immutableSnapshot({ ...base, ...(files.length ? { files } : {}) })]);
+        signal?.throwIfAborted();
+        try {
+          const target = config.operations.find((op) => op.id === probe.target)!;
+          if (target.kind === "control-flow") throw new Error(`Probe target is not observable: ${probe.target}`);
+          const locator = await toPlaywrightObservationLocator(observation.page, target.kind === "state" ? target.target.bindings : target.activation.bindings);
+          signal?.throwIfAborted();
+          const { visible, ...geometry } = await observeGeometry(observation.page, locator, !!probe.expect?.length);
+          signal?.throwIfAborted();
+          const base = {
+            runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id,
+            operationId: observation.operation.id, probeId: probe.id, targetOperationId: target.id, visible, inViewport: visible && contained(geometry), geometry
+          };
+          const files = await record(observation, probe, base);
+          signal?.throwIfAborted();
+          facts = Object.freeze([...facts, immutableSnapshot({ ...base, ...(files.length ? { files } : {}) })]);
+        } catch (error) {
+          if (signal?.aborted) throw error;
+          captureErrors.push(Object.freeze({
+            runId: observation.execution.runId,
+            executionId: observation.execution.executionId,
+            profileId: observation.execution.profile.id,
+            operationId: observation.operation.id,
+            probeId: probe.id,
+            message: error instanceof Error ? error.message : String(error)
+          }));
+        }
       }
     },
-    output(result) { return deriveUXOutput({ ...config, result, actions, observations: facts }); }
+    output(result) { return deriveUXOutput({ ...config, result, actions, observations: facts, captureErrors }); }
   };
 }

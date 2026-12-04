@@ -1,34 +1,71 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
-import type { JourneyExecutionDescriptor } from "@openuji/journey-runner";
+import {
+  dispatchObservers,
+  type InvocationGuard,
+  type JourneyExecutionDescriptor,
+  type ObserverDispatchPolicy
+} from "@openuji/journey-runner";
 
 import type {
   PlaywrightExecutionObserver,
   PlaywrightOperationObservation
 } from "./contracts.js";
 
+import { observationCapabilities } from "./capabilities.js";
+import type { Page, Locator } from "playwright";
+
+/** Delivers one execution's Playwright observations under the run's observer policy. */
 export class PlaywrightObserverDispatcher {
   constructor(
     private readonly observers: readonly PlaywrightExecutionObserver[],
-    private readonly execution: JourneyExecutionDescriptor
+    private readonly execution: JourneyExecutionDescriptor,
+    private readonly policy: ObserverDispatchPolicy = {}
   ) {}
 
   async executionStarted(): Promise<void> {
-    for (const observer of this.observers) {
-      if (!observer.onExecutionStarted) continue;
-
-      await observer.onExecutionStarted({ execution: this.execution });
-    }
+    await dispatchObservers(
+      this.observers,
+      (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+      { ...this.policy, hook: "onExecutionStarted" }
+    );
   }
 
   async action(action: JourneyInputAction): Promise<void> {
-    for (const observer of this.observers) await observer.onAction?.(Object.freeze({ ...action }));
+    const frozen = Object.freeze({ ...action });
+    await dispatchObservers(
+      this.observers,
+      (observer) => observer.onAction?.(frozen),
+      {
+        ...this.policy,
+        hook: "onAction",
+        // Keep failed-action delivery decoupled from cancellation so it cannot mask the primary action failure.
+        ...(action.status === "failed" ? { signal: undefined } : {})
+      }
+    );
   }
 
-  async observe(observation: PlaywrightOperationObservation): Promise<void> {
-    for (const observer of this.observers) {
-      if (!observer.observeOperation) continue;
-
-      await observer.observeOperation(observation);
-    }
+  async observe(observation: NativeObservation): Promise<void> {
+    await dispatchObservers(
+      this.observers,
+      (observer, guard) => observer.observeOperation?.(scopedObservation(observation, guard)),
+      { ...this.policy, hook: `observeOperation:${observation.stage}` }
+    );
   }
+}
+
+type NativeObservation = PlaywrightOperationObservation extends infer O
+  ? O extends { page: unknown } ? Omit<O, "page" | "locator"> & { page: Page; locator: Locator } : O : never;
+
+function scopedObservation(
+  observation: NativeObservation,
+  guard: InvocationGuard
+): PlaywrightOperationObservation {
+  if ("page" in observation) {
+    return Object.freeze({
+      ...observation,
+      ...observationCapabilities(observation.page, observation.locator, guard),
+      signal: guard.signal
+    });
+  }
+  return Object.freeze({ ...observation, signal: guard.signal });
 }

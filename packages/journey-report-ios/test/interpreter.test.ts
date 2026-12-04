@@ -78,6 +78,7 @@ test("a recorded iOS native journal becomes an evidence report and native node m
       }
     ],
     result: {
+      resourceDisposition: { kind: "released" },
       ok: true,
       runId: "run",
       plan: { id: "plan" },

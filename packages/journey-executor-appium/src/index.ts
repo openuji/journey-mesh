@@ -2,6 +2,7 @@ import { appiumExecutorName } from "./name.js";
 import type { JourneyInputAction } from "@openuji/journey-core";
 import { type AndroidJourneyClient } from "@openuji/journey-platform-android";
 import {
+  dispatchObservers,
   executionDescriptor,
   type JourneyExecutor,
   type JourneyExecutorSession,
@@ -23,6 +24,7 @@ import {
   appiumSupportsModality,
   touchInputModalityId
 } from "./queries.js";
+import { guardedAndroidSession } from "./guarded-session.js";
 import { createWebdriverIoSession } from "./session.js";
 import {
   initialAppiumLifecycleState,
@@ -122,9 +124,11 @@ class AppiumExecution implements JourneyExecutorSession {
     try {
       await this.options.prepare?.(this.input.context.signal);
       this.input.context.signal?.throwIfAborted();
-      for (const observer of this.options.executionObservers ?? []) {
-        await observer.onExecutionStarted?.({ execution: this.execution });
-      }
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+        { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
+      );
       this.input.context.signal?.throwIfAborted();
       this.state = reduceAppiumLifecycle(this.state, { type: "started" });
     } catch (error) {
@@ -173,7 +177,17 @@ class AppiumExecution implements JourneyExecutorSession {
       modalityId: decision.modality.id, command, unit: "adapter-command", status: "attempted"
     });
     const notify = async (event: JourneyInputAction) => {
-      for (const observer of this.options.executionObservers ?? []) await observer.onAction?.(Object.freeze(event));
+      const frozen = Object.freeze(event);
+      await dispatchObservers(
+        this.options.executionObservers ?? [],
+        (observer) => observer.onAction?.(frozen),
+        {
+          ...this.input.context.observerDispatch,
+          hook: "onAction",
+          // Keep failed-action delivery decoupled from cancellation so it cannot mask the primary action failure.
+          ...(event.status === "failed" ? { signal: undefined } : {})
+        }
+      );
     };
     // Resolve text before announcing an actual command attempt.
     const text = command === "type" ? this.options.client.resolveTransitionValue(operation) : undefined;
@@ -287,10 +301,15 @@ class AppiumExecution implements JourneyExecutorSession {
   }
 
   private async observe(observation: AppiumOperationObservation): Promise<void> {
-    for (const observer of this.options.executionObservers ?? []) {
-      this.input.context.signal?.throwIfAborted();
-      await observer.observeOperation?.(observation);
-    }
+    await dispatchObservers(
+      this.options.executionObservers ?? [],
+      (observer, guard) => observer.observeOperation?.(
+        "session" in observation
+          ? Object.freeze({ ...observation, session: guardedAndroidSession(observation.session, guard), signal: guard.signal })
+          : Object.freeze({ ...observation, signal: guard.signal })
+      ),
+      { ...this.input.context.observerDispatch, hook: `observeOperation:${observation.stage}` }
+    );
   }
 
   private requireStarted(): void {

@@ -34,6 +34,7 @@ function savedTest(side: string, id: string, index: number, failAt?: number): Te
     ],
     views: { setup: { format: "journey-map", document: setupMap }, nc34: { format: "journey-map", document: journeyMap } },
     result: {
+      resourceDisposition: { kind: "released" },
       ok: failAt === undefined, runId: `${side}-${id}`, plan: { id: "plan" }, errors: [],
       assessments: profiles.map((profile) => ({ kind: "applicable", profile: { id: profile } })),
       executions: profiles.map((profile) => ({ executionId: profile, profileId: profile, outcome: failAt === undefined ? { kind: "passed" } : outcome(failAt) })),

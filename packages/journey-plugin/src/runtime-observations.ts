@@ -5,7 +5,9 @@ export type RuntimeObservation<T> = Readonly<{ topic: string; source: string; ti
 export type ObservationPublisher = {
   /**
    * Await bounded delivery before the producer proceeds, including resource disposal. The host stamps
-   * the source and caps every subscriber's deadline; with no subscribers, publishing does nothing.
+   * the source and caps every subscriber's deadline. Concurrent events share a busy subscriber's
+   * active delivery; failed subscribers are disabled. Delivery is excluded from functional time.
+   * With no subscribers, publishing does nothing.
    */
   publish<T>(topic: Contract<T>, value: T): Promise<void>;
 };
@@ -26,5 +28,10 @@ export const serviceLifecycle = contract<ServiceLifecycleObservation>("@openuji/
 /** Capture infrastructure evidence and report progress, independently of journey assessment and policy observers. */
 export type RuntimeObserver = {
   start(source: RuntimeObservationSource): Promise<void> | void;
+  /**
+   * Release what `start()` acquired. The host may call it while `start()` is still pending (after a start
+   * failure or timeout) and again once a late `start()` settles; calls never overlap, because each one
+   * begins only after the previous one has settled.
+   */
   close(): Promise<void> | void;
 };

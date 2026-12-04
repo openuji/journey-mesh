@@ -69,6 +69,7 @@ test("a browser allocated after cancellation is transactionally closed", async (
     })
   });
   assert.equal(result.ok, false);
+  assert.equal(result.resourceDisposition.kind, "unknown");
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);
@@ -191,4 +192,218 @@ test("keyboard and pointer transitions without a selected materialization are re
     assert.match(result.errors[0]!.message, new RegExp(`performs ${id} only through a declared TransitionMaterialization`));
     assert.deepEqual(actions, []);
   }
+});
+
+test("crashing or hanging Playwright observers never abort execution or suppress later observers", async () => {
+  const observed: string[] = [];
+  const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+  const page = { getByRole() { return locator; }, async goto() {}, async close() {} };
+  const browser = { async newContext() { return { async newPage() { return page; }, async close() {} }; } };
+  const second = { ...operation, id: "state-2", sequence: 1 };
+  const result = await runJourney({
+    plan: { id: "observer-isolation", operations: [operation, second] },
+    profiles: [{ id: "isolated" }],
+    observerTimeoutMs: 30,
+    executor: playwrightExecutor({
+      client,
+      browser: browser as never,
+      executionObservers: [
+        {
+          name: "broken-observer",
+          onExecutionStarted() { throw new Error("start hook crash"); },
+          observeOperation(obs) {
+            if (obs.operation.id === operation.id) throw new Error("screenshot failed");
+            return new Promise(() => {});
+          }
+        },
+        {
+          name: "healthy-observer",
+          onExecutionStarted() { observed.push("started"); },
+          observeOperation(obs) { observed.push(obs.operation.id); }
+        }
+      ]
+    })
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(observed, ["started", operation.id, second.id]);
+  assert.equal(result.observerErrors?.length, 3);
+  assert.match(result.observerErrors![0]!.message, /broken-observer \(onExecutionStarted\): start hook crash/);
+  assert.match(result.observerErrors![1]!.message, /broken-observer \(observeOperation:state-asserted\): screenshot failed/);
+  assert.match(result.observerErrors![2]!.message, /broken-observer \(observeOperation:state-asserted\) exceeded its 30ms timeout/);
+});
+
+test("deferred Playwright observer resume after timeout is revoked and circuit-broken; in-flight command taints session", async () => {
+  const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+  let livePageReads = 0;
+  let releaseIdle!: () => void;
+  const idleGate = new Promise<void>((resolve) => { releaseIdle = resolve; });
+  let lateError: unknown;
+  let observerInvocations = 0;
+  const second = { ...operation, id: "state-2", sequence: 1 };
+
+  const cleanPage = {
+    getByRole() { return locator; },
+    async goto() {},
+    async close() {},
+    async evaluate() { livePageReads++; return "ok"; }
+  };
+  const cleanBrowser = { async newContext() { return { async newPage() { return cleanPage; }, async close() {} }; } };
+
+  const cleanResult = await runJourney({
+    plan: { id: "deferred-revocation", operations: [operation, second] },
+    profiles: [{ id: "clean" }],
+    observerTimeoutMs: 30,
+    executor: playwrightExecutor({
+      client,
+      browser: cleanBrowser as never,
+      executionObservers: [{
+        name: "deferred-idle",
+        async observeOperation(obs) {
+          observerInvocations++;
+          if (obs.stage !== "state-asserted") return;
+          await idleGate;
+          try { await obs.page.evaluate(() => true); }
+          catch (error) { lateError = error; }
+        }
+      }]
+    })
+  });
+  releaseIdle();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(cleanResult.ok, true, JSON.stringify(cleanResult.errors));
+  assert.equal(observerInvocations, 1, "timed-out observer must be disabled for state-2");
+  assert.equal(livePageReads, 0, "revoked observer must not reach the live page");
+  assert.ok(lateError instanceof Error && lateError.name === "ObservationRevokedError");
+
+  // Now test an active in-flight page command when timeout fires: session is tainted and state-2 must not run.
+  let state2Runs = 0;
+  let releaseInFlight!: () => void;
+  const inFlightGate = new Promise<Buffer>((resolve) => { releaseInFlight = () => resolve(Buffer.from("png")); });
+  const taintedPage = {
+    getByRole() { return locator; },
+    async goto() {},
+    async close() {},
+    screenshot() { return inFlightGate; }
+  };
+  const taintedBrowser = { async newContext() { return { async newPage() { return taintedPage; }, async close() {} }; } };
+  const taintedResult = await runJourney({
+    plan: { id: "tainted-session", operations: [operation, second] },
+    profiles: [{ id: "tainted" }],
+    observerTimeoutMs: 30,
+    executor: playwrightExecutor({
+      client,
+      browser: taintedBrowser as never,
+      executionObservers: [
+        {
+          name: "stuck-screenshot",
+          async observeOperation(obs) {
+            if (obs.stage === "state-asserted") await obs.page.screenshot();
+          }
+        },
+        {
+          name: "watcher",
+          observeOperation(obs) { if (obs.operation.id === second.id) state2Runs++; }
+        }
+      ]
+    })
+  });
+  releaseInFlight();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(taintedResult.ok, false);
+  assert.equal(state2Runs, 0, "state-2 must not run on a session tainted by an active in-flight observer command");
+  assert.equal(taintedResult.errors[0]!.name, "ObserverSessionIntegrityError");
+  assert.match(taintedResult.observerErrors![0]!.message, /stuck-screenshot.*exceeded its 30ms timeout/);
+});
+
+for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
+  test(`Playwright observer ${completion} with a pending command stops session use and retains diagnostics`, async () => {
+    const controller = new AbortController();
+    let release!: () => void;
+    const screenshot = new Promise<Buffer>((resolve) => { release = () => resolve(Buffer.from("png")); });
+    let closed = 0;
+    const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+    const page = { getByRole() { return locator; }, async goto() {}, async close() {}, screenshot() { return screenshot; } };
+    const browser = { async newContext() { return { async newPage() { return page; }, async close() { closed++; } }; } };
+    try {
+      const result = await runJourney({
+        plan: { id: "pending-command", operations: [operation, { ...operation, id: "later", sequence: 1 }] },
+        profiles: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
+        executor: playwrightExecutor({ client, browser: browser as never, executionObservers: [{
+          name: "unfinished",
+          async observeOperation(obs) {
+            if (obs.stage !== "state-asserted") return;
+            const pending = obs.page.screenshot();
+            void pending.catch(() => {});
+            if (completion === "throw") throw new Error("processing failed");
+            if (completion === "cancel") controller.abort(new Error("observer cancelled"));
+            if (completion === "timeout" || completion === "cancel") await pending;
+          }
+        }] })
+      });
+      assert.equal(result.ok, false);
+      assert.equal(result.evidence.executions[0].operations.length, 1);
+      assert.ok(result.errors.some((error) => error.name === "ObserverSessionIntegrityError"));
+      if (completion === "throw") assert.match(JSON.stringify(result), /processing failed/);
+      if (completion === "cancel") assert.match(JSON.stringify(result), /observer cancelled/);
+      assert.equal(closed, 1);
+    } finally { release(); }
+  });
+}
+
+test("Playwright observation exposes only read capabilities and revokes synchronous and asynchronous child locators", async () => {
+  let reads = 0;
+  const locator = {
+    async count() { reads++; return 1; }, first() { return this; }, last() { return this; }, nth() { return this; },
+    async waitFor() {}, async all() { return [this]; }, locator() { return this; }, getByRole() { return this; },
+    page() { throw new Error("native locator page escaped"); }, click() { throw new Error("native click escaped"); }
+  };
+  const page = {
+    getByRole() { return locator; }, locator() { return locator; }, async goto() {}, async close() {},
+    context() { throw new Error("native context escaped"); },
+    get keyboard() { throw new Error("native keyboard escaped"); }, get mouse() { throw new Error("native mouse escaped"); }
+  };
+  const retained: import("../src/observation.js").PlaywrightObservationLocator[] = [];
+  const result = await runJourney({ plan, profiles: [{ id: "default" }], executor: playwrightExecutor({
+    client, browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
+    executionObservers: [{ name: "reader", async observeOperation(obs) {
+      if (!("page" in obs)) return;
+      for (const name of ["context", "keyboard", "mouse", "goto", "close", "evaluateHandle"]) assert.equal(name in obs.page, false);
+      for (const name of ["page", "click", "fill", "elementHandle"]) assert.equal(name in obs.locator, false);
+      retained.push(obs.page.locator("main"), obs.locator.first(), obs.locator.nth(0), ...await obs.locator.all());
+      assert.ok(Object.isFrozen(obs.page) && Object.isFrozen(obs.locator));
+    } }]
+  }) });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  const before = reads;
+  for (const handle of retained) assert.throws(() => handle.count(), { name: "ObservationRevokedError" });
+  assert.equal(reads, before, "retained handles must not touch the live automation session");
+});
+
+test("trusted Playwright audit owns temporary instrumentation through timeout and restoration", async () => {
+  const { withTrustedPlaywrightAudit } = await import("../src/observation.js");
+  let release!: () => void;
+  let restored!: () => void;
+  const gate = new Promise<void>((done) => { release = done; });
+  const cleanup = new Promise<void>((done) => { restored = done; });
+  let instrumented = false;
+  const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
+  const page = { getByRole() { return locator; }, async goto() {}, async close() {} };
+  const result = await runJourney({ plan: { ...plan, operations: [operation, { ...operation, id: "later", sequence: 1 }] },
+    observerTimeoutMs: 20, profiles: [{ id: "default" }], executor: playwrightExecutor({ client,
+      browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
+      executionObservers: [{ name: "trusted-audit", async observeOperation(obs) {
+        if (!("page" in obs)) return;
+        await withTrustedPlaywrightAudit(obs.page, obs.locator, async (nativePage) => {
+          assert.equal(nativePage, page);
+          instrumented = true;
+          try { await gate; }
+          finally { instrumented = false; restored(); }
+        });
+      } }]
+    }) });
+  assert.equal(result.evidence.executions[0].operations.length, 1);
+  assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.equal(instrumented, true);
+  release(); await cleanup;
+  assert.equal(instrumented, false);
 });

@@ -426,3 +426,39 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   assert.match(result.errors[0]!.message, /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap yet/);
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
 });
+
+test("crashing or hanging iOS observers never abort execution or suppress later observers", async () => {
+  const seen: string[] = [];
+  const session = new Session();
+  const result = await runJourney({
+    plan: { id: "ios-observer-isolation", operations: [state, transition] },
+    profiles: [{ id: "touch", selectInputModality: () => ({ profileId: "touch", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    observerTimeoutMs: 30,
+    executor: appiumIosExecutor({
+      ...options(session),
+      executionObservers: [
+        {
+          name: "broken-ios",
+          onExecutionStarted() { throw new Error("ios start failed"); },
+          onAction() { throw new Error("ios action failed"); },
+          observeOperation(obs) {
+            if (obs.stage === "state-asserted") throw new Error("ios capture failed");
+            return new Promise(() => {});
+          }
+        },
+        {
+          name: "healthy-ios",
+          onExecutionStarted() { seen.push("started"); },
+          onAction(action) { seen.push(`action:${action.status}`); },
+          observeOperation(obs) { seen.push(`observe:${obs.stage}`); }
+        }
+      ]
+    })
+  });
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(seen, ["started", "observe:state-asserted", "observe:transition-ready", "action:attempted", "action:completed"]);
+  // After timing out on transition-ready, broken-ios is disabled so onAction is skipped.
+  assert.equal(result.observerErrors?.length, 3);
+  assert.ok(result.observerErrors!.some((error) => /broken-ios \(observeOperation:state-asserted\): ios capture failed/.test(error.message)));
+  assert.ok(result.observerErrors!.some((error) => /broken-ios \(observeOperation:transition-ready\) exceeded its 30ms timeout/.test(error.message)));
+});

@@ -15,6 +15,7 @@ const config = (expect?: UXConfiguration["probes"][number]["expect"]): UXConfigu
   probes: [{ id: "dialog", label: "Tour dialog", at: "orphaned-step", target: "orphaned-step", ...(expect ? { expect } : {}) }]
 });
 const result = (reached = operations): RunResult => ({
+  resourceDisposition: { kind: "released" },
   ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", profileId: "pointer", outcome: { kind: "passed" } }],
   evidence: { executions: [{ executionId: "pointer-01", profileId: "pointer", operations: reached.map((op) => ({ operationId: op.id, operationKind: op.kind, outcome: { kind: "passed" as const } })) }] }
 });
@@ -60,4 +61,37 @@ test("scrolled requires a vertically scrolled page", () => {
 
 test("unknown expectations are rejected before execution", () => {
   assert.throws(() => validateUXConfiguration(config(["centered" as never])), /unknown expectation centered/);
+});
+
+test("UX probe capture failures are isolated from execution and reported as UXCaptureError without duplicate missing-probe errors", async () => {
+  const { uxObserver } = await import("../src/playwright.js");
+  const probeState: JourneyPlanOperation = {
+    id: "orphaned-step", sequence: 0, kind: "state", actorId: "learner", touchpointId: "campus",
+    entry: { id: "entry", stateId: "orphaned-step" }, segment: "tour",
+    state: { id: "orphaned-step" }, surface: { id: "surface" },
+    target: {
+      expectedMatchCount: 1,
+      bindings: [{ id: "b", surfaceId: "surface", eventId: "e", requiredInputModalityProfiles: [], locators: [{ id: "l", role: "dialog", accessibleName: "Tour", features: [], contexts: [] }] }],
+      observation: { stateId: "orphaned-step", surfaceId: "surface", expectedMatchCount: 1, bindings: [] }
+    }
+  };
+  const observer = uxObserver({
+    id: "tour",
+    operations: [probeState],
+    counters: [],
+    checkpoints: [],
+    probes: [{ id: "dialog", label: "Tour dialog", at: "orphaned-step", target: "orphaned-step", expect: ["visible"] }]
+  });
+  await observer.observeOperation!({
+    stage: "state-asserted",
+    execution: { runId: "run", executionId: "pointer-01", profile: { id: "pointer" }, plan: { id: "plan", operations: [probeState] } },
+    operation: probeState,
+    expectedMatchCount: 1,
+    locator: {} as never,
+    page: { getByRole() { throw new Error("page closed during probe"); } } as never
+  });
+  const output = observer.output(result([probeState]));
+  assert.equal(output.errors.length, 1);
+  assert.equal(output.errors[0]!.name, "UXCaptureError");
+  assert.match(output.errors[0]!.message, /Probe dialog in execution pointer-01: page closed during probe/);
 });

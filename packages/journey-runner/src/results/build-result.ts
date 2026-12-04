@@ -5,6 +5,7 @@ import type {
   ExecutionResult,
   JourneyExecutionEvidence,
   JourneyProfileAssessment,
+  ResourceDisposition,
   RunResult
 } from "./contracts.js";
 import { executionPassed } from "./outcomes.js";
@@ -12,13 +13,15 @@ import { executionPassed } from "./outcomes.js";
 /** Derive diagnostics and pass/fail once from immutable assessment and execution values. */
 export function buildResult(input: {
   runErrors: readonly JourneyRunError[];
+  observerErrors?: readonly JourneyRunError[];
   assessments: readonly JourneyProfileAssessment[];
   evidenceExecutions: readonly JourneyExecutionEvidence[];
   executions: readonly ExecutionResult[];
   plan: JourneyPlan;
   runId: string;
+  resourceDisposition: ResourceDisposition;
 }): RunResult {
-  const { runErrors, assessments, evidenceExecutions, executions, plan, runId } = input;
+  const { runErrors, observerErrors = [], assessments, evidenceExecutions, executions, plan, runId } = input;
   const noApplicableProfiles = assessments.length > 0 &&
     assessments.every((assessment) => assessment.kind === "not-applicable");
   const errors = Object.freeze([
@@ -30,15 +33,18 @@ export function buildResult(input: {
       message: "No applicable profile executions"
     }] : [])
   ].map((error) => Object.freeze({ ...error })));
+  const frozenObserverErrors = Object.freeze(observerErrors.map((error) => Object.freeze({ ...error })));
 
   return Object.freeze({
+    resourceDisposition: input.resourceDisposition,
     ok: errors.length === 0 && executions.length > 0 && executions.every(executionPassed),
     runId,
     plan: planSnapshot(plan),
     assessments: Object.freeze([...assessments]),
     executions: Object.freeze([...executions]),
     evidence: Object.freeze({ executions: Object.freeze([...evidenceExecutions]) }),
-    errors
+    errors,
+    observerErrors: frozenObserverErrors
   });
 }
 

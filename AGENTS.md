@@ -55,12 +55,12 @@ print. The contract is the `--help` text, the exit codes, the first line of an
 error, and the stdout lines the help documents (for example `PASS <id>` and
 `Run record: <path>`).
 
-| CLI | Declaration | Contract |
-| --- | --- | --- |
-| `journey-mesh` | [`packages/journey-cli/src/index.ts`](packages/journey-cli/src/index.ts) | [`contract/journey-mesh.help.txt`](packages/journey-cli/contract/journey-mesh.help.txt) |
+| CLI                       | Declaration                                                                                                  | Contract                                                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `journey-mesh`            | [`packages/journey-cli/src/index.ts`](packages/journey-cli/src/index.ts)                                     | [`contract/journey-mesh.help.txt`](packages/journey-cli/contract/journey-mesh.help.txt)                                   |
 | `journey-executor-appium` | [`packages/journey-executor-appium/src/runtime/cli.ts`](packages/journey-executor-appium/src/runtime/cli.ts) | [`contract/journey-executor-appium.help.txt`](packages/journey-executor-appium/contract/journey-executor-appium.help.txt) |
-| `journey-service-android` | [`packages/journey-service-android/src/cli.ts`](packages/journey-service-android/src/cli.ts) | [`contract/journey-service-android.help.txt`](packages/journey-service-android/contract/journey-service-android.help.txt) |
-| report renderer scripts | [`apps/report-renderer/cli/args.ts`](apps/report-renderer/cli/args.ts) | [`contract/report-renderer.help.txt`](apps/report-renderer/contract/report-renderer.help.txt) |
+| `journey-service-android` | [`packages/journey-service-android/src/cli.ts`](packages/journey-service-android/src/cli.ts)                 | [`contract/journey-service-android.help.txt`](packages/journey-service-android/contract/journey-service-android.help.txt) |
+| report renderer scripts   | [`apps/report-renderer/cli/args.ts`](apps/report-renderer/cli/args.ts)                                       | [`contract/report-renderer.help.txt`](apps/report-renderer/contract/report-renderer.help.txt)                             |
 
 Each CLI declares its commands once as a `CliDefinition` from
 `@openuji/journey-plugin/cli`. Parsing, defaults, usage lines, help and argument

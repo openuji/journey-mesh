@@ -1,4 +1,4 @@
-import type { PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
+import { withTrustedPlaywrightAudit, type PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
 import { errorToJourneyRunError } from "@openuji/journey-runner";
 
 import { createAxeJourneyItem } from "../journey/journey-item.js";
@@ -50,17 +50,20 @@ export async function collectAxeEvidence(
     tags: options.tags ? [...options.tags] : undefined,
     evidenceTimeoutMs: options.evidenceTimeoutMs
   };
+  observation.signal?.throwIfAborted();
   const journeyItem = createAxeJourneyItem(identity.profileId, identity.executionId, target.operation);
   const screenshot = await captureStateSourceScreenshot(options, observation, journeyItem);
+  observation.signal?.throwIfAborted();
   const audit = target.expectedMatchCount === 1
-    ? await collectAudit(() => auditRunner({
+    ? await collectAudit(() => withTrustedPlaywrightAudit(page, locator, (page, resolvedLocator) => auditRunner({
       ...auditOptions,
       page,
-      resolvedLocator: locator,
+      resolvedLocator,
       auditId: journeyItem.auditId,
       metadata: journeyItem.metadata
-    }))
+    })), observation.signal)
     : { kind: "not-requested" as const };
+  observation.signal?.throwIfAborted();
   return immutableSnapshot({
     ...target,
     screenshot,
@@ -73,10 +76,12 @@ function operationPhaseId(operation: PlaywrightOperationObservation["operation"]
   return typeof value === "string" ? value : undefined;
 }
 
-async function collectAudit(scan: () => ReturnType<AxeAuditRunner>): Promise<AxeAuditEvidence> {
+async function collectAudit(scan: () => ReturnType<AxeAuditRunner>, signal?: AbortSignal): Promise<AxeAuditEvidence> {
   try {
+    signal?.throwIfAborted();
     return immutableSnapshot({ kind: "completed", report: await scan() });
   } catch (error) {
+    if (signal?.aborted) throw error;
     return immutableSnapshot({ kind: "failed", error: errorToJourneyRunError(error) });
   }
 }

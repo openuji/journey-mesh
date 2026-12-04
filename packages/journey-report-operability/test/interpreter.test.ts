@@ -42,6 +42,7 @@ const action = (executionId: string, operationId: string, id: string, status: Jo
 });
 
 const result = {
+  resourceDisposition: { kind: "released" },
   runId: "run", plan: { id: "plan" }, ok: false, assessments: [], errors: [],
   executions: [{ executionId: "keyboard-only", profileId: "keyboard-only" }, { executionId: "default", profileId: "default" }],
   evidence: { executions: [
@@ -119,6 +120,7 @@ test("executor-scoped operationIds omit transitions of other executors and prese
   }]);
   const mixedPlan = { id: "plan", operations: [...(plan as { operations: JourneyPlanOperation[] }).operations, refresh] } as never;
   const mixedResult = {
+    resourceDisposition: { kind: "released" },
     runId: "run",
     executions: [{ executionId: "touch-01", profileId: "default-web-touch-ios" }],
     evidence: {

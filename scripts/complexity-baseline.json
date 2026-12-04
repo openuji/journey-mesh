@@ -53,12 +53,9 @@
   "packages/journey-host/src/config/schema.ts#parseSuiteConfig": {
     "complexity": 15
   },
-  "packages/journey-host/src/execute.ts#collectObserverOutputs": {
-    "complexity": 15
-  },
   "packages/journey-host/src/execute.ts#runSuiteInWorkspace": {
-    "complexity": 21,
-    "reason": "Cohesive suite lifecycle orchestration; scheduled for decomposition in the resource-ownership refactoring."
+    "complexity": 18,
+    "reason": "Owns service acquisition, runtime assembly and reverse release in one scoped suite lifecycle; test scheduling and evidence draining are delegated."
   },
   "packages/journey-host/src/suite.ts#prepareSuite": {
     "complexity": 13
@@ -84,9 +81,6 @@
   "packages/journey-observer-android-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
     "complexity": 20
   },
-  "packages/journey-observer-axe/src/observer/axe-observer.ts#output": {
-    "complexity": 14
-  },
   "packages/journey-observer-ios-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
     "complexity": 15
   },
@@ -94,7 +88,7 @@
     "complexity": 15
   },
   "packages/journey-observer-ux/src/index.ts#deriveUXOutput": {
-    "complexity": 29
+    "complexity": 25
   },
   "packages/journey-plugin/src/cli.ts#parseCommand": {
     "complexity": 23

@@ -45,7 +45,11 @@ export type AppiumDeviceConfig = Readonly<{
   capabilities?: Readonly<Record<string, unknown>>;
 }>;
 
-export type AppiumOperationObservation = Readonly<{ execution: JourneyExecutionDescriptor }> & (
+export type AppiumOperationObservation = Readonly<{
+  execution: JourneyExecutionDescriptor;
+  /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+  signal?: AbortSignal;
+}> & (
   | Readonly<{
       stage: "state-asserted" | "transition-ready";
       operation: StatePlanOperation | TransitionPlanOperation;

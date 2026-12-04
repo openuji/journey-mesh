@@ -35,10 +35,10 @@ export function androidAccessibilityObserver(options: AndroidAccessibilityObserv
     get evidence() { return facts; },
     onExecutionStarted({ execution }) { append(immutableSnapshot({ kind: "execution-started", execution })); },
     async observeOperation(observation) {
+      observation.signal?.throwIfAborted();
       const collected = await collectAndroidEvidence(observation, configuredOptions, facts.length);
+      observation.signal?.throwIfAborted();
       append({ kind: "operation-observed", evidence: collected });
-      const failures = [collected.hierarchy, collected.metrics, collected.screenshot].flatMap((capture) => capture?.kind === "failed" ? [capture.error] : []);
-      if (failures.length) throw new Error(`Android evidence collection failed: ${failures.map((error) => error.message).join("; ")}`);
     },
     output(result) {
       const evidence = facts.filter((fact) => fact.kind === "execution-started" ? fact.execution.runId === result.runId : fact.evidence.runId === result.runId);
@@ -51,7 +51,11 @@ export function androidAccessibilityObserver(options: AndroidAccessibilityObserv
       });
       const findings = androidAccessibilityFindings(evidence, result.runId);
       const recorded = { reportId: configuredOptions.reportId, createdAt: (configuredOptions.now ?? (() => new Date().toISOString()))(), strict: configuredOptions.strict ?? false, journal: evidence };
-      return immutableSnapshot({ id: configuredOptions.reportId, kind: androidAccessibilityKind, measurements, evidence: recorded, errors: configuredOptions.strict && findings.length ? [{ name: "AndroidStrictError", message: `Android hierarchy checks recorded ${findings.length} potential finding(s).` }] : [] });
+      const errors = [
+        ...androidCaptureErrors(evidence),
+        ...(configuredOptions.strict && findings.length ? [{ name: "AndroidStrictError", message: `Android hierarchy checks recorded ${findings.length} potential finding(s).` }] : [])
+      ];
+      return immutableSnapshot({ id: configuredOptions.reportId, kind: androidAccessibilityKind, measurements, evidence: recorded, errors });
     }
   };
 }
@@ -68,22 +72,29 @@ async function collectAndroidEvidence(observation: AppiumOperationObservation, o
     });
   }
   if (observation.stage === "transition-completed" || observation.stage === "control-flow-recorded") return immutableSnapshot({ ...target, checks: [] });
+  const signal = observation.signal;
+  signal?.throwIfAborted();
   const targets = Object.freeze(observation.targets.map((element) => element.elementId));
   const expectedMatchCount = observation.expectedMatchCount;
   const prefix = `android-${identityHash(JSON.stringify([target.runId, target.executionId, target.operation.id]))}-${index}`;
   const hierarchy = await capture(async () => {
     const xml = redactAndroidHierarchy(await observation.session.source());
+    signal?.throwIfAborted();
     const nodes = parseAndroidHierarchy(xml);
     const { href } = await options.writeArtifact({ name: `${prefix}.hierarchy.xml`, data: xml, contentType: "application/xml", scope: { runId: target.runId, executionId: target.executionId, profileId: target.profileId, operationId: target.operation.id } });
     return { nodes, artifact: { href } };
-  });
-  const metrics = await capture(() => observation.session.deviceMetrics());
+  }, signal);
+  signal?.throwIfAborted();
+  const metrics = await capture(() => observation.session.deviceMetrics(), signal);
+  signal?.throwIfAborted();
   const screenshot = options.screenshots ? await capture(async () => {
     const data = Buffer.from(await observation.session.screenshot(), "base64");
+    signal?.throwIfAborted();
     if (!data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error("Native screenshot is not a PNG image");
     const { href } = await options.writeArtifact({ name: `${prefix}.png`, data, contentType: "image/png", scope: { runId: target.runId, executionId: target.executionId, profileId: target.profileId, operationId: target.operation.id } });
     return { href };
-  }) : { kind: "not-requested" as const };
+  }, signal) : { kind: "not-requested" as const };
+  signal?.throwIfAborted();
   const checks = hierarchy.kind === "captured" ? checkAndroidHierarchy(hierarchy.value.nodes, metrics.kind === "captured" ? metrics.value : {}) : [];
   return immutableSnapshot({ ...target, expectedMatchCount, targets, hierarchy, metrics, screenshot, checks });
 }
@@ -93,9 +104,28 @@ function operationPhaseId(operation: AppiumOperationObservation["operation"]): s
   return typeof value === "string" ? value : undefined;
 }
 
-async function capture<T>(read: () => Promise<T>): Promise<AndroidCapture<T>> {
-  try { return { kind: "captured", value: await read() }; }
-  catch (error) { return { kind: "failed", error: errorToJourneyRunError(error) }; }
+function androidCaptureErrors(evidence: readonly AndroidAccessibilityEvidence[]): { name: string; message: string }[] {
+  const errors: { name: string; message: string }[] = [];
+  for (const fact of evidence) {
+    if (fact.kind !== "operation-observed") continue;
+    const { operation, hierarchy, metrics, screenshot } = fact.evidence;
+    for (const [kind, item] of [["hierarchy", hierarchy], ["metrics", metrics], ["screenshot", screenshot]] as const) {
+      if (item?.kind === "failed") {
+        errors.push({ name: "AndroidCaptureError", message: `Android ${kind} capture failed for ${operation.id}: ${item.error.message}` });
+      }
+    }
+  }
+  return errors;
+}
+
+async function capture<T>(read: () => Promise<T>, signal?: AbortSignal): Promise<AndroidCapture<T>> {
+  try {
+    signal?.throwIfAborted();
+    return { kind: "captured", value: await read() };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return { kind: "failed", error: errorToJourneyRunError(error) };
+  }
 }
 function identityHash(value: string): string {
   return [...value].reduce((hash, char) => BigInt.asUintN(64, (hash ^ BigInt(char.codePointAt(0)!)) * 1099511628211n), 14695981039346656037n).toString(16);

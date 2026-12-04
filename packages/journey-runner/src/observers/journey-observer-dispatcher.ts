@@ -1,71 +1,51 @@
-import {
-  errorToJourneyRunError,
-  type JourneyRunError
-} from "../errors.js";
 import type { ExecutionResult, RunResult } from "../results/contracts.js";
 import type {
   JourneyExecutionDescriptor,
   JourneyObserver,
   JourneyObserverRunStartedInput
 } from "./contracts.js";
+import { dispatchObservers, type ObserverDispatchPolicy } from "./dispatch.js";
 
 export class JourneyObserverDispatcher {
-  constructor(private readonly journeyObservers: readonly JourneyObserver[]) {}
+  /** Run-boundary and completion hooks are delivered after cancellation too, so they never take its signal. */
+  private readonly uncancellable: ObserverDispatchPolicy;
 
-  async runStarted(
-    input: JourneyObserverRunStartedInput
-  ): Promise<JourneyRunError | undefined> {
-    for (const observer of this.journeyObservers) {
-      if (!observer.onRunStarted) continue;
-
-      try {
-        await observer.onRunStarted(input);
-      } catch (error) {
-        return errorToJourneyRunError(error);
-      }
-    }
-
-    return undefined;
+  constructor(
+    private readonly journeyObservers: readonly JourneyObserver[],
+    private readonly policy: ObserverDispatchPolicy = {}
+  ) {
+    this.uncancellable = Object.freeze({ ...policy, signal: undefined });
   }
 
-  async executionStarted(
-    execution: JourneyExecutionDescriptor
-  ): Promise<void> {
-    for (const observer of this.journeyObservers) {
-      if (!observer.onExecutionStarted) continue;
-
-      await observer.onExecutionStarted({ execution });
-    }
+  async runStarted(input: JourneyObserverRunStartedInput): Promise<void> {
+    await dispatchObservers(
+      this.journeyObservers,
+      (observer) => observer.onRunStarted?.(input),
+      { ...this.uncancellable, hook: "onRunStarted" }
+    );
   }
 
-  async executionCompleted(
-    execution: JourneyExecutionDescriptor,
-    result: ExecutionResult
-  ): Promise<JourneyRunError | undefined> {
-    for (const observer of this.journeyObservers) {
-      if (!observer.onExecutionCompleted) continue;
-
-      try {
-        await observer.onExecutionCompleted({ execution, result });
-      } catch (error) {
-        return errorToJourneyRunError(error);
-      }
-    }
-
-    return undefined;
+  async executionStarted(execution: JourneyExecutionDescriptor): Promise<void> {
+    await dispatchObservers(
+      this.journeyObservers,
+      (observer) => observer.onExecutionStarted?.({ execution }),
+      { ...this.policy, hook: "onExecutionStarted" }
+    );
   }
 
-  async runCompleted(result: RunResult): Promise<JourneyRunError | undefined> {
-    for (const observer of this.journeyObservers) {
-      if (!observer.onRunCompleted) continue;
+  async executionCompleted(execution: JourneyExecutionDescriptor, result: ExecutionResult): Promise<void> {
+    await dispatchObservers(
+      this.journeyObservers,
+      (observer) => observer.onExecutionCompleted?.({ execution, result }),
+      { ...this.uncancellable, hook: "onExecutionCompleted" }
+    );
+  }
 
-      try {
-        await observer.onRunCompleted({ result });
-      } catch (error) {
-        return errorToJourneyRunError(error);
-      }
-    }
-
-    return undefined;
+  async runCompleted(result: RunResult): Promise<void> {
+    await dispatchObservers(
+      this.journeyObservers,
+      (observer) => observer.onRunCompleted?.({ result }),
+      { ...this.uncancellable, hook: "onRunCompleted" }
+    );
   }
 }

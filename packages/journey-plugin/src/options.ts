@@ -1,4 +1,7 @@
 /** Option helpers for `parse()`: they validate raw YAML values and return typed settings. */
+import { maxTimeoutMs } from "@openuji/journey-runner";
+
+export { maxTimeoutMs };
 export function optionsObject(value: unknown, label = "options"): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be an object`);
   return value as Record<string, unknown>;
@@ -21,7 +24,6 @@ export function booleanOption(value: unknown, fallback = false): boolean {
   if (value === "false" || value === "0") return false;
   throw new Error("Expected a boolean option");
 }
-export const maxTimeoutMs = 2_147_483_647;
 export function positiveNumber(value: unknown, fallback: number): number {
   if (value === undefined) return fallback;
   const number = typeof value === "string" && value.trim() ? Number(value) : value;

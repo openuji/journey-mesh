@@ -59,6 +59,7 @@ function recordedTest(): TestRecord {
     materializationId: touchMaterialization.id, stepId: "urn:step:touch:1", gesture: "swipe-down", unit: "adapter-command", status: "completed" });
   const failure = { name: "Error", message: "Materialization step urn:step:2 (MoveStep operability:nextItem via ArrowRight); last value: focus did not move" };
   const result = {
+    resourceDisposition: { kind: "released" as const },
     ok: false, runId: "run", plan: { id: "plan" }, errors: [failure], assessments: [{ kind: "applicable" as const, profile: { id: "keyboard-only" } }],
     executions: [{ executionId: "keyboard-only", profileId: "keyboard-only", outcome: { kind: "failed" as const, error: failure } }],
     evidence: { executions: [{ executionId: "keyboard-only", profileId: "keyboard-only", operations: [
