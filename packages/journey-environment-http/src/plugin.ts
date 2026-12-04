@@ -10,7 +10,7 @@ const strings = (raw: unknown) => Object.fromEntries(Object.entries(optionsObjec
 export const journeyMeshPlugin = defineEnvironmentPlugin({
   kind: "environment",
   parse(options, context): HttpOptions {
-    knownOptions(options, ["clients", "setup", "effects", "timeoutMs", "cleanupTimeoutMs"]);
+    knownOptions(options, ["clients", "setup", "effects", "timeoutMs"]);
     const clients = Object.fromEntries(Object.entries(optionsObject(options.clients, "clients")).map(([name, raw]) => {
       const item = optionsObject(raw, `client ${name}`); knownOptions(item, ["baseURL", "headers", "auth"]);
       const baseURL = requiredString(item.baseURL, "baseURL"); const url = new URL(baseURL);
@@ -59,7 +59,7 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     const declared = new Set(declaredEffectIds(context.operations));
     for (const id of Object.keys(effects)) if (!declared.has(id)) throw new Error(`Unknown HTTP effect ${id}`);
     return { clients, setup: parseSteps(options.setup ?? []), effects,
-      timeoutMs: positiveNumber(options.timeoutMs, 30_000), cleanupTimeoutMs: positiveNumber(options.cleanupTimeoutMs, 30_000) };
+      timeoutMs: positiveNumber(options.timeoutMs, 30_000) };
   },
   create(settings, context) { return httpEnvironment(settings, context.artifacts); }
 });

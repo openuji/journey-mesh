@@ -137,7 +137,8 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   registered before acquisition starts and runs once, in reverse, each step in
   its own `cleanupTimeoutMs` window; environment teardown runs last. Cancellation
   abandons setup, startup and operations without terminating them. A disposal
-  failure or timeout, abandoned work, or unconfirmed observer session work
+  failure or timeout, abandoned work, unconfirmed observer session work, or a
+  fixture request that was sent but never bound the captures its cleanup needs
   makes resource disposition unknown, which quarantines subsequent profiles and
   tests across the suite; a resource that arrives late is still disposed, but
   late settlement never clears quarantine.
@@ -154,7 +155,9 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   stops waiting for a start; a start that settles later is still released, and
   one that outlives its window fails the run. `services up` releases only after
   a failed start. A service compensates its own partial acquisition, and
-  automatic release frees only what was acquired, never borrowed resources.
+  automatic release frees only what was acquired, never borrowed resources: an
+  ownership record is created exclusively, never replaced, and a release that
+  finds another acquisition's record fails instead of skipping.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed

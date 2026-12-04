@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ObservationPublisher } from "@openuji/journey-plugin";
@@ -70,6 +70,37 @@ test("an explicit release leaves a project alone once it no longer holds only th
   await assert.rejects(releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, execute: replaced }), /no longer belongs to this acquisition/);
   await releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, execute });
   await assert.rejects(readFile(stack.ownershipFile, "utf8"), { code: "ENOENT" });
+});
+
+test("of two acquisitions of one project that both find it empty, exactly one owns and starts it", async () => {
+  const { stack, calls, execute, observations } = await fixture();
+  let checked = 0;
+  let bothChecked!: () => void;
+  const checks = new Promise<void>((done) => { bothChecked = done; });
+  // Both acquisitions pass the empty-project checks before either claims ownership.
+  const racing: ComposeExecutor = async (command, args, context) => {
+    if (!args.includes("volume")) return execute(command, args, context);
+    if (++checked === 2) bothChecked();
+    await checks;
+    return "";
+  };
+  const start = () => startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute: racing });
+  const outcomes = await Promise.allSettled([start(), start()]);
+  assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
+  assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message,
+    /^Compose project moodle-stack is already owned by another acquisition/);
+  assert.equal(calls.filter((call) => call.includes("up")).length, 1);
+  assert.ok(!calls.some((call) => call.includes("down")));
+});
+
+test("a release whose ownership record now names another acquisition fails and removes nothing", async () => {
+  const { stack, calls, execute, observations } = await fixture();
+  const lease = await startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute });
+  const replaced = { ...JSON.parse(await readFile(stack.ownershipFile, "utf8")), token: "another-acquisition" };
+  await writeFile(stack.ownershipFile, JSON.stringify(replaced));
+  await assert.rejects(lease.release(), /moodle-stack is now owned by another acquisition; this acquisition's release cannot be confirmed/);
+  assert.ok(!calls.some((call) => call.includes("down")));
+  assert.deepEqual(JSON.parse(await readFile(stack.ownershipFile, "utf8")), replaced);
 });
 
 test("startup output is published once per state a layer or container reaches, before the allocation", async () => {

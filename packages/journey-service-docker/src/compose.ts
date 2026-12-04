@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { contract, startedService, type ObservationPublisher, type StartedService } from "@openuji/journey-plugin";
-import { lineReader, readJsonRecord, removeOwnership, runOwnedProcess, writeJsonRecord } from "@openuji/journey-plugin/node";
+import { createJsonRecord, lineReader, readJsonRecord, removeOwnership, runOwnedProcess, writeJsonRecord } from "@openuji/journey-plugin/node";
 import { composeLifecycle, composeProgress, type ComposeResource } from "./observations.js";
 
 /** Runs a command and returns its stdout; stderr is retained in the error on failure. `onOutput` sees both as they arrive. */
@@ -82,7 +82,7 @@ type ComposeOwnership = Readonly<{ token: string; project: string; composeFiles:
 
 export type ComposeReleaseOptions = Readonly<{
   envFileVariable: string;
-  /** Release only the acquisition with this token; another acquisition's record is left alone. */
+  /** Release only the acquisition with this token; another acquisition's record is left alone, and the release fails because it cannot be confirmed. */
   expectedToken?: string;
   execute?: ComposeExecutor;
   /** Runs after ownership is verified and before anything is removed, e.g. the `before-release` publication. */
@@ -92,7 +92,10 @@ export type ComposeReleaseOptions = Readonly<{
 /** Release the stack an ownership record describes: verify its containers, then `down --volumes`, then drop the record. */
 export async function releaseComposeStack(path: string, { envFileVariable, expectedToken, execute = executeComposeCommand, beforeRelease }: ComposeReleaseOptions): Promise<void> {
   const owned = await readJsonRecord<ComposeOwnership>(path);
-  if (!owned || expectedToken && owned.token !== expectedToken) return;
+  if (!owned) return;
+  if (expectedToken && owned.token !== expectedToken) {
+    throw new Error(`Compose project ${owned.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
+  }
   const env = { ...process.env, [envFileVariable]: owned.envFile };
   const args = composeCommand(owned);
   if (owned.containers?.length) {
@@ -138,6 +141,14 @@ export const composeProgressState = (line: string) => line
 
 const reason = (error: unknown) => error instanceof Error ? error.message : String(error);
 
+/** Only one acquisition may own a project: the ownership record is created exclusively, never replaced. */
+async function claimOwnership(stack: ComposeStackOptions, owned: ComposeOwnership): Promise<void> {
+  await createJsonRecord(stack.ownershipFile, owned).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(`Compose project ${stack.project} is already owned by another acquisition; release it with journey-mesh services down`, { cause: error });
+  });
+}
+
 /**
  * Start one acquisition of a Compose stack. A failure after `up` publishes `before-release` and
  * releases what this acquisition started before rethrowing; a failure before `up` leaves nothing behind.
@@ -162,7 +173,7 @@ export async function startComposeStack(
   if (await run("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${stack.project}`, "--quiet"])) throw new Error(`Compose project ${stack.project} already has volumes; select a fresh managed project`);
   const token = randomUUID();
   const owned: ComposeOwnership = { token, project: stack.project, composeFiles: stack.composeFiles, envFile, directory: stack.directory };
-  await writeJsonRecord(stack.ownershipFile, owned);
+  await claimOwnership(stack, owned);
   const resource: ComposeResource = { id: token, project: stack.project, composeFiles: stack.composeFiles,
     envFile, directory: stack.directory, environment: { [stack.envFileVariable]: envFile }, services: stack.services };
   const release = () => releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, expectedToken: token, execute,

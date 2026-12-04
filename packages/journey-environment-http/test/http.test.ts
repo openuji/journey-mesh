@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { JourneyExecutionContext } from "@openuji/journey-runner";
+import { withResourceScope, type JourneyExecutionContext } from "@openuji/journey-runner";
 import { httpEnvironment, pointer, type HttpOptions, type RequestStep } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
-import { unusedResources } from "./unused-resources.js";
 
 const context = (id: string): JourneyExecutionContext => ({ runId: "run", executionId: id, profile: { id }, plan: { id: "plan", operations: [] } });
 test("HTTP fixtures capture native values, encode paths, assert subsets, isolate profiles and clean up", async () => {
@@ -20,7 +19,7 @@ test("HTTP fixtures capture native values, encode paths, assert subsets, isolate
   await new Promise<void>((accept) => server.listen(0, "127.0.0.1", accept));
   try {
     const options: HttpOptions = {
-      clients: { api: { baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` } }, timeoutMs: 1000, cleanupTimeoutMs: 1000,
+      clients: { api: { baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` } }, timeoutMs: 1000,
       setup: [{ id: "create", client: "api", method: "POST", path: "/objects", status: [200], capture: { id: "/id", token: "/token" },
         cleanup: [{ id: "delete", client: "api", method: "DELETE", path: "/objects/{{token}}", status: [204] }] }],
       effects: { check: [{ id: "check", client: "api", method: "GET", path: "/objects", status: [200], assertions: [
@@ -32,15 +31,18 @@ test("HTTP fixtures capture native values, encode paths, assert subsets, isolate
       reports.push(String(item.data)); return { name: item.name, href: item.name, contentType: item.contentType };
     } });
     for (const id of ["first", "second"]) {
-      const execution = context(id); await env.setup!(execution, unusedResources);
-      await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
-      await env.teardown!({ context: execution, executionFailed: false });
+      const execution = context(id);
+      const settlement = await withResourceScope({}, async (resources) => {
+        await env.setup!(execution, resources);
+        await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
+      });
+      assert.deepEqual(settlement.disposition, { kind: "released" });
     }
     assert.deepEqual(events, ["POST /objects", "GET /objects", "DELETE /objects/a%2Fb%3F", "POST /objects", "GET /objects", "DELETE /objects/a%2Fb%3F"]);
     assert.ok(reports.every((report) => !report.includes("do-not-publish") && !report.includes("a/b?")));
   } finally { await new Promise<void>((accept, reject) => server.close((error) => error ? reject(error) : accept())); }
 });
-test("partial setup registers cleanup before assertions fail and cleanup ignores execution cancellation", async () => {
+test("a fixture whose assertions fail after capture is still cleaned up, also after execution cancellation", async () => {
   const requests: string[] = [];
   const original = globalThis.fetch;
   globalThis.fetch = async (_url, init) => { requests.push(init?.method ?? "GET"); return new Response(JSON.stringify({ id: 4 }), { status: 200 }); };
@@ -48,11 +50,14 @@ test("partial setup registers cleanup before assertions fail and cleanup ignores
     const abort = new AbortController();
     const create: RequestStep = { id: "create", client: "api", method: "POST", path: "/", status: [200], capture: { id: "/id" },
       assertions: [{ pointer: "/id", equals: 5 }], cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/{{id}}", status: [200] }] };
-    const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100, cleanupTimeoutMs: 100 });
+    const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 });
     const execution = { ...context("failed"), signal: abort.signal };
-    await assert.rejects(async () => env.setup!(execution, unusedResources), /setup step create failed/); abort.abort();
-    await env.teardown!({ context: execution, executionFailed: true });
+    const settlement = await withResourceScope({ cleanupTimeoutMs: 1_000 }, async (resources) => {
+      await assert.rejects(async () => env.setup!(execution, resources), /setup step create failed/);
+      abort.abort();
+    });
     assert.deepEqual(requests, ["POST", "DELETE"]);
+    assert.deepEqual(settlement.disposition, { kind: "released" });
   } finally { globalThis.fetch = original; }
 });
 test("configuration rejects write polling and malformed pointers without issuing requests", () => {
@@ -66,15 +71,69 @@ test("configuration rejects write polling and malformed pointers without issuing
   }, parseContext), /Effect verification must be read-only/);
 });
 
+for (const [name, response] of [
+  ["a body that cannot be decoded", () => new Response("{not json", { status: 201 })],
+  ["a status other than the expected one", () => Response.json({ id: 4 }, { status: 200 })]
+] as const) {
+  test(`a fixture request answered with ${name} leaves its disposal unconfirmed and sends no cleanup`, async () => {
+    const methods: string[] = [];
+    const create: RequestStep = { id: "create", client: "api", method: "POST", path: "/", status: [201], capture: { id: "/id" },
+      cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/{{id}}", status: [204] }] };
+    const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
+      async (_url, init) => { methods.push(init?.method ?? "GET"); return response(); });
+    const settlement = await withResourceScope({}, async (resources) => {
+      await assert.rejects(async () => env.setup!(context("unconfirmed"), resources), /setup step create failed/);
+    });
+    assert.deepEqual(methods, ["POST"]);
+    assert.deepEqual(settlement.disposition, { kind: "unknown", errors: [{
+      name: "UnconfirmedFixtureError", message: "HTTP fixture create may exist, but its cleanup has no captures to address it"
+    }] });
+  });
+}
+
+test("a fixture that fails before its request is sent owns nothing", async () => {
+  const create: RequestStep = { id: "create", client: "api", method: "POST", path: "/{{missing}}", status: [201],
+    cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/", status: [204] }] };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
+    async () => { throw new Error("must not send"); });
+  const settlement = await withResourceScope({}, async (resources) => {
+    await assert.rejects(async () => env.setup!(context("unsent"), resources), /setup step create failed/);
+  });
+  assert.deepEqual(settlement.disposition, { kind: "released" });
+});
+
+test("a failing cleanup step is reported once its fixture's other cleanup steps ran", async () => {
+  const methods: string[] = [];
+  const create: RequestStep = { id: "create", client: "api", method: "POST", path: "/", status: [200], capture: { id: "/id" },
+    cleanup: [
+      { id: "trash", client: "api", method: "POST", path: "/trash/{{id}}", status: [200] },
+      { id: "purge", client: "api", method: "DELETE", path: "/trash/{{id}}", status: [204] }
+    ] };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
+    async (url, init) => {
+      methods.push(`${init?.method} ${new URL(String(url)).pathname}`);
+      return new URL(String(url)).pathname === "/" ? Response.json({ id: 7 }) : new Response(null, { status: 500 });
+    });
+  const settlement = await withResourceScope({}, async (resources) => { await env.setup!(context("failed-cleanup"), resources); });
+  assert.deepEqual(methods, ["POST /", "POST /trash/7", "DELETE /trash/7"]);
+  assert.deepEqual(settlement.cleanupErrors.map((error) => error.message), [
+    "HTTP fixture create cleanup failed: HTTP cleanup step trash failed (status 500); HTTP cleanup step purge failed (status 500)"
+  ]);
+  assert.equal(settlement.disposition.kind, "unknown");
+});
+
 test("effect recipes are detached so callers cannot turn verification into hidden actions", async () => {
   const check: RequestStep = { id: "check", client: "api", method: "GET", path: "/", status: [204] };
   const methods: string[] = [];
   const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [],
-    effects: { check: [check] }, timeoutMs: 100, cleanupTimeoutMs: 100 }, undefined,
+    effects: { check: [check] }, timeoutMs: 100 }, undefined,
     async (_url, init) => { methods.push(init?.method ?? "GET"); return new Response(null, { status: 204 }); });
   Object.assign(check, { method: "DELETE" });
-  const execution = context("detached"); await env.setup!(execution, unusedResources);
-  await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
+  const execution = context("detached");
+  await withResourceScope({}, async (resources) => {
+    await env.setup!(execution, resources);
+    await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
+  });
   assert.deepEqual(methods, ["GET"]);
 });
 
@@ -90,7 +149,7 @@ test("fixture cleanup retains its captures across later fixtures and effects and
   }));
   const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup,
     effects: { changed: [{ id: "check", client: "api", method: "GET", path: "/state", status: [200], capture: { id: "/id" } }] },
-    timeoutMs: 100, cleanupTimeoutMs: 100 }, undefined, async (url, init) => {
+    timeoutMs: 100 }, undefined, async (url, init) => {
     const path = new URL(String(url)).pathname;
     calls.push(`${init?.method} ${path}`);
     if (path === "/objects") return Response.json({ id: ++nextId });
@@ -99,15 +158,16 @@ test("fixture cleanup retains its captures across later fixtures and effects and
     return new Response(null, { status: 204 });
   });
   const execution = context("cleanup-scopes");
-  await env.setup!(execution, unusedResources);
-  await env.verifyEffect!({ context: execution, effect: { id: "changed" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
-  await env.teardown!({ context: execution, executionFailed: false });
+  await withResourceScope({}, async (resources) => {
+    await env.setup!(execution, resources);
+    await env.verifyEffect!({ context: execution, effect: { id: "changed" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
+  });
   assert.deepEqual(calls, ["POST /objects", "POST /objects", "GET /state", "POST /trash/2", "DELETE /trash/20", "POST /trash/1", "DELETE /trash/10"]);
 });
 
 test("empty effect checks fail preflight through both the plugin and direct API", () => {
   const options: HttpOptions = { clients: { api: { baseURL: "http://example.test" } }, setup: [],
-    effects: { changed: [] }, timeoutMs: 100, cleanupTimeoutMs: 100 };
+    effects: { changed: [] }, timeoutMs: 100 };
   const parseContext = { operations: [{ kind: "transition", effects: [{ id: "changed" }] }] } as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
   assert.throws(() => journeyMeshPlugin.parse(options, parseContext), /changed.*at least one/);
   assert.throws(() => httpEnvironment(options), /changed.*at least one/);
@@ -119,4 +179,9 @@ test("parse rejects modeled effects without checks and checks for effects the pl
   assert.throws(() => journeyMeshPlugin.parse(options, contextFor("changed", "deleted")), /No verifier for modeled effect deleted/);
   assert.throws(() => journeyMeshPlugin.parse(options, contextFor()), /Unknown HTTP effect changed/);
   assert.doesNotThrow(() => journeyMeshPlugin.parse(options, contextFor("changed")));
+});
+
+test("the environment no longer takes a cleanup timeout of its own; the run's cleanup window bounds fixture cleanup", () => {
+  const parseContext = { operations: [] } as unknown as Parameters<typeof journeyMeshPlugin.parse>[1];
+  assert.throws(() => journeyMeshPlugin.parse({ clients: { api: { baseURL: "http://example.test" } }, cleanupTimeoutMs: 100 }, parseContext), /cleanupTimeoutMs/);
 });

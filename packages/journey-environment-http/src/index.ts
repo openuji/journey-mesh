@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { JourneyArtifactStore } from "@openuji/journey-plugin";
-import type { JourneyEnvironment } from "@openuji/journey-runner";
+import type { JourneyEnvironment, ResourceOwner } from "@openuji/journey-runner";
 
 export type Assertion = Readonly<{ pointer: string; equals?: unknown; length?: number; includes?: unknown; excludes?: unknown }>;
 export type RequestStep = Readonly<{
@@ -12,7 +12,7 @@ export type RequestStep = Readonly<{
 export type HttpOptions = Readonly<{
   clients: Readonly<Record<string, { baseURL: string; headers?: Readonly<Record<string, string>>; auth?: { username: string; password: string } }>>;
   setup: readonly RequestStep[]; effects: Readonly<Record<string, readonly RequestStep[]>>;
-  timeoutMs: number; cleanupTimeoutMs: number;
+  timeoutMs: number;
 }>;
 
 export function validateEffectChecks(effects: HttpOptions["effects"]): void {
@@ -40,85 +40,111 @@ function subset(value: unknown, expected: unknown): boolean {
   return isDeepStrictEqual(value, expected);
 }
 
+type Scope = Map<string, unknown>;
+type Client = HttpOptions["clients"][string];
+/** What a setup request with cleanup reports while it runs, so its cleanup knows what it can address. */
+type FixtureProgress = Readonly<{ sending(): void; captured(scope: ReadonlyMap<string, unknown>): void }>;
+
+function value(name: string, scope: ReadonlyMap<string, unknown>): unknown {
+  if (!scope.has(name)) throw new Error(`Unknown HTTP capture ${name}`);
+  return scope.get(name);
+}
+function expand(item: unknown, scope: ReadonlyMap<string, unknown>, urlPart = false): unknown {
+  if (typeof item === "string") {
+    const whole = /^\{\{([\w.-]+)\}\}$/.exec(item);
+    if (whole && !urlPart) return value(whole[1]!, scope);
+    return item.replace(/\{\{([\w.-]+)\}\}/g, (_match, name: string) => {
+      const entry = value(name, scope);
+      if (typeof entry === "object") throw new Error("URL and text captures must be scalar");
+      return urlPart ? encodeURIComponent(String(entry)) : String(entry);
+    });
+  }
+  if (Array.isArray(item)) return item.map((entry) => expand(entry, scope));
+  if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, expand(entry, scope)]));
+  return item;
+}
+
+function target(item: RequestStep, client: Client, scope: Scope): URL {
+  const path = String(expand(item.path, scope, true));
+  if (!path.startsWith("/") || path.startsWith("//")) throw new Error("HTTP path must be relative to the configured origin");
+  const url = new URL(path, client.baseURL);
+  if (url.origin !== new URL(client.baseURL).origin) throw new Error("HTTP path changed the configured origin");
+  for (const [key, entry] of Object.entries(item.query ?? {})) url.searchParams.set(key, String(expand(entry, scope)));
+  return url;
+}
+
+function requestInit(item: RequestStep, client: Client, scope: Scope, signal: AbortSignal): RequestInit {
+  const headers: Record<string, string> = { ...client.headers, ...expand(item.headers ?? {}, scope) as Record<string, string> };
+  if (client.auth) headers.Authorization = `Basic ${Buffer.from(`${client.auth.username}:${client.auth.password}`).toString("base64")}`;
+  if (item.json !== undefined) headers["Content-Type"] = "application/json";
+  return { method: item.method, headers, redirect: "manual", signal, ...(item.json === undefined ? {} : { body: JSON.stringify(expand(item.json, scope)) }) };
+}
+
+async function readBody(item: RequestStep, response: Response): Promise<unknown> {
+  if (!item.status.includes(response.status)) {
+    await response.body?.cancel();
+    throw new Error(`Expected status ${item.status.join("/")}, got ${response.status}`);
+  }
+  if (Object.keys(item.capture ?? {}).length || item.assertions?.length) return response.json();
+  await response.body?.cancel();
+  return undefined;
+}
+
+function holds(assertion: Assertion, body: unknown, scope: Scope): boolean {
+  const actual = pointer(body, assertion.pointer);
+  const expected = expand(Object.hasOwn(assertion, "equals") ? assertion.equals
+    : Object.hasOwn(assertion, "includes") ? assertion.includes : assertion.excludes, scope);
+  if (Object.hasOwn(assertion, "equals")) return isDeepStrictEqual(actual, expected);
+  if (!Array.isArray(actual)) return false;
+  if (assertion.length !== undefined) return actual.length === assertion.length;
+  const found = actual.some((entry) => subset(entry, expected));
+  return Object.hasOwn(assertion, "includes") ? found : !found;
+}
+
+/** Checks the response, binds its captures, then checks its assertions. */
+async function accept(item: RequestStep, response: Response, scope: Scope, fixture?: FixtureProgress): Promise<void> {
+  const body = await readBody(item, response);
+  // Resolve all captures before publishing any of them.
+  const captured = Object.entries(item.capture ?? {}).map(([name, path]) => [name, pointer(body, path)] as const);
+  for (const [name, entry] of captured) scope.set(name, entry);
+  fixture?.captured(scope);
+  for (const assertion of item.assertions ?? []) if (!holds(assertion, body, scope)) throw new Error(`JSON assertion failed at ${assertion.pointer}`);
+}
+
 export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifactStore, request: typeof fetch = fetch): JourneyEnvironment {
   options = structuredClone(options);
   validateEffectChecks(options.effects);
-  let captures = new Map<string, unknown>();
-  let cleanup: { steps: readonly RequestStep[]; captures: Map<string, unknown> }[] = [];
+  let captures: Scope = new Map();
   let context: Parameters<NonNullable<JourneyEnvironment["setup"]>>[0];
   let facts: object[] = [];
-  const value = (name: string, scope: ReadonlyMap<string, unknown>): unknown => {
-    if (!scope.has(name)) throw new Error(`Unknown HTTP capture ${name}`);
-    return scope.get(name);
-  };
-  function expand(item: unknown, scope: ReadonlyMap<string, unknown>, urlPart = false): unknown {
-    if (typeof item === "string") {
-      const whole = /^\{\{([\w.-]+)\}\}$/.exec(item);
-      if (whole && !urlPart) return value(whole[1]!, scope);
-      return item.replace(/\{\{([\w.-]+)\}\}/g, (_match, name: string) => {
-        const entry = value(name, scope);
-        if (typeof entry === "object") throw new Error("URL and text captures must be scalar");
-        return urlPart ? encodeURIComponent(String(entry)) : String(entry);
-      });
-    }
-    if (Array.isArray(item)) return item.map((entry) => expand(entry, scope));
-    if (item && typeof item === "object") return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, expand(entry, scope)]));
-    return item;
-  }
-  let registeredCleanup = new Set<RequestStep>();
   async function evidence() {
     if (artifacts) await artifacts.write({ name: `http/${encodeURIComponent(context.executionId)}.json`,
       contentType: "application/json", scope: { runId: context.runId, executionId: context.executionId, profileId: context.profile.id },
       data: JSON.stringify(facts, null, 2) });
   }
-  async function step(item: RequestStep, stage: string, signal?: AbortSignal, scope = captures): Promise<void> {
+  /** One attempt; `fixture` learns that a request that may create something is on its way. */
+  function send(item: RequestStep, scope: Scope, deadline: number, signal?: AbortSignal, fixture?: FixtureProgress): Promise<Response> {
     const client = options.clients[item.client]!;
+    const url = target(item, client, scope);
+    const timeout = AbortSignal.timeout(Math.max(1, Math.min(options.timeoutMs, deadline - Date.now())));
+    const init = requestInit(item, client, scope, signal ? AbortSignal.any([signal, timeout]) : timeout);
+    fixture?.sending();
+    return request(url, init);
+  }
+  async function step(item: RequestStep, stage: string, signal: AbortSignal | undefined, scope: Scope, fixture?: FixtureProgress): Promise<void> {
     const deadline = Date.now() + (item.poll?.timeoutMs ?? options.timeoutMs);
     let lastStatus: number | undefined;
     for (;;) {
       signal?.throwIfAborted();
       try {
-        const path = String(expand(item.path, scope, true));
-        if (!path.startsWith("/") || path.startsWith("//")) throw new Error("HTTP path must be relative to the configured origin");
-        const url = new URL(path, client.baseURL);
-        if (url.origin !== new URL(client.baseURL).origin) throw new Error("HTTP path changed the configured origin");
-        for (const [key, entry] of Object.entries(item.query ?? {})) url.searchParams.set(key, String(expand(entry, scope)));
-        const headers: Record<string, string> = { ...client.headers, ...expand(item.headers ?? {}, scope) as Record<string, string> };
-        if (client.auth) headers.Authorization = `Basic ${Buffer.from(`${client.auth.username}:${client.auth.password}`).toString("base64")}`;
-        if (item.json !== undefined) headers["Content-Type"] = "application/json";
-        const timeout = AbortSignal.timeout(Math.max(1, Math.min(options.timeoutMs, deadline - Date.now())));
-        const response = await request(url, { method: item.method, headers, redirect: "manual",
-          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-          ...(item.json === undefined ? {} : { body: JSON.stringify(expand(item.json, scope)) }) });
+        const response = await send(item, scope, deadline, signal, fixture);
         lastStatus = response.status;
-        if (!item.status.includes(response.status)) {
-          await response.body?.cancel();
-          throw new Error(`Expected status ${item.status.join("/")}, got ${response.status}`);
-        }
-        const needsJson = Object.keys(item.capture ?? {}).length || item.assertions?.length;
-        const body: unknown = needsJson ? await response.json() : (await response.body?.cancel(), undefined);
-        // Resolve all captures before publishing any of them.
-        const captured = Object.entries(item.capture ?? {}).map(([name, path]) => [name, pointer(body, path)] as const);
-        for (const [name, entry] of captured) scope.set(name, entry);
-        if (item.cleanup?.length && !registeredCleanup.has(item)) {
-          cleanup.push({ steps: item.cleanup, captures: new Map(scope) });
-          registeredCleanup.add(item);
-        }
-        for (const assertion of item.assertions ?? []) {
-          const actual = pointer(body, assertion.pointer);
-          const expected = expand(Object.hasOwn(assertion, "equals") ? assertion.equals
-            : Object.hasOwn(assertion, "includes") ? assertion.includes : assertion.excludes, scope);
-          const ok = Object.hasOwn(assertion, "equals") ? isDeepStrictEqual(actual, expected)
-            : assertion.length !== undefined ? Array.isArray(actual) && actual.length === assertion.length
-              : Array.isArray(actual) && (Object.hasOwn(assertion, "includes")
-                ? actual.some((entry) => subset(entry, expected)) : !actual.some((entry) => subset(entry, expected)));
-          if (!ok) throw new Error(`JSON assertion failed at ${assertion.pointer}`);
-        }
+        await accept(item, response, scope, fixture);
         facts.push({ id: item.id, stage, status: response.status, ok: true });
         await evidence(); return;
-      } catch (error) {
+      } catch {
         if (item.poll && !signal?.aborted && Date.now() < deadline) {
-          await new Promise<void>((accept) => setTimeout(accept, Math.min(item.poll!.intervalMs, Math.max(1, deadline - Date.now()))));
+          await new Promise<void>((resume) => setTimeout(resume, Math.min(item.poll!.intervalMs, Math.max(1, deadline - Date.now()))));
           continue;
         }
         facts.push({ id: item.id, stage, status: lastStatus, ok: false });
@@ -128,22 +154,35 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
       }
     }
   }
+  /** Every cleanup step runs, sharing the fixture's captures; the failures are reported together. */
+  async function cleanUp(fixture: RequestStep, scope: Scope, signal?: AbortSignal): Promise<void> {
+    const failures: Error[] = [];
+    for (const item of fixture.cleanup ?? []) await step(item, "cleanup", signal, scope).catch((error: Error) => { failures.push(error); });
+    if (failures.length) throw new AggregateError(failures, `HTTP fixture ${fixture.id} cleanup failed: ${failures.map((error) => error.message).join("; ")}`);
+  }
+  /**
+   * Owns a setup request's cleanup before the request is sent. Cleanup runs with the captures the
+   * request bound. A request that was sent but never bound them may have created something its
+   * cleanup cannot address, so its disposal stays unconfirmed.
+   */
+  function ownFixture(item: RequestStep, resources: ResourceOwner): FixtureProgress {
+    let sent = false;
+    let bound: Scope | undefined;
+    resources.defer(`HTTP fixture ${item.id} cleanup`, async (signal) => {
+      if (bound) return cleanUp(item, bound, signal);
+      if (sent) resources.unconfirmed({ name: "UnconfirmedFixtureError", message: `HTTP fixture ${item.id} may exist, but its cleanup has no captures to address it` });
+    });
+    return { sending() { sent = true; }, captured(scope) { bound = new Map(scope); } };
+  }
   return {
-    async setup(input) {
-      context = input; captures = new Map(); cleanup = []; facts = []; registeredCleanup = new Set();
-      for (const item of options.setup) await step(item, "setup", input.signal);
+    async setup(input, resources) {
+      context = input; captures = new Map(); facts = [];
+      for (const item of options.setup) await step(item, "setup", input.signal, captures, item.cleanup?.length ? ownFixture(item, resources) : undefined);
     },
     async verifyEffect({ effect, context }) {
       const checks = options.effects[effect.id];
       if (!checks) throw new Error(`No HTTP checks for effect ${effect.id}`);
-      for (const item of checks) await step(item, `effect:${effect.id}`, context.signal);
-    },
-    async teardown() {
-      const signal = AbortSignal.timeout(options.cleanupTimeoutMs);
-      const failures: unknown[] = [];
-      for (const group of [...cleanup].reverse()) for (const item of group.steps) try { await step(item, "cleanup", signal, group.captures); } catch (error) { failures.push(error); }
-      cleanup = [];
-      if (failures.length) throw new AggregateError(failures, "HTTP fixture cleanup failed");
+      for (const item of checks) await step(item, `effect:${effect.id}`, context.signal, captures);
     }
   };
 }

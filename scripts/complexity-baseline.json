@@ -2,9 +2,6 @@
   "packages/journey-cli/src/index.ts#main": {
     "complexity": 38
   },
-  "packages/journey-environment-http/src/index.ts#step": {
-    "complexity": 36
-  },
   "packages/journey-environment-http/src/plugin.ts#parseSteps.<callback:map>": {
     "complexity": 26
   },
