@@ -15,11 +15,11 @@ test("Android CI configuration check runs before workspace packages are built", 
   const path = join(directory, "mesh.yaml"), output = join(directory, "github-output");
   const component = { use: "not-loaded-during-configuration-check" };
   await writeFile(path, JSON.stringify({
-    kind: "suite", model: component, executors: { stub: component }, profiles: { default: component },
+    kind: "suite", model: component, executors: { stub: component }, policies: { default: component },
     services: { android: { ...component, options: { api: 35, avd: "journey-mesh-api35",
       image: "system-images;android-35;google_apis;x86_64", deviceProfile: "pixel_6", locale: "en-US" } } },
     tests: { task: { journeys: [{ id: "task", source: "unused.json", select: "task", executor: "stub" }],
-      profiles: [{ id: "default", journeys: { task: "default" } }] } }
+      inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const result = await exec(process.execPath, [
     "--import", fileURLToPath(new URL("./fixtures/no-workspace-builds.mjs", import.meta.url)),

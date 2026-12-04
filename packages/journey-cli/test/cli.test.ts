@@ -26,7 +26,7 @@ test("test writes the run record, then the composition root derives the report w
   assert.deepEqual(model.tests.map((test) => [test.id, test.ok, test.metricKinds]), [["sharing", true, ["fixture"]]]);
   const testModel = await json<TestModel>(join(suite.output, model.tests[0].href));
   assert.deepEqual(testModel.data.map((item) => [item.href, item.format]), [["report/data/sharing/fixture/fixture.json", "fixture/derived"]]);
-  assert.deepEqual(testModel.profiles[0].steps.map((step) => step.metrics?.kind), ["fixture", "fixture"]);
+  assert.deepEqual(testModel.inputModes[0].steps.map((step) => step.metrics?.kind), ["fixture", "fixture"]);
   // Nothing renders: the CLI writes data only.
   await assert.rejects(access(join(suite.output, "index.html")));
 });
@@ -94,10 +94,10 @@ test("CLI interruption writes the run record after closing runtimes and fixtures
 
 test("missing device configuration identifies its test and suggests explicit selection without starting fixtures", async () => {
   const suite = await suiteFixture();
-  const tests = suite.config.tests as Record<string, { journeys: object[]; profiles: object[] }>;
+  const tests = suite.config.tests as Record<string, { journeys: object[]; inputModes: object[] }>;
   tests.sharing.journeys = [{ id: "alice", source: "model.json", select: "alice", executor: "first" }];
-  tests.sharing.profiles = [{ id: "default", journeys: { alice: "basic" } }];
-  tests["device-required"] = { ...tests.sharing, journeys: [{ id: "bob", source: "model.json", select: "bob", executor: "second" }], profiles: [{ id: "device", journeys: { bob: "basic" } }] };
+  tests.sharing.inputModes = [{ id: "default", journeys: { alice: "basic" } }];
+  tests["device-required"] = { ...tests.sharing, journeys: [{ id: "bob", source: "model.json", select: "bob", executor: "second" }], inputModes: [{ id: "device", journeys: { bob: "basic" } }] };
   Object.assign(suite.config.executors.second.options, { device: "${JOURNEY_TEST_REQUIRED_DEVICE}" });
   await suite.save();
   const env = { ...process.env };

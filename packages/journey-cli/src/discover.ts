@@ -9,15 +9,15 @@ import { consoleJourneyProgress } from "@openuji/journey-runner/console";
  * `journey-mesh discover`: an authoring aid that finds the keyboard and pointer steps a model does not
  * declare yet. Web only: it runs a test with the discovery mode of its executors, and only the
  * Playwright executor has one. A test with any journey on another executor, such as Appium on Android,
- * is rejected before anything starts. Profiles accept transitions without steps, and observers are
+ * is rejected before anything starts. Policies accept transitions without steps, and observers are
  * left out. It reports each path found, and with --apply declares the paths through the suite's model
  * plugin. A test run then performs exactly what was declared.
  */
 
 export type DiscoverOptions = Readonly<{
   test?: string;
-  /** Run only this profile combination of each selected test. */
-  profile?: string;
+  /** Run only this input mode of each selected test. */
+  inputMode?: string;
   /** Where the findings and the discovery run record go; default `<outputDir>/discover`. */
   outputDir?: string;
   apply: boolean;
@@ -26,16 +26,16 @@ export type DiscoverOptions = Readonly<{
 }>;
 
 export type DiscoverySummary = Readonly<{
-  /** One per transition and modality: the path every profile found, or none when rediscovery found a field already focused. */
+  /** One per transition and modality: the path every input mode found, or none when rediscovery found a field already focused. */
   proposals: readonly DiscoveredMaterialization[];
-  /** Profiles found different paths for the same transition and modality; none is proposed. */
+  /** Input modes found different paths for the same transition and modality; none is proposed. */
   conflicts: readonly (readonly DiscoveredMaterialization[])[];
   notFound: readonly DiscoveredMaterialization[];
   declared: number;
   atTarget: number;
 }>;
 
-/** Merge what every profile found; a transition's path must not depend on the profile that took it. */
+/** Merge what every input mode found; a transition's path must not depend on the input mode that took it. */
 export function summarizeDiscoveries(records: readonly DiscoveredMaterialization[]): DiscoverySummary {
   const groups = new Map<string, DiscoveredMaterialization[]>();
   for (const record of records) {
@@ -77,7 +77,7 @@ export async function discover(path: string, options: DiscoverOptions): Promise<
   const configPath = resolve(path);
   const records: DiscoveredMaterialization[] = [];
   const prepared = await prepareSuite(configPath, {
-    test: options.test, profile: options.profile, signal: options.signal,
+    test: options.test, inputMode: options.inputMode, signal: options.signal,
     discovery: { rediscover: options.rediscover, record(finding) { records.push(finding); } }
   });
   const directory = options.outputDir ? resolve(options.outputDir) : resolve(prepared.outputDir, "discover");
@@ -102,17 +102,17 @@ export async function discover(path: string, options: DiscoverOptions): Promise<
 }
 
 function printSummary(summary: DiscoverySummary): void {
-  console.log(`\nDiscovered ${summary.proposals.length} paths; ${summary.declared} already declared, ${summary.atTarget} text fields already focused, ${summary.notFound.length} not found, ${summary.conflicts.length} differing between profiles.`);
+  console.log(`\nDiscovered ${summary.proposals.length} paths; ${summary.declared} already declared, ${summary.atTarget} text fields already focused, ${summary.notFound.length} not found, ${summary.conflicts.length} differing between input modes.`);
   for (const record of summary.proposals) {
     console.log(`  ${modalityName(record.modalityId).padEnd(10)} ${record.transitionId}: ${describeSteps(record.steps)}`);
     if (record.note) console.log(`             note: ${record.note}`);
   }
   for (const group of summary.conflicts) {
     console.log(`  DIFFERS    ${group[0].transitionId} (${modalityName(group[0].modalityId)}):`);
-    for (const record of group) console.log(`             ${record.testId} / ${record.profileId}: ${describeSteps(record.steps)} (from ${record.start ?? "?"})`);
+    for (const record of group) console.log(`             ${record.testId} / ${record.inputModeId}: ${describeSteps(record.steps)} (from ${record.start ?? "?"})`);
   }
   for (const record of summary.notFound) {
-    console.log(`  NOT FOUND  ${record.transitionId} (${modalityName(record.modalityId)}, ${record.testId} / ${record.profileId}): ${record.note}`);
+    console.log(`  NOT FOUND  ${record.transitionId} (${modalityName(record.modalityId)}, ${record.testId} / ${record.inputModeId}): ${record.note}`);
     if (record.passed?.length) console.log(`             passed: ${record.passed.join(" → ")}`);
   }
 }

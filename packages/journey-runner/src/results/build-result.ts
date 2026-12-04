@@ -4,7 +4,7 @@ import type { JourneyRunError } from "../errors.js";
 import type {
   ExecutionResult,
   JourneyExecutionEvidence,
-  JourneyProfileAssessment,
+  JourneyInputModeAssessment,
   ResourceDisposition,
   RunResult
 } from "./contracts.js";
@@ -14,7 +14,7 @@ import { executionPassed } from "./outcomes.js";
 export function buildResult(input: {
   runErrors: readonly JourneyRunError[];
   observerErrors?: readonly JourneyRunError[];
-  assessments: readonly JourneyProfileAssessment[];
+  assessments: readonly JourneyInputModeAssessment[];
   evidenceExecutions: readonly JourneyExecutionEvidence[];
   executions: readonly ExecutionResult[];
   plan: JourneyPlan;
@@ -22,15 +22,15 @@ export function buildResult(input: {
   resourceDisposition: ResourceDisposition;
 }): RunResult {
   const { runErrors, observerErrors = [], assessments, evidenceExecutions, executions, plan, runId } = input;
-  const noApplicableProfiles = assessments.length > 0 &&
+  const noApplicableInputModes = assessments.length > 0 &&
     assessments.every((assessment) => assessment.kind === "not-applicable");
   const errors = Object.freeze([
     ...runErrors,
     ...assessments.flatMap((assessment) => assessment.kind === "failed" ? [assessment.error] : []),
     ...executions.flatMap((execution) => execution.outcome.kind === "failed" ? [execution.outcome.error] : []),
-    ...(noApplicableProfiles ? [{
-      name: "NoApplicableProfileExecutionsError",
-      message: "No applicable profile executions"
+    ...(noApplicableInputModes ? [{
+      name: "NoApplicableInputModeExecutionsError",
+      message: "No applicable input mode executions"
     }] : [])
   ].map((error) => Object.freeze({ ...error })));
   const frozenObserverErrors = Object.freeze(observerErrors.map((error) => Object.freeze({ ...error })));

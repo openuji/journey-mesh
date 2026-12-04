@@ -26,18 +26,23 @@
  *
  * Code complexity (ratcheted via scripts/complexity-baseline.json):
  * 13. Functions under packages/*\/src stay within cyclomatic complexity limits; nesting depth and length are advisory warnings.
+ *
+ * Vocabulary:
+ * 14. Profile means only UJG InputModalityProfile; executions are input modes and their input selectors are policies.
  */
 import { readdir, readFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkComplexity, complexityLimits } from "./complexity.mjs";
+import { vocabularyViolations } from "./vocabulary.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const scope = "@openuji/";
 const layerOf = (name) => {
   if (name === "journey-cli") return "composition";
   if (name === "journey-reporter" || name.startsWith("journey-report-")) return "reporting";
-  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-profiles", "journey-model-ujg", "journey-host"].includes(name)
+  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-policies", "journey-model-ujg", "journey-host"].includes(name)
     || /^journey-(platform|toolkit|vendor|executor|observer|environment|service)-/.test(name)) return "execution";
   return undefined;
 };
@@ -118,6 +123,9 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
     if (file.endsWith(".tsx")) fail(file, "rule 4: packages do not render (.tsx)");
     if (!sourceExtensions.test(file)) continue;
     const source = await readFile(file, "utf8");
+    if (relative(directory, file).startsWith("src/")) {
+      for (const { line, token } of vocabularyViolations(source, relative(root, file))) fail(file, `rule 14: line ${line}: ${token} violates the vocabulary invariant`);
+    }
     if (/<html[\s>]|<!doctype html|text\/html|escapeHtml|writeHtmlPages/i.test(source)) fail(file, "rule 4: packages do not render HTML");
     for (const { specifier } of imports(source)) {
       const target = packageName(specifier);
@@ -150,6 +158,14 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
     const sources = await Promise.all(tests.map((file) => readFile(file, "utf8")));
     if (!sources.some((source) => source.includes(contract))) fail(manifestPath, `rule 12: no test under test/ checks ${contract}`);
   }
+}
+
+// Honor ignored local apps; the tracked and newly added app sources belong to this repository.
+const appSources = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "apps"], { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+for (const appSource of appSources) {
+  const file = join(root, appSource);
+  if ((!sourceExtensions.test(file) && !file.endsWith(".css")) || relative(join(root, "apps"), file).split("/").includes("test")) continue;
+  for (const { line, token } of vocabularyViolations(await readFile(file, "utf8"), relative(root, file))) fail(file, `rule 14: line ${line}: ${token} violates the vocabulary invariant`);
 }
 
 const { violations: complexityViolations, warnings: complexityWarnings } = await checkComplexity(root, join(root, "scripts/complexity-baseline.json"));

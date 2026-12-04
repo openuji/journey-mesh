@@ -156,7 +156,7 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
   let facts: object[] = [];
   async function evidence() {
     if (artifacts) await artifacts.write({ name: `http/${encodeURIComponent(context.executionId)}.json`,
-      contentType: "application/json", scope: { runId: context.runId, executionId: context.executionId, profileId: context.profile.id },
+      contentType: "application/json", scope: { runId: context.runId, executionId: context.executionId, inputModeId: context.inputMode.id },
       data: JSON.stringify(facts, null, 2) });
   }
   /** One attempt; `fixture` learns that a request that may create something is on its way. */

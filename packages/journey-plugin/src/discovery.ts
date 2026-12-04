@@ -20,8 +20,8 @@ export type DiscoveredMaterializationStep = Readonly<
  */
 export type DiscoveredMaterialization = Readonly<{
   testId: string;
-  /** The profile combination that executed the transition. */
-  profileId: string;
+  /** The input mode that executed the transition. */
+  inputModeId: string;
   operationId: string;
   transitionId: string;
   transitionLabel?: string;

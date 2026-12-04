@@ -86,7 +86,7 @@ function result(
     executions: [
       {
         executionId: "execution",
-        profileId: "default",
+        inputModeId: "default",
         outcome: { kind: "passed" },
       },
     ],
@@ -94,7 +94,7 @@ function result(
       executions: [
         {
           executionId: "execution",
-          profileId: "default",
+          inputModeId: "default",
           operations: ops.map((op) => ({
             operationId: op.id,
             operationKind: op.kind,
@@ -123,7 +123,7 @@ const config: UXConfiguration = {
   probes: [{ id: "discover", label: "Target", at: "arrival", target: "accept" }]
 };
 const actionFact = (id: string, operationId: string, status: JourneyInputAction["status"] = "completed"): JourneyInputAction => ({
-  id, operationId, status, runId: "run-a", executionId: "execution", profileId: "default", modalityId: "activate", command: "click", unit: "adapter-command"
+  id, operationId, status, runId: "run-a", executionId: "execution", inputModeId: "default", modalityId: "activate", command: "click", unit: "adapter-command"
 });
 const derive = (execution = result(), actions = [actionFact("a", "navigate"), actionFact("b", "accept")]) => deriveUXOutput({ ...config, result: execution, actions, observations: [] });
 
@@ -154,10 +154,10 @@ test("unexecuted intervals and probes are unavailable rather than zero", () => {
   assert.equal(output.measurements[3].value, null);
 });
 
-test("scopes isolate run, execution and profile without source graph identifiers", () => {
-  const foreign = [{ ...actionFact("foreign", "navigate"), runId: "another" }, { ...actionFact("other-profile", "accept"), profileId: "other" }];
+test("scopes isolate run, execution and input mode without source graph identifiers", () => {
+  const foreign = [{ ...actionFact("foreign", "navigate"), runId: "another" }, { ...actionFact("other-input-mode", "accept"), inputModeId: "other" }];
   assert.equal(derive(result(), foreign).measurements[0].value, 0);
-  const output = deriveUXOutput({ ...config, result: result(), actions: [], observations: [{ runId: "run-a", executionId: "execution", profileId: "default", operationId: "arrival", probeId: "discover", targetOperationId: "accept", visible: true, inViewport: false }] });
+  const output = deriveUXOutput({ ...config, result: result(), actions: [], observations: [{ runId: "run-a", executionId: "execution", inputModeId: "default", operationId: "arrival", probeId: "discover", targetOperationId: "accept", visible: true, inViewport: false }] });
   assert.equal(output.measurements[3].value, true);
   assert.equal(output.measurements[4].value, false);
 });

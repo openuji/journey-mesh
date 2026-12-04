@@ -9,7 +9,7 @@ import type { ArtifactScope, SourceIdentity } from "@openuji/journey-plugin";
 export const reportModelFormat = "journey-mesh/report-model";
 export const testModelFormat = "journey-mesh/report-model/test";
 
-/** Profile level: an execution outcome, or why the profile did not execute. */
+/** Input mode level: an execution outcome, or why the input mode did not execute. */
 export type Outcome = "passed" | "failed" | "not-executed" | "not-applicable";
 /** Step and journey-map state level. */
 export type StepOutcome = "passed" | "failed" | "not-executed";
@@ -33,14 +33,14 @@ export type NodeMetrics = Readonly<{ kind: string; [key: string]: unknown }>;
 /** A JSON document an interpreter derived from observer evidence (e.g. an axe path report). */
 export type DataRef = Readonly<{ href: string; name: string; format: string; label?: string; observer: string }>;
 
-export type ProfileSummary = Readonly<{ id: string; outcome: Outcome; steps: number; failedSteps: number }>;
+export type InputModeSummary = Readonly<{ id: string; outcome: Outcome; steps: number; failedSteps: number }>;
 export type TestSummary = Readonly<{
   id: string;
   ok: boolean;
   /** The test model, relative to the run directory. */
   href: string;
   metricKinds: readonly string[];
-  profiles: readonly ProfileSummary[];
+  inputModes: readonly InputModeSummary[];
 }>;
 
 export type MeasurementDifference = Readonly<{
@@ -51,8 +51,8 @@ export type MeasurementDifference = Readonly<{
 }>;
 export type ComparisonPairing = Readonly<{
   id: string;
-  baseline: Readonly<{ test: string; profile: string }>;
-  candidate: Readonly<{ test: string; profile: string }>;
+  baseline: Readonly<{ test: string; inputMode: string }>;
+  candidate: Readonly<{ test: string; inputMode: string }>;
 }>;
 export type ComparisonSubject = Readonly<{
   label?: string;
@@ -123,12 +123,12 @@ export type StepModel = Readonly<{
   files: readonly FileRef[];
 }>;
 
-export type ProfileModel = Readonly<{
+export type InputModeModel = Readonly<{
   id: string;
   executionId?: string;
   outcome: Outcome;
   error?: ModelError;
-  /** Why the profile was not applicable. */
+  /** Why the input mode was not applicable. */
   reason?: string;
   steps: readonly StepModel[];
   /** View key → model state ID → overlay for the journey map. */
@@ -156,7 +156,7 @@ export type TestModel = Readonly<{
   data: readonly DataRef[];
   /** Test-wide evidence files (no execution scope). */
   files: readonly FileRef[];
-  profiles: readonly ProfileModel[];
+  inputModes: readonly InputModeModel[];
 }>;
 
 /** Any JSON file of the report model; the root of `schema/report-model.schema.json`. */

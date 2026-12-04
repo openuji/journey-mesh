@@ -20,19 +20,19 @@ async function suite(read: TextReader, model: ReportModel, heading = "#"): Promi
   if (model.finishedAt) lines.push(`Finished ${model.finishedAt} · ${model.tests.length} test(s)`, "");
   for (const error of model.runErrors) lines.push(`- ${cell(error.name)}: ${cell(error.message)}`);
   if (model.runErrors.length) lines.push("");
-  lines.push("| Test | Result | Profiles |", "| --- | --- | --- |");
+  lines.push("| Test | Result | Input modes |", "| --- | --- | --- |");
   for (const test of model.tests) {
-    const profiles = test.profiles.map((profile) => `${profile.id}: ${profile.outcome}${profile.failedSteps ? ` (${profile.failedSteps}/${profile.steps} steps failed)` : ""}`).join("<br>");
-    lines.push(`| ${cell(test.id)} | ${icon(test.ok)} ${test.ok ? "passed" : "failed"} | ${cell(profiles)} |`);
+    const inputModes = test.inputModes.map((inputMode) => `${inputMode.id}: ${inputMode.outcome}${inputMode.failedSteps ? ` (${inputMode.failedSteps}/${inputMode.steps} steps failed)` : ""}`).join("<br>");
+    lines.push(`| ${cell(test.id)} | ${icon(test.ok)} ${test.ok ? "passed" : "failed"} | ${cell(inputModes)} |`);
   }
   lines.push("");
   for (const entry of model.tests) {
     const test = JSON.parse(await read(entry.href)) as TestModel;
     const details: string[] = [];
     for (const failure of test.failures) details.push(`- ${failure.source} · ${cell(failure.name)}: ${cell(failure.message)}`);
-    for (const profile of test.profiles) {
-      for (const step of profile.steps.filter((item) => item.outcome === "failed")) details.push(`- ${profile.id} · step "${cell(step.label)}" failed${step.error ? `: ${cell(step.error)}` : ""}`);
-      for (const metric of profile.measurements.filter((item) => item.status === "available")) details.push(`- ${profile.id} · ${cell(metric.label)}: ${cell(value(metric))}`);
+    for (const inputMode of test.inputModes) {
+      for (const step of inputMode.steps.filter((item) => item.outcome === "failed")) details.push(`- ${inputMode.id} · step "${cell(step.label)}" failed${step.error ? `: ${cell(step.error)}` : ""}`);
+      for (const metric of inputMode.measurements.filter((item) => item.status === "available")) details.push(`- ${inputMode.id} · ${cell(metric.label)}: ${cell(value(metric))}`);
     }
     if (details.length) lines.push(`${heading}# ${cell(test.id)}`, "", ...details, "");
   }

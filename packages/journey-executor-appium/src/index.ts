@@ -65,8 +65,8 @@ export function validateAppiumOperation(operation: JourneyPlanOperation): void {
   } else if (operation.kind === "transition") {
     if (operation.activation.requiredInputModalityProfiles.length > 0) {
       appiumObservationQuery(operation.activation.bindings);
-      const allTouchOnly = operation.activation.requiredInputModalityProfiles.every((profile) =>
-        profile.modalities.every((modality) => modality.id === touchInputModalityId)
+      const allTouchOnly = operation.activation.requiredInputModalityProfiles.every((inputModalityProfile) =>
+        inputModalityProfile.modalities.every((modality) => modality.id === touchInputModalityId)
       );
       if (allTouchOnly) {
         throw new Error(`Transition ${operation.transition.id}: Appium does not perform ${touchInputModalityId} yet`);
@@ -161,7 +161,7 @@ class AppiumExecution implements JourneyExecutorSession {
     const action: JourneyInputAction = Object.freeze({
       id: `${this.execution.executionId}/action/${this.actionSequence++}`,
       runId: this.execution.runId, executionId: this.execution.executionId,
-      profileId: this.execution.profile.id, operationId: operation.id,
+      inputModeId: this.execution.inputMode.id, operationId: operation.id,
       modalityId: decision.modality.id, command, unit: "adapter-command", status: "attempted"
     });
     const notify = async (event: JourneyInputAction) => {

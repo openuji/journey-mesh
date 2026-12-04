@@ -15,7 +15,7 @@ async function setup() {
   const directory = await mkdtemp(join(tmpdir(), "journey-config-"));
   const config = {
     kind: "suite", outputDir: "reports", model: { use: fixture("model") },
-    profiles: { basic: { use: fixture("profile") } },
+    policies: { basic: { use: fixture("policy") } },
     executors: {
       first: { use: fixture("executor"), options: { name: "first-provider", log: "events.jsonl" }, observers: [{ use: fixture("executor-observer"), options: {} }] },
       second: { use: fixture("executor"), options: { name: "second-provider", log: "events.jsonl" }, observers: [] }
@@ -26,7 +26,7 @@ async function setup() {
           { id: "alice", source: "model.json", select: "alice", executor: "first" },
           { id: "bob", source: "model.json", select: "bob", executor: "second" }
         ],
-        profiles: [{ id: "default", journeys: { alice: "basic", bob: "basic" } }],
+        inputModes: [{ id: "default", journeys: { alice: "basic", bob: "basic" } }],
         environment: { use: fixture("environment"), options: { log: "events.jsonl" } }, timeoutMs: 5_000
       }
     }
@@ -41,7 +41,7 @@ async function setup() {
 
 test("independent plugins compose ordered journeys sharing a touchpoint, fixtures, and one run record", async () => {
   const suite = await setup();
-  suite.config.tests.sharing.profiles.push({ id: "another", journeys: { alice: "basic", bob: "basic" } });
+  suite.config.tests.sharing.inputModes.push({ id: "another", journeys: { alice: "basic", bob: "basic" } });
   await suite.save();
   const validation = await validateSuite(suite.path);
   assert.deepEqual(validation.tests, ["sharing"]);
@@ -112,7 +112,7 @@ test("cleanup failures retain the original failure and quarantine later tests", 
   Object.assign(suite.config.tests.sharing.environment.options, { failTeardown: true });
   const second = structuredClone(suite.config.tests.sharing);
   second.journeys = [{ id: "bob", source: "model.json", select: "bob", executor: "second" }];
-  second.profiles = [{ id: "independent", journeys: { bob: "basic" } } as typeof second.profiles[number]];
+  second.inputModes = [{ id: "independent", journeys: { bob: "basic" } } as typeof second.inputModes[number]];
   Object.assign(suite.config.tests, { independent: second }); await suite.save();
   const result = await runSuite(suite.path);
   assert.equal(result.ok, false); assert.equal(result.tests.length, 1);
@@ -142,15 +142,15 @@ test("all selected tests preflight before any fixture mutation", async () => {
   assert.equal((await runSuite(suite.path, { test: "sharing" })).ok, true);
 });
 
-for (const scenario of ["missing executor", "missing profile", "missing assignment", "duplicate item", "unsupported target", "wrong plugin kind", "wrong observation contract"] as const) {
+for (const scenario of ["missing executor", "missing policy", "missing assignment", "duplicate item", "unsupported target", "wrong plugin kind", "wrong observation contract"] as const) {
   test(`configuration rejects ${scenario} before setup`, async () => {
     const suite = await setup();
     if (scenario === "missing executor") suite.config.tests.sharing.journeys[1].executor = "missing";
-    if (scenario === "missing profile") suite.config.tests.sharing.profiles[0].journeys.bob = "missing";
-    if (scenario === "missing assignment") delete (suite.config.tests.sharing.profiles[0].journeys as Record<string, string>).bob;
+    if (scenario === "missing policy") suite.config.tests.sharing.inputModes[0].journeys.bob = "missing";
+    if (scenario === "missing assignment") delete (suite.config.tests.sharing.inputModes[0].journeys as Record<string, string>).bob;
     if (scenario === "duplicate item") suite.config.tests.sharing.journeys[1].id = "alice";
     if (scenario === "unsupported target") Object.assign(suite.config.executors.second.options, { unsupported: "bob" });
-    if (scenario === "wrong plugin kind") suite.config.executors.first.use = fixture("profile");
+    if (scenario === "wrong plugin kind") suite.config.executors.first.use = fixture("policy");
     if (scenario === "wrong observation contract") {
       suite.config.executors.first.observers[0].use = resolve(root, "packages/journey-observer-axe/src/plugin.ts");
       suite.config.executors.first.observers[0].options = { reportId: "wrong-runtime" };
@@ -163,6 +163,8 @@ for (const scenario of ["missing executor", "missing profile", "missing assignme
 
 for (const [scenario, expected] of [
   ["adapters", /`adapters:` was renamed to `executors:`/],
+  ["profiles", /`profiles:` was renamed to `policies:`/],
+  ["tests.sharing.profiles", /tests\.sharing\.`profiles:` was renamed to `inputModes:`/],
   ["adapter", /tests\.sharing\.journeys\[0\]\.`adapter:` was renamed to `executor:`/],
   ["driver", /executors\.first\.`driver:` was renamed to `client:`/]
 ] as const) {
@@ -170,8 +172,10 @@ for (const [scenario, expected] of [
     const suite = await setup();
     const config = suite.config as Record<string, any>;
     if (scenario === "adapters") { config.adapters = config.executors; delete config.executors; }
+    if (scenario === "profiles") config.profiles = config.policies;
+    if (scenario === "tests.sharing.profiles") config.tests.sharing.profiles = config.tests.sharing.inputModes;
     if (scenario === "adapter") { const item = config.tests.sharing.journeys[0]; item.adapter = item.executor; delete item.executor; }
-    if (scenario === "driver") config.executors.first.driver = { use: fixture("profile") };
+    if (scenario === "driver") config.executors.first.driver = { use: fixture("policy") };
     await suite.save();
     await assert.rejects(runSuite(suite.path), expected);
     await assert.rejects(access(join(suite.directory, "events.jsonl")));
@@ -182,6 +186,7 @@ for (const [legacy, expected] of [
   [{ kind: "adapter" }, /plugin kind `adapter` was renamed to `executor`/],
   [{ kind: "driver" }, /plugin kind `driver` was renamed to `client`/],
   [{ kind: "observer" }, /plugin kind `observer` was renamed to `executor-observer`/],
+  [{ kind: "profile" }, /plugin kind `profile` was renamed to `policy`/],
   [{ kind: "executor-observer", automation: { id: "fixture" } }, /property `automation` was renamed to `observationContract`/]
 ] as const) {
   test(`a plugin declaring ${JSON.stringify(legacy)} is rejected and names its replacement`, async () => {
@@ -439,7 +444,7 @@ test("ordinary functional failure with successful cleanup permits subsequent tes
   Object.assign(suite.config.executors.first.options, { fail: "alice" });
   const second = structuredClone(suite.config.tests.sharing);
   second.journeys = [{ id: "bob", source: "model.json", select: "bob", executor: "second" }];
-  second.profiles = [{ id: "independent", journeys: { bob: "basic" } } as typeof second.profiles[number]];
+  second.inputModes = [{ id: "independent", journeys: { bob: "basic" } } as typeof second.inputModes[number]];
   Object.assign(suite.config.tests, { independent: second });
   await suite.save();
   const run = await runSuite(suite.path);
@@ -451,13 +456,13 @@ test("ordinary functional failure with successful cleanup permits subsequent tes
 
 for (const phase of ["executor", "environment"] as const) {
   for (const failure of ["throw", "hang"] as const) {
-    test(`${phase} cleanup ${failure} quarantines profiles and tests, then releases shared services`, async () => {
+    test(`${phase} cleanup ${failure} quarantines input modes and tests, then releases shared services`, async () => {
       const suite = await setup();
       Object.assign(suite.config, { cleanupTimeoutMs: 30,
         services: { shared: { use: fixture("service"), options: { name: "shared", log: "events.jsonl" } } } });
       Object.assign(suite.config.tests.sharing, { services: ["shared"] });
       const next = structuredClone(suite.config.tests.sharing);
-      suite.config.tests.sharing.profiles.push({ id: "later-profile", journeys: { alice: "basic", bob: "basic" } });
+      suite.config.tests.sharing.inputModes.push({ id: "later-input-mode", journeys: { alice: "basic", bob: "basic" } });
       Object.assign(suite.config.tests, { later: next });
       const options = phase === "executor" ? suite.config.executors.first.options : suite.config.tests.sharing.environment.options;
       const flag = phase === "executor" ? (failure === "throw" ? "failClose" : "hangClose") : (failure === "throw" ? "failTeardown" : "hangTeardown");

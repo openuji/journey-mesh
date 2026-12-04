@@ -27,7 +27,7 @@ const results = (violations: number, passNodes = 1, proof = ""): AxeResults => (
 } as unknown as AxeResults);
 
 /** A recorded axe test: every state operation audited with `scans(index)`, raw audits as evidence files. */
-async function recordedRun(directory: string, profiles: readonly string[], states: number, scans: (index: number) => { pageState: AxeResults; matchedSurface: AxeResults }): Promise<SuiteRun> {
+async function recordedRun(directory: string, inputModes: readonly string[], states: number, scans: (index: number) => { pageState: AxeResults; matchedSurface: AxeResults }): Promise<SuiteRun> {
   const operations = Array.from({ length: states }, (_, index) => ({
     id: `state-${index}`, sequence: index, kind: "state" as const, actorId: "actor", touchpointId: "app", segment: "task",
     entry: { id: "entry", stateId: "state-0" }, state: { id: `state-${index}`, label: `State ${index}` }, surface: { id: "surface" },
@@ -37,23 +37,23 @@ async function recordedRun(directory: string, profiles: readonly string[], state
   const journal: LinkedAxeFact[] = [];
   const files: TestRecord["files"][number][] = [];
   let auditIndex = 0;
-  for (const profile of profiles) {
-    journal.push({ kind: "execution-started", execution: { runId: "run", executionId: profile, plan, profile: { id: profile } } } as LinkedAxeFact);
+  for (const inputMode of inputModes) {
+    journal.push({ kind: "execution-started", execution: { runId: "run", executionId: inputMode, plan, inputMode: { id: inputMode } } } as LinkedAxeFact);
     for (const operation of operations) {
-      const auditId = `${profile}-${String(operation.sequence).padStart(3, "0")}-${operation.id}`;
+      const auditId = `${inputMode}-${String(operation.sequence).padStart(3, "0")}-${operation.id}`;
       const href = `tests/axe/files/${auditId}.axe.json`;
       await mkdir(dirname(join(directory, href)), { recursive: true });
       await writeFile(join(directory, href), JSON.stringify(audit(auditId, scans(auditIndex++))));
-      files.push({ name: `${auditId}.axe.json`, href, contentType: "application/json", format: "journey-mesh/axe-audit", scope: { runId: "run", executionId: profile, profileId: profile, operationId: operation.id } });
-      journal.push({ kind: "operation-observed", evidence: { runId: "run", executionId: profile, profileId: profile, stage: "state-asserted", operation, expectedMatchCount: 1,
+      files.push({ name: `${auditId}.axe.json`, href, contentType: "application/json", format: "journey-mesh/axe-audit", scope: { runId: "run", executionId: inputMode, inputModeId: inputMode, operationId: operation.id } });
+      journal.push({ kind: "operation-observed", evidence: { runId: "run", executionId: inputMode, inputModeId: inputMode, stage: "state-asserted", operation, expectedMatchCount: 1,
         screenshot: { kind: "not-requested" }, audit: { kind: "completed", document: { href } } } } as LinkedAxeFact);
     }
   }
   const output: AxeObserverOutput = { id: "axe-path", kind: "axe", measurements: [], errors: [], evidence: { reportId: "axe-path", createdAt: "now", wcagTags: ["wcag2a"], journal } };
-  const test: TestRecord = { format: testRecordFormat, version: 2, id: "axe", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [], files,
-    result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: profiles.map((id) => ({ kind: "applicable", profile: { id } })),
-      executions: profiles.map((id) => ({ executionId: id, profileId: id, outcome: { kind: "passed" } })),
-      evidence: { executions: profiles.map((id) => ({ executionId: id, profileId: id, operations: operations.map((operation, index) => ({ operationId: operation.id, operationKind: "state",
+  const test: TestRecord = { format: testRecordFormat, version: 3, id: "axe", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [], files,
+    result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: inputModes.map((id) => ({ kind: "applicable", inputMode: { id } })),
+      executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, outcome: { kind: "passed" } })),
+      evidence: { executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, operations: operations.map((operation, index) => ({ operationId: operation.id, operationKind: "state",
         ...(index < states - 1 ? { executor: { name: "@openuji/journey-executor-playwright" } } : {}), outcome: { kind: "passed" } })) })) } } };
   const run: SuiteRun = { ok: true, startedAt: "now", finishedAt: "now", errors: [], provenance: {}, files: [], tests: [test] };
   await writeRunRecord(directory, run);
@@ -67,7 +67,7 @@ test("recorded axe evidence becomes a path report, a summary, and journey-map no
   assert.deepEqual(model.errors, []);
   assert.deepEqual(model.tests[0].metricKinds, ["axe"]);
   const testModel: TestModel = tests[0];
-  assert.deepEqual(testModel.profiles[0].steps.map((step) => step.metrics), [
+  assert.deepEqual(testModel.inputModes[0].steps.map((step) => step.metrics), [
     { kind: "axe", pageState: { violations: 2, incomplete: 0, passes: 1, inapplicable: 0 }, matchedSurface: { violations: 1, incomplete: 0, passes: 1, inapplicable: 0 } },
     { kind: "axe", pageState: { violations: 0, incomplete: 0, passes: 1, inapplicable: 0 }, matchedSurface: { violations: 0, incomplete: 0, passes: 1, inapplicable: 0 } }
   ]);

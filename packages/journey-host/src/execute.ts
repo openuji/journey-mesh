@@ -45,7 +45,7 @@ function validateMeasurement(metric: JourneyObserverOutput["measurements"][numbe
   if (keys.has(key)) throw new Error(`Duplicate measurement ${metric.id}`);
   keys.add(key);
   const matched = metric.scope.runId === result.runId
-    && result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.profileId === metric.scope.profileId);
+    && result.executions.some((execution) => execution.executionId === metric.scope.executionId && execution.inputModeId === metric.scope.inputModeId);
   if (!matched) throw new Error(`Measurement ${metric.id} does not match the execution`);
   if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
 }
@@ -110,7 +110,7 @@ async function executeTest(test: AssembledTest, deadlines: TestDeadlines, option
   // The test's observer instances live for its run and its output collection, and so does their quarantine.
   const quarantine = createObserverQuarantine();
   const result = await runJourney({
-    plan: test.plan, executor: test.executor, profiles: test.profiles, environment: test.environment,
+    plan: test.plan, executor: test.executor, inputModes: test.inputModes, environment: test.environment,
     signal: options.signal, progress: options.progress, diagnosticDelivery,
     executionTimeoutMs: test.timeoutMs, executionTimeoutLabel: `Test ${test.id}`,
     observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs, observerQuarantine: quarantine

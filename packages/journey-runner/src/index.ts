@@ -1,7 +1,7 @@
 export {
   componentDescriptor,
   executionDescriptor,
-  profileDescriptor
+  inputModeDescriptor
 } from "./observers/contracts.js";
 export { dispatchObservers } from "./observers/dispatch.js";
 export { createObserverQuarantine } from "./observers/quarantine.js";
@@ -64,7 +64,7 @@ export type {
   JourneyExecutorSession,
   JourneyExecutorSessionInput,
   JourneyExecutionContext,
-  JourneyProfile
+  JourneyInputMode
 } from "./executors/contracts.js";
 export type { JourneyTouchpointExecutors } from "./executors/touchpoint-executor.js";
 export type { RunJourneyOptions } from "./run-journey.js";
@@ -76,7 +76,7 @@ export type {
   JourneyObserverExecutionStartedInput,
   JourneyObserverRunCompletedInput,
   JourneyObserverRunStartedInput,
-  JourneyProfileDescriptor
+  JourneyInputModeDescriptor
 } from "./observers/contracts.js";
 export type {
   JourneyProgressEvent,
@@ -93,7 +93,7 @@ export type {
   JourneyExecutionEvidence,
   JourneyOperationEvidence,
   JourneyOutcome,
-  JourneyProfileAssessment,
+  JourneyInputModeAssessment,
   ResourceDisposition,
   RunResult
 } from "./results/contracts.js";

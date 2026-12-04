@@ -19,7 +19,7 @@ test("308 audits are captured once as raw evidence files; the recorded output st
     target: { expectedMatchCount: 1, bindings: [], observation: { stateId: `state-${index}`, surfaceId: "surface", expectedMatchCount: 1, bindings: [] } }
   }));
   const plan: JourneyPlan = { id: "scale-plan", operations };
-  const profiles = ["default", "keyboard"];
+  const inputModes = ["default", "keyboard"];
   let scanIndex = 0;
   const scan = (): AxeResults => {
     const id = scanIndex++;
@@ -31,16 +31,16 @@ test("308 audits are captured once as raw evidence files; the recorded output st
   const observer = axeObserver({ artifacts, reportId: "scale-audits", auditRunner: async (input) => buildAxeAuditReport({
     auditId: input.auditId, metadata: input.metadata, url: "https://example.test/", createdAt: "now", strict: false
   }, [], { pageState: scan(), matchedSurface: scan() }) });
-  for (const profile of profiles) {
-    const execution = executionDescriptor({ plan, profile: { id: profile }, runId: "scale", executionId: profile });
+  for (const inputMode of inputModes) {
+    const execution = executionDescriptor({ plan, inputMode: { id: inputMode }, runId: "scale", executionId: inputMode });
     observer.onExecutionStarted!({ execution });
     for (const operation of operations) await observer.observeOperation!({ stage: "state-asserted", execution, operation,
       expectedMatchCount: 1, locator: {} as never, page: {} as never });
   }
   const result: RunResult = { resourceDisposition: { kind: "released" }, ok: true, runId: "scale", plan: { id: plan.id }, errors: [],
-    assessments: profiles.map((id) => ({ kind: "applicable", profile: { id } })),
-    executions: profiles.map((id) => ({ executionId: id, profileId: id, outcome: { kind: "passed" } })),
-    evidence: { executions: profiles.map((id) => ({ executionId: id, profileId: id, operations: operations.map((operation) => ({ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } })) })) }
+    assessments: inputModes.map((id) => ({ kind: "applicable", inputMode: { id } })),
+    executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, outcome: { kind: "passed" } })),
+    evidence: { executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, operations: operations.map((operation) => ({ operationId: operation.id, operationKind: "state", outcome: { kind: "passed" } })) })) }
   };
   const output = observer.output(result);
   assert.equal(scanIndex, 616);
@@ -83,7 +83,7 @@ test("axe audit, artifact write, and screenshot capture failures are recorded in
       return buildAxeAuditReport({ auditId: input.auditId, metadata: input.metadata, url: "https://example.test/", createdAt: "now", strict: false }, [], { pageState: emptyScan(), matchedSurface: emptyScan() });
     }
   });
-  const execution = executionDescriptor({ plan, profile: { id: "default" }, runId: "run", executionId: "default-01" });
+  const execution = executionDescriptor({ plan, inputMode: { id: "default" }, runId: "run", executionId: "default-01" });
   observer.onExecutionStarted!({ execution });
   for (const operation of operations) {
     await observer.observeOperation!({
@@ -99,9 +99,9 @@ test("axe audit, artifact write, and screenshot capture failures are recorded in
   const result: RunResult = {
     resourceDisposition: { kind: "released" },
     ok: true, runId: "run", plan: { id: plan.id }, errors: [],
-    assessments: [{ kind: "applicable", profile: { id: "default" } }],
-    executions: [{ executionId: "default-01", profileId: "default", outcome: { kind: "passed" } }],
-    evidence: { executions: [{ executionId: "default-01", profileId: "default", operations: operations.map((op) => ({ operationId: op.id, operationKind: "state", outcome: { kind: "passed" } })) }] }
+    assessments: [{ kind: "applicable", inputMode: { id: "default" } }],
+    executions: [{ executionId: "default-01", inputModeId: "default", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "default-01", inputModeId: "default", operations: operations.map((op) => ({ operationId: op.id, operationKind: "state", outcome: { kind: "passed" } })) }] }
   };
   const output = observer.output(result);
   assert.ok(writes > 0);
@@ -133,7 +133,7 @@ test("missing eligible axe scans produce partial measurement status and aborted 
       return buildAxeAuditReport({ auditId: input.auditId, metadata: input.metadata, url: "https://example.test/", createdAt: "now", strict: false }, [], { pageState: emptyScan(), matchedSurface: emptyScan() });
     }
   });
-  const execution = executionDescriptor({ plan, profile: { id: "default" }, runId: "run", executionId: "default-01" });
+  const execution = executionDescriptor({ plan, inputMode: { id: "default" }, runId: "run", executionId: "default-01" });
   observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({
     stage: "state-asserted", execution, operation: operations[0]!, expectedMatchCount: 1, locator: {} as never, page: {} as never
@@ -147,9 +147,9 @@ test("missing eligible axe scans produce partial measurement status and aborted 
   const result: RunResult = {
     resourceDisposition: { kind: "released" },
     ok: true, runId: "run", plan: { id: plan.id }, errors: [],
-    assessments: [{ kind: "applicable", profile: { id: "default" } }],
-    executions: [{ executionId: "default-01", profileId: "default", outcome: { kind: "passed" } }],
-    evidence: { executions: [{ executionId: "default-01", profileId: "default", operations: operations.map((op) => ({ operationId: op.id, operationKind: "state", outcome: { kind: "passed" } })) }] }
+    assessments: [{ kind: "applicable", inputMode: { id: "default" } }],
+    executions: [{ executionId: "default-01", inputModeId: "default", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "default-01", inputModeId: "default", operations: operations.map((op) => ({ operationId: op.id, operationKind: "state", outcome: { kind: "passed" } })) }] }
   };
   assert.equal(observer.evidence.length, 2, "aborted state-1 observation must not append late evidence");
   const output = observer.output(result);

@@ -2,47 +2,47 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import { emptyAxeSummary, stringMetadataValue } from "@openuji/journey-observer-axe/evidence";
 import {
   accessibilitySummaryFormat,
-  type AxeAccessibilitySummaryEntry, type AxeAccessibilitySummaryProfile, type AxeAccessibilitySummaryReport, type AxePathAuditItem, type AxePathAuditReport
+  type AxeAccessibilitySummaryEntry, type AxeAccessibilitySummaryInputMode, type AxeAccessibilitySummaryReport, type AxePathAuditItem, type AxePathAuditReport
 } from "./types.js";
 
-export function profileIdForItem(item: AxePathAuditItem): string {
-  return stringMetadataValue(item.metadata, "profileId") ?? item.groupId?.split(":")[0] ?? "unprofiled";
+export function inputModeIdForItem(item: AxePathAuditItem): string {
+  return stringMetadataValue(item.metadata, "inputModeId") ?? item.groupId?.split(":")[0] ?? "unspecified";
 }
 
 /** Counts per state and transition; `aggregateJsonHref` names the path report document next to it. */
 export function buildAxeAccessibilitySummaryReport(input: { pathReport: AxePathAuditReport; aggregateJsonHref: string; generatedAt?: string }): AxeAccessibilitySummaryReport {
-  const profiles = groupByProfile(input.pathReport);
-  const profileIds = Object.keys(profiles);
-  const reportMode = profileIds.length > 1 ? "multi-profile" : profileIds[0] ?? "unprofiled";
+  const inputModes = groupByInputMode(input.pathReport);
+  const inputModeIds = Object.keys(inputModes);
+  const reportMode = inputModeIds.length > 1 ? "multi-input-mode" : inputModeIds[0] ?? "unspecified";
   const source = {
     reportId: input.pathReport.reportId, reportMode, reportCreatedAt: input.pathReport.createdAt,
     aggregateJsonHref: input.aggregateJsonHref, summary: input.pathReport.summary
   };
   const generatedAt = input.generatedAt ?? input.pathReport.createdAt;
-  if (profileIds.length <= 1) {
-    const profile = profiles[profileIds[0] ?? ""] ?? emptyProfile();
-    return immutableSnapshot({ format: accessibilitySummaryFormat, generatedAt, source, states: profile.states, transitions: profile.transitions });
+  if (inputModeIds.length <= 1) {
+    const inputMode = inputModes[inputModeIds[0] ?? ""] ?? emptyInputMode();
+    return immutableSnapshot({ format: accessibilitySummaryFormat, generatedAt, source, states: inputMode.states, transitions: inputMode.transitions });
   }
-  return immutableSnapshot({ format: accessibilitySummaryFormat, generatedAt, source, profiles });
+  return immutableSnapshot({ format: accessibilitySummaryFormat, generatedAt, source, inputModes });
 }
 
-function groupByProfile(report: AxePathAuditReport): Record<string, AxeAccessibilitySummaryProfile> {
-  return report.items.reduce<Record<string, AxeAccessibilitySummaryProfile>>((profiles, item) => {
+function groupByInputMode(report: AxePathAuditReport): Record<string, AxeAccessibilitySummaryInputMode> {
+  return report.items.reduce<Record<string, AxeAccessibilitySummaryInputMode>>((inputModes, item) => {
     const target = entryTarget(item);
-    if (!target) return profiles;
-    const profileId = profileIdForItem(item);
-    const profile = profiles[profileId] ?? emptyProfile();
+    if (!target) return inputModes;
+    const inputModeId = inputModeIdForItem(item);
+    const inputMode = inputModes[inputModeId] ?? emptyInputMode();
     const entry = summaryEntry(item, target.id);
     return {
-      ...profiles,
-      [profileId]: target.kind === "state"
-        ? { ...profile, states: addEntry(profile.states, entry) }
-        : { ...profile, transitions: addEntry(profile.transitions, entry) }
+      ...inputModes,
+      [inputModeId]: target.kind === "state"
+        ? { ...inputMode, states: addEntry(inputMode.states, entry) }
+        : { ...inputMode, transitions: addEntry(inputMode.transitions, entry) }
     };
   }, {});
 }
 
-const emptyProfile = (): AxeAccessibilitySummaryProfile => ({ states: {}, transitions: {} });
+const emptyInputMode = (): AxeAccessibilitySummaryInputMode => ({ states: {}, transitions: {} });
 
 function entryTarget(item: AxePathAuditItem): { kind: "state" | "transition"; id: string } | undefined {
   const stateId = stringMetadataValue(item.metadata, "stateId");

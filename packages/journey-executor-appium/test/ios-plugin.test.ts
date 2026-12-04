@@ -69,7 +69,7 @@ test("local .app bundle checksum is verified when execution starts, not during p
   assert.equal(executor.name, "@openuji/journey-executor-appium/ios");
   const execution = executor.createSession({
     resources: unusedResources,
-    context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
+    context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } }
   });
   await execution.start();
 
@@ -80,7 +80,7 @@ test("local .app bundle checksum is verified when execution starts, not during p
   const mismatchExecutor = await journeyMeshPlugin.create(mismatchSettings, ctx, { client, observers: [], inputs: {} });
   const mismatchExecution = mismatchExecutor.createSession({
     resources: unusedResources,
-    context: { runId: "run", executionId: "mismatch", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
+    context: { runId: "run", executionId: "mismatch", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } }
   });
   await assert.rejects(async () => {
     await mismatchExecution.start();
@@ -123,7 +123,7 @@ test("service inputs replace the local .app bundle, endpoint and UDIDs, and reso
     );
     const execution = executor.createSession({
       resources: unusedResources,
-      context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
+      context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } }
     });
     await execution.start();
   };

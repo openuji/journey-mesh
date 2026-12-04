@@ -14,7 +14,7 @@ import type { ResourceOwner } from "../resource-scope.js";
 export type JourneyExecutionContext = {
   readonly runId: string;
   readonly executionId: string;
-  readonly profile: JourneyProfile;
+  readonly inputMode: JourneyInputMode;
   readonly plan: JourneyPlan;
   /** Functional cancellation signal (fires on external abort or functional budget exhaustion). */
   readonly signal?: AbortSignal;
@@ -31,7 +31,7 @@ export type ExecutorSessionContext = JourneyExecutionContext;
 
 /**
  * Runtime-neutral boundary implemented by browser, native, or other executors.
- * Each profile receives a new execution; executor factories may be reused.
+ * Each input mode receives a new execution; executor factories may be reused.
  */
 export type JourneyExecutor = {
   readonly name: string;
@@ -44,7 +44,7 @@ export type JourneyExecutor = {
 
 export type JourneyExecutorSessionInput = {
   readonly context: JourneyExecutionContext;
-  /** The profile's resource scope: register what the session allocates; it is disposed in reverse. */
+  /** The input mode's resource scope: register what the session allocates; it is disposed in reverse. */
   readonly resources: ResourceOwner;
 };
 
@@ -67,15 +67,15 @@ export type JourneyExecutorSession = {
   close?(): Promise<void> | void;
 };
 
-export type JourneyProfile = {
+export type JourneyInputMode = {
   id: string;
   label?: string;
-  /** A false result excludes the profile in preflight; no execution is started. */
+  /** A false result excludes the input mode in preflight; no execution is started. */
   appliesTo?(
     operation: JourneyPlanOperation,
     context: JourneyExecutionContext
   ): Promise<boolean> | boolean;
-  /** Required only when a transition declares input modality profiles. */
+  /** Required only when a transition declares InputModalityProfiles. */
   selectInputModality?(
     operation: TransitionPlanOperation,
     context: JourneyExecutionContext

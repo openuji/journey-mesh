@@ -103,7 +103,7 @@ export const journeyMeshPlugin = defineExecutorPlugin({
         const evidence = await verifyInstalledApk(built, udid, { signal });
         await context.artifacts.write({ name: `android-installation/${encodeURIComponent(execution.executionId)}/${encodeURIComponent(udid)}.json`,
           data: JSON.stringify(evidence, null, 2) + "\n", contentType: "application/json", format: "journey-mesh/android-installation",
-          scope: { runId: execution.runId, executionId: execution.executionId, profileId: execution.profile.id } });
+          scope: { runId: execution.runId, executionId: execution.executionId, inputModeId: execution.inputMode.id } });
         if (!evidence.matches) throw new Error(`Installed APK differs from the built application on ${udid}`);
       } } : {})
     });

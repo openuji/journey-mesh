@@ -22,7 +22,7 @@ export function MetadataTable({ rows }: { rows: readonly (readonly [string, Reac
 }
 
 /**
- * Hash routing: `#test=…&profile=…` selects a test, `#data=…&format=…` opens one data document, and
+ * Hash routing: `#test=…&inputMode=…` selects a test, `#data=…&format=…` opens one data document, and
  * `subject=baseline|candidate` scopes either to a comparison subject.
  */
 export function hashParams(): URLSearchParams {
@@ -33,5 +33,5 @@ const hash = (report: Pick<LoadedReport, "base">, params: Record<string, string 
   const subject = subjectOf(report);
   return `#${new URLSearchParams(Object.entries({ ...(subject ? { subject } : {}), ...params }).filter((entry): entry is [string, string] => !!entry[1]))}`;
 };
-export const testHash = (report: Pick<LoadedReport, "base">, test: string, profile?: string) => hash(report, { test, profile });
+export const testHash = (report: Pick<LoadedReport, "base">, test: string, inputMode?: string) => hash(report, { test, inputMode });
 export const dataHash = (report: Pick<LoadedReport, "base">, href: string, format?: string, label?: string) => hash(report, { data: href, format, label });

@@ -12,7 +12,7 @@
     "@openuji/journey-execution-model": "workspace:*",
     "@openuji/journey-model-ujg": "workspace:*",
     "@openuji/journey-observer-axe": "workspace:*",
-    "@openuji/journey-profiles": "workspace:*",
+    "@openuji/journey-policies": "workspace:*",
     "@openuji/journey-runner": "workspace:*",
     "@openuji/journey-executor-appium": "workspace:*",
     "@openuji/journey-platform-web": "workspace:*",

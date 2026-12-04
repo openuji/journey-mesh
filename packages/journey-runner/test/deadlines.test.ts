@@ -77,7 +77,7 @@ test("runJourney validates every deadline before any progress event or executor 
   };
   for (const option of ["executionTimeoutMs", "observerTimeoutMs", "cleanupTimeoutMs", "progressTimeoutMs"] as const) {
     await assert.rejects(
-      runJourney({ plan: emptyPlan, profiles: [{ id: "profile" }], executor, progress: [{ publish(event) { events.push(event.type); } }], [option]: maxTimeoutMs + 1 }),
+      runJourney({ plan: emptyPlan, inputModes: [{ id: "inputMode" }], executor, progress: [{ publish(event) { events.push(event.type); } }], [option]: maxTimeoutMs + 1 }),
       /timeout must be a positive number up to/
     );
   }

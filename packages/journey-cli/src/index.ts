@@ -29,9 +29,9 @@ export const cli: CliDefinition = {
       description: ["Preflight configurations without starting services or running anything. Takes several, for example both sides of a comparison. Prints Valid tests: <ids>."]
     },
     discover: {
-      arguments: ["<config.yaml>"], options: { "--test": { value: "<id>" }, "--profile": { value: "<id>" }, "--output": { value: "<directory>" } }, switches: ["--apply", "--rediscover"],
+      arguments: ["<config.yaml>"], options: { "--test": { value: "<id>" }, "--input-mode": { value: "<id>" }, "--output": { value: "<directory>" } }, switches: ["--apply", "--rediscover"],
       description: ["Find the keyboard and pointer paths the model does not declare yet, and write them to materializations.json in --output (default: discover/ in the suite's output directory). Web only: a test with a journey on any other executor, such as Android, is rejected. --apply declares the found paths through the suite's model plugin, and --rediscover measures declared paths again. An authoring aid; test never discovers."],
-      exits: { 1: "a test failed, a path was not found, profiles found different paths, or preflight still fails after --apply" }
+      exits: { 1: "a test failed, a path was not found, input modes found different paths, or preflight still fails after --apply" }
     },
     report: {
       arguments: ["<run-directory>"], options: { "--config": { value: "<config.yaml>" } },
@@ -46,9 +46,9 @@ export const cli: CliDefinition = {
       arguments: ["<baseline-run>", "<candidate-run>"],
       options: { "--pairings": { value: "<file.yaml>" }, "--title": { value: "<text>" }, "--config": { value: "<config.yaml>" }, "--output": { value: "<directory>", default: "comparison-results" } },
       description: [
-        "Copy two run directories below --output and pair their executions by test and profile ID; runs nothing. A subject keeps its own report; --config builds a missing one. Prints PASS or FAIL per subject, then Comparison: <path>. --pairings pairs different IDs with a YAML list of:",
-        "  - { id: <id>, baseline: { test: <id>, profile: <id> },",
-        "      candidate: { test: <id>, profile: <id> } }"
+        "Copy two run directories below --output and pair their executions by test and input mode ID; runs nothing. A subject keeps its own report; --config builds a missing one. Prints PASS or FAIL per subject, then Comparison: <path>. --pairings pairs different IDs with a YAML list of:",
+        "  - { id: <id>, baseline: { test: <id>, inputMode: <id> },",
+        "      candidate: { test: <id>, inputMode: <id> } }"
       ],
       exits: { 1: "a subject did not pass" }
     },
@@ -88,7 +88,7 @@ async function readPairings(path: string): Promise<readonly ComparisonPairing[]>
   let pairings: unknown;
   try { pairings = parse(await readFile(path, "utf8")); }
   catch (error) { throw new JourneyConfigError(`Could not read pairings ${path}: ${error instanceof Error ? error.message : "invalid file"}`); }
-  if (!Array.isArray(pairings)) throw new JourneyConfigError("Pairings must be a list of { id, baseline: { test, profile }, candidate: { test, profile } }");
+  if (!Array.isArray(pairings)) throw new JourneyConfigError("Pairings must be a list of { id, baseline: { test, inputMode }, candidate: { test, inputMode } }");
   return pairings as ComparisonPairing[];
 }
 
@@ -169,7 +169,7 @@ export async function main(args: string[]): Promise<number> {
     }
     process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
     if (name === "discover") {
-      return await discover(path, { test: flags["--test"], profile: flags["--profile"], outputDir: flags["--output"], apply: switches.has("--apply"), rediscover: switches.has("--rediscover"), signal: controller.signal });
+      return await discover(path, { test: flags["--test"], inputMode: flags["--input-mode"], outputDir: flags["--output"], apply: switches.has("--apply"), rediscover: switches.has("--rediscover"), signal: controller.signal });
     }
     if (name === "validate") {
       const valid: string[] = [];
@@ -186,7 +186,7 @@ export async function main(args: string[]): Promise<number> {
     const run = await executeSuite(prepared, { ...options, progress: [
       consoleJourneyProgress(),
       { publish(event) {
-        if (event.type === "execution-completed") console.log(`  ${event.result.profileId}: ${event.result.outcome.kind}`);
+        if (event.type === "execution-completed") console.log(`  ${event.result.inputModeId}: ${event.result.outcome.kind}`);
       } }
     ] });
     for (const test of run.tests) {

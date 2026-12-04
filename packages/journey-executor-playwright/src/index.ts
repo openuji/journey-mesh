@@ -209,7 +209,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   }
 
   /**
-   * Performs the declared materialization the profile selected, step by step. Keyboard and pointer
+   * Performs the declared materialization the input mode selected, step by step. Keyboard and pointer
    * transitions have no other path. Producer text entry types at the current focus after its
    * optional focus moves. Whether the transition was taken is checked by the next State operation.
    */
@@ -236,7 +236,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     // Rediscovery measures a new path where the model declares one; a test run never does.
     const declared = discovery?.rediscover ? undefined : materialization;
     if (!declared && !textEntry && !discovery) {
-      throw new Error(`Transition ${operation.transition.id}: Playwright performs ${modalityId} only through a declared TransitionMaterialization, and the profile selected none`);
+      throw new Error(`Transition ${operation.transition.id}: Playwright performs ${modalityId} only through a declared TransitionMaterialization, and the input mode selected none`);
     }
     const page = await this.pageForOperation(operation);
     const locator = await toPlaywrightObservationLocator(page, operation.activation.bindings);
@@ -280,7 +280,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     if (textEntry) await performer.typeAtFocus(locator, text!, `Transition ${operation.transition.id}`, declared?.id);
     if (discovery) {
       await discovery.record({
-        profileId: decision.profileId, operationId: operation.id, transitionId: operation.transition.id,
+        inputModeId: decision.inputModeId, operationId: operation.id, transitionId: operation.transition.id,
         ...(operation.transition.label ? { transitionLabel: operation.transition.label } : {}),
         modalityId, status: "declared"
       });
@@ -298,7 +298,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     const action: JourneyInputAction = Object.freeze({
       id: `${this.execution.executionId}/action/${this.actionSequence++}`,
       runId: this.execution.runId, executionId: this.execution.executionId,
-      profileId: this.execution.profile.id, operationId: operation.id,
+      inputModeId: this.execution.inputMode.id, operationId: operation.id,
       modalityId: decision.modality.id, command: command.command,
       ...(command.materializationId ? { materializationId: command.materializationId } : {}),
       ...(command.stepId ? { stepId: command.stepId } : {}),
@@ -357,7 +357,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   private contextOptions(key: string): BrowserContextOptions | undefined {
     const contextOptions = this.options.contextOptions;
     if (!contextOptions?.recordHar) return contextOptions;
-    // Closing a context writes its HAR. A shared path lets a later profile
+    // Closing a context writes its HAR. A shared path lets a later input mode
     // (or another actor) replace the evidence from an earlier failure.
     const { path, ...recordHar } = contextOptions.recordHar;
     const scope = createHash("sha256").update(JSON.stringify([this.execution.runId, this.execution.executionId, key])).digest("hex").slice(0, 16);

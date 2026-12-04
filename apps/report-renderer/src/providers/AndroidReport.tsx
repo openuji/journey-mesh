@@ -10,12 +10,12 @@ export function AndroidReport({ value, report }: { value: unknown; report: Loade
     <p>{android.runId} · {android.createdAt}</p>
     <ul>{android.limits.map((limit) => <li key={limit}>{limit}</li>)}</ul>
     <p>{android.summary.findings} potential findings; {android.summary.unassessed} unassessed checks.</p>
-    <table><thead><tr><th scope="col">Profile / operation</th><th scope="col">Status</th><th scope="col">Evidence and checks</th></tr></thead><tbody>
+    <table><thead><tr><th scope="col">Input mode / operation</th><th scope="col">Status</th><th scope="col">Evidence and checks</th></tr></thead><tbody>
       {android.items.map((item, index) => {
         const hierarchy = item.observation?.hierarchy?.kind === "captured" ? item.observation.hierarchy.value.artifact.href : undefined;
         const screenshot = item.observation?.screenshot?.kind === "captured" ? item.observation.screenshot.value.href : undefined;
         return <tr key={index}>
-          <td>{item.profileId}<br /><code>{item.operationId}</code></td>
+          <td>{item.inputModeId}<br /><code>{item.operationId}</code></td>
           <td>{item.status}{item.outcome?.kind === "failed" && <><br />Functional failure: {item.outcome.error.message}</>}</td>
           <td>{item.reason}
             {hierarchy && <> <a href={fileUrl(report, hierarchy)}>Hierarchy</a></>}

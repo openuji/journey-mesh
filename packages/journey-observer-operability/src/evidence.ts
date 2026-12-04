@@ -8,14 +8,14 @@ export const operabilityObserverKind = "operability";
 export const operabilityEvidenceFormat = "journey-mesh/operability-evidence";
 
 /**
- * The input decision for one transition of one execution: the modality the profile selected,
+ * The input decision for one transition of one execution: the modality the input mode selected,
  * the InputModalityProfile it satisfies, and the declared TransitionMaterialization it ran.
  * The materialization's steps are resolved in the test record's plan.
  */
 export type OperabilityDecisionRecord = Readonly<{
   runId: string;
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   operationId: string;
   inputModalityProfileId: string;
   modalityId: string;

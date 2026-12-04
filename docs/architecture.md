@@ -26,7 +26,7 @@ flowchart LR
 
 | Layer       | Packages                                                                                                                                                                                                          | Knows about                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-profiles`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
+| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-policies`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
 | Reporting   | `journey-reporter`, `journey-report-*`                                                                                                                                                                            | Run records and evidence formats. Never runtimes. |
 | Rendering   | `apps/*`                                                                                                                                                                                                          | The report model. Never run records.              |
 | Composition | `journey-cli`, `apps/*`, `examples/*`                                                                                                                                                                             | Both sides; they wire them together.              |
@@ -39,8 +39,8 @@ the boundary contract that reporting reads.
 | Role               | Responsibility                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | Model binding      | Turns a journey description (UJG JSON-LD) into a `JourneyPlan`                                           |
-| Runner             | Decides what runs and when: profiles, operation order, failure propagation                               |
-| Profile            | Selects the input modality that performs each transition                                                 |
+| Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
+| Policy             | Selects the input modality that performs each transition                                                 |
 | Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |
 | Vendor             | Groups one ecosystem's clients, environments and services; a distribution boundary                       |
 | Client             | Resolves an application's entry targets and transition values for one platform; holds no session         |
@@ -54,6 +54,12 @@ the boundary contract that reporting reads.
 | Report interpreter | Turns one observer's recorded evidence into report data                                                  |
 
 ## Invariants
+
+### Vocabulary
+
+“Profile” is UJG’s InputModalityProfile only; a test runs in input modes, and each
+input mode assigns an input policy per journey. Android hardware uses `deviceProfile`.
+Rule 14 of `pnpm lint` enforces this vocabulary in package and app source.
 
 ### Dependencies
 
@@ -84,15 +90,15 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **Preflight before effects.** Every selected test is loaded, compiled and
   prepared into an immutable recipe before any service starts: plugin kinds,
   options, timeouts, client contracts, observation contracts, service input
-  references, declared operation checks and profile selections are validated
+  references, declared operation checks and input mode selections are validated
   first. Runtime components that consume service outputs are constructed once
   services are ready, before any test fixture or session starts. `validate`
   never starts a service. A broken test leaves no fixtures or services behind.
 - **Pure preparation.** Plugin `parse` and `create` allocate no automation
   resources and mutate no services. Each run gets fresh runtime instances and
   evidence stores; nothing runtime is shared across runs.
-- **Sequential runner.** Profiles and operations run in order. A failed
-  operation stops its profile; executor cleanup and environment teardown still
+- **Sequential runner.** Input modes and operations run in order. A failed
+  operation stops its input mode; executor cleanup and environment teardown still
   run, and their failures are kept next to the original one.
 - **Portable runner.** The runner never sees services, and its main entry loads
   no Node built-in or automation runtime
@@ -114,7 +120,7 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   `observerErrors` and `errors` in observer output via `testPassed`. An
   observer instance whose invocation is abandoned while running (timeout or
   cancellation), or leaves automation commands active, is revoked and
-  quarantined for its lifetime, the test's run: no later hook of any profile
+  quarantined for its lifetime, the test's run: no later hook of any input mode
   invokes it, so an abandoned callback never overlaps another. Its output is
   read only once every abandoned invocation has settled, within the output
   deadline; otherwise it is withheld as an observer error. Every
@@ -132,7 +138,7 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   runner rejects any deadline that is not a positive timer interval (at most
   2³¹−1 ms) before execution starts. External cancellation interrupts
   functional work, never disposal or evidence draining.
-- **One resource scope per profile execution**
+- **One resource scope per input mode execution**
   ([`resource-scope.ts`](../packages/journey-runner/src/resource-scope.ts)) owns
   its environment fixtures, executor session and routed children, and each
   browser, page or device session an executor acquires. Environments register
@@ -148,7 +154,7 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   sent HTTP fixture whose cleanup cannot yet address it (an HTTP fixture that
   was sent is compensated whenever its cleanup can address it, otherwise it is
   unconfirmed until late captures make compensation possible)
-  makes resource disposition unknown, which quarantines subsequent profiles and
+  makes resource disposition unknown, which quarantines subsequent input modes and
   tests across the suite; a resource that arrives late is still disposed, but
   late settlement never clears quarantine.
 - **Every modeled effect is verified by the test's environment**, never by
@@ -215,8 +221,8 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - Every `href` is a relative path inside the run directory; readers reject
   references that escape it, including through symlinks. A run directory can be
   moved or published as is.
-- Older format versions are normalized on read; consumers only see the current
-  version.
+- Readers consume the current run-record shape directly, without version checks
+  or compatibility normalization.
 
 ### Reporting and rendering
 
@@ -224,7 +230,7 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   failing interpreter or broken journey map is a report error and never changes
   a verdict.
 - `compare` is reporting over two run directories: it executes nothing and
-  pairs executions by test and profile ID unless pairings are given. Numeric
+  pairs executions by test and input mode ID unless pairings are given. Numeric
   deltas require the same metric identity, method, unit and aggregation.
 - Rendering reads the report model and evidence files, never run records.
   Publication concerns (static sites, file-size limits, splitting) belong to the

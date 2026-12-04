@@ -16,7 +16,7 @@ export async function collectAxeEvidence(
   const identity = {
     runId: observation.execution.runId,
     executionId: observation.execution.executionId,
-    profileId: observation.execution.profile.id
+    inputModeId: observation.execution.inputMode.id
   };
   const phaseId = operationPhaseId(observation.operation);
   if (phaseId && options.excludedPhaseIds?.includes(phaseId)) {
@@ -51,7 +51,7 @@ export async function collectAxeEvidence(
     evidenceTimeoutMs: options.evidenceTimeoutMs
   };
   observation.signal?.throwIfAborted();
-  const journeyItem = createAxeJourneyItem(identity.profileId, identity.executionId, target.operation);
+  const journeyItem = createAxeJourneyItem(identity.inputModeId, identity.executionId, target.operation);
   const screenshot = await captureStateSourceScreenshot(options, observation, journeyItem);
   observation.signal?.throwIfAborted();
   const audit = target.expectedMatchCount === 1

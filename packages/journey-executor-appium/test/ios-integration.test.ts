@@ -41,7 +41,7 @@ const state: StatePlanOperation = {
     observation: { stateId: "state", surfaceId: "surface", expectedMatchCount: 1, bindings: [binding] }
   }
 };
-const inputProfile = { id: "text-entry", modalities: [{ id: keyboardTextEntryInputModalityId }] };
+const inputModalityProfile = { id: "text-entry", modalities: [{ id: keyboardTextEntryInputModalityId }] };
 const transition: TransitionPlanOperation = {
   ...base,
   id: "transition-operation",
@@ -57,7 +57,7 @@ const transition: TransitionPlanOperation = {
     from: vertex,
     to: vertex,
     surfaceId: "surface",
-    requiredInputModalityProfiles: [inputProfile],
+    requiredInputModalityProfiles: [inputModalityProfile],
     bindings: [binding]
   },
   effects: []
@@ -173,13 +173,13 @@ test("Appium iOS owns fresh installation, deterministic application and deep-lin
   assert.equal(executor.name, appiumIosExecutorName);
   const result = await runJourney({
     plan,
-    profiles: [
+    inputModes: [
       {
-        id: "profile",
+        id: "inputMode",
         selectInputModality: () => ({
-          profileId: "profile",
-          inputModalityProfile: inputProfile,
-          modality: inputProfile.modalities[0]!
+          inputModeId: "inputMode",
+          inputModalityProfile,
+          modality: inputModalityProfile.modalities[0]!
         })
       }
     ],
@@ -205,7 +205,7 @@ test("Appium iOS owns fresh installation, deterministic application and deep-lin
   const deepLinkSession = new Session();
   const deepLinkResult = await runJourney({
     plan: { id: "deep-link-plan", operations: [state] },
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     executor: appiumIosExecutor({
       ...options(deepLinkSession),
       client: Object.freeze({
@@ -229,7 +229,7 @@ test("an iOS system alert disappearing before its tap does not fail the modeled 
   };
   const result = await runJourney({
     plan: { ...plan, operations: [state] },
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     executor: appiumIosExecutor(options(session))
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
@@ -245,7 +245,7 @@ test("iOS platform interruption handling preserves session failures", async () =
   };
   const result = await runJourney({
     plan: { ...plan, operations: [state] },
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     executor: appiumIosExecutor(options(session))
   });
   assert.equal(result.ok, false);
@@ -272,13 +272,13 @@ test("installation verification precedes modeled interaction and a mismatch clos
   let verified = 0;
   const result = await runJourney({
     plan,
-    profiles: [
+    inputModes: [
       {
-        id: "profile",
+        id: "inputMode",
         selectInputModality: () => ({
-          profileId: "profile",
-          inputModalityProfile: inputProfile,
-          modality: inputProfile.modalities[0]!
+          inputModeId: "inputMode",
+          inputModalityProfile,
+          modality: inputModalityProfile.modalities[0]!
         })
       }
     ],
@@ -287,7 +287,7 @@ test("installation verification precedes modeled interaction and a mismatch clos
       verifyInstallation: async ({ udid, execution }) => {
         verified++;
         assert.equal(udid, "sim-1");
-        assert.equal(execution.profile.id, "profile");
+        assert.equal(execution.inputMode.id, "inputMode");
         throw new Error("installed iOS app mismatch");
       }
     })
@@ -315,11 +315,11 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   );
 
   const touchModality = { id: touchInputModalityId, label: "Touch" };
-  const touchProfile = { id: "urn:input-modality-profile:touch", modalities: [touchModality] };
+  const touchInputModalityProfile = { id: "urn:input-modality-profile:touch", modalities: [touchModality] };
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
-      activation: { ...transition.activation, requiredInputModalityProfiles: [touchProfile] }
+      activation: { ...transition.activation, requiredInputModalityProfiles: [touchInputModalityProfile] }
     }),
     /urn:openuji:input:touch requires a TransitionMaterialization/
   );
@@ -356,7 +356,7 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   };
   const touchOperation: TransitionPlanOperation = {
     ...transition,
-    activation: { ...transition.activation, requiredInputModalityProfiles: [touchProfile] },
+    activation: { ...transition.activation, requiredInputModalityProfiles: [touchInputModalityProfile] },
     materializations: [touchMaterialization]
   };
   assert.doesNotThrow(() => executor.describeOperation!(touchOperation));
@@ -365,11 +365,11 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   const recordedActions: Array<{ command: string; gesture?: string; stepId?: string; status: string }> = [];
   const touchResult = await runJourney({
     plan: { id: "touch-plan", operations: [state, touchOperation] },
-    profiles: [{
+    inputModes: [{
       id: "touch",
       selectInputModality: () => ({
-        profileId: "touch",
-        inputModalityProfile: touchProfile,
+        inputModeId: "touch",
+        inputModalityProfile: touchInputModalityProfile,
         modality: touchModality,
         materialization: touchMaterialization
       })
@@ -396,14 +396,14 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   const session = new Session();
   const result = await runJourney({
     plan: { id: "plan", operations: [state, transition] },
-    profiles: [
+    inputModes: [
       {
         id: "selected",
         selectInputModality: () => ({
-          profileId: "selected",
-          inputModalityProfile: inputProfile,
-          modality: inputProfile.modalities[0]!,
-          materialization: { ...touchTapMaterialization, modality: inputProfile.modalities[0]! }
+          inputModeId: "selected",
+          inputModalityProfile,
+          modality: inputModalityProfile.modalities[0]!,
+          materialization: { ...touchTapMaterialization, modality: inputModalityProfile.modalities[0]! }
         })
       }
     ],
@@ -419,7 +419,7 @@ test("crashing or hanging iOS observers never abort execution or suppress later 
   const session = new Session();
   const result = await runJourney({
     plan: { id: "ios-observer-isolation", operations: [state, transition] },
-    profiles: [{ id: "touch", selectInputModality: () => ({ profileId: "touch", inputModalityProfile: inputProfile, modality: inputProfile.modalities[0]! }) }],
+    inputModes: [{ id: "touch", selectInputModality: () => ({ inputModeId: "touch", inputModalityProfile, modality: inputModalityProfile.modalities[0]! }) }],
     observerTimeoutMs: 30,
     executor: appiumIosExecutor({
       ...options(session),

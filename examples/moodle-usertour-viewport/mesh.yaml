@@ -100,7 +100,7 @@ tests:
         operations:
           footer: urn:state:tour-footer-step
           orphaned: urn:state:tour-orphaned-step
-    profiles:
+    inputModes:
       - id: pointer
         journeys:
           login: default
@@ -148,8 +148,8 @@ executors:
               expect: [visible, inViewport]
               screenshot: true
 
-profiles:
+policies:
   default:
-    use: "@openuji/journey-profiles/plugin"
+    use: "@openuji/journey-policies/plugin"
     options:
       preset: default

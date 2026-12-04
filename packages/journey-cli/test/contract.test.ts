@@ -39,6 +39,8 @@ test("exit 2: argument errors name the problem on their first line", async () =>
   await fails(["test", "a.yaml", "b.yaml"], 2, /^Unexpected argument "b\.yaml" for test\./);
   await fails(["test", "a.yaml", "--tset", "x"], 2, /^Unknown option --tset for test\./);
   await fails(["test", "a.yaml", "--test"], 2, /^Missing value for --test\./);
+  await fails(["discover", "a.yaml", "--profile", "x"], 2, /^Unknown option --profile for discover\./);
+  await fails(["discover", "a.yaml", "--variant", "x"], 2, /^Unknown option --variant for discover\./);
   await fails(["test", join(tmpdir(), "missing-mesh.yaml")], 2, /^No such configuration file: .*missing-mesh\.yaml\n$/);
 });
 
@@ -69,6 +71,19 @@ test("validate: takes several configurations, prints Valid tests: <config>#<id>,
   for (const suite of [first, second]) await assert.rejects(access(join(suite.directory, "events.jsonl")));
 });
 
+test("discover: --input-mode runs only the named execution", async () => {
+  const suite = await suiteFixture();
+  const executor = fileURLToPath(new URL("../../journey-host/test/fixtures/discovery-executor.mjs", import.meta.url));
+  for (const component of Object.values(suite.config.executors)) component.use = executor;
+  const task = suite.config.tests.sharing as { inputModes: { id: string; journeys: { alice: string; bob: string } }[] };
+  task.inputModes.push({ ...task.inputModes[0], id: "selected" });
+  await suite.save();
+  const { stdout } = await run(["discover", suite.path, "--input-mode", "selected"]);
+  assert.match(stdout, /^PASS sharing$/m);
+  const record = JSON.parse(await readFile(join(suite.output, "discover/run/tests/sharing/run.json"), "utf8"));
+  assert.deepEqual(record.result.executions.map((execution: { inputModeId: string }) => execution.inputModeId), ["selected"]);
+});
+
 test("report: exit 3 when the report cannot be built; without --config no interpreter runs", async () => {
   const suite = await suiteFixture();
   await run(["test", suite.path, "--no-report"]);
@@ -93,7 +108,7 @@ test("compare: default output comparison-results; --pairings takes the documente
   for (const suite of [baseline, candidate]) await run(["test", suite.path]);
   const cwd = await realpath(await mkdtemp(join(tmpdir(), "journey-cli-compare-")));
   const pairings = join(cwd, "pairings.yaml");
-  await writeFile(pairings, stringify([{ id: "same-purpose", baseline: { test: "sharing", profile: "default" }, candidate: { test: "sharing", profile: "default" } }]));
+  await writeFile(pairings, stringify([{ id: "same-purpose", baseline: { test: "sharing", inputMode: "default" }, candidate: { test: "sharing", inputMode: "default" } }]));
   const { stdout } = await run(["compare", baseline.output, candidate.output, "--pairings", pairings], cwd);
   assert.match(stdout, /^PASS baseline \(Baseline\)\nPASS candidate \(Candidate\)\n/);
   assert.match(stdout, new RegExp(`^Comparison: ${literal(join(cwd, "comparison-results/report/report.json"))}$`, "m"));

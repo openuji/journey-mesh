@@ -20,7 +20,7 @@ export type AndroidAccessibilityReport = Immutable<{
   reportId: string; createdAt: string; runId: string; planId: string;
   strict: boolean;
   limits: readonly string[];
-  summary: { executionCount: number; notApplicableProfileCount: number; checked: number; skipped: number; notApplicable: number; errors: number; findings: number; unassessed: number };
+  summary: { executionCount: number; notApplicableInputModeCount: number; checked: number; skipped: number; notApplicable: number; errors: number; findings: number; unassessed: number };
   items: readonly AndroidOperationAssessment[];
 }>;
 
@@ -40,7 +40,7 @@ export function buildAndroidAccessibilityReport(input: Readonly<{
     strict: input.strict, limits: androidReportLimits,
     summary: {
       executionCount: input.result.executions.length,
-      notApplicableProfileCount: input.result.assessments.filter((assessment) => assessment.kind === "not-applicable").length,
+      notApplicableInputModeCount: input.result.assessments.filter((assessment) => assessment.kind === "not-applicable").length,
       checked: items.filter((item) => item.status === "checked").length,
       skipped: items.filter((item) => item.status === "skipped").length,
       notApplicable: items.filter((item) => item.status === "not-applicable").length,

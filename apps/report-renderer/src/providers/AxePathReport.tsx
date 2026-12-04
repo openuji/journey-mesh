@@ -4,7 +4,7 @@ import { dataHash, fileUrl, MetadataTable } from "../ui.js";
 import { axeNodeAnchor } from "./AxeAuditReport.js";
 
 const auditFormat = "journey-mesh/axe-audit";
-const profileOf = (item: AxePathAuditItem) => (typeof item.metadata.profileId === "string" && item.metadata.profileId) || item.groupId?.split(":")[0] || "unprofiled";
+const inputModeOf = (item: AxePathAuditItem) => (typeof item.metadata.inputModeId === "string" && item.metadata.inputModeId) || item.groupId?.split(":")[0] || "unspecified";
 
 function PathSummary({ summary }: { summary: AxePathAuditSummary }) {
   return <MetadataTable rows={[["Items", summary.items], ["Audited", summary.audited], ["Skipped", summary.skipped], ["Not applicable", summary.notApplicable],
@@ -33,15 +33,15 @@ function Item({ item, report }: { item: AxePathAuditItem; report: LoadedReport }
 /** Every planned operation of a test, audited or with its reason (format `journey-mesh/axe-path`). */
 export function AxePathReport({ value, report }: { value: unknown; report: LoadedReport }) {
   const path = value as AxePathAuditReport;
-  const profiles = [...new Set(path.items.map(profileOf))];
+  const inputModes = [...new Set(path.items.map(inputModeOf))];
   return <article className="provider-report axe-path">
     <h1>{path.reportId} axe path report</h1>
     <MetadataTable rows={[["Created", path.createdAt], ["WCAG tags", path.wcagTags.join(", ")], ["Metadata", <pre>{JSON.stringify(path.metadata, null, 2)}</pre>]]} />
     <h2>Summary</h2>
     <PathSummary summary={path.summary} />
-    {profiles.map((profile) => <section key={profile} className="profile-group">
-      <h2>{profile}</h2>
-      {path.items.filter((item) => profileOf(item) === profile).map((item) => <Item key={item.itemId} item={item} report={report} />)}
+    {inputModes.map((inputMode) => <section key={inputMode} className="input-mode-group">
+      <h2>{inputMode}</h2>
+      {path.items.filter((item) => inputModeOf(item) === inputMode).map((item) => <Item key={item.itemId} item={item} report={report} />)}
     </section>)}
   </article>;
 }

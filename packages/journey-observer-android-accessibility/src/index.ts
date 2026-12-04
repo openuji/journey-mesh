@@ -47,7 +47,7 @@ export function androidAccessibilityObserver(options: AndroidAccessibilityObserv
         const items = assessments.filter((item) => item.executionId === execution.executionId);
         const checked = items.filter((item) => item.status === "checked");
         const complete = result.executions.find((item) => item.executionId === execution.executionId)?.outcome.kind === "passed" && !items.some((item) => item.status === "error" || item.status === "skipped");
-        return { id: "android/hierarchy-findings", label: "Android hierarchy findings across checks", method: "android-hierarchy-heuristics", unit: "finding", aggregation: "sum-across-checks", scope: { runId: result.runId, executionId: execution.executionId, profileId: execution.profileId, operationIds: execution.operations.map((op) => op.operationId) }, status: !checked.length ? "unavailable" : complete ? "available" : "partial", value: checked.length ? checked.flatMap((item) => item.checks).filter((check) => check.status === "finding").length : null, ...(!checked.length ? { reason: "No completed hierarchy checks." } : !complete ? { reason: "Execution or hierarchy collection did not complete." } : {}) };
+        return { id: "android/hierarchy-findings", label: "Android hierarchy findings across checks", method: "android-hierarchy-heuristics", unit: "finding", aggregation: "sum-across-checks", scope: { runId: result.runId, executionId: execution.executionId, inputModeId: execution.inputModeId, operationIds: execution.operations.map((op) => op.operationId) }, status: !checked.length ? "unavailable" : complete ? "available" : "partial", value: checked.length ? checked.flatMap((item) => item.checks).filter((check) => check.status === "finding").length : null, ...(!checked.length ? { reason: "No completed hierarchy checks." } : !complete ? { reason: "Execution or hierarchy collection did not complete." } : {}) };
       });
       const findings = androidAccessibilityFindings(evidence, result.runId);
       const recorded = { reportId: configuredOptions.reportId, createdAt: (configuredOptions.now ?? (() => new Date().toISOString()))(), strict: configuredOptions.strict ?? false, journal: evidence };
@@ -62,7 +62,7 @@ export function androidAccessibilityObserver(options: AndroidAccessibilityObserv
 
 async function collectAndroidEvidence(observation: AppiumOperationObservation, options: AndroidAccessibilityObserverOptions, index: number): Promise<AndroidOperationEvidence> {
   // Snapshot before reading a device, clock, or artifact writer.
-  const target = immutableSnapshot({ runId: observation.execution.runId, executionId: observation.execution.executionId, profileId: observation.execution.profile.id, operation: observation.operation, stage: observation.stage });
+  const target = immutableSnapshot({ runId: observation.execution.runId, executionId: observation.execution.executionId, inputModeId: observation.execution.inputMode.id, operation: observation.operation, stage: observation.stage });
   const phaseId = operationPhaseId(observation.operation);
   if (phaseId && options.excludedPhaseIds?.includes(phaseId)) {
     return immutableSnapshot({
@@ -81,7 +81,7 @@ async function collectAndroidEvidence(observation: AppiumOperationObservation, o
     const xml = redactAndroidHierarchy(await observation.session.source());
     signal?.throwIfAborted();
     const nodes = parseAndroidHierarchy(xml);
-    const { href } = await options.writeArtifact({ name: `${prefix}.hierarchy.xml`, data: xml, contentType: "application/xml", scope: { runId: target.runId, executionId: target.executionId, profileId: target.profileId, operationId: target.operation.id } });
+    const { href } = await options.writeArtifact({ name: `${prefix}.hierarchy.xml`, data: xml, contentType: "application/xml", scope: { runId: target.runId, executionId: target.executionId, inputModeId: target.inputModeId, operationId: target.operation.id } });
     return { nodes, artifact: { href } };
   }, signal);
   signal?.throwIfAborted();
@@ -91,7 +91,7 @@ async function collectAndroidEvidence(observation: AppiumOperationObservation, o
     const data = Buffer.from(await observation.session.screenshot(), "base64");
     signal?.throwIfAborted();
     if (!data.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) throw new Error("Native screenshot is not a PNG image");
-    const { href } = await options.writeArtifact({ name: `${prefix}.png`, data, contentType: "image/png", scope: { runId: target.runId, executionId: target.executionId, profileId: target.profileId, operationId: target.operation.id } });
+    const { href } = await options.writeArtifact({ name: `${prefix}.png`, data, contentType: "image/png", scope: { runId: target.runId, executionId: target.executionId, inputModeId: target.inputModeId, operationId: target.operation.id } });
     return { href };
   }, signal) : { kind: "not-requested" as const };
   signal?.throwIfAborted();

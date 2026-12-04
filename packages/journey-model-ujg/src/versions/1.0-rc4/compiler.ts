@@ -468,28 +468,28 @@ function resolveRequiredInputModalityProfiles(
   index: NodeIndex,
   event: AnyNode
 ): ResolvedInputModalityProfile[] {
-  return optionalStringArray(event.requiredInputModalityProfileRefs).map((profileRef) =>
-    resolveInputModalityProfile(index, profileRef)
+  return optionalStringArray(event.requiredInputModalityProfileRefs).map((inputModalityProfileRef) =>
+    resolveInputModalityProfile(index, inputModalityProfileRef)
   );
 }
 
 function resolveInputModalityProfile(
   index: NodeIndex,
-  profileId: string
+  inputModalityProfileId: string
 ): ResolvedInputModalityProfile {
-  const profile = requireNode(index, profileId, "InputModalityProfile");
+  const inputModalityProfile = requireNode(index, inputModalityProfileId, "InputModalityProfile");
   const modalityRefs = requiredStringArray(
-    profile.inputModalityRefs,
-    `${profileId}.inputModalityRefs`
+    inputModalityProfile.inputModalityRefs,
+    `${inputModalityProfileId}.inputModalityRefs`
   );
 
   if (modalityRefs.length === 0) {
-    invalid(`InputModalityProfile ${profileId} must reference at least one InputModality`);
+    invalid(`InputModalityProfile ${inputModalityProfileId} must reference at least one InputModality`);
   }
 
   return {
-    id: profile["@id"],
-    label: optionalString(profile.label),
+    id: inputModalityProfile["@id"],
+    label: optionalString(inputModalityProfile.label),
     modalities: modalityRefs.map((modalityRef) => resolveInputModality(index, modalityRef))
   };
 }

@@ -46,29 +46,29 @@ const refreshOperation = {
 
 /** A recorded keyboard-only run whose arrow key did not move focus, plus a touch swipe-down transition. */
 function recordedTest(): TestRecord {
-  const execution = { runId: "run", executionId: "keyboard-only", profile: { id: "keyboard-only" }, executor: { name: "playwright" } };
+  const execution = { runId: "run", executionId: "keyboard-only", inputMode: { id: "keyboard-only" }, executor: { name: "playwright" } };
   const observer = operabilityObserver({ id: "input-steps" });
-  observer.observeOperation!({ stage: "transition-ready", execution, operation, decision: { profileId: "keyboard-only", inputModalityProfile: { id: "urn:input-profile:keyboard", modalities: [keyboard] }, modality: keyboard, materialization } } as never);
-  observer.observeOperation!({ stage: "transition-ready", execution, operation: refreshOperation, decision: { profileId: "keyboard-only", inputModalityProfile: { id: "urn:input-modality-profile:touch", modalities: [touch] }, modality: touch, materialization: touchMaterialization } } as never);
+  observer.observeOperation!({ stage: "transition-ready", execution, operation, decision: { inputModeId: "keyboard-only", inputModalityProfile: { id: "urn:input-profile:keyboard", modalities: [keyboard] }, modality: keyboard, materialization } } as never);
+  observer.observeOperation!({ stage: "transition-ready", execution, operation: refreshOperation, decision: { inputModeId: "keyboard-only", inputModalityProfile: { id: "urn:input-modality-profile:touch", modalities: [touch] }, modality: touch, materialization: touchMaterialization } } as never);
   const action = (id: string, stepId: string, status: "completed" | "failed", gesture: string, error?: string) =>
-    observer.onAction!({ id, runId: "run", executionId: "keyboard-only", profileId: "keyboard-only", operationId: "select-drafts", modalityId: keyboard.id, command: "move",
+    observer.onAction!({ id, runId: "run", executionId: "keyboard-only", inputModeId: "keyboard-only", operationId: "select-drafts", modalityId: keyboard.id, command: "move",
       materializationId: materialization.id, stepId, gesture, unit: "adapter-command", status, ...(error ? { error: { name: "Error", message: error } } : {}) });
   action("a/0", "urn:step:1", "completed", "Tab");
   action("a/1", "urn:step:2", "failed", "ArrowRight", "focus did not move");
-  observer.onAction!({ id: "a/2", runId: "run", executionId: "keyboard-only", profileId: "keyboard-only", operationId: "bob-refreshes-files", modalityId: touch.id, command: "move",
+  observer.onAction!({ id: "a/2", runId: "run", executionId: "keyboard-only", inputModeId: "keyboard-only", operationId: "bob-refreshes-files", modalityId: touch.id, command: "move",
     materializationId: touchMaterialization.id, stepId: "urn:step:touch:1", gesture: "swipe-down", unit: "adapter-command", status: "completed" });
   const failure = { name: "Error", message: "Materialization step urn:step:2 (MoveStep operability:nextItem via ArrowRight); last value: focus did not move" };
   const result = {
     resourceDisposition: { kind: "released" as const },
-    ok: false, runId: "run", plan: { id: "plan" }, errors: [failure], assessments: [{ kind: "applicable" as const, profile: { id: "keyboard-only" } }],
-    executions: [{ executionId: "keyboard-only", profileId: "keyboard-only", outcome: { kind: "failed" as const, error: failure } }],
-    evidence: { executions: [{ executionId: "keyboard-only", profileId: "keyboard-only", operations: [
+    ok: false, runId: "run", plan: { id: "plan" }, errors: [failure], assessments: [{ kind: "applicable" as const, inputMode: { id: "keyboard-only" } }],
+    executions: [{ executionId: "keyboard-only", inputModeId: "keyboard-only", outcome: { kind: "failed" as const, error: failure } }],
+    evidence: { executions: [{ executionId: "keyboard-only", inputModeId: "keyboard-only", operations: [
       { operationId: "select-drafts", operationKind: "transition" as const, outcome: { kind: "failed" as const, error: failure } },
       { operationId: "bob-refreshes-files", operationKind: "transition" as const, outcome: { kind: "passed" as const } }
     ] }] }
   };
   return {
-    format: testRecordFormat, version: 2, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
+    format: testRecordFormat, version: 3, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
     result, observers: [observer.output(result as never)], observerErrors: [], files: []
   };
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { JourneyPath, Registry, type UJGDocument } from "@openuji/journey-path";
-import type { LoadedReport, ProfileModel, TestModel } from "@openuji/journey-reporter/model";
+import type { LoadedReport, InputModeModel, TestModel } from "@openuji/journey-reporter/model";
 import { projectJourneyPath, type PathGraph } from "./journey-path.js";
 import { fileUrl } from "./ui.js";
 
@@ -25,12 +25,12 @@ function Diagram({ graph, report, label }: { graph: PathGraph; report: LoadedRep
 }
 
 /** Planned states and recorded outcomes of one execution, for tests whose model has no journey map. */
-export function JourneyPathView({ test, profile, report, label }: { test: TestModel; profile: ProfileModel; report: LoadedReport; label: string }) {
-  const segments = useMemo(() => [...new Set(profile.steps.flatMap((step) => step.segment ? [step.segment] : []))], [profile]);
+export function JourneyPathView({ test, inputMode, report, label }: { test: TestModel; inputMode: InputModeModel; report: LoadedReport; label: string }) {
+  const segments = useMemo(() => [...new Set(inputMode.steps.flatMap((step) => step.segment ? [step.segment] : []))], [inputMode]);
   const [segment, setSegment] = useState("");
-  const view = useMemo(() => projectJourneyPath(test.id, profile, segment ? [segment] : []), [test, profile, segment]);
-  const id = `segment-${label}-${profile.id}`.replace(/[^A-Za-z0-9_-]/g, "-");
-  return <div className="journey-path" data-journey-path={profile.id}>
+  const view = useMemo(() => projectJourneyPath(test.id, inputMode, segment ? [segment] : []), [test, inputMode, segment]);
+  const id = `segment-${label}-${inputMode.id}`.replace(/[^A-Za-z0-9_-]/g, "-");
+  return <div className="journey-path" data-journey-path={inputMode.id}>
     {segments.length > 1 && <div className="segment-control"><label htmlFor={id}>Journey</label>
       <select id={id} value={segment} onChange={(event) => setSegment(event.target.value)}>
         <option value="">All journeys</option>
@@ -38,7 +38,7 @@ export function JourneyPathView({ test, profile, report, label }: { test: TestMo
       </select>
     </div>}
     {view.graphs.length
-      ? view.graphs.map((graph) => <Diagram key={graph.document.journey.id} graph={graph} report={report} label={`${label}, ${profile.id}, ${graph.document.journey.label}`} />)
+      ? view.graphs.map((graph) => <Diagram key={graph.document.journey.id} graph={graph} report={report} label={`${label}, ${inputMode.id}, ${graph.document.journey.label}`} />)
       : <p className="empty">No planned operations match this view.</p>}
     <p className="diagram-caption">Planned states and recorded outcomes. Focus or hover a captured state to preview its screenshot.</p>
   </div>;

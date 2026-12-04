@@ -223,7 +223,7 @@ tests:
         source: ./ujg/filesharing.ujg.jsonld
         select: urn:journey:bob-remote-share
         executor: web
-    profiles:
+    inputModes:
       - id: default
         journeys:
           alice-setup: default
@@ -293,7 +293,7 @@ tests:
         source: ./ujg/filesharing.android.ujg.jsonld
         select: urn:journey:bob-remote-share
         executor: android
-    profiles:
+    inputModes:
       - id: default-web-touch-android
         journeys:
           alice-setup: default
@@ -309,7 +309,7 @@ tests:
   ios-recipient-sharing:
     services:
       - ios-stack
-    # Fixed, because .env.example sets UJG_EXAMPLE_TIMEOUT_MS to 15 minutes. Both profiles share this limit.
+    # Fixed, because .env.example sets UJG_EXAMPLE_TIMEOUT_MS to 15 minutes. Both input modes share this limit.
     timeoutMs: 3600000
     environment:
       use: "@openuji/journey-vendor-nextcloud/federated-sharing/plugin"
@@ -326,7 +326,7 @@ tests:
           shareCreated: urn:effect:alice-confirm-share
           shareAccepted: urn:effect:bob-accept-share
         preserveFixtures: ${NEXTCLOUD_PRESERVE_FIXTURES:-false}
-        # Limits the cleanup after each profile.
+        # Limits the cleanup after each input mode.
         timeoutMs: 180000
     journeys:
       - id: alice-setup
@@ -345,7 +345,7 @@ tests:
         source: ./ujg/filesharing.ios.ujg.jsonld
         select: urn:journey:bob-remote-share
         executor: ios
-    profiles:
+    inputModes:
       - id: default-web-touch-ios
         journeys:
           alice-setup: default
@@ -586,17 +586,17 @@ executors:
           strict: ${IOS_A11Y_STRICT:-false}
           excludedPhaseIds:
             - urn:phase:setup
-profiles:
+policies:
   default:
-    use: "@openuji/journey-profiles/plugin"
+    use: "@openuji/journey-policies/plugin"
     options:
       preset: default
   keyboard:
-    use: "@openuji/journey-profiles/plugin"
+    use: "@openuji/journey-policies/plugin"
     options:
       preset: keyboard-only
   touch:
-    use: "@openuji/journey-profiles/plugin"
+    use: "@openuji/journey-policies/plugin"
     options:
       id: touch
       # Unmaterialized touch-tap transitions tap the bound object; urn:openuji:input:touch transitions declare steps.

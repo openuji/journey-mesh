@@ -20,13 +20,13 @@ async function createTimeoutSuite(t: test.TestContext, timeoutMs: unknown, extra
     model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
+    policies: { default: { use: fixture("policy") } },
     tests: {
       task: {
         services: ["stack"],
         ...(timeoutMs === undefined ? {} : { timeoutMs }),
         journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-        profiles: [{ id: "default", journeys: { task: "default" } }]
+        inputModes: [{ id: "default", journeys: { task: "default" } }]
       }
     }
   }));
@@ -108,7 +108,7 @@ export const journeyMeshPlugin = {
     executors: {
       opAware: { use: pluginPath, options: { target: "task.goal" } }
     },
-    profiles: { default: { use: fixture("profile") } },
+    policies: { default: { use: fixture("policy") } },
     tests: {
       check: {
         timeoutMs: 5_000,
@@ -119,7 +119,7 @@ export const journeyMeshPlugin = {
           executor: "opAware",
           operations: { goal: "same-operation-id" }
         }],
-        profiles: [{ id: "default", journeys: { task: "default" } }]
+        inputModes: [{ id: "default", journeys: { task: "default" } }]
       }
     }
   }));
@@ -185,12 +185,12 @@ export const journeyMeshPlugin = {
     model: { use: modelPath },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
+    policies: { default: { use: fixture("policy") } },
     tests: {
       task: {
         services: ["stack"],
         journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-        profiles: [{ id: "default", journeys: { task: "default" } }]
+        inputModes: [{ id: "default", journeys: { task: "default" } }]
       }
     }
   }));
@@ -244,13 +244,13 @@ export const journeyMeshPlugin = {
     model: { use: modelPath },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
-    profiles: { default: { use: fixture("profile") } },
+    policies: { default: { use: fixture("policy") } },
     tests: {
       task: {
         services: ["stack"],
         environment: { use: envPath },
         journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
-        profiles: [{ id: "default", journeys: { task: "default" } }]
+        inputModes: [{ id: "default", journeys: { task: "default" } }]
       }
     }
   }));

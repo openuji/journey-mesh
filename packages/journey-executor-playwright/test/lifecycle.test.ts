@@ -38,7 +38,7 @@ test("a browser that arrives after its cleanup window is still closed, and dispo
   const pending = new Promise<never>((done) => { deliver = done; });
   const result = await runJourney({
     plan,
-    profiles: [{ id: "cancelled" }],
+    inputModes: [{ id: "cancelled" }],
     signal: controller.signal,
     cleanupTimeoutMs: 20,
     executor: playwrightExecutor({
@@ -63,7 +63,7 @@ test("a browser that arrives after cancellation but within its window is closed,
   const controller = new AbortController();
   const result = await runJourney({
     plan,
-    profiles: [{ id: "cancelled" }],
+    inputModes: [{ id: "cancelled" }],
     signal: controller.signal,
     executor: playwrightExecutor({
       client,
@@ -83,7 +83,7 @@ test("a browser that arrives after cancellation but within its window is closed,
 test("a browser launch failure is reported once and not relabeled as cleanup failure", async () => {
   const result = await runJourney({
     plan,
-    profiles: [{ id: "launch-failure" }],
+    inputModes: [{ id: "launch-failure" }],
     executor: playwrightExecutor({
       client,
       browserType: { async launch() { throw new Error("launch failed"); } }
@@ -109,7 +109,7 @@ test("concurrent requests for one actor share one context, closed once with the 
   const settlement = await withResourceScope({}, async (resources) => {
     const execution = playwrightExecutor({ client, browser: browser as never }).createSession({
       resources,
-      context: { runId: "run", executionId: "shared-session", profile: { id: "profile" }, plan }
+      context: { runId: "run", executionId: "shared-session", inputMode: { id: "inputMode" }, plan }
     });
     await execution.start();
     await Promise.all([execution.openEntry(operation), execution.openEntry(operation)]);
@@ -119,7 +119,7 @@ test("concurrent requests for one actor share one context, closed once with the 
   assert.deepEqual(contexts.map((context) => context.closeCalls), [1]);
 });
 
-test("HAR evidence has a distinct path for each actor, profile, and run", async () => {
+test("HAR evidence has a distinct path for each actor, input mode, and run", async () => {
   const paths: string[] = [];
   const recordHar = { path: "/tmp/diagnostics/sharing.har", content: "embed" as const, urlFilter: "**/shares**" };
   const browser = {
@@ -131,9 +131,9 @@ test("HAR evidence has a distinct path for each actor, profile, and run", async 
     }
   };
   const executor = playwrightExecutor({ client, browser: browser as never, contextOptions: { recordHar } });
-  for (const [runId, executionId] of [["run-1", "profile-1"], ["run-1", "profile-2"], ["run-2", "profile-1"]]) {
+  for (const [runId, executionId] of [["run-1", "input-mode-1"], ["run-1", "input-mode-2"], ["run-2", "input-mode-1"]]) {
     await withResourceScope({}, async (resources) => {
-      const execution = executor.createSession({ resources, context: { runId, executionId, profile: { id: executionId }, plan } });
+      const execution = executor.createSession({ resources, context: { runId, executionId, inputMode: { id: executionId }, plan } });
       await execution.start();
       await execution.openEntry(operation);
       await execution.openEntry(operation);
@@ -154,7 +154,7 @@ test("unsupported Playwright bindings fail before browser allocation", async () 
   state.target.bindings[0]!.locators[0]!.role = "unsupported-provider-role";
   const result = await runJourney({
     plan: invalid,
-    profiles: [{ id: "preflight" }],
+    inputModes: [{ id: "preflight" }],
     executor: playwrightExecutor({
       client,
       browserType: { launch() { launches++; throw new Error("must not launch"); } }
@@ -192,7 +192,7 @@ test("keyboard and pointer transitions without a selected materialization are re
     const actions: import("@openuji/journey-core").JourneyInputAction[] = [];
     const result = await runJourney({
       plan: { id: "commands", operations: [{ ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [input] } }] },
-      profiles: [{ id: "unmaterialized", selectInputModality() { return { profileId: "unmaterialized", inputModalityProfile: input, modality }; } }],
+      inputModes: [{ id: "unmaterialized", selectInputModality() { return { inputModeId: "unmaterialized", inputModalityProfile: input, modality }; } }],
       executor: playwrightExecutor({ client, browser: browser as never, executionObservers: [{ name: "commands", onAction(action) { actions.push(action); } }] })
     });
     assert.equal(result.ok, false);
@@ -209,7 +209,7 @@ test("crashing or hanging Playwright observers never abort execution or suppress
   const second = { ...operation, id: "state-2", sequence: 1 };
   const result = await runJourney({
     plan: { id: "observer-isolation", operations: [operation, second] },
-    profiles: [{ id: "isolated" }],
+    inputModes: [{ id: "isolated" }],
     observerTimeoutMs: 30,
     executor: playwrightExecutor({
       client,
@@ -258,7 +258,7 @@ test("deferred Playwright observer resume after timeout is revoked and circuit-b
 
   const cleanResult = await runJourney({
     plan: { id: "deferred-revocation", operations: [operation, second] },
-    profiles: [{ id: "clean" }],
+    inputModes: [{ id: "clean" }],
     observerTimeoutMs: 30,
     executor: playwrightExecutor({
       client,
@@ -295,7 +295,7 @@ test("deferred Playwright observer resume after timeout is revoked and circuit-b
   const taintedBrowser = { async newContext() { return { async newPage() { return taintedPage; }, async close() {} }; } };
   const taintedResult = await runJourney({
     plan: { id: "tainted-session", operations: [operation, second] },
-    profiles: [{ id: "tainted" }],
+    inputModes: [{ id: "tainted" }],
     observerTimeoutMs: 30,
     executor: playwrightExecutor({
       client,
@@ -334,7 +334,7 @@ for (const completion of ["return", "throw", "cancel", "timeout"] as const) {
     try {
       const result = await runJourney({
         plan: { id: "pending-command", operations: [operation, { ...operation, id: "later", sequence: 1 }] },
-        profiles: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
+        inputModes: [{ id: "default" }], signal: controller.signal, observerTimeoutMs: 20,
         executor: playwrightExecutor({ client, browser: browser as never, executionObservers: [{
           name: "unfinished",
           async observeOperation(obs) {
@@ -370,7 +370,7 @@ test("Playwright observation exposes only read capabilities and revokes synchron
     get keyboard() { throw new Error("native keyboard escaped"); }, get mouse() { throw new Error("native mouse escaped"); }
   };
   const retained: import("../src/observation.js").PlaywrightObservationLocator[] = [];
-  const result = await runJourney({ plan, profiles: [{ id: "default" }], executor: playwrightExecutor({
+  const result = await runJourney({ plan, inputModes: [{ id: "default" }], executor: playwrightExecutor({
     client, browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
     executionObservers: [{ name: "reader", async observeOperation(obs) {
       if (!("page" in obs)) return;
@@ -396,7 +396,7 @@ test("trusted Playwright audit owns temporary instrumentation through timeout an
   const locator = { async count() { return 1; }, first() { return { async waitFor() {} }; } };
   const page = { getByRole() { return locator; }, async goto() {}, async close() {} };
   const result = await runJourney({ plan: { ...plan, operations: [operation, { ...operation, id: "later", sequence: 1 }] },
-    observerTimeoutMs: 20, profiles: [{ id: "default" }], executor: playwrightExecutor({ client,
+    observerTimeoutMs: 20, inputModes: [{ id: "default" }], executor: playwrightExecutor({ client,
       browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
       executionObservers: [{ name: "trusted-audit", async observeOperation(obs) {
         if (!("page" in obs)) return;

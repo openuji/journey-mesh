@@ -16,14 +16,14 @@ const config = (expect?: UXConfiguration["probes"][number]["expect"]): UXConfigu
 });
 const result = (reached = operations): RunResult => ({
   resourceDisposition: { kind: "released" },
-  ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", profileId: "pointer", outcome: { kind: "passed" } }],
-  evidence: { executions: [{ executionId: "pointer-01", profileId: "pointer", operations: reached.map((op) => ({ operationId: op.id, operationKind: op.kind, outcome: { kind: "passed" as const } })) }] }
+  ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", inputModeId: "pointer", outcome: { kind: "passed" } }],
+  evidence: { executions: [{ executionId: "pointer-01", inputModeId: "pointer", operations: reached.map((op) => ({ operationId: op.id, operationKind: op.kind, outcome: { kind: "passed" as const } })) }] }
 });
 const geometry = (overrides: Partial<UXGeometry> = {}): UXGeometry => ({
   matches: 1, rect: { x: 312, y: 200, width: 400, height: 240 }, viewport: { width: 1024, height: 768 }, scroll: { x: 0, y: 1840 }, stable: true, ...overrides
 });
 const fact = (overrides: Partial<UXObservation> = {}): UXObservation => ({
-  runId: "run", executionId: "pointer-01", profileId: "pointer", operationId: "orphaned-step", probeId: "dialog", targetOperationId: "orphaned-step",
+  runId: "run", executionId: "pointer-01", inputModeId: "pointer", operationId: "orphaned-step", probeId: "dialog", targetOperationId: "orphaned-step",
   visible: true, inViewport: true, geometry: geometry(), ...overrides
 });
 const derive = (expect: UXConfiguration["probes"][number]["expect"], observations: readonly UXObservation[], reached = operations) =>
@@ -84,7 +84,7 @@ test("UX probe capture failures are isolated from execution and reported as UXCa
   });
   await observer.observeOperation!({
     stage: "state-asserted",
-    execution: { runId: "run", executionId: "pointer-01", profile: { id: "pointer" }, plan: { id: "plan", operations: [probeState] } },
+    execution: { runId: "run", executionId: "pointer-01", inputMode: { id: "pointer" }, plan: { id: "plan", operations: [probeState] } },
     operation: probeState,
     expectedMatchCount: 1,
     locator: {} as never,

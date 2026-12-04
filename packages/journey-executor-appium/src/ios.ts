@@ -75,8 +75,8 @@ export function validateAppiumIosOperation(operation: JourneyPlanOperation): voi
         throw new Error(`Transition ${operation.transition.id}: Appium iOS does not perform TransitionMaterialization ${materialization.id} (${materialization.modality.id}) yet`);
       }
     }
-    const allowsTouch = operation.activation.requiredInputModalityProfiles.some((profile) =>
-      profile.modalities.some((modality) => modality.id === touchInputModalityId)
+    const allowsTouch = operation.activation.requiredInputModalityProfiles.some((inputModalityProfile) =>
+      inputModalityProfile.modalities.some((modality) => modality.id === touchInputModalityId)
     );
     if (allowsTouch && !materializations.some((materialization) => materialization.modality.id === touchInputModalityId)) {
       throw new Error(`Transition ${operation.transition.id}: ${touchInputModalityId} requires a TransitionMaterialization`);
@@ -242,7 +242,7 @@ class AppiumIosExecution implements JourneyExecutorSession {
       id: `${this.execution.executionId}/action/${this.actionSequence++}`,
       runId: this.execution.runId,
       executionId: this.execution.executionId,
-      profileId: this.execution.profile.id,
+      inputModeId: this.execution.inputMode.id,
       operationId: operation.id,
       modalityId,
       command: meta.command,

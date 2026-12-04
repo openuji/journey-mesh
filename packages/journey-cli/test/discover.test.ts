@@ -3,22 +3,22 @@ import test from "node:test";
 import type { DiscoveredMaterialization } from "@openuji/journey-plugin";
 import { describeSteps, summarizeDiscoveries } from "../src/discover.js";
 
-const record = (profileId: string, overrides: Partial<DiscoveredMaterialization> = {}): DiscoveredMaterialization => ({
-  testId: "pages", profileId, operationId: "op", transitionId: "urn:transition:enter-title", modalityId: "urn:openuji:input-modality:keyboard-text-entry",
+const record = (inputModeId: string, overrides: Partial<DiscoveredMaterialization> = {}): DiscoveredMaterialization => ({
+  testId: "pages", inputModeId, operationId: "op", transitionId: "urn:transition:enter-title", modalityId: "urn:openuji:input-modality:keyboard-text-entry",
   status: "found", steps: [{ kind: "move", moveKindId: "operability:nextStop", locatorId: "urn:locator:title" }], ...overrides
 });
 
-test("a path is proposed once when every profile found the same one", () => {
+test("a path is proposed once when every input mode found the same one", () => {
   const summary = summarizeDiscoveries([record("default"), record("keyboard-only")]);
   assert.equal(summary.proposals.length, 1);
   assert.deepEqual(summary.conflicts, []);
 });
 
-test("paths that depend on the profile are reported and not proposed", () => {
+test("paths that depend on the input mode are reported and not proposed", () => {
   const differing = summarizeDiscoveries([record("default"), record("keyboard-only", { steps: [{ kind: "move", moveKindId: "operability:previousStop", locatorId: "urn:locator:title" }] })]);
   assert.equal(differing.proposals.length, 0);
   assert.equal(differing.conflicts[0].length, 2);
-  // Moves that would take focus away from a field another profile already reached.
+  // Moves that would take focus away from a field another input mode already reached.
   const focused = summarizeDiscoveries([record("default", { status: "at-target", steps: undefined }), record("keyboard-only")]);
   assert.equal(focused.proposals.length, 0);
   assert.equal(focused.conflicts.length, 1);

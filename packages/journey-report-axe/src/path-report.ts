@@ -32,7 +32,7 @@ export function buildAxeObservedPathReport(input: {
       planId: input.result.plan.id,
       ...(sourceMetadata ? { planSource: sourceMetadata } : {}),
       executionCount: input.result.executions.length,
-      notApplicableProfileCount: input.result.assessments.filter((assessment) => assessment.kind === "not-applicable").length
+      notApplicableInputModeCount: input.result.assessments.filter((assessment) => assessment.kind === "not-applicable").length
     },
     items: buildAxePathItems(input.evidence, input.result)
   });
@@ -85,7 +85,7 @@ function unauditedItem(journeyItem: AxeJourneyItem, status: "skipped" | "not-app
 
 function projectPathItem(target: ObservedOperation<AxeOperationEvidence>): AxePathAuditItemInput {
   const { observed } = target;
-  const item = createAxeJourneyItem(target.profileId, target.executionId, target.operation as AxeJourneyOperation);
+  const item = createAxeJourneyItem(target.inputModeId, target.executionId, target.operation as AxeJourneyOperation);
   if (routedElsewhere(target, axeExecutorName)) {
     return unauditedItem(item, "not-applicable", `Operation was routed to executor ${target.attempted!.executor!.name}; no Playwright accessibility surface was observed.`);
   }

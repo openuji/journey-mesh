@@ -10,13 +10,13 @@ account mapping, discovery or delivery. Journey Mesh makes the intended journey
 executable and records what happened against its model.
 
 One test composes several journeys (for example Alice in a browser, Bob on
-Android) into one ordered plan, runs it once per interaction profile, and saves
+Android) into one ordered plan, runs it once per configured input mode, and saves
 outcomes and evidence in one run record. A report is derived from that record.
 
 ```mermaid
 flowchart LR
   journey["Journey model<br/>(UJG JSON-LD)"] --> execution["Execution<br/>(runner, executors, observers)"]
-  components["Composed components<br/>(clients, services, profiles)"] --> execution
+  components["Composed components<br/>(clients, services, policies)"] --> execution
   execution <--> system["System under check"]
   execution --> record[("Run record")] --> report["Report model"] --> apps["Viewer, site, Markdown"]
 ```

@@ -22,7 +22,7 @@ test("excluded phases append frozen not-applicable evidence before capture or au
   });
   const evidence = await collectAxeEvidence({
     stage: "state-asserted",
-    execution: { runId: "run", executionId: "execution", profile: { id: "profile" } },
+    execution: { runId: "run", executionId: "execution", inputMode: { id: "inputMode" } },
     operation,
     expectedMatchCount: 1,
     locator: Object.freeze({}),
@@ -58,8 +58,8 @@ test("axe captures standalone evidence without Playwright TestInfo, example fixt
     target: { expectedMatchCount: 0, bindings: [], observation: { stateId: "state", surfaceId: "surface", expectedMatchCount: 0, bindings: [] } }
   } as const;
   const plan = { id: "standalone-plan", operations: [operation] } as unknown as JourneyPlan;
-  const profile = { id: "standalone" };
-  const execution = executionDescriptor({ plan, profile, runId: "standalone", executionId: "standalone" });
+  const inputMode = { id: "standalone" };
+  const execution = executionDescriptor({ plan, inputMode, runId: "standalone", executionId: "standalone" });
   const observer = axeObserver({ artifacts, reportId: "standalone", sourceScreenshots: { states: true }, now: () => "2026-11-19" });
   await observer.onExecutionStarted!({ execution });
   await observer.observeOperation!({
@@ -67,7 +67,7 @@ test("axe captures standalone evidence without Playwright TestInfo, example fixt
     page: { async screenshot() { return Buffer.from("png"); } } as never
   } as never);
   const result = await runJourney({
-    plan: { id: plan.id, operations: [] }, profiles: [profile], runId: "standalone",
+    plan: { id: plan.id, operations: [] }, inputModes: [inputMode], runId: "standalone",
     executor: { name: "fixture", createSession() { return { start() {}, close() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {} }; } }
   });
   const output = observer.output(result);

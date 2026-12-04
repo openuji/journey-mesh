@@ -126,7 +126,7 @@ test("federated-sharing plugin declares its verified effect IDs for host preflig
   assert.deepEqual([...journeyMeshPlugin.verifiedEffects!(settings)], ["created", "accepted"]);
 });
 
-test("recipient view preconditions are detached and repeated for each profile setup", async (t) => {
+test("recipient view preconditions are detached and repeated for each input mode setup", async (t) => {
   const requests: unknown[] = [];
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });

@@ -195,7 +195,7 @@ export type TransitionPlanOperation = JourneyPlanOperationBase<"transition"> & {
   surface: LabeledRef;
   activation: ResolvedTransitionActivation;
   /**
-   * Declared alternatives. A profile chooses at most one for its selected modality and passes it
+   * Declared alternatives. A policy chooses at most one for its selected modality and passes it
    * in the InputModalityDecision; executors perform only that chain and never derive missing steps.
    */
   materializations?: readonly ResolvedTransitionMaterialization[];
@@ -236,12 +236,12 @@ export function immutableJourneyPlan<T extends JourneyPlan>(plan: T): T {
 }
 
 export type InputModalityDecision = {
-  profileId: string;
+  inputModeId: string;
   inputModalityProfile: ResolvedInputModalityProfile;
   modality: ResolvedInputModality;
   /**
    * The declared TransitionMaterialization to perform through `modality`. Absent only when the
-   * profile allows unmaterialized transitions, or for producer text entry, which types at the current focus.
+   * policy allows unmaterialized transitions, or for producer text entry, which types at the current focus.
    */
   materialization?: ResolvedTransitionMaterialization;
 };

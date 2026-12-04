@@ -33,7 +33,7 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
 }
 
 /**
- * Owns no resources itself: each child's close is registered with the profile's resource scope before
+ * Owns no resources itself: each child's close is registered with the input mode's resource scope before
  * the child starts, so children close in reverse, each within its own cleanup window, before teardown.
  */
 class RoutedExecutorSession implements JourneyExecutorSession {

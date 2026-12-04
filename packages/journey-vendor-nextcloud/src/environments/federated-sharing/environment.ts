@@ -29,7 +29,7 @@ export type NextcloudFederatedSharingEnvironmentOptions = {
     shareAccepted: string;
   };
   preserveFixtures?: boolean;
-  /** Explicit fixture preconditions, reset before each profile execution. */
+  /** Explicit fixture preconditions, reset before each input mode execution. */
   recipientViewConfig?: Readonly<Record<string, Readonly<Record<string, string | number | boolean>>>>;
   timeoutMs?: number;
 };

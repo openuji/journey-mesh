@@ -28,7 +28,7 @@ export type IosAccessibilityReport = Immutable<{
   limits: readonly string[];
   summary: {
     executionCount: number;
-    notApplicableProfileCount: number;
+    notApplicableInputModeCount: number;
     checked: number;
     skipped: number;
     notApplicable: number;
@@ -66,7 +66,7 @@ export function buildIosAccessibilityReport(
     limits: iosReportLimits,
     summary: {
       executionCount: input.result.executions.length,
-      notApplicableProfileCount: input.result.assessments.filter((assessment) => assessment.kind === "not-applicable").length,
+      notApplicableInputModeCount: input.result.assessments.filter((assessment) => assessment.kind === "not-applicable").length,
       checked: items.filter((item) => item.status === "checked").length,
       skipped: items.filter((item) => item.status === "skipped").length,
       notApplicable: items.filter((item) => item.status === "not-applicable").length,

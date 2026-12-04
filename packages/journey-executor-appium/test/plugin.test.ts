@@ -43,7 +43,7 @@ test("validation never downloads; the pinned APK is downloaded once, when the fi
     const executor = await journeyMeshPlugin.create(settings, ctx, { client, observers: [], inputs: {} });
     assert.equal(executor.name, "@openuji/journey-executor-appium");
     await assert.rejects(readFile(join(directory, ".android/app.apk")), /ENOENT/);
-    const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } });
+    const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } } });
     await execution.start();
     assert.deepEqual(await readFile(join(directory, ".android/app.apk")), data);
   } finally { await server.close(); }
@@ -65,7 +65,7 @@ test("service inputs replace the pinned APK, endpoint and UDIDs, and resolve dur
   const execute = async (inputs: Record<string, unknown>) => {
     const ctx = await context(directory);
     const executor = await journeyMeshPlugin.create(await journeyMeshPlugin.parse(options, ctx, { names: Object.keys(inputs) }), ctx, { client, observers: [], inputs });
-    const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } });
+    const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, inputMode: { id: "inputMode" } } });
     await execution.start();
   };
   await execute(values);

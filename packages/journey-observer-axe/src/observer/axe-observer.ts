@@ -23,14 +23,14 @@ export function axeObserver(options: AxeObserverOptions): AxeObserver {
       let evidence = await collectAxeEvidence(observation, config, config.auditRunner ?? runAxeAudit);
       observation.signal?.throwIfAborted();
       if ("audit" in evidence && evidence.audit.kind === "completed") {
-        const { runId, executionId, profileId, operation } = evidence;
+        const { runId, executionId, inputModeId, operation } = evidence;
         try {
           const artifact = await config.artifacts.write({
             name: auditJsonFileName(evidence.audit.report.auditId),
             data: JSON.stringify(evidence.audit.report),
             contentType: "application/json",
             format: axeAuditFormat,
-            scope: { runId, executionId, profileId, operationId: operation.id }
+            scope: { runId, executionId, inputModeId, operationId: operation.id }
           });
           evidence = { ...evidence, audit: { ...evidence.audit, document: { href: artifact.href } } };
         } catch (error) {
@@ -95,7 +95,7 @@ function axeMeasurements(
     const allExpectedCovered = expected.every(hasCompletedAudit);
     const executionPassed = result.executions.find((item) => item.executionId === execution.executionId)?.outcome.kind === "passed";
     const complete = executionPassed && !hasCaptureFailure && allExpectedCovered;
-    const scope = { runId: result.runId, executionId: execution.executionId, profileId: execution.profileId, operationIds: execution.operations.map((op) => op.operationId) };
+    const scope = { runId: result.runId, executionId: execution.executionId, inputModeId: execution.inputModeId, operationIds: execution.operations.map((op) => op.operationId) };
     for (const scan of ["pageState", "matchedSurface"] as const) {
       for (const category of ["violations", "incomplete"] as const) {
         measurements.push({

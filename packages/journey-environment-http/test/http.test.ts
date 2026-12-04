@@ -6,8 +6,8 @@ import { withResourceScope, type JourneyExecutionContext } from "@openuji/journe
 import { httpEnvironment, pointer, type HttpOptions, type RequestStep } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 
-const context = (id: string): JourneyExecutionContext => ({ runId: "run", executionId: id, profile: { id }, plan: { id: "plan", operations: [] } });
-test("HTTP fixtures capture native values, encode paths, assert subsets, isolate profiles and clean up", async () => {
+const context = (id: string): JourneyExecutionContext => ({ runId: "run", executionId: id, inputMode: { id }, plan: { id: "plan", operations: [] } });
+test("HTTP fixtures capture native values, encode paths, assert subsets, isolate input modes and clean up", async () => {
   const events: string[] = []; let current = 0;
   const server = createServer(async (req, res) => {
     events.push(`${req.method} ${req.url}`);

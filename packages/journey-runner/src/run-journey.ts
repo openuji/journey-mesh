@@ -12,26 +12,26 @@ import type {
   JourneyExecutor,
   JourneyExecutorSession,
   JourneyExecutionContext,
-  JourneyProfile
+  JourneyInputMode
 } from "./executors/contracts.js";
 import type { JourneyEnvironment } from "./environment/contracts.js";
 import { declaredEffectIds } from "./environment/effects.js";
 import { errorToJourneyRunError, type JourneyRunError } from "./errors.js";
-import { componentDescriptor, executionDescriptor, profileDescriptor } from "./observers/contracts.js";
+import { componentDescriptor, executionDescriptor, inputModeDescriptor } from "./observers/contracts.js";
 import type { JourneyComponentDescriptor, JourneyExecutionDescriptor, JourneyObserver } from "./observers/contracts.js";
 import type { ObserverDispatchPolicy } from "./observers/dispatch.js";
 import { JourneyObserverDispatcher } from "./observers/journey-observer-dispatcher.js";
 import { createObserverQuarantine, type ObserverQuarantine } from "./observers/quarantine.js";
 import type { JourneyProgressSink } from "./progress/contracts.js";
 import { defaultProgressTimeoutMs, JourneyProgressDispatcher } from "./progress/progress-dispatcher.js";
-import { assessProfiles } from "./profiles/assess-profiles.js";
+import { assessInputModes } from "./input-modes/assess-input-modes.js";
 import { buildResult } from "./results/build-result.js";
 import type {
   ExecutionResult,
   JourneyExecutionEvidence,
   JourneyOperationEvidence,
   JourneyOutcome,
-  JourneyProfileAssessment,
+  JourneyInputModeAssessment,
   ResourceDisposition,
   RunResult
 } from "./results/contracts.js";
@@ -45,7 +45,7 @@ export const defaultCleanupTimeoutMs = 30_000;
 export type RunJourneyOptions = {
   plan: JourneyPlan;
   executor: JourneyExecutor;
-  profiles: readonly JourneyProfile[];
+  inputModes: readonly JourneyInputMode[];
   environment?: JourneyEnvironment;
   observers?: readonly JourneyObserver[];
   progress?: readonly JourneyProgressSink[];
@@ -71,7 +71,7 @@ export type RunJourneyOptions = {
   progressTimeoutMs?: number;
 };
 
-type ProfileExecutionOutcome = Readonly<{
+type InputModeExecutionOutcome = Readonly<{
   execution: ExecutionResult;
   evidence: JourneyExecutionEvidence;
   resourceDisposition: ResourceDisposition;
@@ -82,11 +82,11 @@ type ExecutionBatch = Readonly<{
   operations: readonly JourneyOperationEvidence[];
 }>;
 
-type ProfileBatch = ExecutionBatch & Readonly<{ resourceDisposition: ResourceDisposition }>;
+type InputModeBatch = ExecutionBatch & Readonly<{ resourceDisposition: ResourceDisposition }>;
 
 type EntryMap = ReadonlyMap<string, string>;
 
-type ProfileExecutionInput = Readonly<{
+type InputModeExecutionInput = Readonly<{
   executor: JourneyExecutor;
   context: JourneyExecutionContext;
   environment?: JourneyEnvironment;
@@ -99,7 +99,7 @@ type ProfileExecutionInput = Readonly<{
 }>;
 
 export async function runJourney(options: RunJourneyOptions): Promise<RunResult> {
-  if (options.profiles.length === 0) throw new Error("runJourney requires at least one profile");
+  if (options.inputModes.length === 0) throw new Error("runJourney requires at least one input mode");
   const label = options.executionTimeoutLabel ?? `Journey ${options.plan.id}`;
   assertRunDeadlines(options, label);
   assertEffectVerifier(options);
@@ -136,33 +136,33 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
     type: "run-started",
     runId,
     planId: options.plan.id,
-    profileCount: options.profiles.length,
-    operationsPerProfile: options.plan.operations.length
+    inputModeCount: options.inputModes.length,
+    operationsPerInputMode: options.plan.operations.length
   });
   const runStartedAt = performance.now();
 
-  let assessments: readonly JourneyProfileAssessment[] = [];
-  const outcomes: ProfileExecutionOutcome[] = [];
+  let assessments: readonly JourneyInputModeAssessment[] = [];
+  const outcomes: InputModeExecutionOutcome[] = [];
   try {
-    const candidates = await assessProfiles(options.profiles.map((profile, profileIndex) => Object.freeze({
+    const candidates = await assessInputModes(options.inputModes.map((inputMode, inputModeIndex) => Object.freeze({
       runId,
-      executionId: `${safeSegment(profile.id)}-${String(profileIndex + 1).padStart(2, "0")}`,
-      profile,
+      executionId: `${safeSegment(inputMode.id)}-${String(inputModeIndex + 1).padStart(2, "0")}`,
+      inputMode,
       plan: options.plan,
       signal: budget.signal,
       observerDispatch
     })));
     assessments = Object.freeze(candidates.map((candidate) => candidate.assessment));
-    await progress.publish({ type: "profiles-assessed", runId, assessments });
+    await progress.publish({ type: "input-modes-assessed", runId, assessments });
 
     await observerDispatcher.runStarted({
       executor: componentDescriptor(options.executor),
       plan: options.plan,
-      profiles: Object.freeze(options.profiles.map(profileDescriptor)),
+      inputModes: Object.freeze(options.inputModes.map(inputModeDescriptor)),
       assessments,
       runId
     });
-    outcomes.push(...await runApplicableProfiles(candidates, {
+    outcomes.push(...await runApplicableInputModes(candidates, {
       executor: options.executor,
       environment: options.environment,
       observerDispatcher,
@@ -172,7 +172,7 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
       withoutBudget: budget.withoutBudget
     }));
   } finally {
-    // Functional budget ends once profile execution ends so final observer/progress phases cannot trigger it.
+    // Functional budget ends once input mode execution ends so final observer/progress phases cannot trigger it.
     budget.stop();
   }
 
@@ -201,31 +201,31 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
   return finalResult;
 }
 
-async function runApplicableProfiles(
-  candidates: Awaited<ReturnType<typeof assessProfiles>>,
-  shared: Omit<ProfileExecutionInput, "context">
-): Promise<ProfileExecutionOutcome[]> {
-  const outcomes: ProfileExecutionOutcome[] = [];
+async function runApplicableInputModes(
+  candidates: Awaited<ReturnType<typeof assessInputModes>>,
+  shared: Omit<InputModeExecutionInput, "context">
+): Promise<InputModeExecutionOutcome[]> {
+  const outcomes: InputModeExecutionOutcome[] = [];
   let quarantineReason: string | undefined;
   for (const candidate of candidates) {
     if (candidate.assessment.kind !== "applicable") continue;
     const outcome = quarantineReason
-      ? await quarantinedProfileOutcome(candidate.context, quarantineReason, shared.observerDispatcher, shared.progress)
-      : await runProfileExecution({ ...shared, context: candidate.context });
+      ? await quarantinedInputModeOutcome(candidate.context, quarantineReason, shared.observerDispatcher, shared.progress)
+      : await runInputModeExecution({ ...shared, context: candidate.context });
     outcomes.push(outcome);
     if (outcome.resourceDisposition.kind === "unknown" && !quarantineReason) {
-      quarantineReason = `Previous profile ${candidate.context.profile.id} resource disposal is unknown; shared environment/session state cannot be reused`;
+      quarantineReason = `Previous input mode ${candidate.context.inputMode.id} resource disposal is unknown; shared environment/session state cannot be reused`;
     }
   }
   return outcomes;
 }
 
-async function quarantinedProfileOutcome(
+async function quarantinedInputModeOutcome(
   context: JourneyExecutionContext,
   reason: string,
   observerDispatcher: JourneyObserverDispatcher,
   progress: JourneyProgressDispatcher
-): Promise<ProfileExecutionOutcome> {
+): Promise<InputModeExecutionOutcome> {
   const descriptor = executionDescriptor(context);
   const error = Object.assign(new Error(reason), { name: "CleanupQuarantineError" });
   const execution = executionResult(context, failedOutcome(error));
@@ -233,22 +233,22 @@ async function quarantinedProfileOutcome(
   await progress.publish({ type: "execution-completed", result: execution, durationMs: 0 });
   return Object.freeze({
     execution,
-    evidence: Object.freeze({ executionId: context.executionId, profileId: context.profile.id, operations: Object.freeze([]) }),
+    evidence: Object.freeze({ executionId: context.executionId, inputModeId: context.inputMode.id, operations: Object.freeze([]) }),
     resourceDisposition: releasedResources
   });
 }
 
-async function runProfileExecution(input: ProfileExecutionInput): Promise<ProfileExecutionOutcome> {
+async function runInputModeExecution(input: InputModeExecutionInput): Promise<InputModeExecutionOutcome> {
   const { context, observerDispatcher, progress } = input;
   const descriptor = executionDescriptor(context);
   await progress.publish({
     type: "execution-started",
     runId: context.runId,
     executionId: context.executionId,
-    profileId: context.profile.id
+    inputModeId: context.inputMode.id
   });
   const executionStartedAt = performance.now();
-  const batch = await runProfileBody(input, descriptor);
+  const batch = await runInputModeBody(input, descriptor);
   const execution = executionResult(context, batch.outcome);
   await observerDispatcher.executionCompleted(descriptor, execution);
 
@@ -261,17 +261,17 @@ async function runProfileExecution(input: ProfileExecutionInput): Promise<Profil
     execution,
     evidence: Object.freeze({
       executionId: context.executionId,
-      profileId: context.profile.id,
+      inputModeId: context.inputMode.id,
       operations: batch.operations
     }),
     resourceDisposition: batch.resourceDisposition
   });
 }
 
-async function runProfileBody(
-  input: ProfileExecutionInput,
+async function runInputModeBody(
+  input: InputModeExecutionInput,
   descriptor: JourneyExecutionDescriptor
-): Promise<ProfileBatch> {
+): Promise<InputModeBatch> {
   try {
     input.context.signal?.throwIfAborted();
     await input.observerDispatcher.executionStarted(descriptor);
@@ -287,13 +287,13 @@ async function runProfileBody(
 }
 
 /**
- * One resource scope owns the profile's environment fixtures, executor session and routed children.
+ * One resource scope owns the input mode's environment fixtures, executor session and routed children.
  * Teardown is registered first, so it runs last, after a failed or abandoned setup too.
  */
 async function executeWithResources(
-  input: ProfileExecutionInput,
+  input: InputModeExecutionInput,
   executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
-): Promise<ProfileBatch> {
+): Promise<InputModeBatch> {
   const { context, environment } = input;
   let executionFailed = false;
   const { value: batch, cleanupErrors, disposition } = await withResourceScope({
@@ -309,7 +309,7 @@ async function executeWithResources(
 }
 
 async function executeSession(
-  input: ProfileExecutionInput,
+  input: InputModeExecutionInput,
   resources: ResourceScope,
   executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
 ): Promise<ExecutionBatch> {
@@ -338,7 +338,7 @@ function sessionContext(context: JourneyExecutionContext, resources: ResourceSco
 }
 
 async function runOperations(
-  input: ProfileExecutionInput,
+  input: InputModeExecutionInput,
   session: JourneyExecutorSession,
   executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>,
   resources: ResourceScope
@@ -349,7 +349,7 @@ async function runOperations(
   for (const [index, operation] of context.plan.operations.entries()) {
     const operationProgress = {
       executionId: context.executionId,
-      profileId: context.profile.id,
+      inputModeId: context.inputMode.id,
       operation,
       position: index + 1,
       total: context.plan.operations.length
@@ -376,7 +376,7 @@ async function runOperations(
 }
 
 async function executeOperation(
-  input: ProfileExecutionInput,
+  input: InputModeExecutionInput,
   session: JourneyExecutorSession,
   currentEntries: EntryMap,
   operation: JourneyPlanOperation
@@ -400,7 +400,7 @@ async function executeOperation(
 
 /** Every modeled effect is verified by the environment; none is ever skipped. */
 async function verifyEffects(
-  input: ProfileExecutionInput,
+  input: InputModeExecutionInput,
   operation: TransitionPlanOperation,
   decision: InputModalityDecision | undefined
 ): Promise<void> {
@@ -417,10 +417,10 @@ async function selectInputModality(
   context: JourneyExecutionContext
 ): Promise<InputModalityDecision | undefined> {
   if (operation.activation.requiredInputModalityProfiles.length === 0) return undefined;
-  if (!context.profile.selectInputModality) {
-    throw new Error(`Profile ${context.profile.id} has no input modality selector for transition ${operation.transition.id}`);
+  if (!context.inputMode.selectInputModality) {
+    throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
   }
-  return context.profile.selectInputModality(operation, context);
+  return context.inputMode.selectInputModality(operation, context);
 }
 
 async function ensureEntryOpen(
@@ -449,7 +449,7 @@ function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {
 }
 
 function executionResult(context: JourneyExecutionContext, outcome: JourneyOutcome): ExecutionResult {
-  return Object.freeze({ executionId: context.executionId, profileId: context.profile.id, outcome });
+  return Object.freeze({ executionId: context.executionId, inputModeId: context.inputMode.id, outcome });
 }
 
 /** A plan whose modeled effects no environment can verify never starts, so no effect is skipped. */

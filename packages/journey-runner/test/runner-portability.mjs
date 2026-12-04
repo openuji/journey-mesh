@@ -27,7 +27,7 @@ await entry.link((specifier, referencingModule) => {
 await entry.evaluate();
 
 const modality = { id: "portable:activate" };
-const modalityProfile = { id: "portable:input", modalities: [modality] };
+const inputModalityProfile = { id: "portable:input", modalities: [modality] };
 const vertex = { id: "portable:state", type: "State" };
 const surface = { id: "portable:surface" };
 const base = {
@@ -41,7 +41,7 @@ const input = {
   transition: { id: "portable:transition", from: vertex.id, to: vertex.id },
   activation: {
     transitionId: "portable:transition", eventId: "portable:activate", surfaceId: surface.id,
-    from: vertex, to: vertex, requiredInputModalityProfiles: [modalityProfile], bindings: []
+    from: vertex, to: vertex, requiredInputModalityProfiles: [inputModalityProfile], bindings: []
   },
   effects: [effect]
 };
@@ -69,12 +69,12 @@ async function exercise(failTransition) {
   const result = await entry.namespace.runJourney({
     runId: failTransition ? "portable-failure" : "portable-success",
     plan,
-    profiles: [{
-      id: "portable-profile",
+    inputModes: [{
+      id: "portable-input-mode",
       selectInputModality(operation, execution) {
         assert.equal(operation, input);
         calls.push("select");
-        return { profileId: execution.profile.id, inputModalityProfile: modalityProfile, modality };
+        return { inputModeId: execution.inputMode.id, inputModalityProfile: inputModalityProfile, modality };
       }
     }],
     progress: [{ publish(event) { progress.push(event.type); } }],

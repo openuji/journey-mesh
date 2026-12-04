@@ -17,7 +17,7 @@ export type AndroidCapture<T> =
 export type AndroidOperationEvidence = Immutable<{
   runId: string;
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   operation: JourneyPlanOperation;
   stage: AppiumOperationObservation["stage"];
   expectedMatchCount?: number;

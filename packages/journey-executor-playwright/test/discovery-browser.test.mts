@@ -172,25 +172,25 @@ test("in discovery mode the executor reaches an undeclared transition, takes it,
     state: { id: `urn:state:${name}` }, surface: { id: `urn:surface:${name}` },
     target: { expectedMatchCount: 1, bindings: heading(name), observation: { stateId: `urn:state:${name}`, surfaceId: `urn:surface:${name}`, expectedMatchCount: 1, bindings: heading(name) } }
   });
-  const profiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
+  const inputModalityProfiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
   const transition = {
     ...state("Home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition:select-drafts", label: "Select Drafts", from: "urn:state:Home", to: "urn:state:Drafts" },
     from: { id: "urn:state:Home", type: "State" }, to: { id: "urn:state:Drafts", type: "State" }, effects: [], surface: { id: "urn:surface:select-drafts" },
-    activation: { transitionId: "urn:transition:select-drafts", eventId: "urn:observation-event:select", from: { id: "urn:state:Home", type: "State" }, to: { id: "urn:state:Drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: profiles,
-      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: profiles, locators: [tab("Drafts")] }] }
+    activation: { transitionId: "urn:transition:select-drafts", eventId: "urn:observation-event:select", from: { id: "urn:state:Home", type: "State" }, to: { id: "urn:state:Drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: inputModalityProfiles,
+      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }] }
   } as unknown as TransitionPlanOperation;
   const plan = { id: "tabs", operations: [state("Home", 0), transition, state("Drafts", 2)] } as unknown as JourneyPlan;
   const found: DiscoveryFinding[] = [];
   const result = await runJourney({
     plan,
-    profiles: [{ id: "keyboard-only", selectInputModality: () => ({ profileId: "keyboard-only", inputModalityProfile: profiles[0]!, modality: { id: keyboard } }) }],
+    inputModes: [{ id: "keyboard-only", selectInputModality: () => ({ inputModeId: "keyboard-only", inputModalityProfile: inputModalityProfiles[0]!, modality: { id: keyboard } }) }],
     executor: playwrightDiscoveryExecutor({ client, browser, assertionTimeoutMs: 2_000 }, { settleMs: 10, record(entry) { found.push(entry); } })
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.equal(found.length, 1);
   assert.equal(found[0].status, "found");
   assert.equal(found[0].transitionId, "urn:transition:select-drafts");
-  assert.equal(found[0].profileId, "keyboard-only");
+  assert.equal(found[0].inputModeId, "keyboard-only");
   const steps: DiscoveredMaterializationStep[] = [
     { kind: "move", moveKindId: "operability:nextStop" }, { kind: "move", moveKindId: "operability:nextStop" },
     { kind: "move", moveKindId: "operability:nextItem", locatorId: "urn:locator:Drafts-tab" }, { kind: "activation" }
@@ -199,7 +199,7 @@ test("in discovery mode the executor reaches an undeclared transition, takes it,
 
   const strict = await runJourney({
     plan,
-    profiles: [{ id: "keyboard-only", selectInputModality: () => ({ profileId: "keyboard-only", inputModalityProfile: profiles[0]!, modality: { id: keyboard } }) }],
+    inputModes: [{ id: "keyboard-only", selectInputModality: () => ({ inputModeId: "keyboard-only", inputModalityProfile: inputModalityProfiles[0]!, modality: { id: keyboard } }) }],
     executor: playwrightExecutor({ client, browser, assertionTimeoutMs: 2_000 })
   });
   assert.equal(strict.ok, false, "a test run never discovers a path");
@@ -209,7 +209,7 @@ test("in discovery mode the executor reaches an undeclared transition, takes it,
   const again: DiscoveryFinding[] = [];
   const rediscovered = await runJourney({
     plan,
-    profiles: [{ id: "keyboard-only", selectInputModality: () => ({ profileId: "keyboard-only", inputModalityProfile: profiles[0]!, modality: { id: keyboard }, materialization: declared }) }],
+    inputModes: [{ id: "keyboard-only", selectInputModality: () => ({ inputModeId: "keyboard-only", inputModalityProfile: inputModalityProfiles[0]!, modality: { id: keyboard }, materialization: declared }) }],
     executor: playwrightDiscoveryExecutor({ client, browser, assertionTimeoutMs: 2_000 }, { settleMs: 10, rediscover: true, record(entry) { again.push(entry); } })
   });
   assert.equal(rediscovered.ok, true, JSON.stringify(rediscovered.errors));

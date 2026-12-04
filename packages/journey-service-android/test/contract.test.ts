@@ -39,10 +39,10 @@ test("android check defaults to android, supports another service and locale, an
   const component = { use: "unused" };
   const service = { ...component, options: { api: 35, avd: "test", image: "system-images;android-35;google_apis;x86_64", deviceProfile: "pixel_6" } };
   await writeFile(path, JSON.stringify({
-    kind: "suite", model: component, executors: { stub: component }, profiles: { default: component },
+    kind: "suite", model: component, executors: { stub: component }, policies: { default: component },
     services: { android: service, localized: { ...service, options: { ...service.options, locale: "en-US" } } },
     tests: { task: { journeys: [{ id: "task", source: "unused", select: "task", executor: "stub" }],
-      profiles: [{ id: "default", journeys: { task: "default" } }] } }
+      inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const { stdout } = await exec(process.execPath, [bin, "android", "check", path]);
   assert.equal(stdout, "Android target's API level and system image agree (services.android).\n");

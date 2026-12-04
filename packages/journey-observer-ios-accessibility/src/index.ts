@@ -66,7 +66,7 @@ export function iosAccessibilityObserver(options: IosAccessibilityObserverOption
           scope: {
             runId: result.runId,
             executionId: execution.executionId,
-            profileId: execution.profileId,
+            inputModeId: execution.inputModeId,
             operationIds: execution.operations.map((op) => op.operationId)
           },
           status: !checked.length ? "unavailable" : complete ? "available" : "partial",
@@ -124,7 +124,7 @@ async function collectIosEvidence(
   const target = immutableSnapshot({
     runId: observation.execution.runId,
     executionId: observation.execution.executionId,
-    profileId: observation.execution.profile.id,
+    inputModeId: observation.execution.inputMode.id,
     operation: observation.operation,
     stage: observation.stage
   });
@@ -155,7 +155,7 @@ async function collectIosEvidence(
       scope: {
         runId: target.runId,
         executionId: target.executionId,
-        profileId: target.profileId,
+        inputModeId: target.inputModeId,
         operationId: target.operation.id
       }
     });
@@ -178,7 +178,7 @@ async function collectIosEvidence(
           scope: {
             runId: target.runId,
             executionId: target.executionId,
-            profileId: target.profileId,
+            inputModeId: target.inputModeId,
             operationId: target.operation.id
           }
         });

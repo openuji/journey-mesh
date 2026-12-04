@@ -25,7 +25,7 @@ test("the default browser path (no supplied browser/browserType) provisions Chro
   const settlement = await withResourceScope({}, async (resources) => {
     const execution = playwrightExecutor({ client }).createSession({
       resources,
-      context: { runId: "run", executionId: "chromium-provisioning", profile: { id: "profile" }, plan: { id: "plan", operations: [] } as unknown as JourneyPlan }
+      context: { runId: "run", executionId: "chromium-provisioning", inputMode: { id: "inputMode" }, plan: { id: "plan", operations: [] } as unknown as JourneyPlan }
     });
     await execution.start();
   });

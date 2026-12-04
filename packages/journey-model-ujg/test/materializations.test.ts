@@ -16,7 +16,7 @@ const withoutMaterialization = (): Fixture => {
 };
 
 const found = (overrides: Partial<DiscoveredMaterialization> = {}): DiscoveredMaterialization => ({
-  testId: "test", profileId: "keyboard-only", operationId: "op", transitionId: "urn:transition", modalityId: "observability:keyboard", status: "found",
+  testId: "test", inputModeId: "keyboard-only", operationId: "op", transitionId: "urn:transition", modalityId: "observability:keyboard", status: "found",
   steps: [
     { kind: "move", moveKindId: "operability:previousStop" },
     { kind: "move", moveKindId: "operability:previousStop", locatorId: "urn:locator" },

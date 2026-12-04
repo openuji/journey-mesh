@@ -95,8 +95,9 @@
   "packages/journey-reporter/src/journey-maps.ts#selectJourneyMaps": {
     "complexity": 14
   },
-  "packages/journey-reporter/src/model/build.ts#buildProfile": {
-    "complexity": 21
+  "packages/journey-reporter/src/model/build.ts#buildInputMode": {
+    "complexity": 21,
+    "reason": "An input mode model joins plan operations, applicability, outcomes, interpreter metrics and scoped evidence at the reporting boundary; this cohesive projection retains its existing complexity limit after the rename."
   },
   "packages/journey-reporter/src/report.ts#interpret": {
     "complexity": 14

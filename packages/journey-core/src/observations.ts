@@ -2,7 +2,7 @@
 export type MeasurementScope = Readonly<{
   runId: string;
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   operationIds: readonly string[];
 }>;
 
@@ -35,7 +35,7 @@ export type JourneyInputAction = Readonly<{
   id: string;
   runId: string;
   executionId: string;
-  profileId: string;
+  inputModeId: string;
   operationId: string;
   modalityId: string;
   command: string;

@@ -16,7 +16,7 @@ export const journeyMeshPlugin = {
   discovery: {
     create(options, context, dependencies, { rediscover, findings }) {
       return executor(options.name, (execution, operation) => findings.record({
-        profileId: execution.profile.id, operationId: operation.id, transitionId: operation.state.id, modalityId: "fixture", status: "found", steps: [],
+        inputModeId: execution.inputMode.id, operationId: operation.id, transitionId: operation.state.id, modalityId: "fixture", status: "found", steps: [],
         note: JSON.stringify({ mode: context.mode, rediscover, observers: dependencies.observers.length })
       }));
     }

@@ -1,15 +1,15 @@
-import { booleanOption, defineProfilePlugin, knownOptions, requiredString, stringArray } from "@openuji/journey-plugin";
-import { defaultProfile, keyboardOnlyProfile, inputModalityProfile, type MaterializationSelectionOptions } from "./index.js";
+import { booleanOption, definePolicyPlugin, knownOptions, requiredString, stringArray } from "@openuji/journey-plugin";
+import { defaultPolicy, keyboardOnlyPolicy, modalityPreferencePolicy, type MaterializationSelectionOptions } from "./index.js";
 
 type Selection = Required<MaterializationSelectionOptions>;
 
-type ProfileSettings =
+type PolicySettings =
   | { kind: "preset"; preset: "default" | "keyboard-only"; selection: Selection }
   | { kind: "custom"; id: string; modalityPreference: string[]; selection: Selection };
 
-export const journeyMeshPlugin = defineProfilePlugin({
-  kind: "profile",
-  parse(options): ProfileSettings {
+export const journeyMeshPlugin = definePolicyPlugin({
+  kind: "policy",
+  parse(options): PolicySettings {
     knownOptions(options, ["preset", "id", "modalityPreference", "materializationPreference", "requireMaterialization"]);
     const selection: Selection = {
       materializationPreference: options.materializationPreference === undefined
@@ -18,17 +18,17 @@ export const journeyMeshPlugin = defineProfilePlugin({
       requireMaterialization: booleanOption(options.requireMaterialization, true)
     };
     if (options.preset === "default" || options.preset === "keyboard-only") return { kind: "preset", preset: options.preset, selection };
-    if (options.preset !== undefined) throw new Error("Unknown interaction profile preset");
+    if (options.preset !== undefined) throw new Error("Unknown input policy preset");
     const modalityPreference = stringArray(options.modalityPreference, "modalityPreference");
     if (!modalityPreference.length) throw new Error("modalityPreference must be a nonempty array");
-    return { kind: "custom", id: requiredString(options.id, "profile id"), modalityPreference, selection };
+    return { kind: "custom", id: requiredString(options.id, "policy id"), modalityPreference, selection };
   },
   create(settings, context) {
     // A discovery run finds the steps a model does not declare yet, so it cannot require them.
     const selection: Selection = context.mode === "discovery" ? { ...settings.selection, requireMaterialization: false } : settings.selection;
     if (settings.kind === "custom") {
-      return inputModalityProfile({ id: settings.id, modalityPreference: settings.modalityPreference, ...selection });
+      return modalityPreferencePolicy({ id: settings.id, modalityPreference: settings.modalityPreference, ...selection });
     }
-    return settings.preset === "default" ? defaultProfile(selection) : keyboardOnlyProfile(selection);
+    return settings.preset === "default" ? defaultPolicy(selection) : keyboardOnlyPolicy(selection);
   }
 });

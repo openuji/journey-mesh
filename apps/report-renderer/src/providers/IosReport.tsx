@@ -22,7 +22,7 @@ export function IosReport({ value, report }: { value: unknown; report: LoadedRep
       <table>
         <thead>
           <tr>
-            <th scope="col">Profile / operation</th>
+            <th scope="col">Input mode / operation</th>
             <th scope="col">Status</th>
             <th scope="col">Evidence and checks</th>
           </tr>
@@ -36,7 +36,7 @@ export function IosReport({ value, report }: { value: unknown; report: LoadedRep
             return (
               <tr key={index}>
                 <td>
-                  {item.profileId}
+                  {item.inputModeId}
                   <br />
                   <code>{item.operationId}</code>
                 </td>

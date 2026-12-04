@@ -11,7 +11,7 @@ const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-"
   return dir;
 });
 function record(id: string, overrides: Partial<TestRecord> = {}): TestRecord {
-  return { format: testRecordFormat, version: 2, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
+  return { format: testRecordFormat, version: 3, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [], evidence: { executions: [] } }, ...overrides };
 }
 const run = (tests: readonly TestRecord[]): SuiteRun => ({ ok: true, startedAt: "2026-11-19T10:00:00.000Z", finishedAt: "2026-11-19T10:01:00.000Z", errors: [], provenance: { stack: { version: "1" } }, files: [], tests });
@@ -19,8 +19,8 @@ const run = (tests: readonly TestRecord[]): SuiteRun => ({ ok: true, startedAt: 
 test("a run record round-trips as plain JSON with run-relative evidence", async () => {
   const directory = await temporary();
   const store = fileEvidenceStore(directory, "tests/a%2Eb/files");
-  const file = await store.write({ name: "proof.json", data: "{}", contentType: "application/json", format: "fixture/proof", scope: { runId: "run", executionId: "e", profileId: "p" } });
-  assert.deepEqual(file, { name: "proof.json", href: "tests/a%2Eb/files/proof.json", contentType: "application/json", format: "fixture/proof", scope: { runId: "run", executionId: "e", profileId: "p" } });
+  const file = await store.write({ name: "proof.json", data: "{}", contentType: "application/json", format: "fixture/proof", scope: { runId: "run", executionId: "e", inputModeId: "p" } });
+  assert.deepEqual(file, { name: "proof.json", href: "tests/a%2Eb/files/proof.json", contentType: "application/json", format: "fixture/proof", scope: { runId: "run", executionId: "e", inputModeId: "p" } });
   await writeRunRecord(directory, run([record("a.b", { files: store.files })]));
   const index = JSON.parse(await readFile(join(directory, "run.json"), "utf8"));
   assert.equal(index.format, "journey-mesh/run");
@@ -208,7 +208,7 @@ test("publishAtomically writes a format-independent ownership marker and rejects
   // Legacy run directories containing run.json without the new marker remain replaceable.
   const legacy = join(parent, "legacy-run");
   await mkdir(legacy, { recursive: true });
-  await writeFile(join(legacy, "run.json"), JSON.stringify({ format: "journey-mesh/run", version: 2 }));
+  await writeFile(join(legacy, "run.json"), JSON.stringify({ format: "journey-mesh/run", version: 3 }));
   await publishRun(legacy, async () => run([record("updated")]));
   assert.equal((await readRunRecord(legacy)).tests[0].id, "updated");
 });

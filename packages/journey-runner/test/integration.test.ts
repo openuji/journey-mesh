@@ -34,7 +34,7 @@ const state: StatePlanOperation = {
   }
 };
 const modality = Object.freeze({ id: "urn:test:activate" });
-const modalityProfile = Object.freeze({ id: "urn:test:profile", modalities: Object.freeze([modality]) });
+const inputModalityProfile = Object.freeze({ id: "urn:test:profile", modalities: Object.freeze([modality]) });
 const transition: TransitionPlanOperation = {
   ...base,
   id: "transition",
@@ -50,7 +50,7 @@ const transition: TransitionPlanOperation = {
     from: vertex,
     to: vertex,
     surfaceId: surface.id,
-    requiredInputModalityProfiles: [modalityProfile],
+    requiredInputModalityProfiles: [inputModalityProfile],
     bindings: []
   },
   effects: [{ id: "urn:test:effect", producedRefs: [], consumedRefs: [], produced: [], consumed: [] }]
@@ -78,7 +78,7 @@ test("runner owns operation order, effects, immutable evidence, and cleanup", as
   const result = await runJourney({
     runId: "run",
     plan: plan(state, transition),
-    profiles: [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: modalityProfile, modality }) }],
+    inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality }) }],
     executor,
     environment: { verifyEffect: ({ effect }) => { calls.push(`effect:${effect.id}`); } }
   });
@@ -98,10 +98,10 @@ test("a plan with modeled effects never starts without an environment that verif
       return { start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} };
     }
   };
-  const profiles = [{ id: "profile", selectInputModality: () => ({ profileId: "profile", inputModalityProfile: modalityProfile, modality }) }];
+  const inputModes = [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile, modality }) }];
   for (const environment of [undefined, {}, { setup() {}, teardown() {} }]) {
     await assert.rejects(
-      runJourney({ plan: plan(state, transition), profiles, executor, ...(environment ? { environment } : {}) }),
+      runJourney({ plan: plan(state, transition), inputModes, executor, ...(environment ? { environment } : {}) }),
       /declares effects urn:test:effect but no environment verifies them/
     );
   }
@@ -111,7 +111,7 @@ test("a plan with modeled effects never starts without an environment that verif
 test("runner preserves operation and cleanup failures without mutable flags", async () => {
   const result = await runJourney({
     plan: plan(state),
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     executor: {
       name: "failing",
       createSession: () => ({
@@ -138,7 +138,7 @@ test("routed executors allocate only used children and close them in reverse ord
   const firstState = { ...state, id: "first", touchpointId: "first" };
   const secondState = { ...state, id: "second", touchpointId: "second", sequence: 1 };
   const executor = routedExecutor((operation) => operation.touchpointId === "first" ? first : operation.touchpointId === "second" ? second : unused);
-  const result = await runJourney({ plan: plan(firstState, secondState), profiles: [{ id: "profile" }], executor });
+  const result = await runJourney({ plan: plan(firstState, secondState), inputModes: [{ id: "inputMode" }], executor });
   assert.equal(result.ok, true);
   assert.deepEqual(calls, ["start:first", "start:second", "state:first", "state:second", "close:second", "close:first"]);
 });
@@ -148,7 +148,7 @@ test("failing or hanging journey observers never abort execution or suppress lat
   let executed = 0;
   const result = await runJourney({
     plan: plan(state),
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     observerTimeoutMs: 30,
     observers: [
       {
@@ -184,7 +184,7 @@ test("failing or hanging journey observers never abort execution or suppress lat
   assert.match(result.observerErrors![2]!.message, /broken \(onExecutionCompleted\) exceeded its 30ms timeout/);
 });
 
-test("an executor observer abandoned in one profile is quarantined for the run and never invoked while its call still runs", async () => {
+test("an executor observer abandoned in one input mode is quarantined for the run and never invoked while its call still runs", async () => {
   let invocations = 0;
   let active = 0;
   let maxActive = 0;
@@ -203,7 +203,7 @@ test("an executor observer abandoned in one profile is quarantined for the run a
     name: "observing",
     createSession({ context }) {
       return {
-        start() { sessions.push(context.profile.id); },
+        start() { sessions.push(context.inputMode.id); },
         openEntry() {},
         async assertState() {
           await dispatchObservers([observer], (item) => item.observeOperation(), {
@@ -212,18 +212,18 @@ test("an executor observer abandoned in one profile is quarantined for the run a
         },
         performTransition() {},
         recordControlFlow() {},
-        // The first profile's abandoned call resumes only after the second profile has started and observed.
-        close() { if (context.profile.id === "second") resumeFirst(); }
+        // The first input mode's abandoned call resumes only after the second input mode has started and observed.
+        close() { if (context.inputMode.id === "second") resumeFirst(); }
       };
     }
   };
   const quarantine = createObserverQuarantine();
   const result = await runJourney({
-    plan: plan(state), profiles: [{ id: "first" }, { id: "second" }], executor, observerTimeoutMs: 20, observerQuarantine: quarantine
+    plan: plan(state), inputModes: [{ id: "first" }, { id: "second" }], executor, observerTimeoutMs: 20, observerQuarantine: quarantine
   });
   assert.deepEqual(sessions, ["first", "second"]);
   assert.deepEqual(result.executions.map((execution) => execution.outcome.kind), ["passed", "passed"]);
-  assert.equal(invocations, 1, "a quarantined observer must not be invoked by a later profile's session");
+  assert.equal(invocations, 1, "a quarantined observer must not be invoked by a later input mode's session");
   assert.equal(maxActive, 1);
   assert.equal(quarantine.has(observer), true);
   assert.equal(result.observerErrors?.length, 1);
@@ -232,11 +232,11 @@ test("an executor observer abandoned in one profile is quarantined for the run a
   assert.equal(active, 0);
 });
 
-test("hanging progress sinks, cleanup phases, and profile assessment respect deadlines and cancellation", async () => {
+test("hanging progress sinks, cleanup phases, and input mode assessment respect deadlines and cancellation", async () => {
   const started = Date.now();
   const cleanupResult = await runJourney({
     plan: plan(state),
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     progressTimeoutMs: 25,
     cleanupTimeoutMs: 30,
     progress: [{ publish() { return new Promise(() => {}); } }],
@@ -259,7 +259,7 @@ test("hanging progress sinks, cleanup phases, and profile assessment respect dea
   const assessPromise = runJourney({
     plan: plan(state),
     signal: controller.signal,
-    profiles: [{ id: "slow", appliesTo() { return new Promise(() => {}); } }],
+    inputModes: [{ id: "slow", appliesTo() { return new Promise(() => {}); } }],
     executor: {
       name: "unused",
       createSession: () => { throw new Error("must not start"); }
@@ -277,7 +277,7 @@ test("functional budget pauses during observer and progress hooks so observer ti
   let progressCalls = 0;
   const result = await runJourney({
     plan: plan(state),
-    profiles: [{ id: "first" }, { id: "second" }],
+    inputModes: [{ id: "first" }, { id: "second" }],
     executionTimeoutMs: 60,
     observerTimeoutMs: 110,
     progressTimeoutMs: 30,
@@ -315,7 +315,7 @@ test("already-aborted signal prevents execution, and functional timer stops befo
   let started = 0;
   const aborted = await runJourney({
     plan: plan(state),
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     signal: preAborted.signal,
     executionTimeoutMs: 5_000,
     executor: {
@@ -329,7 +329,7 @@ test("already-aborted signal prevents execution, and functional timer stops befo
 
   const slowFinal = await runJourney({
     plan: plan(state),
-    profiles: [{ id: "profile" }],
+    inputModes: [{ id: "inputMode" }],
     executionTimeoutMs: 40,
     observerTimeoutMs: 200,
     observers: [{
@@ -348,13 +348,13 @@ test("already-aborted signal prevents execution, and functional timer stops befo
   assert.deepEqual(slowFinal.observerErrors, []);
 });
 
-test("routed cleanup still closes remaining children when one hangs, and cleanup timeout quarantines subsequent profiles", async () => {
+test("routed cleanup still closes remaining children when one hangs, and cleanup timeout quarantines subsequent input modes", async () => {
   const closed: string[] = [];
-  let secondProfileStarts = 0;
+  let secondInputModeStarts = 0;
   const child = (name: string, hangClose: boolean): JourneyExecutor => ({
     name,
     createSession: () => ({
-      start() { if (closed.length > 0) secondProfileStarts++; },
+      start() { if (closed.length > 0) secondInputModeStarts++; },
       openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {},
       close() {
         if (hangClose) return new Promise(() => {});
@@ -369,13 +369,13 @@ test("routed cleanup still closes remaining children when one hangs, and cleanup
   const executor = routedExecutor((operation) => operation.touchpointId === "first" ? first : second);
   const result = await runJourney({
     plan: plan(firstState, secondState),
-    profiles: [{ id: "profile-1" }, { id: "profile-2" }],
+    inputModes: [{ id: "input-mode-1" }, { id: "input-mode-2" }],
     cleanupTimeoutMs: 30,
     executor
   });
   assert.equal(result.ok, false);
   assert.deepEqual(closed, ["first"], "first child must still be closed after second child hangs");
-  assert.equal(secondProfileStarts, 0, "second profile must be quarantined after first profile cleanup timed out");
+  assert.equal(secondInputModeStarts, 0, "second input mode must be quarantined after first input mode cleanup timed out");
   assert.equal(result.executions.length, 2);
   assert.equal(result.executions[1]!.outcome.kind, "failed");
   if (result.executions[1]!.outcome.kind === "failed") {
@@ -387,7 +387,7 @@ for (const teardown of [false, true]) {
   test(`ordinary ${teardown ? "environment" : "executor"} cleanup failure has immutable unknown disposition`, async () => {
     let starts = 0;
     const result = await runJourney({
-      plan: plan(state), profiles: [{ id: "first" }, { id: "later" }],
+      plan: plan(state), inputModes: [{ id: "first" }, { id: "later" }],
       executor: { name: "cleanup-contract", createSession: () => ({
         start() { starts++; }, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {},
         close() { if (!teardown) throw new AggregateError([new Error("close failed")], "close failed"); }
@@ -432,7 +432,7 @@ test("same-named routed children own complete independent cleanup windows before
   }) });
   const first = child(() => { secondEntered(); return secondClose; });
   const second = child(() => new Promise(() => {}));
-  const pending = runJourney({ plan: plan(state, { ...state, id: "other" }), profiles: [{ id: "default" }],
+  const pending = runJourney({ plan: plan(state, { ...state, id: "other" }), inputModes: [{ id: "default" }],
     cleanupTimeoutMs: 50, executor: routedExecutor((operation) => operation.id === "other" ? second : first),
     environment: { teardown() { teardown = true; } }
   });
@@ -452,20 +452,20 @@ test("nested routed cleanup accepts the maximum timer budget without multiplicat
   }) });
   const a = child(), b = child();
   const nested = routedExecutor((operation) => operation.id === "other" ? b : a);
-  const result = await runJourney({ plan: plan(state, { ...state, id: "other" }), profiles: [{ id: "default" }],
+  const result = await runJourney({ plan: plan(state, { ...state, id: "other" }), inputModes: [{ id: "default" }],
     executor: routedExecutor(() => nested), cleanupTimeoutMs: 2_147_483_647 });
   assert.equal(result.ok, true);
   assert.equal(closes, 2);
 });
 
-test("cancellation abandons an environment setup that ignores it: teardown still runs and later profiles are quarantined", async () => {
+test("cancellation abandons an environment setup that ignores it: teardown still runs and later input modes are quarantined", async () => {
   const controller = new AbortController();
   const calls: string[] = [];
   let sessions = 0;
   const pending = runJourney({
     plan: plan(state),
     signal: controller.signal,
-    profiles: [{ id: "first" }, { id: "later" }],
+    inputModes: [{ id: "first" }, { id: "later" }],
     environment: {
       setup() { calls.push("setup"); return new Promise<void>(() => {}); },
       teardown() { calls.push("teardown"); }
@@ -496,11 +496,11 @@ test("aborting during selectInputModality prevents performTransition from runnin
   const result = await runJourney({
     plan: plan(transition),
     signal: controller.signal,
-    profiles: [{
+    inputModes: [{
       id: "default",
       selectInputModality() {
         controller.abort(new Error("cancelled during modality selection"));
-        return { profileId: "default", inputModalityProfile: modalityProfile, modality };
+        return { inputModeId: "default", inputModalityProfile, modality };
       }
     }],
     environment: { verifyEffect() {} },

@@ -22,7 +22,7 @@ test("the Markdown summary reads the report model as plain JSON", async () => {
 });
 
 test("measurements show their unit, except true/false values", async () => {
-  const measurement = (label: string, unit: string, value: number | boolean) => ({ id: label, label, method: "probe", unit, aggregation: "identity", status: "available" as const, value, scope: { runId: "run", executionId: "execution", profileId: "keyboard", operationIds: [] } });
+  const measurement = (label: string, unit: string, value: number | boolean) => ({ id: label, label, method: "probe", unit, aggregation: "identity", status: "available" as const, value, scope: { runId: "run", executionId: "execution", inputModeId: "keyboard", operationIds: [] } });
   const measured = { ...savedTest(), observers: [{ id: "custom", kind: "custom", errors: [], evidence: {}, measurements: [measurement("Visible", "boolean", true), measurement("Scroll", "px", 1114)] }] };
   const directory = await writeRun(await mkdtemp(join(tmpdir(), "markdown-units-")), suiteRun([measured]));
   await buildReport(directory);
@@ -33,7 +33,7 @@ test("measurements show their unit, except true/false values", async () => {
 
 test("comparisons summarize subjects and changed measurements", async () => {
   const root = await mkdtemp(join(tmpdir(), "markdown-comparison-"));
-  const measured = (value: number) => ({ ...savedTest(), observers: [{ id: "custom", kind: "custom", errors: [], evidence: {}, measurements: [{ id: "effort", label: "Effort", method: "count", unit: "command", aggregation: "count", status: "available" as const, value, scope: { runId: "run", executionId: "execution", profileId: "keyboard", operationIds: [] } }] }] });
+  const measured = (value: number) => ({ ...savedTest(), observers: [{ id: "custom", kind: "custom", errors: [], evidence: {}, measurements: [{ id: "effort", label: "Effort", method: "count", unit: "command", aggregation: "count", status: "available" as const, value, scope: { runId: "run", executionId: "execution", inputModeId: "keyboard", operationIds: [] } }] }] });
   const baseline = await writeRun(join(root, "baseline"), suiteRun([measured(5)], { label: "Baseline" }));
   const candidate = await writeRun(join(root, "candidate"), suiteRun([measured(3)], { label: "Candidate" }));
   await compareRuns({ baseline, candidate, outputDir: join(root, "comparison"), title: "Release check" });
