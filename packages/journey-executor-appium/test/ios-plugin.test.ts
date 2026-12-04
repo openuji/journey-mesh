@@ -72,7 +72,6 @@ test("local .app bundle checksum is verified when execution starts, not during p
     context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
   });
   await execution.start();
-  await execution.close!();
 
   const mismatchSettings = await journeyMeshPlugin.parse(
     { ...options, application: { ...options.application, sha256: "0".repeat(64) } },
@@ -127,7 +126,6 @@ test("service inputs replace the local .app bundle, endpoint and UDIDs, and reso
       context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } }
     });
     await execution.start();
-    await execution.close!();
   };
   await execute(values);
   await assert.rejects(execute({ ...values, application: { ...app, bundleId: "com.other" } }), /application input is com\.other/);

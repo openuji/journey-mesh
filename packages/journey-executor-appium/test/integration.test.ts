@@ -5,13 +5,11 @@ import {
   appiumExecutor,
   appiumCommandForModality,
   appiumLocatorQuery,
-  initialAppiumLifecycleState,
-  reduceAppiumLifecycle,
   touchInputModalityId,
   touchTapInputModalityId,
   type AppiumSession
 } from "../src/index.js";
-import { runJourney, type JourneyPlan, type StatePlanOperation, type TransitionPlanOperation } from "@openuji/journey-runner";
+import { runJourney, withResourceScope, type JourneyPlan, type StatePlanOperation, type TransitionPlanOperation } from "@openuji/journey-runner";
 import { unusedResources } from "./unused-resources.js";
 
 const locator = { id: "field", role: "textbox", accessibleName: "Account", features: [], contexts: [] };
@@ -173,26 +171,13 @@ test("an execution without a resolved APK or UDID, or with a shared device, fail
   await assert.rejects(start({ devices: { a: { udid: "same" }, b: { udid: "same" } } }), /its own Appium device/);
 });
 
-test("lifecycle reducer replaces frozen states and rejects late registration", () => {
-  const created = initialAppiumLifecycleState();
-  const starting = reduceAppiumLifecycle(created, { type: "start" });
-  const started = reduceAppiumLifecycle(starting, { type: "started" });
-  const closed = reduceAppiumLifecycle(reduceAppiumLifecycle(started, { type: "close" }), { type: "closed" });
-  assert.notStrictEqual(created, starting);
-  assert.equal(created.status, "created");
-  assert.ok(Object.isFrozen(closed.resources));
-  assert.throws(() => reduceAppiumLifecycle(closed, { type: "register", resource: {} as never }), /Cannot register/);
-});
-
-test("cleanup is idempotent and reports its own close failures", async () => {
+test("a session close failure is reported as a cleanup error, once", async () => {
   const session = new Session();
   session.closeError = new Error("session close failed");
-  const executor = appiumExecutor(options(session));
-  const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", profile: { id: "profile" }, plan } });
-  await execution.start();
-  await execution.openEntry(state);
-  await assert.rejects(async () => execution.close!(), /session close failed/);
-  await execution.close!();
+  const result = await runJourney({ plan: { id: "close-failure", operations: [state] }, profiles: [{ id: "profile" }], executor: appiumExecutor(options(session)) });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.errors.map((error) => error.message), ["session close failed"]);
+  assert.equal(result.resourceDisposition.kind, "unknown");
   assert.equal(session.calls.filter((call) => call === "close").length, 1);
 });
 
@@ -209,26 +194,27 @@ test("an Appium startup failure is reported once and not relabeled as cleanup fa
   assert.deepEqual(result.errors.map((error) => error.message), ["Appium startup failed"]);
 });
 
-test("duplicate allocation compensation keeps the original session tracked", async () => {
+test("concurrent requests share one device session, and another actor cannot take the device", async () => {
   const sessions: Session[] = [];
-  const execution = appiumExecutor({
-    ...options(new Session()),
-    sessionFactory: async () => {
-      const session = new Session();
-      sessions.push(session);
-      return session;
-    }
-  }).createSession({ resources: unusedResources, context: { runId: "run", executionId: "duplicate-allocation", profile: { id: "profile" }, plan } });
-  await execution.start();
-  const outcomes = await Promise.allSettled([execution.openEntry(state), execution.openEntry(state)]);
-  assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
-  assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message, /Duplicate Appium resource/);
-  await execution.close!();
-  assert.equal(sessions.length, 2);
-  assert.deepEqual(sessions.map((session) => session.calls.filter((call) => call === "close").length), [1, 1]);
+  const settlement = await withResourceScope({}, async (resources) => {
+    const execution = appiumExecutor({
+      ...options(new Session()),
+      sessionFactory: async () => {
+        const session = new Session();
+        sessions.push(session);
+        return session;
+      }
+    }).createSession({ resources, context: { runId: "run", executionId: "shared-session", profile: { id: "profile" }, plan } });
+    await execution.start();
+    await Promise.all([execution.openEntry(state), execution.openEntry(state)]);
+    await assert.rejects(async () => execution.openEntry({ ...state, actorId: "another-actor" }), /device-1 is already allocated to another actor\/touchpoint session/);
+  });
+  assert.deepEqual(settlement.disposition, { kind: "released" });
+  assert.equal(sessions.length, 1);
+  assert.equal(sessions[0]!.calls.filter((call) => call === "close").length, 1);
 });
 
-test("a session allocated after cancellation is transactionally closed", async () => {
+test("a session that arrives after its cleanup window is still closed, and disposition stays unknown", async () => {
   const controller = new AbortController();
   let deliver!: (session: never) => void;
   let closed = 0;
@@ -237,6 +223,7 @@ test("a session allocated after cancellation is transactionally closed", async (
     plan: { id: "cancelled-plan", operations: [state] },
     profiles: [{ id: "cancelled" }],
     signal: controller.signal,
+    cleanupTimeoutMs: 20,
     executor: appiumExecutor({
       client,
       application: { apk: "/application.apk", package: "test.application", activity: "test.Activity" },
@@ -248,7 +235,7 @@ test("a session allocated after cancellation is transactionally closed", async (
     })
   });
   assert.equal(result.ok, false);
-  assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.match(JSON.stringify(result.resourceDisposition), /Appium session on device-1 exceeded its 20ms timeout/);
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);

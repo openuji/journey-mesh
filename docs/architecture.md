@@ -132,7 +132,8 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   functional work, never disposal or evidence draining.
 - **One resource scope per profile execution**
   ([`resource-scope.ts`](../packages/journey-runner/src/resource-scope.ts)) owns
-  its environment fixtures, executor session and routed children. Disposal is
+  its environment fixtures, executor session and routed children, and each
+  browser, page or device session an executor acquires. Disposal is
   registered before acquisition starts and runs once, in reverse, each step in
   its own `cleanupTimeoutMs` window; environment teardown runs last. Cancellation
   abandons setup, startup and operations without terminating them. A disposal

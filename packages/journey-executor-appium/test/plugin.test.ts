@@ -45,7 +45,6 @@ test("validation never downloads; the pinned APK is downloaded once, when the fi
     await assert.rejects(readFile(join(directory, ".android/app.apk")), /ENOENT/);
     const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } });
     await execution.start();
-    await execution.close!();
     assert.deepEqual(await readFile(join(directory, ".android/app.apk")), data);
   } finally { await server.close(); }
 });
@@ -68,7 +67,6 @@ test("service inputs replace the pinned APK, endpoint and UDIDs, and resolve dur
     const executor = await journeyMeshPlugin.create(await journeyMeshPlugin.parse(options, ctx, { names: Object.keys(inputs) }), ctx, { client, observers: [], inputs });
     const execution = executor.createSession({ resources: unusedResources, context: { runId: "run", executionId: "execution", plan: { id: "plan", operations: [] }, profile: { id: "profile" } } });
     await execution.start();
-    await execution.close!();
   };
   await execute(values);
   await assert.rejects(execute({ ...values, application: { ...apk, package: "com.other" } }), /application input is com\.other/);

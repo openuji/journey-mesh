@@ -11,12 +11,6 @@
   "packages/journey-executor-appium/src/ios-plugin.ts#create": {
     "complexity": 15
   },
-  "packages/journey-executor-appium/src/ios.ts#reduceIosAppiumLifecycle": {
-    "complexity": 14
-  },
-  "packages/journey-executor-appium/src/lifecycle.ts#reduceAppiumLifecycle": {
-    "complexity": 14
-  },
   "packages/journey-executor-appium/src/plugin.ts#create": {
     "complexity": 15
   },
@@ -37,9 +31,6 @@
   },
   "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
     "complexity": 24
-  },
-  "packages/journey-executor-playwright/src/lifecycle.ts#reducePlaywrightLifecycle": {
-    "complexity": 14
   },
   "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
     "complexity": 19

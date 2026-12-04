@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { runJourney, type JourneyPlan } from "@openuji/journey-runner";
-import { initialPlaywrightLifecycleState, playwrightExecutor, reducePlaywrightLifecycle, toPlaywrightLocator } from "../src/index.js";
-import { unusedResources } from "./unused-resources.js";
+import { runJourney, withResourceScope, type JourneyPlan } from "@openuji/journey-runner";
+import { playwrightExecutor, toPlaywrightLocator } from "../src/index.js";
 
 const operation = {
   id: "state-operation", sequence: 0, kind: "state",
@@ -32,25 +31,7 @@ test("Playwright interprets only its explicit CustomLocator namespace and reject
   assert.throws(() => playwrightExecutor({ client }).describeOperation!(invalid), /Unsupported CustomLocator/);
 });
 
-test("Playwright lifecycle reduction is immutable and closed states reject resources", () => {
-  const created = initialPlaywrightLifecycleState();
-  const starting = reducePlaywrightLifecycle(created, { type: "start" });
-  const registered = reducePlaywrightLifecycle(starting, {
-    type: "register",
-    resource: Object.freeze({ id: "browser", kind: "browser", value: Object.freeze({}) })
-  });
-  assert.notStrictEqual(created, starting);
-  assert.notStrictEqual(starting, registered);
-  assert.equal(created.status, "created");
-  assert.deepEqual(starting.resources, []);
-  assert.ok(Object.isFrozen(registered.resources));
-  const closed = reducePlaywrightLifecycle(reducePlaywrightLifecycle(registered, { type: "close" }), { type: "closed" });
-  assert.throws(() => reducePlaywrightLifecycle(closed, {
-    type: "register", resource: { id: "late", kind: "context", value: {} }
-  }), /Cannot register/);
-});
-
-test("a browser allocated after cancellation is transactionally closed", async () => {
+test("a browser that arrives after its cleanup window is still closed, and disposition stays unknown", async () => {
   const controller = new AbortController();
   let deliver!: (browser: never) => void;
   let closed = 0;
@@ -59,6 +40,7 @@ test("a browser allocated after cancellation is transactionally closed", async (
     plan,
     profiles: [{ id: "cancelled" }],
     signal: controller.signal,
+    cleanupTimeoutMs: 20,
     executor: playwrightExecutor({
       client,
       browserType: {
@@ -71,9 +53,31 @@ test("a browser allocated after cancellation is transactionally closed", async (
   });
   assert.equal(result.ok, false);
   assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.match(JSON.stringify(result.resourceDisposition), /Playwright browser exceeded its 20ms timeout/);
   deliver({ async close() { closed++; } } as never);
   await new Promise<void>((done) => setImmediate(done));
   assert.equal(closed, 1);
+});
+
+test("a browser that arrives after cancellation but within its window is closed, and its close failure is reported", async () => {
+  const controller = new AbortController();
+  const result = await runJourney({
+    plan,
+    profiles: [{ id: "cancelled" }],
+    signal: controller.signal,
+    executor: playwrightExecutor({
+      client,
+      browserType: {
+        launch() {
+          controller.abort(new Error("Cancel browser startup"));
+          return new Promise<never>((done) => setTimeout(() => done({ async close() { throw new Error("browser close failed"); } } as never), 10));
+        }
+      }
+    })
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.errors.map((error) => error.message), ["Cancel browser startup; cleanup failed: browser close failed"]);
+  assert.equal(result.resourceDisposition.kind, "unknown");
 });
 
 test("a browser launch failure is reported once and not relabeled as cleanup failure", async () => {
@@ -89,7 +93,7 @@ test("a browser launch failure is reported once and not relabeled as cleanup fai
   assert.deepEqual(result.errors.map((error) => error.message), ["launch failed"]);
 });
 
-test("duplicate allocation compensation keeps the original context tracked", async () => {
+test("concurrent requests for one actor share one context, closed once with the scope", async () => {
   const contexts: Array<{ closeCalls: number }> = [];
   const browser = {
     async newContext() {
@@ -102,17 +106,17 @@ test("duplicate allocation compensation keeps the original context tracked", asy
       };
     }
   };
-  const execution = playwrightExecutor({ client, browser: browser as never }).createSession({
-    resources: unusedResources,
-    context: { runId: "run", executionId: "duplicate-allocation", profile: { id: "profile" }, plan }
+  const settlement = await withResourceScope({}, async (resources) => {
+    const execution = playwrightExecutor({ client, browser: browser as never }).createSession({
+      resources,
+      context: { runId: "run", executionId: "shared-session", profile: { id: "profile" }, plan }
+    });
+    await execution.start();
+    await Promise.all([execution.openEntry(operation), execution.openEntry(operation)]);
+    assert.deepEqual(contexts.map((context) => context.closeCalls), [0]);
   });
-  await execution.start();
-  const outcomes = await Promise.allSettled([execution.openEntry(operation), execution.openEntry(operation)]);
-  assert.deepEqual(outcomes.map((outcome) => outcome.status).sort(), ["fulfilled", "rejected"]);
-  assert.match((outcomes.find((outcome) => outcome.status === "rejected") as PromiseRejectedResult).reason.message, /Duplicate Playwright resource/);
-  await execution.close!();
-  assert.equal(contexts.length, 2);
-  assert.deepEqual(contexts.map((context) => context.closeCalls), [1, 1]);
+  assert.deepEqual(settlement.disposition, { kind: "released" });
+  assert.deepEqual(contexts.map((context) => context.closeCalls), [1]);
 });
 
 test("HAR evidence has a distinct path for each actor, profile, and run", async () => {
@@ -128,12 +132,13 @@ test("HAR evidence has a distinct path for each actor, profile, and run", async 
   };
   const executor = playwrightExecutor({ client, browser: browser as never, contextOptions: { recordHar } });
   for (const [runId, executionId] of [["run-1", "profile-1"], ["run-1", "profile-2"], ["run-2", "profile-1"]]) {
-    const execution = executor.createSession({ resources: unusedResources, context: { runId, executionId, profile: { id: executionId }, plan } });
-    await execution.start();
-    await execution.openEntry(operation);
-    await execution.openEntry(operation);
-    await execution.openEntry({ ...operation, actorId: "another-actor" });
-    await execution.close!();
+    await withResourceScope({}, async (resources) => {
+      const execution = executor.createSession({ resources, context: { runId, executionId, profile: { id: executionId }, plan } });
+      await execution.start();
+      await execution.openEntry(operation);
+      await execution.openEntry(operation);
+      await execution.openEntry({ ...operation, actorId: "another-actor" });
+    });
   }
   assert.equal(paths.length, 6, "An existing session reuses its context");
   assert.equal(new Set(paths).size, paths.length, "No context may overwrite another context's HAR");

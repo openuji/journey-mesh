@@ -5,7 +5,6 @@ import { basename, dirname, extname, join } from "node:path";
 import {
   chromium,
   type Browser,
-  type BrowserContext,
   type BrowserContextOptions,
   type BrowserType,
   type LaunchOptions,
@@ -22,6 +21,7 @@ import {
   type JourneyExecutionContext,
   type JourneyExecutionDescriptor,
   type JourneyPlanOperation,
+  type ResourceOwner,
   type StatePlanOperation,
   type TransitionPlanOperation
 } from "@openuji/journey-runner";
@@ -39,12 +39,6 @@ import {
   type PlaywrightCommandRecorder,
   type PlaywrightPointerState
 } from "./materialization.js";
-import {
-  initialPlaywrightLifecycleState,
-  reducePlaywrightLifecycle,
-  type PlaywrightLifecycleState,
-  type PlaywrightResource
-} from "./lifecycle.js";
 
 export { playwrightObservationContract } from "./observation-contract.js";
 export { PlaywrightPathFinder, boundLocator, discoverTransition } from "./discovery.js";
@@ -74,16 +68,6 @@ export type {
   PlaywrightStepCommand,
   PlaywrightStepPerformerOptions
 } from "./materialization.js";
-export {
-  initialPlaywrightLifecycleState,
-  reducePlaywrightLifecycle
-} from "./lifecycle.js";
-export type {
-  PlaywrightLifecycleEvent,
-  PlaywrightLifecycleState,
-  PlaywrightLifecycleStatus,
-  PlaywrightResource
-} from "./lifecycle.js";
 export type {
   PlaywrightExecutionObserver,
   PlaywrightJourneyObserver,
@@ -105,12 +89,6 @@ export type PlaywrightExecutorOptions = Readonly<{
   keyboard?: PlaywrightKeyboard;
   /** Interface that expires on its own (toasts); focus walks start only once none is present. */
   transientUi?: PlaywrightTransientUi;
-}>;
-
-type PlaywrightSession = Readonly<{
-  key: string;
-  context: BrowserContext;
-  page: Page;
 }>;
 
 const defaultAssertionTimeoutMs = 30_000;
@@ -175,7 +153,10 @@ function freezeConfigValue<T>(value: T): T {
 class PlaywrightExecutorSession implements JourneyExecutorSession {
   private actionSequence = 0;
   private readonly pointers = new WeakMap<Page, PlaywrightPointerState>();
-  private state: PlaywrightLifecycleState = initialPlaywrightLifecycleState();
+  /** One page per actor and touchpoint, shared by concurrent requests. */
+  private readonly pages = new Map<string, Promise<Page>>();
+  private browser?: Browser;
+  private readonly resources: ResourceOwner;
   private readonly context: JourneyExecutionContext;
   private readonly execution: JourneyExecutionDescriptor;
   private readonly observers: PlaywrightObserverDispatcher;
@@ -186,42 +167,31 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     /** Set only by `playwrightDiscoveryExecutor`. */
     private readonly discovery?: PlaywrightDiscovery
   ) {
+    this.resources = input.resources;
     this.context = input.context;
     this.execution = executionDescriptor(input.context);
     this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], this.execution, input.context.observerDispatch);
   }
 
   async start(): Promise<void> {
-    this.state = reducePlaywrightLifecycle(this.state, { type: "start" });
-    try {
-      await this.observers.executionStarted();
-      const browser = this.options.browser ?? await launchBrowser(this.options);
-      const resource = Object.freeze({
-        id: "browser",
-        kind: "browser" as const,
-        value: browser,
-        ...(this.options.browser ? {} : { close: () => browser.close() })
-      });
-      await this.registerAllocated(resource);
-      this.context.signal?.throwIfAborted();
-      this.state = reducePlaywrightLifecycle(this.state, { type: "started" });
-    } catch (error) {
-      this.state = reducePlaywrightLifecycle(this.state, { type: "fail", error });
-      throw error;
-    }
+    await this.observers.executionStarted();
+    // A caller-supplied browser belongs to the caller and is never closed here.
+    this.browser = this.options.browser ??
+      await this.resources.acquire("Playwright browser", () => launchBrowser(this.options), (browser) => browser.close());
+    this.context.signal?.throwIfAborted();
   }
 
   async openEntry(operation: JourneyPlanOperation): Promise<void> {
     this.requireStarted();
     const target = this.options.client.resolveEntry(operation);
-    const session = await this.sessionForOperation(operation);
+    const page = await this.pageForOperation(operation);
     this.context.signal?.throwIfAborted();
-    await session.page.goto(target.url, { waitUntil: "domcontentloaded" });
+    await page.goto(target.url, { waitUntil: "domcontentloaded" });
     this.context.signal?.throwIfAborted();
   }
 
   async assertState(operation: StatePlanOperation): Promise<void> {
-    const page = (await this.sessionForOperation(operation)).page;
+    const page = await this.pageForOperation(operation);
     const locator = await toPlaywrightObservationLocator(page, operation.target.bindings);
     await assertPlaywrightLocator(locator, operation.target.expectedMatchCount, {
       timeoutMs: this.options.assertionTimeoutMs ?? defaultAssertionTimeoutMs,
@@ -268,7 +238,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     if (!declared && !textEntry && !discovery) {
       throw new Error(`Transition ${operation.transition.id}: Playwright performs ${modalityId} only through a declared TransitionMaterialization, and the profile selected none`);
     }
-    const page = (await this.sessionForOperation(operation)).page;
+    const page = await this.pageForOperation(operation);
     const locator = await toPlaywrightObservationLocator(page, operation.activation.bindings);
     await assertPlaywrightLocator(locator, 1, {
       timeoutMs: this.options.assertionTimeoutMs ?? defaultAssertionTimeoutMs,
@@ -361,86 +331,44 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     await this.observers.observe({ execution: this.execution, operation, stage: "control-flow-recorded" });
   }
 
-  async close(): Promise<void> {
-    if (this.state.status === "closed" || this.state.status === "closing") return;
-    const snapshot = this.state.resources;
-    this.state = reducePlaywrightLifecycle(this.state, { type: "close" });
-    let cleanupFailures: readonly unknown[] = Object.freeze([]);
-    for (const resource of [...snapshot].reverse()) {
-      if (!resource.close) continue;
-      try { await resource.close(); }
-      catch (error) {
-        cleanupFailures = Object.freeze([...cleanupFailures, error]);
-        this.state = reducePlaywrightLifecycle(this.state, { type: "fail", error });
-      }
-    }
-    this.state = reducePlaywrightLifecycle(this.state, { type: "closed" });
-    if (cleanupFailures.length) throw cleanupError("Playwright", cleanupFailures);
+  private async pageForOperation(operation: JourneyPlanOperation): Promise<Page> {
+    const browser = this.requireStarted();
+    const key = playwrightSessionKey(operation);
+    const existing = this.pages.get(key);
+    if (existing) return existing;
+    const opening = this.openPage(browser, operation, key);
+    this.pages.set(key, opening);
+    return opening;
   }
 
-  private async sessionForOperation(operation: JourneyPlanOperation): Promise<PlaywrightSession> {
-    this.requireStarted();
-    const key = playwrightSessionKey(operation);
-    const existing = this.state.resources.find((resource) => resource.kind === "session" && resource.id === `session:${key}`);
-    if (existing) return existing.value as PlaywrightSession;
-    const browser = this.browser();
-    let contextOptions = this.options.contextOptions;
-    if (contextOptions?.recordHar) {
-      // Closing a context writes its HAR. A shared path lets a later profile
-      // (or another actor) replace the evidence from an earlier failure.
-      const { path, ...recordHar } = contextOptions.recordHar;
-      const scope = createHash("sha256").update(JSON.stringify([this.execution.runId, this.execution.executionId, key])).digest("hex").slice(0, 16);
-      const extension = extname(path);
-      contextOptions = { ...contextOptions, recordHar: { ...recordHar, path: join(dirname(path), `${basename(path, extension)}.${scope}${extension}`) } };
-    }
-    const context = await browser.newContext(contextOptions);
-    await this.registerAllocated(Object.freeze({
-      id: `context:${key}`,
-      kind: "context" as const,
-      value: context,
-      close: () => context.close()
-    }));
+  /** The scope disposes the page, then its context (which writes the HAR), then the browser. */
+  private async openPage(browser: Browser, operation: JourneyPlanOperation, key: string): Promise<Page> {
+    const owner = `${operation.actorId} on ${operation.touchpointId}`;
+    const context = await this.resources.acquire(
+      `Playwright context for ${owner}`,
+      () => browser.newContext(this.contextOptions(key)),
+      (context) => context.close()
+    );
     if (this.options.actionTimeoutMs) context.setDefaultTimeout(this.options.actionTimeoutMs);
     if (this.options.navigationTimeoutMs) context.setDefaultNavigationTimeout(this.options.navigationTimeoutMs);
-    const page = await context.newPage();
-    const session = Object.freeze({ key, context, page });
-    await this.registerAllocated(Object.freeze({
-      id: `session:${key}`,
-      kind: "session" as const,
-      value: session,
-      close: () => page.close()
-    }));
-    return session;
+    return this.resources.acquire(`Playwright page for ${owner}`, () => context.newPage(), (page) => page.close());
   }
 
-  private async registerAllocated(resource: PlaywrightResource): Promise<void> {
-    let registered = false;
-    try {
-      this.context.signal?.throwIfAborted();
-      this.state = reducePlaywrightLifecycle(this.state, { type: "register", resource });
-      registered = true;
-      this.context.signal?.throwIfAborted();
-    } catch (error) {
-      try { await resource.close?.(); }
-      catch (cleanupFailure) {
-        this.state = reducePlaywrightLifecycle(this.state, { type: "fail", error: cleanupFailure });
-      }
-      if (registered) this.state = reducePlaywrightLifecycle(this.state, { type: "release", id: resource.id });
-      throw error;
-    }
+  private contextOptions(key: string): BrowserContextOptions | undefined {
+    const contextOptions = this.options.contextOptions;
+    if (!contextOptions?.recordHar) return contextOptions;
+    // Closing a context writes its HAR. A shared path lets a later profile
+    // (or another actor) replace the evidence from an earlier failure.
+    const { path, ...recordHar } = contextOptions.recordHar;
+    const scope = createHash("sha256").update(JSON.stringify([this.execution.runId, this.execution.executionId, key])).digest("hex").slice(0, 16);
+    const extension = extname(path);
+    return { ...contextOptions, recordHar: { ...recordHar, path: join(dirname(path), `${basename(path, extension)}.${scope}${extension}`) } };
   }
 
-  private browser(): Browser {
-    const resource = this.state.resources.find((candidate) => candidate.kind === "browser");
-    if (!resource) throw new Error("Playwright execution has no browser");
-    return resource.value as Browser;
-  }
-
-  private requireStarted(): void {
+  private requireStarted(): Browser {
     this.context.signal?.throwIfAborted();
-    if (this.state.status !== "started") {
-      throw new Error(`Playwright executor execution ${this.context.executionId} is not started (${this.state.status})`);
-    }
+    if (!this.browser) throw new Error(`Playwright executor execution ${this.context.executionId} is not started`);
+    return this.browser;
   }
 }
 
@@ -450,11 +378,4 @@ async function launchBrowser(options: PlaywrightExecutorOptions): Promise<Browse
   // install on its behalf.
   if (!options.browserType) await ensureChromiumInstalled();
   return (options.browserType ?? chromium).launch({ headless: options.headless ?? true, ...options.launchOptions });
-}
-
-function cleanupError(runtime: string, failures: readonly unknown[]): AggregateError {
-  return new AggregateError(
-    failures,
-    `${runtime} cleanup failed: ${failures.map((error) => error instanceof Error ? error.message : String(error)).join("; ")}`
-  );
 }

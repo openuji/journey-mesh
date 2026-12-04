@@ -44,71 +44,6 @@ export {
   xpathLiteral
 };
 
-export type IosAppiumLifecycleStatus = "created" | "starting" | "started" | "closing" | "closed";
-export type IosAppiumResource = Readonly<{
-  id: string;
-  kind: "session";
-  key: string;
-  actorId: string;
-  touchpointId: string;
-  udid: string;
-  session: IosAppiumSession;
-}>;
-export type IosAppiumLifecycleState = Readonly<{
-  status: IosAppiumLifecycleStatus;
-  resources: readonly IosAppiumResource[];
-  failures: readonly unknown[];
-}>;
-export type IosAppiumLifecycleEvent =
-  | Readonly<{ type: "start" }>
-  | Readonly<{ type: "started" }>
-  | Readonly<{ type: "register"; resource: IosAppiumResource }>
-  | Readonly<{ type: "release"; id: string }>
-  | Readonly<{ type: "fail"; error: unknown }>
-  | Readonly<{ type: "close" }>
-  | Readonly<{ type: "closed" }>;
-
-export function initialIosAppiumLifecycleState(): IosAppiumLifecycleState {
-  return freezeLifecycle({ status: "created", resources: [], failures: [] });
-}
-
-export function reduceIosAppiumLifecycle(
-  state: IosAppiumLifecycleState,
-  event: IosAppiumLifecycleEvent
-): IosAppiumLifecycleState {
-  switch (event.type) {
-    case "start":
-      requireStatus(state, "created", event.type);
-      return freezeLifecycle({ ...state, status: "starting" });
-    case "started":
-      requireStatus(state, "starting", event.type);
-      return freezeLifecycle({ ...state, status: "started" });
-    case "register":
-      if (state.status !== "starting" && state.status !== "started") throw new Error(`Cannot register Appium iOS resource while ${state.status}`);
-      if (state.resources.some((resource) => resource.id === event.resource.id)) throw new Error(`Duplicate Appium iOS resource ${event.resource.id}`);
-      return freezeLifecycle({ ...state, resources: [...state.resources, Object.freeze(event.resource)] });
-    case "release":
-      return freezeLifecycle({ ...state, resources: state.resources.filter((resource) => resource.id !== event.id) });
-    case "fail":
-      return freezeLifecycle({ ...state, failures: [...state.failures, event.error] });
-    case "close":
-      if (state.status === "closed" || state.status === "closing") return state;
-      return freezeLifecycle({ ...state, status: "closing" });
-    case "closed":
-      if (state.status === "closed") return state;
-      requireStatus(state, "closing", event.type);
-      return freezeLifecycle({ ...state, status: "closed", resources: [] });
-  }
-}
-
-function requireStatus(state: IosAppiumLifecycleState, expected: IosAppiumLifecycleStatus, event: string): void {
-  if (state.status !== expected) throw new Error(`Cannot ${event} Appium iOS execution from ${state.status}`);
-}
-
-function freezeLifecycle(input: { status: IosAppiumLifecycleStatus; resources: readonly IosAppiumResource[]; failures: readonly unknown[] }): IosAppiumLifecycleState {
-  return Object.freeze({ status: input.status, resources: Object.freeze([...input.resources]), failures: Object.freeze([...input.failures]) });
-}
-
 export type AppiumIosExecutorOptions = Readonly<{
   client: IosJourneyClient;
   application: IosAppiumApplicationConfig;
@@ -186,7 +121,9 @@ export function appiumIosExecutor(options: AppiumIosExecutorOptions): JourneyExe
 
 class AppiumIosExecution implements JourneyExecutorSession {
   private actionSequence = 0;
-  private state: IosAppiumLifecycleState = initialIosAppiumLifecycleState();
+  private started = false;
+  /** One session per device, held by the actor and touchpoint that opened it and shared by concurrent requests. */
+  private readonly devices = new Map<string, Readonly<{ key: string; session: Promise<IosAppiumSession> }>>();
   private readonly execution;
 
   constructor(
@@ -197,21 +134,15 @@ class AppiumIosExecution implements JourneyExecutorSession {
   }
 
   async start(): Promise<void> {
-    this.state = reduceIosAppiumLifecycle(this.state, { type: "start" });
-    try {
-      await this.options.prepare?.(this.input.context.signal);
-      this.input.context.signal?.throwIfAborted();
-      await dispatchObservers(
-        this.options.executionObservers ?? [],
-        (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
-        { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
-      );
-      this.input.context.signal?.throwIfAborted();
-      this.state = reduceIosAppiumLifecycle(this.state, { type: "started" });
-    } catch (error) {
-      this.state = reduceIosAppiumLifecycle(this.state, { type: "fail", error });
-      throw error;
-    }
+    await this.options.prepare?.(this.input.context.signal);
+    this.input.context.signal?.throwIfAborted();
+    await dispatchObservers(
+      this.options.executionObservers ?? [],
+      (observer) => observer.onExecutionStarted?.({ execution: this.execution }),
+      { ...this.input.context.observerDispatch, hook: "onExecutionStarted" }
+    );
+    this.input.context.signal?.throwIfAborted();
+    this.started = true;
   }
 
   async openEntry(operation: JourneyPlanOperation): Promise<void> {
@@ -353,80 +284,44 @@ class AppiumIosExecution implements JourneyExecutorSession {
     await this.observe({ execution: this.execution, stage: "control-flow-recorded", operation });
   }
 
-  async close(): Promise<void> {
-    if (this.state.status === "closed" || this.state.status === "closing") return;
-    const snapshot = this.state.resources;
-    this.state = reduceIosAppiumLifecycle(this.state, { type: "close" });
-    let cleanupFailures: readonly unknown[] = Object.freeze([]);
-    for (const resource of [...snapshot].reverse()) {
-      try { await resource.session.close(); }
-      catch (error) {
-        cleanupFailures = Object.freeze([...cleanupFailures, error]);
-        this.state = reduceIosAppiumLifecycle(this.state, { type: "fail", error });
-      }
-    }
-    this.state = reduceIosAppiumLifecycle(this.state, { type: "closed" });
-    if (cleanupFailures.length) {
-      throw new AggregateError(cleanupFailures, `Appium iOS cleanup failed: ${cleanupFailures.map(message).join("; ")}`);
-    }
-  }
-
   private async sessionForOperation(operation: JourneyPlanOperation): Promise<IosAppiumSession> {
     this.requireStarted();
     const key = appiumSessionKey(operation);
-    const existing = this.state.resources.find((resource) => resource.key === key);
-    if (existing) return existing.session;
     const device = this.options.devices[operation.touchpointId];
     if (!device) throw new Error(`No Appium iOS device for touchpoint ${operation.touchpointId}`);
-    if (this.state.resources.some((resource) => resource.udid === device.udid)) {
-      throw new Error(`Appium iOS device ${device.udid} is already allocated to another actor/touchpoint session`);
-    }
-    const session = await (this.options.sessionFactory ?? createIosWebdriverIoSession)({
-      ...this.options.connection,
-      capabilities: {
-        ...(device.capabilities ?? {}),
-        "appium:udid": device.udid,
-        "appium:app": this.options.application.app,
-        "appium:bundleId": this.options.application.bundleId,
-        "appium:noReset": false,
-        "appium:fullReset": true,
-        "appium:language": "en",
-        "appium:locale": "en_US",
-        "appium:newCommandTimeout": 300,
-        // The first launch compiles WebDriverAgent, which takes minutes on a slow Intel host.
-        "appium:wdaLaunchTimeout": 600_000,
-        "appium:autoAcceptAlerts": true,
-        "appium:settings[defaultActiveApplication]": "auto",
-        "appium:settings[keyboardWaitTimeout]": 5000
-      }
-    });
-    const resource: IosAppiumResource = Object.freeze({
-      id: `session:${key}`,
-      kind: "session",
-      key,
-      actorId: operation.actorId,
-      touchpointId: operation.touchpointId,
-      udid: device.udid,
-      session
-    });
-    await this.registerAllocated(resource);
-    await this.options.verifyInstallation?.({ udid: device.udid, execution: this.execution, signal: this.input.context.signal });
+    const held = this.devices.get(device.udid);
+    if (held && held.key !== key) throw new Error(`Appium iOS device ${device.udid} is already allocated to another actor/touchpoint session`);
+    if (held) return held.session;
+    const session = this.openSession(device);
+    this.devices.set(device.udid, Object.freeze({ key, session }));
     return session;
   }
 
-  private async registerAllocated(resource: IosAppiumResource): Promise<void> {
-    let registered = false;
-    try {
-      this.input.context.signal?.throwIfAborted();
-      this.state = reduceIosAppiumLifecycle(this.state, { type: "register", resource });
-      registered = true;
-      this.input.context.signal?.throwIfAborted();
-    } catch (error) {
-      try { await resource.session.close(); }
-      catch (cleanupFailure) { this.state = reduceIosAppiumLifecycle(this.state, { type: "fail", error: cleanupFailure }); }
-      if (registered) this.state = reduceIosAppiumLifecycle(this.state, { type: "release", id: resource.id });
-      throw error;
-    }
+  private async openSession(device: AppiumDeviceConfig): Promise<IosAppiumSession> {
+    const capabilities = {
+      ...(device.capabilities ?? {}),
+      "appium:udid": device.udid,
+      "appium:app": this.options.application.app,
+      "appium:bundleId": this.options.application.bundleId,
+      "appium:noReset": false,
+      "appium:fullReset": true,
+      "appium:language": "en",
+      "appium:locale": "en_US",
+      "appium:newCommandTimeout": 300,
+      // The first launch compiles WebDriverAgent, which takes minutes on a slow Intel host.
+      "appium:wdaLaunchTimeout": 600_000,
+      "appium:autoAcceptAlerts": true,
+      "appium:settings[defaultActiveApplication]": "auto",
+      "appium:settings[keyboardWaitTimeout]": 5000
+    };
+    const createSession = this.options.sessionFactory ?? createIosWebdriverIoSession;
+    const session = await this.input.resources.acquire(
+      `Appium iOS session on ${device.udid}`,
+      () => createSession({ ...this.options.connection, capabilities }),
+      (session) => session.close()
+    );
+    await this.options.verifyInstallation?.({ udid: device.udid, execution: this.execution, signal: this.input.context.signal });
+    return session;
   }
 
   private async assertCount(session: IosAppiumSession, query: string, expected: number) {
@@ -457,7 +352,7 @@ class AppiumIosExecution implements JourneyExecutorSession {
 
   private requireStarted(): void {
     this.input.context.signal?.throwIfAborted();
-    if (this.state.status !== "started") throw new Error(`Appium iOS execution is not started (${this.state.status})`);
+    if (!this.started) throw new Error("Appium iOS execution is not started");
   }
 }
 
@@ -502,4 +397,3 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-function message(error: unknown): string { return error instanceof Error ? error.message : String(error); }

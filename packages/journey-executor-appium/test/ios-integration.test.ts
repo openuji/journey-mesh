@@ -6,8 +6,6 @@ import {
   appiumIosExecutor,
   appiumIosExecutorName,
   appiumIosLocatorQuery,
-  initialIosAppiumLifecycleState,
-  reduceIosAppiumLifecycle,
   swipeDownMoveKindId,
   touchInputModalityId,
   touchTapInputModalityId,
@@ -267,17 +265,6 @@ test("an execution without a resolved app bundle or UDID, or with a shared devic
     () => appiumIosExecutor({ ...options(new Session()), devices: { a: { udid: "same" }, b: { udid: "same" } } }),
     /its own Appium iOS device/
   );
-});
-
-test("lifecycle reducer replaces frozen states and rejects late registration", () => {
-  const created = initialIosAppiumLifecycleState();
-  const starting = reduceIosAppiumLifecycle(created, { type: "start" });
-  const started = reduceIosAppiumLifecycle(starting, { type: "started" });
-  const closed = reduceIosAppiumLifecycle(reduceIosAppiumLifecycle(started, { type: "close" }), { type: "closed" });
-  assert.notStrictEqual(created, starting);
-  assert.equal(created.status, "created");
-  assert.ok(Object.isFrozen(closed.resources));
-  assert.throws(() => reduceIosAppiumLifecycle(closed, { type: "register", resource: {} as never }), /Cannot register/);
 });
 
 test("installation verification precedes modeled interaction and a mismatch closes the allocated session", async () => {
