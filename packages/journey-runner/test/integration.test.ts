@@ -521,3 +521,35 @@ test("aborting during selectInputModality prevents performTransition from runnin
   assert.equal(result.ok, false);
   assert.equal(result.executions[0]?.outcome.kind, "failed");
 });
+
+test("unknown resource disposition cannot produce an overall passing result even when functional execution passes", async () => {
+  let secondStarts = 0;
+  const result = await runJourney({
+    plan: plan(state),
+    inputModes: [{ id: "first" }, { id: "second" }],
+    environment: {
+      setup(_context, resources) {
+        resources.unconfirmed({ name: "UnconfirmedDisposal", message: "Remote resource may still exist" });
+      }
+    },
+    executor: {
+      name: "ok-executor",
+      createSession({ context }) {
+        return {
+          start() { if (context.inputMode.id === "second") secondStarts++; },
+          openEntry() {},
+          assertState() {},
+          performTransition() {},
+          recordControlFlow() {},
+          close() {}
+        };
+      }
+    }
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.resourceDisposition.kind, "unknown");
+  assert.equal(result.executions[0]?.outcome.kind, "passed", "functional execution outcome stays distinct from disposal confirmation");
+  assert.equal(result.executions[1]?.outcome.kind, "failed");
+  assert.equal(secondStarts, 0);
+  assert.deepEqual(result.errors.map((error) => error.name), ["UnconfirmedDisposal", "CleanupQuarantineError"]);
+});

@@ -5,7 +5,7 @@ import type { JourneyArtifact, SourceIdentity } from "@openuji/journey-plugin";
 
 export const runRecordFormat = "journey-mesh/run";
 export const testRecordFormat = "journey-mesh/run/test";
-/** The format tag written by the current writer. Readers consume the current shape directly. */
+/** The format version written and accepted today. Readers reject older, newer, or mixed-version records. */
 export const runRecordVersion = 3;
 
 /** A file registered during a run. `href` is relative to the run directory. */

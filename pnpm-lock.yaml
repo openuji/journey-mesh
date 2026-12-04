@@ -29,6 +29,9 @@ importers:
       '@openuji/journey-host':
         specifier: workspace:*
         version: link:packages/journey-host
+      '@openuji/journey-modality-selectors':
+        specifier: workspace:*
+        version: link:packages/journey-modality-selectors
       '@openuji/journey-model-ujg':
         specifier: workspace:*
         version: link:packages/journey-model-ujg
@@ -53,9 +56,6 @@ importers:
       '@openuji/journey-plugin':
         specifier: workspace:*
         version: link:packages/journey-plugin
-      '@openuji/journey-policies':
-        specifier: workspace:*
-        version: link:packages/journey-policies
       '@openuji/journey-report-android':
         specifier: workspace:*
         version: link:packages/journey-report-android
@@ -204,6 +204,9 @@ importers:
       '@openuji/journey-host':
         specifier: workspace:*
         version: link:../../packages/journey-host
+      '@openuji/journey-modality-selectors':
+        specifier: workspace:*
+        version: link:../../packages/journey-modality-selectors
       '@openuji/journey-model-ujg':
         specifier: workspace:*
         version: link:../../packages/journey-model-ujg
@@ -213,9 +216,6 @@ importers:
       '@openuji/journey-observer-ux':
         specifier: workspace:*
         version: link:../../packages/journey-observer-ux
-      '@openuji/journey-policies':
-        specifier: workspace:*
-        version: link:../../packages/journey-policies
       '@openuji/journey-service-git':
         specifier: workspace:*
         version: link:../../packages/journey-service-git
@@ -244,6 +244,9 @@ importers:
       '@openuji/journey-host':
         specifier: workspace:*
         version: link:../../packages/journey-host
+      '@openuji/journey-modality-selectors':
+        specifier: workspace:*
+        version: link:../../packages/journey-modality-selectors
       '@openuji/journey-model-ujg':
         specifier: workspace:*
         version: link:../../packages/journey-model-ujg
@@ -274,9 +277,6 @@ importers:
       '@openuji/journey-platform-web':
         specifier: workspace:*
         version: link:../../packages/journey-platform-web
-      '@openuji/journey-policies':
-        specifier: workspace:*
-        version: link:../../packages/journey-policies
       '@openuji/journey-report-android':
         specifier: workspace:*
         version: link:../../packages/journey-report-android
@@ -457,6 +457,22 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+    devDependencies:
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/journey-modality-selectors:
+    dependencies:
+      '@openuji/journey-execution-model':
+        specifier: workspace:*
+        version: link:../journey-execution-model
+      '@openuji/journey-plugin':
+        specifier: workspace:*
+        version: link:../journey-plugin
+      '@openuji/journey-runner':
+        specifier: workspace:*
+        version: link:../journey-runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
@@ -676,22 +692,6 @@ importers:
       '@openuji/journey-execution-model':
         specifier: workspace:*
         version: link:../journey-execution-model
-      '@openuji/journey-runner':
-        specifier: workspace:*
-        version: link:../journey-runner
-    devDependencies:
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-policies:
-    dependencies:
-      '@openuji/journey-execution-model':
-        specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
       '@openuji/journey-runner':
         specifier: workspace:*
         version: link:../journey-runner

@@ -6,7 +6,7 @@ import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, serviceFilesPrefix, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
-import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
+import { createObserverQuarantine, defaultObserverTimeoutMs, errorToJourneyRunError, runJourney, withDeadline, withResourceScope, type JourneyDiagnosticDelivery, type JourneyProgressSink, type JourneyRunError, type LateCompensationFailure, type ObserverQuarantine, type RunResult } from "@openuji/journey-runner";
 import type { AssembledTest, PreparedTest } from "./assemble.js";
 import type { LoadedService } from "./services.js";
 import type { LoadedSuiteConfig } from "./config/load.js";
@@ -105,15 +105,23 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
 }
 
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
+type LateCompensationHandler = (failure: LateCompensationFailure) => void;
 
-async function executeTest(test: AssembledTest, deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery): Promise<TestRecord> {
+async function executeTest(
+  test: AssembledTest,
+  deadlines: TestDeadlines,
+  options: ExecuteOptions,
+  diagnosticDelivery: JourneyDiagnosticDelivery,
+  onLateCompensationError: LateCompensationHandler
+): Promise<TestRecord> {
   // The test's observer instances live for its run and its output collection, and so does their quarantine.
   const quarantine = createObserverQuarantine();
   const result = await runJourney({
     plan: test.plan, executor: test.executor, inputModes: test.inputModes, environment: test.environment,
     signal: options.signal, progress: options.progress, diagnosticDelivery,
     executionTimeoutMs: test.timeoutMs, executionTimeoutLabel: `Test ${test.id}`,
-    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs, observerQuarantine: quarantine
+    observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
+    observerQuarantine: quarantine, onLateCompensationError
   });
   const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs, quarantine });
   const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
@@ -121,13 +129,19 @@ async function executeTest(test: AssembledTest, deadlines: TestDeadlines, option
     plan: test.plan, ...verdict, files: test.artifacts.files });
 }
 
-async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: TestDeadlines, options: ExecuteOptions, diagnosticDelivery: JourneyDiagnosticDelivery) {
+async function executeTests(
+  runtimeTests: readonly AssembledTest[],
+  deadlines: TestDeadlines,
+  options: ExecuteOptions,
+  diagnosticDelivery: JourneyDiagnosticDelivery,
+  onLateCompensationError: LateCompensationHandler
+) {
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
   try {
     for (const test of runtimeTests) {
       if (options.signal?.aborted) break;
-      const record = await executeTest(test, deadlines, options, diagnosticDelivery);
+      const record = await executeTest(test, deadlines, options, diagnosticDelivery, onLateCompensationError);
       tests.push(record);
       if (record.result.resourceDisposition.kind === "unknown") {
         errors.push(Object.freeze({ name: "CleanupQuarantineError",
@@ -139,7 +153,13 @@ async function executeTests(runtimeTests: readonly AssembledTest[], deadlines: T
   return { tests, errors };
 }
 
-async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, workspace: RunWorkspace, options: ExecuteOptions): Promise<SuiteRun> {
+async function runSuiteInWorkspace(
+  prepared: PreparedSuite,
+  workDir: string,
+  workspace: RunWorkspace,
+  options: ExecuteOptions,
+  onLateCompensationError: LateCompensationHandler
+): Promise<SuiteRun> {
   const startedAt = new Date().toISOString();
   const tests: TestRecord[] = [];
   const errors: JourneyRunError[] = [];
@@ -155,7 +175,10 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
   };
 
   // One scope holds the suite's services around every test and releases them in reverse, each in its own window.
-  const { disposition } = await withResourceScope({ signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs, diagnosticDelivery: observation.observable }, async (resources) => {
+  const { disposition } = await withResourceScope({
+    signal: options.signal, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
+    diagnosticDelivery: observation.observable, onLateCompensationError
+  }, async (resources) => {
     try {
       await observation.start();
       const values = await startServices(resources, prepared.services, {
@@ -179,7 +202,7 @@ async function runSuiteInWorkspace(prepared: PreparedSuite, workDir: string, wor
       errors.push(errorToJourneyRunError(error));
       return;
     }
-    const completed = await executeTests(runtimeTests, deadlines, options, observation.observable);
+    const completed = await executeTests(runtimeTests, deadlines, options, observation.observable, onLateCompensationError);
     tests.push(...completed.tests);
     errors.push(...completed.errors);
   });
@@ -218,5 +241,8 @@ export async function executeSuite(prepared: PreparedSuite, options: ExecuteOpti
   const onCleanupError = options.onCleanupError ?? ((error: unknown) => {
     console.warn(`Warning: temporary run workspace cleanup: ${error instanceof Error ? error.message : String(error)}`);
   });
-  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
+  const onLateCompensationError: LateCompensationHandler = (failure) => {
+    onCleanupError(new Error(`Late compensation failed for ${failure.label}: ${failure.error.message}`));
+  };
+  return publishRun(outputDir, (workDir, workspace) => runSuiteInWorkspace(prepared, workDir, workspace, options, onLateCompensationError), { onCleanupError, sealTimeoutMs: prepared.loaded.config.cleanupTimeoutMs });
 }

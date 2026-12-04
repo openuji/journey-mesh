@@ -21,7 +21,7 @@ async function setup(baselineIds = ["task", "default"], candidateIds = ["task", 
   const mesh = (side: string, [testId, inputMode]: string[]) => ({
     kind: "suite", label: `${side} system`, outputDir: `${side}-results`, model: { use: fixture("model") },
     executors: { executor: { use: fixture("executor"), options: { name: side, log: "events.jsonl" } as Record<string, unknown>, observers: [{ use: fixture("executor-observer") }] } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     report: { interpreters: [{ use: interpreter }] },
     tests: { [testId]: { journeys: [{ id: "task", source: "model.json", select: testId, executor: "executor" }], inputModes: [{ id: inputMode, journeys: { task: "default" } }] } }
   });

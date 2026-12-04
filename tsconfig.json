@@ -44,7 +44,7 @@
       "path": "packages/journey-model-ujg/tsconfig.json"
     },
     {
-      "path": "packages/journey-policies/tsconfig.json"
+      "path": "packages/journey-modality-selectors/tsconfig.json"
     },
     {
       "path": "packages/journey-executor-playwright/tsconfig.json"

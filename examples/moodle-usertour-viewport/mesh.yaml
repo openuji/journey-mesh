@@ -148,8 +148,8 @@ executors:
               expect: [visible, inViewport]
               screenshot: true
 
-policies:
+modalitySelectors:
   default:
-    use: "@openuji/journey-policies/plugin"
+    use: "@openuji/journey-modality-selectors/plugin"
     options:
       preset: default

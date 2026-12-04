@@ -11,7 +11,7 @@ async function setup() {
   const directory = await mkdtemp(join(tmpdir(), "service-outputs-"));
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
   const config = { kind: "suite", target: { service: "install", output: "identity" },
-    model: { use: plugin("model") }, policies: { default: { use: plugin("policy") } },
+    model: { use: plugin("model") }, modalitySelectors: { default: { use: plugin("modality-selector") } },
     executors: { web: { use: plugin("executor"), options: { name: "web", log: "events.jsonl" } } },
     services: {
       install: { use: plugin("install-service"), inputs: { source: { service: "source", output: "source" } }, options: { fail: false } },

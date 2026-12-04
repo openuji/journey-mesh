@@ -24,7 +24,7 @@
     "@openuji/journey-observer-android-accessibility": "workspace:*",
     "@openuji/journey-observer-ios-accessibility": "workspace:*",
     "@openuji/journey-observer-axe": "workspace:*",
-    "@openuji/journey-policies": "workspace:*",
+    "@openuji/journey-modality-selectors": "workspace:*",
     "@openuji/journey-runner": "workspace:*",
     "@types/node": "^22.13.14",
     "@xmldom/xmldom": "0.9.12",

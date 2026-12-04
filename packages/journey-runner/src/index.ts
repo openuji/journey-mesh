@@ -18,7 +18,7 @@ export { defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from ".
 export { defaultProgressTimeoutMs } from "./progress/progress-dispatcher.js";
 export { routedExecutor } from "./executors/routed-executor.js";
 export { withAcquisitionScope, withResourceScope } from "./resource-scope.js";
-export type { ResourceOwner, ResourceScope, ResourceScopeOptions, ResourceScopeSettlement } from "./resource-scope.js";
+export type { LateCompensationFailure, ResourceOwner, ResourceScope, ResourceScopeOptions, ResourceScopeSettlement } from "./resource-scope.js";
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
 

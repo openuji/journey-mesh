@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { getEventListeners } from "node:events";
 import test from "node:test";
-import { withAcquisitionScope, withResourceScope, type JourneyDiagnosticDelivery, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "../src/index.js";
+import { withAcquisitionScope, withResourceScope, type JourneyDiagnosticDelivery, type LateCompensationFailure, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "../src/index.js";
 
 const abortListeners = (signal: AbortSignal) => getEventListeners(signal, "abort").length;
 const messages = (settlement: ResourceScopeSettlement<unknown>) =>
@@ -54,11 +54,14 @@ test("an acquisition pending at cancellation is disposed once it arrives within 
   const controller = new AbortController();
   const disposed: string[] = [];
   let deliver!: (session: string) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((done) => { markStarted = done; });
   const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (scope) => {
-    const pending = scope.acquire("session", () => new Promise<string>((done) => { deliver = done; }), (session) => {
+    const pending = scope.acquire("session", () => new Promise<string>((done) => { deliver = done; markStarted(); }), (session) => {
       disposed.push(session);
       throw new Error("session close failed");
     });
+    await started;
     controller.abort(new Error("cancelled"));
     await assert.rejects(pending, /cancelled/);
     assert.equal(abortListeners(controller.signal), 0);
@@ -154,8 +157,14 @@ test("a failing acquisition scope disposes in reverse and rethrows with cleanup 
 test("a cancelled acquisition scope still disposes a start that settles within its window", async () => {
   const controller = new AbortController();
   const disposed: string[] = [];
+  let markStarted!: () => void;
+  const started = new Promise<void>((done) => { markStarted = done; });
   await assert.rejects(withAcquisitionScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (owner) => {
-    const pending = owner.acquire("slow", () => new Promise<string>((done) => setTimeout(() => done("slow"), 10)), (resource) => { disposed.push(resource); });
+    const pending = owner.acquire("slow", () => new Promise<string>((done) => {
+      markStarted();
+      setTimeout(() => done("slow"), 10);
+    }), (resource) => { disposed.push(resource); });
+    await started;
     controller.abort(new Error("cancelled"));
     return pending;
   }), /cancelled/);
@@ -203,8 +212,11 @@ test("handover refuses pending acquisitions and cancellation, disposing acquired
 test("an acquisition that rejects after cancellation abandoned its wait leaves disposition unknown", async () => {
   const controller = new AbortController();
   let fail!: (error: Error) => void;
+  let markStarted!: () => void;
+  const started = new Promise<void>((done) => { markStarted = done; });
   const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (scope) => {
-    const pending = scope.acquire("service", () => new Promise<string>((_done, reject) => { fail = reject; }), () => {});
+    const pending = scope.acquire("service", () => new Promise<string>((_done, reject) => { fail = reject; markStarted(); }), () => {});
+    await started;
     controller.abort(new Error("cancelled"));
     await assert.rejects(pending, /cancelled/);
     setTimeout(() => fail(new Error("remote start broke")), 10);
@@ -240,4 +252,60 @@ test("diagnostic delivery during a disposal step pauses that step's cleanup wind
   assert.equal(released, true);
   assert.deepEqual(settlement.cleanupErrors, []);
   assert.deepEqual(settlement.disposition, { kind: "released" });
+});
+
+test("synchronous abort right after acquire() prevents allocation from starting and leaves disposition released", async () => {
+  const controller = new AbortController();
+  let allocations = 0;
+  let disposals = 0;
+  const settlement = await withResourceScope({ signal: controller.signal }, async (scope) => {
+    const pending = scope.acquire("session", () => {
+      allocations++;
+      return "session-1";
+    }, () => { disposals++; });
+    controller.abort(new Error("cancelled before microtask"));
+    await assert.rejects(pending, /cancelled before microtask/);
+  });
+  assert.equal(allocations, 0);
+  assert.equal(disposals, 0);
+  assert.deepEqual(settlement.cleanupErrors, []);
+  assert.deepEqual(settlement.disposition, { kind: "released" });
+});
+
+test("late compensation failures from defer() and post-window acquire() remain observable without mutating settlements", async () => {
+  const failures: LateCompensationFailure[] = [];
+  let escaped!: ResourceScope;
+  let deliver!: (device: string) => void;
+  const settlement = await withResourceScope({
+    cleanupTimeoutMs: 20,
+    onLateCompensationError(failure) { failures.push(failure); }
+  }, async (scope) => {
+    escaped = scope;
+    void scope.acquire(
+      "late-device",
+      () => new Promise<string>((done) => { deliver = done; }),
+      () => { throw new Error("late device release failed"); }
+    );
+  });
+  const snapshotBefore = JSON.stringify(settlement);
+  assert.equal(settlement.disposition.kind, "unknown");
+
+  escaped.defer("late-throw", () => { throw new Error("late defer exploded"); });
+  escaped.defer("late-hang", () => new Promise<void>(() => {}));
+  deliver("device-1");
+
+  for (let waited = 0; waited < 1_000 && failures.length < 3; waited += 10) {
+    await new Promise<void>((done) => setTimeout(done, 10));
+  }
+  assert.equal(JSON.stringify(settlement), snapshotBefore, "original settlement snapshot remains immutable");
+  assert.deepEqual(
+    failures.map((item) => [item.label, item.error.message]).sort(([a], [b]) => a.localeCompare(b)),
+    [
+      ["late-device", "late device release failed"],
+      ["late-hang", "late-hang exceeded its 20ms timeout"],
+      ["late-throw", "late defer exploded"]
+    ]
+  );
+  assert.ok(Object.isFrozen(failures[0]));
+  assert.ok(Object.isFrozen(failures[0]!.error));
 });

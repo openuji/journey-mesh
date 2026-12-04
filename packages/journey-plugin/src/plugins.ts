@@ -113,7 +113,11 @@ export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & { 
 export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & { readonly observationContract: Contract<O> };
 export type RuntimeObserverPlugin<S = unknown> = Plugin<"runtime-observer", S, RuntimeObserver>;
 export type ModelPlugin<S = unknown> = Plugin<"model", S, JourneyModelCompiler>;
-export type PolicyPlugin<S = unknown> = Plugin<"policy", S, JourneyInputMode>;
+/**
+ * Selects model-defined input modalities and declared materializations for transitions.
+ * Selectors must be pure and deterministic; the host constructs fresh instances per input mode assignment.
+ */
+export type ModalitySelectorPlugin<S = unknown> = Plugin<"modality-selector", S, JourneyInputMode>;
 export type EnvironmentPlugin<S = unknown> = Plugin<"environment", S, JourneyEnvironment> & {
   /** Modeled effect IDs this environment verifies for the parsed settings. Omitted means none (fail closed). */
   verifiedEffects?(settings: S): Iterable<string>;
@@ -125,7 +129,7 @@ export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S
 };
 
 /** What a module exports as `journeyMeshPlugin`. */
-export type JourneyMeshPlugin = ExecutorPlugin | ClientPlugin | ExecutorObserverPlugin | RuntimeObserverPlugin | ModelPlugin | PolicyPlugin | EnvironmentPlugin | ServicePlugin;
+export type JourneyMeshPlugin = ExecutorPlugin | ClientPlugin | ExecutorObserverPlugin | RuntimeObserverPlugin | ModelPlugin | ModalitySelectorPlugin | EnvironmentPlugin | ServicePlugin;
 export type JourneyPluginKind = JourneyMeshPlugin["kind"];
 export type PluginOfKind<K extends JourneyPluginKind> = Extract<JourneyMeshPlugin, { kind: K }>;
 
@@ -138,7 +142,7 @@ export const defineClientPlugin = <S, C>(plugin: ClientPlugin<S, C>) => plugin;
 export const defineExecutorObserverPlugin = <S, O>(plugin: ExecutorObserverPlugin<S, O>) => plugin;
 export const defineRuntimeObserverPlugin = <S>(plugin: RuntimeObserverPlugin<S>) => plugin;
 export const defineModelPlugin = <S>(plugin: ModelPlugin<S>) => plugin;
-export const definePolicyPlugin = <S>(plugin: PolicyPlugin<S>) => plugin;
+export const defineModalitySelectorPlugin = <S>(plugin: ModalitySelectorPlugin<S>) => plugin;
 export const defineEnvironmentPlugin = <S>(plugin: EnvironmentPlugin<S>) => plugin;
 export const defineServicePlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(
   plugin: Omit<ServicePlugin<S, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>

@@ -25,16 +25,68 @@ export type ServiceAcquisition = Readonly<{
   started?(service: ActiveService): void;
 }>;
 
+type ServiceLifecycleState = { active: boolean; readonly settled: Promise<void>; finish(): void };
+
+function createServiceLifecycleState(): ServiceLifecycleState {
+  let finish!: () => void;
+  const settled = new Promise<void>((resolve) => { finish = resolve; });
+  return { active: false, settled, finish };
+}
+
+function buildDependentsMap(entries: readonly LoadedService[]): Map<string, string[]> {
+  const dependents = new Map<string, string[]>(entries.map((entry) => [entry.key, []]));
+  for (const entry of entries) {
+    for (const dependency of entry.definition.dependsOn) dependents.get(dependency)?.push(entry.key);
+  }
+  return dependents;
+}
+
+async function releaseWithBarrier(
+  entry: LoadedService,
+  started: ActiveService,
+  owner: ResourceOwner,
+  acquisition: ServiceAcquisition,
+  states: ReadonlyMap<string, ServiceLifecycleState>,
+  dependents: ReadonlyMap<string, readonly string[]>
+): Promise<void> {
+  const state = states.get(entry.key)!;
+  const releaseOwn = async () => {
+    try { await acquisition.release(started); }
+    finally { state.active = false; state.finish(); }
+  };
+  const activeDependents = (dependents.get(entry.key) ?? []).filter((key) => states.get(key)?.active);
+  if (!activeDependents.length) return releaseOwn();
+  owner.unconfirmed({
+    name: "DependentReleaseBlockedError",
+    message: `services.${entry.key} release deferred because dependent service(s) ${activeDependents.join(", ")} are still active`
+  });
+  const waiting = activeDependents.map((key) => states.get(key)!.settled);
+  void Promise.all(waiting).then(() => {
+    owner.defer(`services.${entry.key} late release`, releaseOwn);
+  });
+}
+
 /**
  * Start `entries` in dependency order. `owner` owns each handle from the moment its start begins, so
- * it is released in reverse after any later failure, and a start that settles after cancellation
- * stopped the wait is still released. Outputs are validated only once the handle is owned.
+ * independent services release best-effort in reverse while a dependency waits for active dependents
+ * to terminate (or reconciles late once they settle). Outputs are validated only once the handle is owned.
  */
 export async function startServices(owner: ResourceOwner, entries: readonly LoadedService[], acquisition: ServiceAcquisition): Promise<ServiceValues> {
+  const states = new Map(entries.map((entry) => [entry.key, createServiceLifecycleState()]));
+  const dependents = buildDependentsMap(entries);
   let values: ServiceValues = Object.freeze({});
   for (const entry of entries) {
     const inputs = values;
-    const service = await owner.acquire(`services.${entry.key}`, () => acquisition.start(entry, inputs), (started) => acquisition.release(started));
+    const state = states.get(entry.key)!;
+    const service = await owner.acquire(
+      `services.${entry.key}`,
+      async () => {
+        state.active = true;
+        try { return await acquisition.start(entry, inputs); }
+        catch (error) { state.active = false; state.finish(); throw error; }
+      },
+      (started) => releaseWithBarrier(entry, started, owner, acquisition, states, dependents)
+    );
     acquisition.started?.(service);
     values = Object.freeze({ ...values, [entry.key]: serviceOutputs(entry, service.lease) });
   }

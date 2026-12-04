@@ -8,7 +8,7 @@ import { pluginLoader } from "./plugins/loader.js";
 /**
  * A discovery run (`journey-mesh discover`). Every journey of a selected test must run on an executor
  * that declares a discovery mode; any other test is rejected in preflight. Executor observers are not
- * attached, and policies accept transitions without declared steps. A test run never sets this.
+ * attached, and modality selectors accept transitions without declared steps. A test run never sets this.
  */
 export type SuiteDiscovery = Readonly<{
   /** Measure declared steps again as well, so they can be replaced. */

@@ -42,7 +42,7 @@ test("service provenance and evidence reach the run record with relative hrefs",
     kind: "suite", label: "Fixture system", outputDir: "results", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1.2.3" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const run = await runSuite(join(directory, "mesh.yaml"));
@@ -79,7 +79,7 @@ test("evidence written by a service before failed startup remains in the failed 
     kind: "suite", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", failUp: true, identity: { version: "failed-start" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const run = await runSuite(path);
@@ -97,7 +97,7 @@ test("live evidence writes stay out of an existing outputDir until publication a
     kind: "suite", outputDir: "results", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
 
@@ -139,7 +139,7 @@ test("executeSuite rejects a source workspace outputDir before starting any serv
     kind: "suite", outputDir: "workspace", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   await assert.rejects(runSuite(join(directory, "mesh.yaml")), /source workspace/);
@@ -155,7 +155,7 @@ test("executeSuite refuses outputDir '.' on a standalone project directory witho
     kind: "suite", outputDir: ".", model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl", identity: { version: "1" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: { task: { services: ["stack"], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   await assert.rejects(runSuite(configPath), /suite configuration|not owned by Journey Mesh/);
@@ -174,7 +174,7 @@ test("service keys with traversal characters stay isolated under services/ and n
     kind: "suite", outputDir: "results", model: { use: fixture("model") },
     services: { [evilKey]: { use: fixture("service"), options: { name: "evil", log: "events.jsonl", identity: { version: "1" } } } },
     executors: { executor: { use: fixture("executor"), options: { name: "executor", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: { task: { services: [evilKey], journeys: [{ id: "task", source: "model.json", select: "task", executor: "executor" }], inputModes: [{ id: "default", journeys: { task: "default" } }] } }
   }));
   const run = await runSuite(configPath);
@@ -314,7 +314,7 @@ export const journeyMeshPlugin = {
   await writeFile(configPath, stringify({
     kind: "suite", outputDir: "results", observerTimeoutMs: 40,
     model: { use: fixture("model") },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     executors: { web: { use: executorPath, observers: [{ use: observerPath }] } },
     tests: { task: {
       journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
@@ -394,7 +394,7 @@ export const journeyMeshPlugin = {
     outputDir: "results",
     observerTimeoutMs: 40,
     model: { use: fixture("model") },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     executors: {
       web: {
         use: executorPath,
@@ -475,7 +475,7 @@ export const journeyMeshPlugin = {
     outputDir: "results",
     observerTimeoutMs: 110,
     model: { use: fixture("model") },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     executors: { web: { use: executorPath, observers: [{ use: observerPath }] } },
     tests: {
       task: {

@@ -10,6 +10,17 @@ import type {
 } from "./contracts.js";
 import { executionPassed } from "./outcomes.js";
 
+function unconfirmedDisposalErrors(
+  resourceDisposition: ResourceDisposition,
+  baseErrors: readonly JourneyRunError[]
+): readonly JourneyRunError[] {
+  if (resourceDisposition.kind !== "unknown") return [];
+  if (baseErrors.some((error) => error.name !== "CleanupQuarantineError")) return [];
+  return resourceDisposition.errors.length
+    ? resourceDisposition.errors
+    : [{ name: "UnconfirmedDisposalError", message: "Resource disposal is unknown" }];
+}
+
 /** Derive diagnostics and pass/fail once from immutable assessment and execution values. */
 export function buildResult(input: {
   runErrors: readonly JourneyRunError[];
@@ -24,7 +35,7 @@ export function buildResult(input: {
   const { runErrors, observerErrors = [], assessments, evidenceExecutions, executions, plan, runId } = input;
   const noApplicableInputModes = assessments.length > 0 &&
     assessments.every((assessment) => assessment.kind === "not-applicable");
-  const errors = Object.freeze([
+  const baseErrors = [
     ...runErrors,
     ...assessments.flatMap((assessment) => assessment.kind === "failed" ? [assessment.error] : []),
     ...executions.flatMap((execution) => execution.outcome.kind === "failed" ? [execution.outcome.error] : []),
@@ -32,12 +43,19 @@ export function buildResult(input: {
       name: "NoApplicableInputModeExecutionsError",
       message: "No applicable input mode executions"
     }] : [])
+  ];
+  const errors = Object.freeze([
+    ...unconfirmedDisposalErrors(input.resourceDisposition, baseErrors),
+    ...baseErrors
   ].map((error) => Object.freeze({ ...error })));
   const frozenObserverErrors = Object.freeze(observerErrors.map((error) => Object.freeze({ ...error })));
 
   return Object.freeze({
     resourceDisposition: input.resourceDisposition,
-    ok: errors.length === 0 && executions.length > 0 && executions.every(executionPassed),
+    ok: errors.length === 0
+      && input.resourceDisposition.kind === "released"
+      && executions.length > 0
+      && executions.every(executionPassed),
     runId,
     plan: planSnapshot(plan),
     assessments: Object.freeze([...assessments]),

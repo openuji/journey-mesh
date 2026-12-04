@@ -11,7 +11,7 @@
     "@openuji/journey-model-ujg": "workspace:*",
     "@openuji/journey-observer-docker": "workspace:*",
     "@openuji/journey-observer-ux": "workspace:*",
-    "@openuji/journey-policies": "workspace:*",
+    "@openuji/journey-modality-selectors": "workspace:*",
     "@openuji/journey-service-git": "workspace:*",
     "@openuji/journey-vendor-moodle": "workspace:*"
   },

@@ -22,6 +22,7 @@ async function fixture(respond: (args: readonly string[]) => string | undefined 
     if (answer !== undefined) return answer;
     if (args[0] === "info") return "engine-test-id";
     if (args.includes("up")) up = true;
+    if (args.includes("down")) up = false;
     return args.includes("ps") && up ? "container-1" : "";
   };
   const observations: ObservationPublisher = { async publish(topic, value) {
@@ -183,6 +184,75 @@ test("a release whose ownership record now names another acquisition fails and r
   await assert.rejects(lease.release(), /moodle-stack is now owned by another acquisition; this acquisition's release cannot be confirmed/);
   assert.ok(!calls.some((call) => call.includes("down")));
   assert.deepEqual(JSON.parse(await readFile(stack.ownershipFile, "utf8")), replaced);
+});
+
+test("concurrent releases cannot both destroy a project, and a reacquisition cannot race an in-flight release", async () => {
+  const { stack, calls, execute, observations } = await fixture();
+  let enteredDown!: () => void;
+  let resumeDown!: () => void;
+  const downEntered = new Promise<void>((done) => { enteredDown = done; });
+  const downGate = new Promise<void>((done) => { resumeDown = done; });
+  const gatedExecute: ComposeExecutor = async (command, args, context) => {
+    if (args.includes("down")) {
+      enteredDown();
+      await downGate;
+    }
+    return execute(command, args, context);
+  };
+  const lease = await startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute: gatedExecute });
+
+  const firstRelease = lease.release();
+  await downEntered;
+
+  // A second concurrent release rejects immediately at the release lock.
+  await assert.rejects(
+    releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, execute }),
+    /moodle-stack release is already in progress/
+  );
+  // A new acquisition cannot start while the first release is still running `down`.
+  await assert.rejects(
+    startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute }),
+    /moodle-stack is already claimed/
+  );
+
+  resumeDown();
+  await firstRelease;
+  assert.equal(calls.filter((call) => call.includes("down")).length, 1);
+
+  // Reacquisition after the first release completes succeeds cleanly, and a delayed release with the old token cannot touch it.
+  const secondLease = await startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute });
+  const secondRecord = JSON.parse(await readFile(stack.ownershipFile, "utf8")) as { token: string; claim: string };
+  await assert.rejects(lease.release(), /moodle-stack is now owned by another acquisition/);
+  assert.equal(calls.filter((call) => call.includes("down")).length, 1);
+  assert.equal((JSON.parse(await readFile(stack.ownershipFile, "utf8")) as { token: string }).token, secondRecord.token);
+  await secondLease.release();
+  assert.equal(calls.filter((call) => call.includes("down")).length, 2);
+});
+
+test("release rejects when the active Docker engine changed between up and down", async () => {
+  let activeEngine = "engine-alpha";
+  const { stack, calls, execute, observations } = await fixture((args) => args[0] === "info" ? activeEngine : undefined);
+  const lease = await startComposeStack(stack, { bootstrap: async () => ({ outputs: {} }) }, { observations }, { execute });
+  const saved = JSON.parse(await readFile(stack.ownershipFile, "utf8")) as { engineId: string; claim: string };
+  assert.equal(saved.engineId, "engine-alpha");
+
+  activeEngine = "engine-beta";
+  await assert.rejects(
+    releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, execute }),
+    /belongs to Docker engine engine-alpha, but the active Docker engine is engine-beta/
+  );
+  await assert.rejects(
+    lease.release(),
+    /belongs to Docker engine engine-alpha, but the active Docker engine is engine-beta/
+  );
+  assert.ok(!calls.some((call) => call.includes("down")));
+  assert.equal((JSON.parse(await readFile(stack.ownershipFile, "utf8")) as { engineId: string }).engineId, "engine-alpha");
+  assert.equal((JSON.parse(await readFile(saved.claim, "utf8")) as { engineId: string }).engineId, "engine-alpha");
+
+  // Switching back to the owning engine allows release to succeed.
+  activeEngine = "engine-alpha";
+  await lease.release();
+  assert.equal(calls.filter((call) => call.includes("down")).length, 1);
 });
 
 test("startup output is published once per state a layer or container reaches, before the allocation", async () => {

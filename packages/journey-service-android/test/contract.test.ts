@@ -39,7 +39,7 @@ test("android check defaults to android, supports another service and locale, an
   const component = { use: "unused" };
   const service = { ...component, options: { api: 35, avd: "test", image: "system-images;android-35;google_apis;x86_64", deviceProfile: "pixel_6" } };
   await writeFile(path, JSON.stringify({
-    kind: "suite", model: component, executors: { stub: component }, policies: { default: component },
+    kind: "suite", model: component, executors: { stub: component }, modalitySelectors: { default: component },
     services: { android: service, localized: { ...service, options: { ...service.options, locale: "en-US" } } },
     tests: { task: { journeys: [{ id: "task", source: "unused", select: "task", executor: "stub" }],
       inputModes: [{ id: "default", journeys: { task: "default" } }] } }

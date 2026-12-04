@@ -23,7 +23,7 @@ async function suite(tests: Record<string, unknown>, model = "model") {
       web: { use: fixture("discovery-executor"), options: { name: "web" }, observers: [{ use: fixture("executor-observer") }] },
       android: { use: fixture("executor"), options: { name: "android", log: "android.jsonl" } }
     },
-    policies: { default: { use: fixture("policy") }, discovery: { use: fixture("mode-policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") }, discovery: { use: fixture("mode-modality-selector") } },
     tests
   }));
   return { directory, path };
@@ -37,8 +37,8 @@ test("a discovery run builds each executor's discovery mode without observers, a
   assert.equal(run.ok, true, JSON.stringify(run.errors));
   assert.deepEqual(found.map((finding) => [finding.testId, finding.inputModeId, JSON.parse(finding.note!)]), [["pages", "second", { mode: "discovery", rediscover: true, observers: 0 }]]);
   assert.deepEqual(run.tests[0].observers, []);
-  // The run mode is what lets policies relax: the same policy cannot be built for a test run.
-  await assert.rejects(runSuite(path), /policy built outside a discovery run/);
+  // The run mode is what lets modality selectors relax: the same selector cannot be built for a test run.
+  await assert.rejects(runSuite(path), /modality selector built outside a discovery run/);
 });
 
 test("a test with a journey on an executor without a discovery mode is rejected before anything starts, and still runs as a test", async () => {

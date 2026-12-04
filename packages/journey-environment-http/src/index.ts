@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { JourneyArtifactStore } from "@openuji/journey-plugin";
-import type { JourneyEnvironment, ResourceOwner } from "@openuji/journey-runner";
+import { abortable, type JourneyEnvironment, type ResourceOwner } from "@openuji/journey-runner";
 
 export type Assertion = Readonly<{ pointer: string; equals?: unknown; length?: number; includes?: unknown; excludes?: unknown }>;
 export type RequestStep = Readonly<{
@@ -49,8 +49,12 @@ function subset(value: unknown, expected: unknown): boolean {
 
 type Scope = Map<string, unknown>;
 type Client = HttpOptions["clients"][string];
-/** What a setup request with cleanup reports while it runs, so its cleanup knows what it can address. */
-type FixtureProgress = Readonly<{ sending(scope: ReadonlyMap<string, unknown>): void; captured(resolved: ReadonlyMap<string, unknown>): void }>;
+/** What a setup request with cleanup reports while it runs, so its cleanup knows both settlement and captures. */
+type FixtureProgress = Readonly<{
+  sending(scope: ReadonlyMap<string, unknown>): void;
+  captured(resolved: ReadonlyMap<string, unknown>): void;
+  settled(responded: boolean): void;
+}>;
 
 const placeholder = /\{\{([\w.-]+)\}\}/g;
 function collectReferences(item: unknown, into: Set<string>): void {
@@ -148,6 +152,18 @@ async function accept(item: RequestStep, response: Response, scope: Scope, fixtu
   for (const assertion of item.assertions ?? []) if (!holds(assertion, body, scope)) throw new Error(`JSON assertion failed at ${assertion.pointer}`);
 }
 
+async function awaitInFlight(
+  pending: Promise<void>,
+  signal: AbortSignal | undefined,
+  onWindowAbort: () => void
+): Promise<void> {
+  if (!signal) { await pending; return; }
+  if (signal.aborted) { onWindowAbort(); signal.throwIfAborted(); }
+  signal.addEventListener("abort", onWindowAbort, { once: true });
+  try { await abortable(() => pending, signal); }
+  finally { signal.removeEventListener("abort", onWindowAbort); }
+}
+
 export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifactStore, request: typeof fetch = fetch): JourneyEnvironment {
   options = structuredClone(options);
   validateEffectChecks(options.effects);
@@ -173,8 +189,10 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
     let lastStatus: number | undefined;
     for (;;) {
       signal?.throwIfAborted();
+      let responded = false;
       try {
         const response = await send(item, scope, deadline, signal, fixture);
+        responded = true;
         lastStatus = response.status;
         await accept(item, response, scope, fixture);
         facts.push({ id: item.id, stage, status: response.status, ok: true });
@@ -188,6 +206,8 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
         await evidence();
         // Network errors and response bodies may contain secrets. Keep failure messages detached.
         throw new Error(`HTTP ${stage} step ${item.id} failed${lastStatus === undefined ? "" : ` (status ${lastStatus})`}`);
+      } finally {
+        fixture?.settled(responded);
       }
     }
   }
@@ -198,37 +218,63 @@ export function httpEnvironment(options: HttpOptions, artifacts?: JourneyArtifac
     if (failures.length) throw new AggregateError(failures, `HTTP fixture ${fixture.id} cleanup failed: ${failures.map((error) => error.message).join("; ")}`);
   }
   /**
-   * Owns a setup request's cleanup before the request is sent. Whenever cleanup can address the
-   * fixture from the captures known when it was sent plus any captures it resolved, cleanup runs.
-   * Otherwise disposal is unconfirmed, and if late captures make it addressable later it compensates
-   * via `resources.defer` while keeping disposition unknown.
+   * Owns a setup request's cleanup before the request is sent. Cleanup tracks request settlement
+   * independently of capture availability: it waits for an in-flight setup request to settle within
+   * its cleanup window before compensating, reconciles late via `resources.defer` if the request
+   * outlives the window, and marks disposal unconfirmed whenever captures are missing or the request
+   * failed via client-side abort/timeout without a server response.
    */
   function ownFixture(item: RequestStep, resources: ResourceOwner): FixtureProgress {
     const needed = captureReferences(item.cleanup ?? []);
     const ownCaptures = new Set(Object.keys(item.capture ?? {}));
     const known: Scope = new Map();
     let sent = false;
-    let waiting = false;
+    let inFlight: Promise<void> | undefined;
+    let finishAttempt: (() => void) | undefined;
+    let serverResponded = false;
+    let reconcileOnSettle = false;
     const missing = () => [...needed].filter((name) => !known.has(name));
     resources.defer(`HTTP fixture ${item.id} cleanup`, async (signal) => {
       if (!sent) return;
+      if (inFlight) await awaitInFlight(inFlight, signal, () => { reconcileOnSettle = true; });
       const unresolved = missing();
-      if (!unresolved.length) return cleanUp(item, new Map(known), signal);
-      waiting = true;
-      resources.unconfirmed({
-        name: "UnconfirmedFixtureError",
-        message: `HTTP fixture ${item.id} may exist, but its cleanup needs captures: ${unresolved.join(", ")}`
-      });
+      if (unresolved.length) {
+        resources.unconfirmed({
+          name: "UnconfirmedFixtureError",
+          message: `HTTP fixture ${item.id} may exist, but its cleanup needs captures: ${unresolved.join(", ")}`
+        });
+        return;
+      }
+      try {
+        await cleanUp(item, new Map(known), signal);
+      } finally {
+        if (!serverResponded) {
+          resources.unconfirmed({
+            name: "UnconfirmedFixtureError",
+            message: `HTTP fixture ${item.id} did not receive a server response before abort or timeout; disposal cannot be confirmed`
+          });
+        }
+      }
     });
     return {
       sending(scope) {
         sent = true;
+        serverResponded = false;
         for (const [name, entry] of scope) if (!ownCaptures.has(name)) known.set(name, entry);
+        inFlight = new Promise<void>((resolve) => { finishAttempt = resolve; });
       },
       captured(resolved) {
         for (const [name, entry] of resolved) known.set(name, entry);
-        if (waiting && !missing().length) {
-          waiting = false;
+      },
+      settled(responded) {
+        if (!finishAttempt) return;
+        serverResponded = responded;
+        const finish = finishAttempt;
+        finishAttempt = undefined;
+        inFlight = undefined;
+        finish();
+        if (reconcileOnSettle && !missing().length) {
+          reconcileOnSettle = false;
           resources.defer(`HTTP fixture ${item.id} late cleanup`, (signal) => cleanUp(item, new Map(known), signal));
         }
       }

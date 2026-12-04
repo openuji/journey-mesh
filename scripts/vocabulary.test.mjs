@@ -20,7 +20,7 @@ test("vocabulary preserves UJG names and Android hardware names", () => {
 
 test("migration exemptions are exact literals at specific boundaries", () => {
   const file = "packages/journey-host/src/config/schema.ts";
-  assert.deepEqual(vocabularyViolations('renamed(raw, { "profiles": "policies" });', file), []);
+  assert.deepEqual(vocabularyViolations('renamed(raw, { "profiles": "modalitySelectors" });', file), []);
   assert.deepEqual(vocabularyViolations('const profiles = "profiles";', file), [{ line: 1, token: "profiles" }]);
   assert.equal(vocabularyViolations('"profiles"', "apps/example/src/ui.tsx").length, 1);
   assert.equal(vocabularyViolations('"Unknown profile"', file).length, 1);

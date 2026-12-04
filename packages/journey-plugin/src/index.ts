@@ -7,11 +7,11 @@ export type * from "./artifacts.js";
 export type {
   ExecutorDependencies, ExecutorDiscovery, ExecutorPlugin, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, StartedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
   JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelPlugin, ExecutorObserverPlugin,
-  PluginOfKind, PolicyPlugin, ServicePlugin, RuntimeObserverPlugin
+  PluginOfKind, ModalitySelectorPlugin, ServicePlugin, RuntimeObserverPlugin
 } from "./plugins.js";
 export {
   contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineExecutorObserverPlugin,
-  definePolicyPlugin, defineServicePlugin, defineRuntimeObserverPlugin
+  defineModalitySelectorPlugin, defineServicePlugin, defineRuntimeObserverPlugin
 } from "./plugins.js";
 export { startedService } from "./started-service.js";
 export { observedOperations, routedElsewhere } from "./observations.js";

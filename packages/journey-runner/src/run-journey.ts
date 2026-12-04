@@ -37,7 +37,7 @@ import type {
 } from "./results/contracts.js";
 import { combineOutcomes, failedOutcome, passedOutcome } from "./results/outcomes.js";
 import { combineResourceDispositions, releasedResources } from "./results/resource-disposition.js";
-import { withResourceScope, type ResourceScope } from "./resource-scope.js";
+import { withResourceScope, type LateCompensationFailure, type ResourceScope } from "./resource-scope.js";
 
 export const defaultObserverTimeoutMs = 30_000;
 export const defaultCleanupTimeoutMs = 30_000;
@@ -69,6 +69,8 @@ export type RunJourneyOptions = {
   cleanupTimeoutMs?: number;
   /** Per-event deadline for best-effort progress sinks. */
   progressTimeoutMs?: number;
+  /** Observes failures of late resource compensation that runs after a disposal window expired. */
+  onLateCompensationError?: (failure: LateCompensationFailure) => void;
 };
 
 type InputModeExecutionOutcome = Readonly<{
@@ -94,6 +96,7 @@ type InputModeExecutionInput = Readonly<{
   progress: JourneyProgressDispatcher;
   diagnosticDelivery?: JourneyDiagnosticDelivery;
   cleanupTimeoutMs: number;
+  onLateCompensationError?: (failure: LateCompensationFailure) => void;
   /** Runs cleanup outside the functional budget. */
   withoutBudget: FunctionalBudget["withoutBudget"];
 }>;
@@ -169,6 +172,7 @@ async function runJourneyInBudget(options: RunJourneyOptions, budget: Functional
       progress,
       diagnosticDelivery: options.diagnosticDelivery,
       cleanupTimeoutMs,
+      onLateCompensationError: options.onLateCompensationError,
       withoutBudget: budget.withoutBudget
     }));
   } finally {
@@ -297,7 +301,8 @@ async function executeWithResources(
   const { context, environment } = input;
   let executionFailed = false;
   const { value: batch, cleanupErrors, disposition } = await withResourceScope({
-    signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget, diagnosticDelivery: input.diagnosticDelivery
+    signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget,
+    diagnosticDelivery: input.diagnosticDelivery, onLateCompensationError: input.onLateCompensationError
   }, async (resources) => {
     resources.defer("Environment teardown", () => environment?.teardown?.({ context, executionFailed }));
     const result = await attemptBatch(() => executeSession(input, resources, executors));

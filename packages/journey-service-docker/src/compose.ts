@@ -81,8 +81,18 @@ export type ComposeStackHooks = Readonly<{
 }>;
 
 /** The ownership record. Its shape is persisted between `services up` and `services down`; keep it stable. */
-type ComposeOwnership = Readonly<{ token: string; project: string; composeFiles: readonly string[]; envFile: string; directory: string; claim?: string; containers?: readonly string[] }>;
-type ComposeClaim = Readonly<{ token: string; project: string; ownershipFile: string }>;
+type ComposeOwnership = Readonly<{
+  token: string;
+  project: string;
+  engineId?: string;
+  composeFiles: readonly string[];
+  envFile: string;
+  directory: string;
+  claim?: string;
+  containers?: readonly string[];
+}>;
+type ComposeClaim = Readonly<{ token: string; project: string; engineId?: string; ownershipFile: string }>;
+type ComposeReleaseLock = Readonly<{ token: string; project: string }>;
 
 export type ComposeReleaseOptions = Readonly<{
   envFileVariable: string;
@@ -93,23 +103,81 @@ export type ComposeReleaseOptions = Readonly<{
   beforeRelease?: () => Promise<void>;
 }>;
 
-/** Release the stack an ownership record describes: verify its containers, then `down --volumes`, then drop the record and claim. */
-export async function releaseComposeStack(path: string, { envFileVariable, expectedToken, execute = executeComposeCommand, beforeRelease }: ComposeReleaseOptions): Promise<void> {
-  const owned = await readJsonRecord<ComposeOwnership>(path);
-  if (!owned) return;
-  if (expectedToken && owned.token !== expectedToken) {
-    throw new Error(`Compose project ${owned.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
+/** Hold an exclusive lock file for the duration of a release so concurrent releases cannot interleave. */
+async function withReleaseLock<T>(
+  lockPath: string,
+  lock: ComposeReleaseLock,
+  work: (releaseLock: () => Promise<void>) => Promise<T>
+): Promise<T> {
+  await createJsonRecord(lockPath, lock).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+    throw new Error(`Compose project ${lock.project} release is already in progress (lock: ${lockPath})`, { cause: error });
+  });
+  let held = true;
+  const releaseLock = async () => {
+    if (!held) return;
+    held = false;
+    await removeOwnership(lockPath);
+  };
+  try { return await work(releaseLock); }
+  finally { await releaseLock(); }
+}
+
+async function verifyReleaseTarget(
+  owned: ComposeOwnership,
+  env: Record<string, string | undefined>,
+  args: readonly string[],
+  execute: ComposeExecutor
+): Promise<void> {
+  if (owned.claim) {
+    const currentClaim = await readJsonRecord<ComposeClaim>(owned.claim);
+    if (!currentClaim || currentClaim.token !== owned.token) {
+      throw new Error(`Compose project ${owned.project} claim no longer belongs to this acquisition; release cannot be confirmed`);
+    }
   }
-  const env = { ...process.env, [envFileVariable]: owned.envFile };
-  const args = composeCommand(owned);
+  if (owned.engineId) {
+    const currentEngineId = await dockerEngineId((command, commandArgs) =>
+      execute(command, commandArgs, { cwd: owned.directory, env, signal: AbortSignal.timeout(30000) })
+    );
+    if (currentEngineId !== owned.engineId) {
+      throw new Error(`Compose project ${owned.project} belongs to Docker engine ${owned.engineId}, but the active Docker engine is ${currentEngineId}`);
+    }
+  }
   if (owned.containers?.length) {
     const current = await execute("docker", [...args, "ps", "--all", "--quiet"], { cwd: owned.directory, env, signal: AbortSignal.timeout(30000) });
-    if (current.split(/\s+/).filter(Boolean).some((id) => !owned.containers!.includes(id))) throw new Error(`Compose project ${owned.project} no longer belongs to this acquisition`);
+    if (current.split(/\s+/).filter(Boolean).some((id) => !owned.containers!.includes(id))) {
+      throw new Error(`Compose project ${owned.project} no longer belongs to this acquisition`);
+    }
   }
-  await beforeRelease?.();
-  await execute("docker", [...args, "down", "--volumes"], { cwd: owned.directory, env, signal: AbortSignal.timeout(60000) });
-  await removeOwnership(path);
-  await releaseClaim(owned.claim, owned.token);
+}
+
+/**
+ * Release the stack an ownership record describes: hold an exclusive release lock, re-verify
+ * ownership, claim, Docker engine identity, and containers under the lock, then `down --volumes`,
+ * then drop the ownership record, release lock, and project claim.
+ */
+export async function releaseComposeStack(path: string, { envFileVariable, expectedToken, execute = executeComposeCommand, beforeRelease }: ComposeReleaseOptions): Promise<void> {
+  const initial = await readJsonRecord<ComposeOwnership>(path);
+  if (!initial) return;
+  if (expectedToken && initial.token !== expectedToken) {
+    throw new Error(`Compose project ${initial.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
+  }
+  const lockPath = `${initial.claim ?? path}.release.lock`;
+  await withReleaseLock(lockPath, { token: initial.token, project: initial.project }, async (releaseLock) => {
+    const owned = await readJsonRecord<ComposeOwnership>(path);
+    if (!owned) return;
+    if (owned.token !== initial.token || (expectedToken && owned.token !== expectedToken)) {
+      throw new Error(`Compose project ${owned.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
+    }
+    const env = { ...process.env, [envFileVariable]: owned.envFile };
+    const args = composeCommand(owned);
+    await verifyReleaseTarget(owned, env, args, execute);
+    await beforeRelease?.();
+    await execute("docker", [...args, "down", "--volumes"], { cwd: owned.directory, env, signal: AbortSignal.timeout(60000) });
+    await removeOwnership(path);
+    await releaseLock();
+    await releaseClaim(owned.claim, owned.token);
+  });
 }
 
 /** Validation that holds for any Compose stack, before anything is allocated. */
@@ -190,6 +258,7 @@ async function prepareOwnedStack(
   hooks: ComposeStackHooks,
   tools: Readonly<{ run: ComposeTools["run"]; docker: (...args: string[]) => Promise<string>; env: Record<string, string | undefined>; envFile: string; signal?: AbortSignal }>,
   token: string,
+  engineId: string,
   claimPath: string
 ): Promise<ComposeOwnership> {
   try {
@@ -200,7 +269,7 @@ async function prepareOwnedStack(
     await writeFile(tools.envFile, Object.entries(environment).map(([key, value]) => `${key}='${value.replaceAll("'", "\\'")}'`).join("\n") + "\n", { mode: 0o600 });
     if (await tools.docker("ps", "--all", "--quiet")) throw new Error(`Compose project ${stack.project} already has containers; select a fresh managed project`);
     if (await tools.run("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${stack.project}`, "--quiet"])) throw new Error(`Compose project ${stack.project} already has volumes; select a fresh managed project`);
-    const owned: ComposeOwnership = { token, project: stack.project, composeFiles: stack.composeFiles, envFile: tools.envFile, directory: stack.directory, claim: claimPath };
+    const owned: ComposeOwnership = { token, project: stack.project, engineId, composeFiles: stack.composeFiles, envFile: tools.envFile, directory: stack.directory, claim: claimPath };
     await claimOwnership(stack, owned);
     return owned;
   } catch (error) {
@@ -230,8 +299,8 @@ export async function startComposeStack(
   const token = randomUUID();
   const engineId = await dockerEngineId(run);
   const claimPath = claimPathFor(stack.claimsDirectory, engineId, stack.project);
-  await acquireClaim(claimPath, { token, project: stack.project, ownershipFile: stack.ownershipFile });
-  const owned = await prepareOwnedStack(stack, hooks, { run, docker, env, envFile, signal }, token, claimPath);
+  await acquireClaim(claimPath, { token, project: stack.project, engineId, ownershipFile: stack.ownershipFile });
+  const owned = await prepareOwnedStack(stack, hooks, { run, docker, env, envFile, signal }, token, engineId, claimPath);
   const resource: ComposeResource = { id: token, project: stack.project, composeFiles: stack.composeFiles,
     envFile, directory: stack.directory, environment: { [stack.envFileVariable]: envFile }, services: stack.services };
   const release = () => releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, expectedToken: token, execute,

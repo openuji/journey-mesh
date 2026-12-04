@@ -150,7 +150,7 @@ test("late HTTP captures after cancellation and scope close trigger compensation
     });
   const controller = new AbortController();
   const execution = { ...context("late"), signal: controller.signal };
-  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (resources) => {
+  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 40 }, async (resources) => {
     const running = resources.run("setup", () => env.setup!(execution, resources));
     await new Promise<void>((done) => setImmediate(done));
     controller.abort(new Error("cancelled"));
@@ -163,6 +163,105 @@ test("late HTTP captures after cancellation and scope close trigger compensation
   await new Promise<void>((done) => setTimeout(done, 20));
   assert.deepEqual(calls, ["POST /objects", "DELETE /objects/99"]);
   assert.equal(settlement.disposition.kind, "unknown");
+});
+
+test("fixed-path cleanup waits for an in-flight setup mutation within its window before deleting", async () => {
+  const events: string[] = [];
+  let resolvePost!: (response: Response) => void;
+  let postSent!: () => void;
+  const postStarted = new Promise<void>((done) => { postSent = done; });
+  const create: RequestStep = {
+    id: "create-fixed", client: "api", method: "POST", path: "/fixed", status: [201],
+    cleanup: [{ id: "delete-fixed", client: "api", method: "DELETE", path: "/fixed", status: [204] }]
+  };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 1_000 }, undefined,
+    async (_url, init) => {
+      if (init?.method === "POST") {
+        events.push("POST:start");
+        postSent();
+        return new Promise<Response>((resolve) => {
+          resolvePost = (response) => { events.push("POST:end"); resolve(response); };
+        });
+      }
+      events.push("DELETE");
+      return new Response(null, { status: 204 });
+    });
+  const controller = new AbortController();
+  const execution = { ...context("fixed-in-window"), signal: controller.signal };
+  const scopePromise = withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (resources) => {
+    const running = resources.run("setup", () => env.setup!(execution, resources));
+    await postStarted;
+    controller.abort(new Error("cancelled"));
+    await assert.rejects(running, /cancelled/);
+  });
+  await new Promise<void>((done) => setTimeout(done, 20));
+  assert.deepEqual(events, ["POST:start"], "cleanup must wait for the in-flight mutation instead of deleting early");
+  resolvePost(new Response(null, { status: 201 }));
+  const settlement = await scopePromise;
+  assert.deepEqual(events, ["POST:start", "POST:end", "DELETE"]);
+  assert.equal(settlement.disposition.kind, "unknown");
+});
+
+test("delayed fixed-path HTTP mutation that outlives its cleanup window reconciles once it settles", async () => {
+  const events: string[] = [];
+  let resolvePost!: (response: Response) => void;
+  let postSent!: () => void;
+  const postStarted = new Promise<void>((done) => { postSent = done; });
+  const create: RequestStep = {
+    id: "create-fixed-late", client: "api", method: "POST", path: "/fixed", status: [201],
+    cleanup: [{ id: "delete-fixed-late", client: "api", method: "DELETE", path: "/fixed", status: [204] }]
+  };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 1_000 }, undefined,
+    async (_url, init) => {
+      if (init?.method === "POST") {
+        events.push("POST:start");
+        postSent();
+        return new Promise<Response>((resolve) => {
+          resolvePost = (response) => { events.push("POST:end"); resolve(response); };
+        });
+      }
+      events.push("DELETE");
+      return new Response(null, { status: 204 });
+    });
+  const controller = new AbortController();
+  const execution = { ...context("fixed-late"), signal: controller.signal };
+  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 30 }, async (resources) => {
+    const running = resources.run("setup", () => env.setup!(execution, resources));
+    await postStarted;
+    controller.abort(new Error("cancelled"));
+    await assert.rejects(running, /cancelled/);
+  });
+  assert.equal(settlement.disposition.kind, "unknown");
+  assert.deepEqual(events, ["POST:start"]);
+
+  resolvePost(new Response(null, { status: 201 }));
+  for (let waited = 0; waited < 500 && events.length < 3; waited += 10) {
+    await new Promise<void>((done) => setTimeout(done, 10));
+  }
+  assert.deepEqual(events, ["POST:start", "POST:end", "DELETE"]);
+  assert.equal(settlement.disposition.kind, "unknown");
+});
+
+test("client-side abort or timeout on a sent fixed-path mutation attempts cleanup and leaves disposal unconfirmed", async () => {
+  const methods: string[] = [];
+  const create: RequestStep = {
+    id: "create-aborted", client: "api", method: "POST", path: "/fixed", status: [201],
+    cleanup: [{ id: "delete-aborted", client: "api", method: "DELETE", path: "/fixed", status: [204] }]
+  };
+  const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
+    async (_url, init) => {
+      methods.push(init?.method ?? "GET");
+      if (init?.method === "POST") throw new DOMException("The operation was aborted", "AbortError");
+      return new Response(null, { status: 204 });
+    });
+  const settlement = await withResourceScope({}, async (resources) => {
+    await assert.rejects(async () => env.setup!(context("aborted-fixed"), resources), /setup step create-aborted failed/);
+  });
+  assert.deepEqual(methods, ["POST", "DELETE"]);
+  assert.equal(settlement.disposition.kind, "unknown");
+  if (settlement.disposition.kind === "unknown") {
+    assert.match(settlement.disposition.errors[0]?.message ?? "", /did not receive a server response/);
+  }
 });
 
 test("a fixture that fails before its request is sent owns nothing", async () => {

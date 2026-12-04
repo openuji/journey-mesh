@@ -117,35 +117,33 @@ async function prepareExecutor(
   return Object.freeze({ name, definition, operations, component, ...(client ? { client } : {}), observers: Object.freeze(observers) });
 }
 
-async function preparePolicies(
+async function prepareModalitySelectors(
   combinations: readonly InputModeConfig[],
   loaded: LoadedSuiteConfig,
   load: PluginLoader,
   context: JourneyPluginContext
-): Promise<ReadonlyMap<string, LoadedPlugin<"policy">>> {
-  const recipes = new Map<string, LoadedPlugin<"policy">>();
+): Promise<ReadonlyMap<string, LoadedPlugin<"modality-selector">>> {
+  const recipes = new Map<string, LoadedPlugin<"modality-selector">>();
   for (const combination of combinations) {
     for (const name of Object.values(combination.journeys)) {
-      if (!recipes.has(name)) recipes.set(name, await load("policy", loaded.config.policies[name], `policies.${name}`, context));
+      if (!recipes.has(name)) recipes.set(name, await load("modality-selector", loaded.config.modalitySelectors[name], `modalitySelectors.${name}`, context));
     }
   }
   return recipes;
 }
 
-/** Construct fresh input modes from already-parsed policy recipes. */
+/** Construct fresh input modes from already-parsed modality selector recipes, isolating each assignment. */
 async function buildInputModes(
   compiled: CompiledTest,
   combinations: readonly InputModeConfig[],
-  recipes: ReadonlyMap<string, LoadedPlugin<"policy">>,
+  recipes: ReadonlyMap<string, LoadedPlugin<"modality-selector">>,
   context: JourneyPluginContext
 ): Promise<JourneyInputMode[]> {
-  const instances = new Map<string, JourneyInputMode>();
   const inputModes: JourneyInputMode[] = [];
   for (const combination of combinations) {
     const children = new Map<string, JourneyInputMode>();
     for (const [itemId, name] of Object.entries(combination.journeys)) {
-      if (!instances.has(name)) instances.set(name, await recipes.get(name)!.create(undefined, context));
-      children.set(itemId, instances.get(name)!);
+      children.set(itemId, await recipes.get(name)!.create(undefined, context));
     }
     const childFor = (operation: JourneyPlanOperation) => children.get(segmentOf(compiled, operation).id)!;
     inputModes.push({
@@ -156,7 +154,7 @@ async function buildInputModes(
       },
       async selectInputModality(operation, execution) {
         const child = childFor(operation);
-        if (!child.selectInputModality) throw new Error(`Policy ${child.id} cannot select an input modality`);
+        if (!child.selectInputModality) throw new Error(`Modality selector ${child.id} cannot select an input modality`);
         return { ...await child.selectInputModality(operation, { ...execution, inputMode: child }), inputModeId: combination.id };
       }
     });
@@ -226,9 +224,9 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
     executorRecipes.push(await prepareExecutor(name, test, compiled, loaded, load, contextFor, discovery));
   }
-  const policyContext = contextFor(compiled.plan.operations);
-  const policyRecipes = await preparePolicies(test.inputModes, loaded, load, policyContext);
-  await verifyInputModes(compiled.plan, await buildInputModes(compiled, test.inputModes, policyRecipes, policyContext));
+  const selectorContext = contextFor(compiled.plan.operations);
+  const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, load, selectorContext);
+  await verifyInputModes(compiled.plan, await buildInputModes(compiled, test.inputModes, selectorRecipes, selectorContext));
   const environmentRecipe = test.environment
     ? await load("environment", test.environment, `tests.${test.id}.environment`, contextFor(compiled.plan.operations))
     : undefined;
@@ -244,7 +242,7 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
     async assemble(runtime: RuntimeAssemblyInput): Promise<AssembledTest> {
       const runtimeContextFor = makeContextFactory(loaded, test.id, compiled, runtime.artifacts, discovery, runtime.observations);
       const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, discovery);
-      const inputModes = await buildInputModes(compiled, test.inputModes, policyRecipes, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.inputModes`));
+      const inputModes = await buildInputModes(compiled, test.inputModes, selectorRecipes, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.inputModes`));
       const environment = environmentRecipe
         ? await environmentRecipe.create(undefined, runtimeContextFor(compiled.plan.operations, `tests.${test.id}.environment`))
         : undefined;

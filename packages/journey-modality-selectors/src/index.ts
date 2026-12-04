@@ -10,9 +10,9 @@ import {
 } from "@openuji/journey-execution-model";
 import type { JourneyExecutionContext, JourneyInputMode } from "@openuji/journey-runner";
 
-export type JourneyPolicyScope = Pick<JourneyInputMode, "appliesTo">;
+export type JourneyModalitySelectorScope = Pick<JourneyInputMode, "appliesTo">;
 
-/** How a policy chooses among declared TransitionMaterializations. */
+/** How a modality selector chooses among declared TransitionMaterializations. */
 export type MaterializationSelectionOptions = {
   /**
    * Materialization IRIs to run when a transition declares several through the selected
@@ -27,14 +27,14 @@ export type MaterializationSelectionOptions = {
   requireMaterialization?: boolean;
 };
 
-export type ModalityPreferencePolicyOptions = JourneyPolicyScope & MaterializationSelectionOptions & {
+export type ModalityPreferenceSelectorOptions = JourneyModalitySelectorScope & MaterializationSelectionOptions & {
   id: string;
   label?: string;
   modalityPreference: readonly string[];
 };
 
 /** Select model-defined modalities and declared materializations without translating them into runtime commands. */
-export function modalityPreferencePolicy(options: ModalityPreferencePolicyOptions): JourneyInputMode {
+export function modalityPreferenceSelector(options: ModalityPreferenceSelectorOptions): JourneyInputMode {
   const preference = Object.freeze([...options.modalityPreference]);
   const selection = Object.freeze({
     materializationPreference: Object.freeze([...(options.materializationPreference ?? [])]),
@@ -50,8 +50,8 @@ export function modalityPreferencePolicy(options: ModalityPreferencePolicyOption
   });
 }
 
-export function defaultPolicy(scope: JourneyPolicyScope & MaterializationSelectionOptions = {}): JourneyInputMode {
-  return modalityPreferencePolicy({
+export function defaultModalitySelector(scope: JourneyModalitySelectorScope & MaterializationSelectionOptions = {}): JourneyInputMode {
+  return modalityPreferenceSelector({
     ...scope,
     id: "default",
     label: "Default",
@@ -63,8 +63,8 @@ export function defaultPolicy(scope: JourneyPolicyScope & MaterializationSelecti
   });
 }
 
-export function keyboardOnlyPolicy(scope: JourneyPolicyScope & MaterializationSelectionOptions = {}): JourneyInputMode {
-  return modalityPreferencePolicy({
+export function keyboardOnlyModalitySelector(scope: JourneyModalitySelectorScope & MaterializationSelectionOptions = {}): JourneyInputMode {
+  return modalityPreferenceSelector({
     ...scope,
     id: "keyboard-only",
     label: "Keyboard only",
@@ -75,29 +75,29 @@ export function keyboardOnlyPolicy(scope: JourneyPolicyScope & MaterializationSe
   });
 }
 
-/** Choose a policy for each touchpoint while retaining one complete journey execution. */
-export function touchpointPolicy(options: {
+/** Choose a modality selector for each touchpoint while retaining one complete journey execution. */
+export function touchpointModalitySelector(options: {
   id: string;
   label?: string;
-  policies: Readonly<Record<string, JourneyInputMode>>;
+  selectors: Readonly<Record<string, JourneyInputMode>>;
 }): JourneyInputMode {
-  const policies = Object.freeze({ ...options.policies });
-  const childContext = (context: JourneyExecutionContext, policy: JourneyInputMode) => ({ ...context, inputMode: policy });
+  const selectors = Object.freeze({ ...options.selectors });
+  const childContext = (context: JourneyExecutionContext, selector: JourneyInputMode) => ({ ...context, inputMode: selector });
   return Object.freeze({
     id: options.id,
     ...(options.label ? { label: options.label } : {}),
     async appliesTo(operation, context) {
-      const policy = policies[operation.touchpointId];
-      if (!policy) return false;
-      return await policy.appliesTo?.(operation, childContext(context, policy)) ?? true;
+      const selector = selectors[operation.touchpointId];
+      if (!selector) return false;
+      return await selector.appliesTo?.(operation, childContext(context, selector)) ?? true;
     },
     async selectInputModality(operation, context) {
-      const policy = policies[operation.touchpointId];
-      if (!policy) throw new Error(`No policy for touchpoint ${operation.touchpointId}`);
-      if (!policy.selectInputModality) {
-        throw new Error(`Policy ${policy.id} has no input modality selector for transition ${operation.transition.id}`);
+      const selector = selectors[operation.touchpointId];
+      if (!selector) throw new Error(`No modality selector for touchpoint ${operation.touchpointId}`);
+      if (!selector.selectInputModality) {
+        throw new Error(`Modality selector ${selector.id} has no input modality selector for transition ${operation.transition.id}`);
       }
-      const decision = await policy.selectInputModality(operation, childContext(context, policy));
+      const decision = await selector.selectInputModality(operation, childContext(context, selector));
       return Object.freeze({ ...decision, inputModeId: options.id });
     }
   });

@@ -55,7 +55,7 @@ test("evidence stays inside the run directory, including through symlinks", asyn
   await assert.rejects(runReader(directory)("link.txt"), /escapes/);
 });
 
-test("the verdict depends on execution and observer findings only", () => {
+test("the verdict depends on execution, confirmed resource disposal, and observer findings only", () => {
   const failingRun = record("a", { result: { ...record("a").result, ok: false, errors: [{ name: "Error", message: "state failed" }] } });
   assert.equal(testPassed(record("a")), true);
   assert.equal(testPassed(failingRun), false);
@@ -63,12 +63,41 @@ test("the verdict depends on execution and observer findings only", () => {
   const strict = record("a", { observers: [{ id: "axe", kind: "axe", measurements: [], evidence: {}, errors: [{ name: "AxeStrictError", message: "violations" }] }] });
   assert.equal(testPassed(strict), false);
   assert.deepEqual(testFailures(strict).map((error) => error.name), ["AxeStrictError"]);
+  const unconfirmed = record("a", {
+    result: {
+      ...record("a").result,
+      ok: true,
+      errors: [],
+      resourceDisposition: { kind: "unknown", errors: [{ name: "UnconfirmedDisposal", message: "Remote resource may still exist" }] }
+    }
+  });
+  assert.equal(testPassed(unconfirmed), false);
+  assert.deepEqual(testFailures(unconfirmed).map((error) => error.name), ["UnconfirmedDisposal"]);
 });
 
-test("readers reject other formats instead of guessing", async () => {
-  const directory = await temporary();
+test("readers reject other formats and unsupported or mixed run-record versions", async (t) => {
+  const directory = await temporary(t);
   await writeFile(join(directory, "run.json"), JSON.stringify({ format: "journey-mesh/report", version: 1 }));
   await assert.rejects(openRunRecord(runReader(directory)), /Expected a Journey Mesh run record/);
+
+  for (const version of [1, 2, 4, undefined]) {
+    const dir = await temporary(t);
+    const payload: Record<string, unknown> = { format: "journey-mesh/run", tests: [] };
+    if (version !== undefined) payload.version = version;
+    await writeFile(join(dir, "run.json"), JSON.stringify(payload));
+    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 3/);
+  }
+
+  for (const testVersion of [1, 2, 4, undefined]) {
+    const dir = await temporary(t);
+    await writeRunRecord(dir, run([record("mixed")]));
+    const testPath = join(dir, testRecordHref("mixed"));
+    const savedTest = JSON.parse(await readFile(testPath, "utf8")) as Record<string, unknown>;
+    if (testVersion === undefined) delete savedTest.version;
+    else savedTest.version = testVersion;
+    await writeFile(testPath, JSON.stringify(savedTest));
+    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 3\)/);
+  }
 });
 
 test("publishRun isolates live writes in a private workspace, leaves an existing run untouched on failure, and omits stray files", async () => {

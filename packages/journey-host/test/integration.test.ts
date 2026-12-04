@@ -7,6 +7,8 @@ import { test } from "node:test";
 import { stringify } from "yaml";
 import { runSuite, validateSuite, prepareSuite, loadSuiteConfig, runConfiguredServices } from "@openuji/journey-host";
 import { fileEvidenceStore, readRunRecord } from "@openuji/journey-run-record/node";
+// @ts-expect-error test fixture module without .d.ts
+import { createServiceGate } from "./fixtures/service.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
@@ -15,7 +17,7 @@ async function setup() {
   const directory = await mkdtemp(join(tmpdir(), "journey-config-"));
   const config = {
     kind: "suite", outputDir: "reports", model: { use: fixture("model") },
-    policies: { basic: { use: fixture("policy") } },
+    modalitySelectors: { basic: { use: fixture("modality-selector") } },
     executors: {
       first: { use: fixture("executor"), options: { name: "first-provider", log: "events.jsonl" }, observers: [{ use: fixture("executor-observer"), options: {} }] },
       second: { use: fixture("executor"), options: { name: "second-provider", log: "events.jsonl" }, observers: [] }
@@ -142,15 +144,15 @@ test("all selected tests preflight before any fixture mutation", async () => {
   assert.equal((await runSuite(suite.path, { test: "sharing" })).ok, true);
 });
 
-for (const scenario of ["missing executor", "missing policy", "missing assignment", "duplicate item", "unsupported target", "wrong plugin kind", "wrong observation contract"] as const) {
+for (const scenario of ["missing executor", "missing modality selector", "missing assignment", "duplicate item", "unsupported target", "wrong plugin kind", "wrong observation contract"] as const) {
   test(`configuration rejects ${scenario} before setup`, async () => {
     const suite = await setup();
     if (scenario === "missing executor") suite.config.tests.sharing.journeys[1].executor = "missing";
-    if (scenario === "missing policy") suite.config.tests.sharing.inputModes[0].journeys.bob = "missing";
+    if (scenario === "missing modality selector") suite.config.tests.sharing.inputModes[0].journeys.bob = "missing";
     if (scenario === "missing assignment") delete (suite.config.tests.sharing.inputModes[0].journeys as Record<string, string>).bob;
     if (scenario === "duplicate item") suite.config.tests.sharing.journeys[1].id = "alice";
     if (scenario === "unsupported target") Object.assign(suite.config.executors.second.options, { unsupported: "bob" });
-    if (scenario === "wrong plugin kind") suite.config.executors.first.use = fixture("policy");
+    if (scenario === "wrong plugin kind") suite.config.executors.first.use = fixture("modality-selector");
     if (scenario === "wrong observation contract") {
       suite.config.executors.first.observers[0].use = resolve(root, "packages/journey-observer-axe/src/plugin.ts");
       suite.config.executors.first.observers[0].options = { reportId: "wrong-runtime" };
@@ -163,7 +165,8 @@ for (const scenario of ["missing executor", "missing policy", "missing assignmen
 
 for (const [scenario, expected] of [
   ["adapters", /`adapters:` was renamed to `executors:`/],
-  ["profiles", /`profiles:` was renamed to `policies:`/],
+  ["profiles", /`profiles:` was renamed to `modalitySelectors:`/],
+  ["policies", /`policies:` was renamed to `modalitySelectors:`/],
   ["tests.sharing.profiles", /tests\.sharing\.`profiles:` was renamed to `inputModes:`/],
   ["adapter", /tests\.sharing\.journeys\[0\]\.`adapter:` was renamed to `executor:`/],
   ["driver", /executors\.first\.`driver:` was renamed to `client:`/]
@@ -172,10 +175,11 @@ for (const [scenario, expected] of [
     const suite = await setup();
     const config = suite.config as Record<string, any>;
     if (scenario === "adapters") { config.adapters = config.executors; delete config.executors; }
-    if (scenario === "profiles") config.profiles = config.policies;
+    if (scenario === "profiles") config.profiles = config.modalitySelectors;
+    if (scenario === "policies") config.policies = config.modalitySelectors;
     if (scenario === "tests.sharing.profiles") config.tests.sharing.profiles = config.tests.sharing.inputModes;
     if (scenario === "adapter") { const item = config.tests.sharing.journeys[0]; item.adapter = item.executor; delete item.executor; }
-    if (scenario === "driver") config.executors.first.driver = { use: fixture("policy") };
+    if (scenario === "driver") config.executors.first.driver = { use: fixture("modality-selector") };
     await suite.save();
     await assert.rejects(runSuite(suite.path), expected);
     await assert.rejects(access(join(suite.directory, "events.jsonl")));
@@ -186,7 +190,8 @@ for (const [legacy, expected] of [
   [{ kind: "adapter" }, /plugin kind `adapter` was renamed to `executor`/],
   [{ kind: "driver" }, /plugin kind `driver` was renamed to `client`/],
   [{ kind: "observer" }, /plugin kind `observer` was renamed to `executor-observer`/],
-  [{ kind: "profile" }, /plugin kind `profile` was renamed to `policy`/],
+  [{ kind: "profile" }, /plugin kind `profile` was renamed to `modality-selector`/],
+  [{ kind: "policy" }, /plugin kind `policy` was renamed to `modality-selector`/],
   [{ kind: "executor-observer", automation: { id: "fixture" } }, /property `automation` was renamed to `observationContract`/]
 ] as const) {
   test(`a plugin declaring ${JSON.stringify(legacy)} is rejected and names its replacement`, async () => {
@@ -308,14 +313,20 @@ test("services up stops at the first failure; down is best-effort across every e
 
 const eventNames = async (directory: string) => (await serviceEvents(directory)).map((event) => `${event.name}:${event.event}`);
 
-test("cancellation stops waiting for a service start, and a start that settles within its window is released", async () => {
+test("cancellation stops waiting for a service start, and a start that settles within its window is released", async (t) => {
   const suite = await setup();
-  Object.assign(suite.config, { services: { slow: serviceEntry("slow", { startDelayMs: 200 }), later: serviceEntry("later", {}, ["slow"]) } });
+  const gateId = `cancel-in-window-${Date.now()}-${Math.random()}`;
+  const gate = createServiceGate(gateId);
+  t.after(() => gate.dispose());
+  Object.assign(suite.config, { services: { slow: serviceEntry("slow", { gateId }), later: serviceEntry("later", {}, ["slow"]) } });
   Object.assign(suite.config.tests.sharing, { services: ["later"] });
   await suite.save();
   const controller = new AbortController();
-  setTimeout(() => controller.abort(new Error("cancelled during service startup")), 30);
-  const run = await runSuite(suite.path, { signal: controller.signal });
+  const running = runSuite(suite.path, { signal: controller.signal });
+  await gate.entered;
+  controller.abort(new Error("cancelled during service startup"));
+  gate.releaseStart();
+  const run = await running;
   assert.equal(run.ok, false);
   assert.equal(run.tests.length, 0);
   assert.match(run.errors[0]!.message, /cancelled during service startup/);
@@ -323,34 +334,104 @@ test("cancellation stops waiting for a service start, and a start that settles w
   assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
 });
 
-test("a service start that outlives its cleanup window fails the published run and is still released when it settles", async () => {
+test("a service start that outlives its cleanup window fails the published run and is still released when it settles", async (t) => {
   const suite = await setup();
-  Object.assign(suite.config, { cleanupTimeoutMs: 100, services: { slow: serviceEntry("slow", { startDelayMs: 400 }) } });
+  const gateId = `cancel-outlives-window-${Date.now()}-${Math.random()}`;
+  const gate = createServiceGate(gateId);
+  t.after(() => gate.dispose());
+  Object.assign(suite.config, { cleanupTimeoutMs: 60, services: { slow: serviceEntry("slow", { gateId }) } });
   Object.assign(suite.config.tests.sharing, { services: ["slow"] });
   await suite.save();
   const controller = new AbortController();
-  setTimeout(() => controller.abort(new Error("cancelled during service startup")), 30);
-  const run = await runSuite(suite.path, { signal: controller.signal });
+  const running = runSuite(suite.path, { signal: controller.signal });
+  await gate.entered;
+  controller.abort(new Error("cancelled during service startup"));
+  const run = await running;
   assert.equal(run.ok, false);
-  assert.ok(run.errors.some((error) => error.message === "services.slow exceeded its 100ms timeout"), JSON.stringify(run.errors));
+  assert.ok(run.errors.some((error) => error.message === "services.slow exceeded its 60ms timeout"), JSON.stringify(run.errors));
   assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
   assert.deepEqual(await eventNames(suite.directory), ["slow:up"]);
-  for (let waited = 0; waited < 2_000 && (await eventNames(suite.directory)).length < 2; waited += 50) await new Promise((done) => setTimeout(done, 50));
+  gate.releaseStart();
+  await gate.finishedDown;
   assert.deepEqual(await eventNames(suite.directory), ["slow:up", "slow:down"]);
 });
 
-test("a hanging service release is bounded; earlier services are still released in reverse and the run is published", async () => {
+test("cancellation before service startup begins skips starting services and records cancellation", async () => {
   const suite = await setup();
-  Object.assign(suite.config, { cleanupTimeoutMs: 200, services: { a: serviceEntry("a"), b: serviceEntry("b", { hangDown: true }, ["a"]) } });
-  Object.assign(suite.config.tests.sharing, { services: ["b"] });
+  Object.assign(suite.config, { services: { a: serviceEntry("a") } });
+  Object.assign(suite.config.tests.sharing, { services: ["a"] });
+  await suite.save();
+  const controller = new AbortController();
+  controller.abort(new Error("cancelled before startup"));
+  const run = await runSuite(suite.path, { signal: controller.signal });
+  assert.equal(run.ok, false);
+  assert.equal(run.tests.length, 0);
+  assert.ok(run.errors.some((error) => /cancelled before startup/.test(error.message)), JSON.stringify(run.errors));
+  await assert.rejects(access(join(suite.directory, "service-events.jsonl")));
+});
+
+test("a hanging independent service release is bounded; unrelated earlier services are still released in reverse and the run is published", async () => {
+  const suite = await setup();
+  Object.assign(suite.config, { cleanupTimeoutMs: 100, services: { a: serviceEntry("a"), b: serviceEntry("b", { hangDown: true }) } });
+  Object.assign(suite.config.tests.sharing, { services: ["a", "b"] });
   await suite.save();
   const run = await runSuite(suite.path);
   assert.equal(run.ok, false);
   assert.equal(run.tests.length, 1);
   assert.equal(run.tests[0]!.ok, true);
-  assert.deepEqual(run.errors.map((error) => error.message), ["services.b exceeded its 200ms timeout"]);
+  assert.deepEqual(run.errors.map((error) => error.message), ["services.b exceeded its 100ms timeout"]);
   assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
   assert.equal((await readRunRecord(join(suite.directory, "reports"))).ok, false);
+});
+
+test("a dependency service is not released while a dependent service release is still active, and reconciles once it settles", async (t) => {
+  const suite = await setup();
+  const depGateId = `dep-hang-down-${Date.now()}-${Math.random()}`;
+  const baseGateId = `base-after-dep-${Date.now()}-${Math.random()}`;
+  const depGate = createServiceGate(depGateId, { holdStart: false, holdDown: true });
+  const baseGate = createServiceGate(baseGateId, { holdStart: false, holdDown: false });
+  t.after(() => { depGate.dispose(); baseGate.dispose(); });
+  Object.assign(suite.config, {
+    cleanupTimeoutMs: 60,
+    services: { a: serviceEntry("a", { gateId: baseGateId }), b: serviceEntry("b", { gateId: depGateId }, ["a"]) }
+  });
+  Object.assign(suite.config.tests.sharing, { services: ["b"] });
+  await suite.save();
+  const run = await runSuite(suite.path);
+  assert.equal(run.ok, false);
+  assert.ok(run.errors.some((error) => error.message === "services.b exceeded its 60ms timeout"), JSON.stringify(run.errors));
+  assert.ok(run.errors.some((error) => error.name === "DependentReleaseBlockedError" && /services\.a/.test(error.message)), JSON.stringify(run.errors));
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down"], "dependency a must not be torn down while b's release is still active");
+  depGate.releaseDown();
+  await baseGate.finishedDown;
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
+});
+
+test("a dependency service is not released while a cancelled dependent service is still provisioning, and reconciles after it settles", async (t) => {
+  const suite = await setup();
+  const depGateId = `dep-cancel-start-${Date.now()}-${Math.random()}`;
+  const baseGateId = `base-after-dep-start-${Date.now()}-${Math.random()}`;
+  const depGate = createServiceGate(depGateId, { holdStart: true, holdDown: false });
+  const baseGate = createServiceGate(baseGateId, { holdStart: false, holdDown: false });
+  t.after(() => { depGate.dispose(); baseGate.dispose(); });
+  Object.assign(suite.config, {
+    cleanupTimeoutMs: 60,
+    services: { a: serviceEntry("a", { gateId: baseGateId }), b: serviceEntry("b", { gateId: depGateId }, ["a"]) }
+  });
+  Object.assign(suite.config.tests.sharing, { services: ["b"] });
+  await suite.save();
+  const controller = new AbortController();
+  const running = runSuite(suite.path, { signal: controller.signal });
+  await depGate.entered;
+  controller.abort(new Error("cancelled during dependent startup"));
+  const run = await running;
+  assert.equal(run.ok, false);
+  assert.ok(run.errors.some((error) => error.message === "services.b exceeded its 60ms timeout"), JSON.stringify(run.errors));
+  assert.ok(run.errors.some((error) => error.name === "DependentReleaseBlockedError" && /services\.a/.test(error.message)), JSON.stringify(run.errors));
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up"], "dependency a must remain intact while dependent b is still provisioning");
+  depGate.releaseStart();
+  await baseGate.finishedDown;
+  assert.deepEqual(await eventNames(suite.directory), ["a:up", "b:up", "b:down", "a:down"]);
 });
 
 test("an unknown service selection is rejected", async () => {
@@ -484,3 +565,60 @@ for (const phase of ["executor", "environment"] as const) {
     });
   }
 }
+
+test("stateful modality selectors are isolated across input mode combinations and journey assignments", async () => {
+  const suite = await setup();
+  const statefulSelector = join(suite.directory, "stateful-selector.mjs");
+  await writeFile(statefulSelector, `
+    export const journeyMeshPlugin = {
+      kind: "modality-selector",
+      parse() { return {}; },
+      create() {
+        let calls = 0;
+        return {
+          id: "stateful",
+          appliesTo() {
+            calls++;
+            // Each journey item in this fixture has 1 operation; shared state across input modes or journeys would exceed 1.
+            if (calls > 1) throw new Error("modality selector state leaked across assignments (calls=" + calls + ")");
+            return true;
+          }
+        };
+      }
+    };
+  `);
+  suite.config.modalitySelectors.basic = { use: statefulSelector };
+  suite.config.tests.sharing.inputModes.push({ id: "second", journeys: { alice: "basic", bob: "basic" } });
+  await suite.save();
+  const run = await runSuite(suite.path);
+  assert.equal(run.ok, true, JSON.stringify(run.tests[0]?.result.errors));
+  assert.equal(run.tests[0]?.result.executions.length, 2);
+});
+
+test("unconfirmed resource disposal fails both the test record verdict and the suite run", async () => {
+  const suite = await setup();
+  const unconfirmedEnv = join(suite.directory, "unconfirmed-env.mjs");
+  await writeFile(unconfirmedEnv, `
+    export const journeyMeshPlugin = {
+      kind: "environment",
+      parse() { return {}; },
+      create() {
+        return {
+          setup(_context, resources) {
+            resources.unconfirmed({ name: "UnconfirmedDisposal", message: "Remote fixture disposal is unknown" });
+          }
+        };
+      }
+    };
+  `);
+  Object.assign(suite.config.tests.sharing, { environment: { use: unconfirmedEnv, options: {} } });
+  await suite.save();
+  const run = await runSuite(suite.path);
+  assert.equal(run.ok, false);
+  assert.equal(run.tests[0]?.ok, false);
+  assert.equal(run.tests[0]?.result.ok, false);
+  assert.equal(run.tests[0]?.result.resourceDisposition.kind, "unknown");
+  assert.equal(run.tests[0]?.result.executions[0]?.outcome.kind, "passed");
+  const saved = await readRunRecord(join(suite.directory, "reports"));
+  assert.equal(saved.tests[0]?.ok, false);
+});

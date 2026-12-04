@@ -13,7 +13,7 @@ async function fixture(failService = false, failObserver = false) {
   const directory = await mkdtemp(join(tmpdir(), "runtime-observers-"));
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
   const path = join(directory, "mesh.yaml");
-  const config = { kind: "suite", model: { use: plugin("model") }, policies: { default: { use: plugin("policy") } },
+  const config = { kind: "suite", model: { use: plugin("model") }, modalitySelectors: { default: { use: plugin("modality-selector") } },
     runtimeObservers: [{ use: plugin("runtime-observer"), options: { fail: failObserver } }],
     services: { fixture: { use: plugin("observable-service"), options: { fail: failService } } },
     executors: { web: { use: plugin("executor"), options: { name: "web", log: "events.jsonl" } } },
@@ -269,7 +269,7 @@ export const journeyMeshPlugin = {
   }
 });
 
-for (const phase of ["environment", "executor", "policy"] as const) {
+for (const phase of ["environment", "executor", "modality-selector"] as const) {
   test(`${phase} diagnostic publication cannot spend the functional execution budget`, async () => {
     const f = await fixture();
     const producer = join(f.directory, "functional-producer.mjs");
@@ -277,7 +277,7 @@ for (const phase of ["environment", "executor", "policy"] as const) {
     const publish = `await context.observations.publish(topic, { value: 1 }); await context.observations.publish(topic, { value: 2 });`;
     const implementation = phase === "environment"
       ? `{ setup: async () => { ${publish} } }`
-      : phase === "policy"
+      : phase === "modality-selector"
         ? `{ id: "diagnostic-input-mode", async appliesTo(_operation, execution) { if (execution.runId !== "preflight") { ${publish} } return true; } }`
         : `{ name: "diagnostic-executor", createSession() { return { async start() { ${publish} }, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} }; } }`;
     await writeFile(producer, `const topic = Object.freeze({ id: "test/functional-diagnostics" });
@@ -296,7 +296,7 @@ for (const phase of ["environment", "executor", "policy"] as const) {
     Object.assign(config.tests.task, { timeoutMs: 100 });
     if (phase === "environment") Object.assign(config.tests.task, { environment: { use: producer } });
     if (phase === "executor") Object.assign(config.executors.web, { use: producer });
-    if (phase === "policy") Object.assign(config.policies.default, { use: producer });
+    if (phase === "modality-selector") Object.assign(config.modalitySelectors.default, { use: producer });
     await writeFile(f.path, stringify(config));
     const run = await runSuite(f.path);
     assert.equal(run.ok, true, JSON.stringify(run));

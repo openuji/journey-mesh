@@ -35,9 +35,9 @@ export type PluginLoader = <K extends JourneyPluginKind>(
   compatible?: (plugin: PluginOfKind<K>) => void, inputNames?: readonly string[], management?: boolean
 ) => Promise<LoadedPlugin<K>>;
 
-const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "executor-observer", "runtime-observer", "policy", "environment", "service"];
-/** Plugin kinds renamed by the client/executor terminology; configurations and plugins are not migrated silently. */
-const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer", "profile": "policy" };
+const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "executor-observer", "runtime-observer", "modality-selector", "environment", "service"];
+/** Plugin kinds renamed by the client/executor/modality-selector terminology; configurations and plugins are not migrated silently. */
+const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer", "profile": "modality-selector", policy: "modality-selector" };
 const fn = (value: unknown, key: string) => typeof (value as Record<string, unknown> | null)?.[key] === "function";
 
 /** Runtime shape checks at the dynamic-import boundary, so the rest of the host can rely on the types. */
@@ -47,7 +47,7 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   client: (value) => value !== null && typeof value === "object",
   "executor-observer": (value) => (value as { observer?: unknown } | null)?.observer !== undefined && fn(value, "output"),
   "runtime-observer": (value) => fn(value, "start") && fn(value, "close"),
-  policy: (value) => typeof (value as { id?: unknown } | null)?.id === "string" && !!(value as { id: string }).id,
+  "modality-selector": (value) => typeof (value as { id?: unknown } | null)?.id === "string" && !!(value as { id: string }).id,
   environment: (value) => value !== null && typeof value === "object",
   service: (value) => fn(value, "start")
 };

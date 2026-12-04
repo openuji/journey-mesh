@@ -39,7 +39,7 @@ test("a keyboard transition without declared steps fails input mode preflight be
   const packages = new URL("../../", import.meta.url).pathname;
   const config = {
     kind: "suite", outputDir: "reports", model: { use: join(packages, "journey-model-ujg/src/plugin.ts") },
-    policies: { keyboard: { use: join(packages, "journey-policies/src/plugin.ts"), options: { preset: "keyboard-only" } } },
+    modalitySelectors: { keyboard: { use: join(packages, "journey-modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
     executors: { web: { use: new URL("./fixtures/executor.mjs", import.meta.url).pathname, options: { name: "web", log: "events.jsonl" } } },
     tests: { pages: { journeys: [{ id: "pages", source: "model.json", select: "urn:journey", executor: "web" }], inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }] } }
   };

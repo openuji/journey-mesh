@@ -20,7 +20,7 @@ async function createTimeoutSuite(t: test.TestContext, timeoutMs: unknown, extra
     model: { use: fixture("model") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: {
       task: {
         services: ["stack"],
@@ -108,7 +108,7 @@ export const journeyMeshPlugin = {
     executors: {
       opAware: { use: pluginPath, options: { target: "task.goal" } }
     },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: {
       check: {
         timeoutMs: 5_000,
@@ -185,7 +185,7 @@ export const journeyMeshPlugin = {
     model: { use: modelPath },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: {
       task: {
         services: ["stack"],
@@ -244,7 +244,7 @@ export const journeyMeshPlugin = {
     model: { use: modelPath },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
-    policies: { default: { use: fixture("policy") } },
+    modalitySelectors: { default: { use: fixture("modality-selector") } },
     tests: {
       task: {
         services: ["stack"],

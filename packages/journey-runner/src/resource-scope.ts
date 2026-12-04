@@ -27,6 +27,11 @@ export type ResourceScope = ResourceOwner & Readonly<{
   run<T>(label: string, work: () => Promise<T> | T): Promise<T>;
 }>;
 
+export type LateCompensationFailure = Readonly<{
+  label: string;
+  error: JourneyRunError;
+}>;
+
 export type ResourceScopeOptions = Readonly<{
   /** Functional cancellation: stops `run` and `acquire` waits; disposal is never cancelled. */
   signal?: AbortSignal;
@@ -36,6 +41,11 @@ export type ResourceScopeOptions = Readonly<{
   runCleanup?: <T>(cleanup: () => Promise<T>) => Promise<T>;
   /** Pauses a disposal step's window while awaited diagnostics are delivered. */
   diagnosticDelivery?: JourneyDiagnosticDelivery;
+  /**
+   * Observes failures (throws or timeouts) of compensation that runs after scope closing began or
+   * after a disposal window already expired. Never mutates the returned settlement snapshot.
+   */
+  onLateCompensationError?: (failure: LateCompensationFailure) => void;
 }>;
 
 export type ResourceScopeSettlement<T> = Readonly<{
@@ -106,8 +116,41 @@ async function disposeWithin(step: DisposalStep, options: ResourceScopeOptions):
   }
 }
 
+function reportLateCompensation(
+  onError: ResourceScopeOptions["onLateCompensationError"],
+  label: string,
+  error: unknown
+): void {
+  if (!onError) return;
+  const failure: LateCompensationFailure = Object.freeze({ label, error: Object.freeze(errorToJourneyRunError(error)) });
+  try { onError(failure); } catch { /* diagnostic hook must never mask compensation */ }
+}
+
+async function disposeAcquired<R>(
+  label: string,
+  resource: R,
+  dispose: (resource: R) => Promise<void> | void,
+  disposeSignal: AbortSignal | undefined,
+  options: ResourceScopeOptions
+): Promise<void> {
+  if (disposeSignal?.aborted) {
+    try { await withDeadline(() => dispose(resource), { label, timeoutMs: options.cleanupTimeoutMs }); }
+    catch (error) { reportLateCompensation(options.onLateCompensationError, label, error); }
+    return;
+  }
+  try {
+    await dispose(resource);
+  } catch (error) {
+    if (disposeSignal?.aborted) {
+      reportLateCompensation(options.onLateCompensationError, label, error);
+      return;
+    }
+    throw error;
+  }
+}
+
 function openScope(options: ResourceScopeOptions) {
-  const { signal, cleanupTimeoutMs } = options;
+  const { signal, cleanupTimeoutMs, onLateCompensationError } = options;
   const disposals: DisposalStep[] = [];
   const pending = new Set<{ label: string }>();
   const abandoned = new Set<string>();
@@ -124,8 +167,13 @@ function openScope(options: ResourceScopeOptions) {
       const entry = { label };
       pending.add(entry);
       let settled = false;
+      let started = false;
       let abandonedWait = false;
-      const allocation = Promise.resolve().then(allocate);
+      const allocation = Promise.resolve().then(() => {
+        assertOpen(label);
+        started = true;
+        return allocate();
+      });
       const finish = () => {
         settled = true;
         pending.delete(entry);
@@ -133,14 +181,19 @@ function openScope(options: ResourceScopeOptions) {
       allocation.then(finish, finish);
       disposals.push({
         label,
-        dispose: () => allocation.then(dispose, (error: unknown) => {
-          if (!abandonedWait) return;
-          const cause = errorToJourneyRunError(error);
-          uncertain.push(Object.freeze({
-            name: "LateAcquisitionError",
-            message: `${label} rejected after cancellation abandoned its wait: ${cause.message}`
-          }));
-        })
+        dispose: (disposeSignal) => allocation.then(
+          (resource) => disposeAcquired(label, resource, dispose, disposeSignal, options),
+          (error: unknown) => {
+            if (!abandonedWait || !started) return;
+            const cause = errorToJourneyRunError(error);
+            const lateError = Object.freeze({
+              name: "LateAcquisitionError",
+              message: `${label} rejected after cancellation abandoned its wait: ${cause.message}`
+            });
+            uncertain.push(lateError);
+            if (disposeSignal?.aborted) reportLateCompensation(onLateCompensationError, label, lateError);
+          }
+        )
       });
       return abortable(() => allocation, signal).catch((error: unknown) => {
         if (!settled) abandonedWait = true;
@@ -151,13 +204,16 @@ function openScope(options: ResourceScopeOptions) {
       if (!closing) { disposals.push({ label, dispose }); return; }
       // Only abandoned work registers after close begins: compensate now, and never call it released.
       uncertain.push({ name: "LateResourceError", message: `${label} was registered after its resource scope closed` });
-      void withDeadline(dispose, { label, timeoutMs: cleanupTimeoutMs }).catch(() => {});
+      void withDeadline(dispose, { label, timeoutMs: cleanupTimeoutMs }).catch((error: unknown) => {
+        reportLateCompensation(onLateCompensationError, label, error);
+      });
     },
     unconfirmed(error: JourneyRunError) { uncertain.push(error); },
     async run<R>(label: string, work: () => Promise<R> | R): Promise<R> {
       assertOpen(label);
       let running = false;
       const tracked = async () => {
+        assertOpen(label);
         running = true;
         try { return await work(); } finally { running = false; }
       };

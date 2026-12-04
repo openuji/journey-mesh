@@ -15,7 +15,7 @@ async function suite(client: Record<string, unknown>) {
   const directory = await mkdtemp(join(tmpdir(), "second-vendor-"));
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["learner"] }));
   await writeFile(join(directory, "mesh.yaml"), stringify({
-    kind: "suite", model: { use: fixture("web-model") }, policies: { basic: { use: fixture("policy") } },
+    kind: "suite", model: { use: fixture("web-model") }, modalitySelectors: { basic: { use: fixture("modality-selector") } },
     executors: { web: { use: playwright, client } },
     tests: { enrol: { journeys: [{ id: "learner", source: "model.json", select: "learner", executor: "web" }], inputModes: [{ id: "default", journeys: { learner: "basic" } }] } }
   }));

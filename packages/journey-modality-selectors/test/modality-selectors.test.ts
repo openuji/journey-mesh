@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { defaultPolicy, keyboardOnlyPolicy, modalityPreferencePolicy, touchpointPolicy } from "../src/index.js";
+import { defaultModalitySelector, keyboardOnlyModalitySelector, modalityPreferenceSelector, touchpointModalitySelector } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 
 const textEntry = "urn:openuji:input-modality:keyboard-text-entry";
@@ -28,8 +28,8 @@ const withModalities = (ids: string[], materializations = ids.filter((id) => id 
   materializations
 });
 
-test("shipped policies select RC4 modalities and the materialization declared through them", async () => {
-  for (const inputMode of [defaultPolicy(), keyboardOnlyPolicy()]) {
+test("shipped modality selectors select RC4 modalities and the materialization declared through them", async () => {
+  for (const inputMode of [defaultModalitySelector(), keyboardOnlyModalitySelector()]) {
     const select = async (ids: string[]) => inputMode.selectInputModality!(withModalities(ids) as never, { inputMode } as never);
     const text = await select([textEntry]);
     assert.equal(text.modality.id, textEntry);
@@ -45,7 +45,7 @@ test("shipped policies select RC4 modalities and the materialization declared th
 });
 
 test("a transition without a materialization through the selected modality is rejected by default", async () => {
-  const inputMode = keyboardOnlyPolicy();
+  const inputMode = keyboardOnlyModalitySelector();
   await assert.rejects(
     async () => inputMode.selectInputModality!(withModalities(["observability:keyboard"], []) as never, { inputMode } as never),
     /Transition transition has no TransitionMaterialization through observability:keyboard \(input mode keyboard-only\)/
@@ -55,7 +55,7 @@ test("a transition without a materialization through the selected modality is re
 });
 
 test("text entry keeps its optional focus-move materialization", async () => {
-  const inputMode = keyboardOnlyPolicy();
+  const inputMode = keyboardOnlyModalitySelector();
   const reach = materialization("urn:material:reach", textEntry);
   const decision = await inputMode.selectInputModality!(withModalities([textEntry], [reach]) as never, { inputMode } as never);
   assert.equal(decision.materialization?.id, "urn:material:reach");
@@ -66,23 +66,23 @@ test("several materializations through one modality need an explicit preference"
     materialization("urn:material:tabs", "observability:keyboard"),
     materialization("urn:material:shortcut", "observability:keyboard")
   ]);
-  const ambiguous = keyboardOnlyPolicy();
+  const ambiguous = keyboardOnlyModalitySelector();
   await assert.rejects(
     async () => ambiguous.selectInputModality!(both as never, { inputMode: ambiguous } as never),
     /declares 2 TransitionMaterializations through observability:keyboard \(urn:material:tabs, urn:material:shortcut\); list the one to run in input mode keyboard-only option materializationPreference/
   );
-  const preferring = keyboardOnlyPolicy({ materializationPreference: ["urn:material:unrelated", "urn:material:shortcut"] });
+  const preferring = keyboardOnlyModalitySelector({ materializationPreference: ["urn:material:unrelated", "urn:material:shortcut"] });
   assert.equal((await preferring.selectInputModality!(both as never, { inputMode: preferring } as never)).materialization?.id, "urn:material:shortcut");
 });
 
 test("requireMaterialization false allows executors with direct commands", async () => {
-  const touch = modalityPreferencePolicy({ id: "touch", modalityPreference: ["urn:openuji:input:touch-tap"], requireMaterialization: false });
+  const touch = modalityPreferenceSelector({ id: "touch", modalityPreference: ["urn:openuji:input:touch-tap"], requireMaterialization: false });
   const decision = await touch.selectInputModality!(withModalities(["urn:openuji:input:touch-tap"], []) as never, { inputMode: touch } as never);
   assert.equal(decision.modality.id, "urn:openuji:input:touch-tap");
   assert.equal("materialization" in decision, false);
 });
 
-test("the policy plugin parses materialization options for presets and custom policies", async () => {
+test("the modality selector plugin parses materialization options for presets and custom selectors", async () => {
   const parse = (options: Record<string, unknown>) => journeyMeshPlugin.parse(options, {} as never);
   assert.deepEqual(parse({ preset: "keyboard-only" }), {
     kind: "preset", preset: "keyboard-only", selection: { materializationPreference: [], requireMaterialization: true }
@@ -98,11 +98,11 @@ test("the policy plugin parses materialization options for presets and custom po
   assert.equal(decision.materialization, undefined);
 });
 
-test("policies snapshot preferences and publish frozen decisions", async () => {
+test("modality selectors snapshot preferences and publish frozen decisions", async () => {
   const preference = ["keyboard"];
-  const child = modalityPreferencePolicy({ id: "child", modalityPreference: preference });
+  const child = modalityPreferenceSelector({ id: "child", modalityPreference: preference });
   preference[0] = "changed";
-  const composite = touchpointPolicy({ id: "composite", policies: { touchpoint: child } });
+  const composite = touchpointModalitySelector({ id: "composite", selectors: { touchpoint: child } });
   const decision = await composite.selectInputModality!(transition as never, { inputMode: composite } as never);
 
   assert.equal(decision.modality.id, "keyboard");

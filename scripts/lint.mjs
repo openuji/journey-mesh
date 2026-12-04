@@ -28,7 +28,7 @@
  * 13. Functions under packages/*\/src stay within cyclomatic complexity limits; nesting depth and length are advisory warnings.
  *
  * Vocabulary:
- * 14. Profile means only UJG InputModalityProfile; executions are input modes and their input selectors are policies.
+ * 14. Profile means only UJG InputModalityProfile; executions are input modes and their input selectors are modality selectors.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -42,7 +42,7 @@ const scope = "@openuji/";
 const layerOf = (name) => {
   if (name === "journey-cli") return "composition";
   if (name === "journey-reporter" || name.startsWith("journey-report-")) return "reporting";
-  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-policies", "journey-model-ujg", "journey-host"].includes(name)
+  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-modality-selectors", "journey-model-ujg", "journey-host"].includes(name)
     || /^journey-(platform|toolkit|vendor|executor|observer|environment|service)-/.test(name)) return "execution";
   return undefined;
 };
