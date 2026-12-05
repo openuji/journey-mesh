@@ -4,7 +4,7 @@ import { defineExecutorPlugin, knownOptions, optionsObject, positiveNumber, requ
 import { ensureApk } from "./application.js";
 import { appiumAndroidObservationContract } from "./observation-contract.js";
 import { appiumExecutor, validateAppiumOperation } from "./index.js";
-import { appiumConnection, appiumEndpoint, assertManagedAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
+import { appiumConnection, appiumEndpoint, assertLocalAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
 import { appiumServerContract, type AppiumServer } from "./server.js";
 
 const android = Object.freeze({ id: "android", artifactLabel: "APK" });
@@ -61,7 +61,7 @@ export const journeyMeshPlugin = defineExecutorPlugin({
     const pool = inputs.devices as AndroidDevices | undefined;
     const resolvedDevices = resolveAppiumDevices(devices, pool);
     const serverUrl = appiumEndpoint((inputs.server as AppiumServer | undefined)?.url ?? url);
-    if (built) assertManagedAppiumDevices(android, serverUrl, resolvedDevices, pool);
+    if (built) assertLocalAppiumDevices(android, serverUrl, resolvedDevices, pool);
     const prepare = async (signal?: AbortSignal) => {
       if (source.kind === "pinned") await ensureApk({ path: source.apk, url: source.url, sha256: source.sha256, signal });
       else await verifyApkChecksum(built!);
@@ -70,7 +70,7 @@ export const journeyMeshPlugin = defineExecutorPlugin({
       client, executionObservers: observers, assertionTimeoutMs, pollIntervalMs, prepare,
       application: { apk: built?.path ?? (source as Extract<ApplicationSource, { kind: "pinned" }>).apk, package: application.package, activity: application.activity },
       devices: resolvedDevices, connection: appiumConnection(serverUrl), preserveApkSignature: !!built,
-      ...(built ? { verifyInstallation: installationEvidence(android, context, (udid, signal) => verifyInstalledApk(built, udid, { signal })) } : {})
+      ...(built ? { verifyInstallation: installationEvidence(android, context, (udid, signal) => verifyInstalledApk(built, udid, { signal, env: { ...process.env, ...context.env } })) } : {})
     });
   }
 });

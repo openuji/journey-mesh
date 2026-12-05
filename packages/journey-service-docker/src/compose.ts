@@ -1,17 +1,8 @@
-/**
- * The generic lifecycle of a Docker Compose stack that a service plugin owns: a private env file,
- * a fresh project, a persistent ownership record, `up`, the `composeLifecycle` publications, and a
- * release that only removes what this acquisition started. Application-specific work runs in two
- * hooks: `prepare` before the env file is written (e.g. build an image) and `bootstrap` after `up`
- * (e.g. install and verify the application). Any vendor's Compose-based stack can use it, and
- * `journey-observer-docker` observes it unchanged.
- */
-import { createHash, randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
-import { contract, startedService, type ObservationPublisher, type StartedService } from "@openuji/journey-plugin";
-import { createJsonRecord, lineReader, readJsonRecord, removeOwnership, runOwnedProcess, writeJsonRecord } from "@openuji/journey-plugin/node";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { contract, serviceBinding, type ObservationPublisher, type ServiceAcquisition, type ServiceBinding } from "@openuji/journey-plugin";
+import { lineReader, releaseOnce, runOwnedProcess } from "@openuji/journey-plugin/node";
 import { composeLifecycle, composeProgress, type ComposeResource } from "./observations.js";
 
 /** Runs a command and returns its stdout; stderr is retained in the error on failure. `onOutput` sees both as they arrive. */
@@ -44,10 +35,6 @@ export type ComposeStackOptions = Readonly<{
   envFileVariable: string;
   /** The Compose services, as published in `composeLifecycle` resources. */
   services: readonly string[];
-  /** The persistent ownership record, so an explicit shutdown can release the stack later. */
-  ownershipFile: string;
-  /** Directory holding per-engine project claims; defaults to `~/.journey-mesh/claims`. */
-  claimsDirectory?: string;
 }>;
 
 /** What a hook can run: any command (in the stack directory unless `cwd` is given), until `signal` aborts. */
@@ -57,6 +44,7 @@ export type ComposeTools = Readonly<{
 }>;
 /** After `up`: also `docker compose` against this stack's own project. */
 export type ComposeProjectTools = ComposeTools & Readonly<{
+  stack: ComposeStack;
   compose(...args: string[]): Promise<string>;
   /**
    * Whether a service's image has finished its entrypoint `script`: PID 1 is no longer that script.
@@ -77,108 +65,8 @@ export type ComposeStackHooks = Readonly<{
   /** Before the env file is written and before any container exists. Returns environment to add or override. */
   prepare?(tools: ComposeTools): Promise<Readonly<Record<string, string>> | void>;
   /** After `up` and the `allocated` publication. Its outputs and provenance become the started service's. */
-  bootstrap(tools: ComposeProjectTools): Promise<Readonly<{ outputs: Readonly<Record<string, unknown>>; provenance?: unknown }>>;
+  bootstrap(tools: ComposeProjectTools): Promise<ServiceBinding>;
 }>;
-
-/** The ownership record. Its shape is persisted between `services up` and `services down`; keep it stable. */
-type ComposeOwnership = Readonly<{
-  token: string;
-  project: string;
-  engineId?: string;
-  composeFiles: readonly string[];
-  envFile: string;
-  directory: string;
-  claim?: string;
-  containers?: readonly string[];
-}>;
-type ComposeClaim = Readonly<{ token: string; project: string; engineId?: string; ownershipFile: string }>;
-type ComposeReleaseLock = Readonly<{ token: string; project: string }>;
-
-export type ComposeReleaseOptions = Readonly<{
-  envFileVariable: string;
-  /** Release only the acquisition with this token; another acquisition's record is left alone, and the release fails because it cannot be confirmed. */
-  expectedToken?: string;
-  execute?: ComposeExecutor;
-  /** Runs after ownership is verified and before anything is removed, e.g. the `before-release` publication. */
-  beforeRelease?: () => Promise<void>;
-}>;
-
-/** Hold an exclusive lock file for the duration of a release so concurrent releases cannot interleave. */
-async function withReleaseLock<T>(
-  lockPath: string,
-  lock: ComposeReleaseLock,
-  work: (releaseLock: () => Promise<void>) => Promise<T>
-): Promise<T> {
-  await createJsonRecord(lockPath, lock).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-    throw new Error(`Compose project ${lock.project} release is already in progress (lock: ${lockPath})`, { cause: error });
-  });
-  let held = true;
-  const releaseLock = async () => {
-    if (!held) return;
-    held = false;
-    await removeOwnership(lockPath);
-  };
-  try { return await work(releaseLock); }
-  finally { await releaseLock(); }
-}
-
-async function verifyReleaseTarget(
-  owned: ComposeOwnership,
-  env: Record<string, string | undefined>,
-  args: readonly string[],
-  execute: ComposeExecutor
-): Promise<void> {
-  if (owned.claim) {
-    const currentClaim = await readJsonRecord<ComposeClaim>(owned.claim);
-    if (!currentClaim || currentClaim.token !== owned.token) {
-      throw new Error(`Compose project ${owned.project} claim no longer belongs to this acquisition; release cannot be confirmed`);
-    }
-  }
-  if (owned.engineId) {
-    const currentEngineId = await dockerEngineId((command, commandArgs) =>
-      execute(command, commandArgs, { cwd: owned.directory, env, signal: AbortSignal.timeout(30000) })
-    );
-    if (currentEngineId !== owned.engineId) {
-      throw new Error(`Compose project ${owned.project} belongs to Docker engine ${owned.engineId}, but the active Docker engine is ${currentEngineId}`);
-    }
-  }
-  if (owned.containers?.length) {
-    const current = await execute("docker", [...args, "ps", "--all", "--quiet"], { cwd: owned.directory, env, signal: AbortSignal.timeout(30000) });
-    if (current.split(/\s+/).filter(Boolean).some((id) => !owned.containers!.includes(id))) {
-      throw new Error(`Compose project ${owned.project} no longer belongs to this acquisition`);
-    }
-  }
-}
-
-/**
- * Release the stack an ownership record describes: hold an exclusive release lock, re-verify
- * ownership, claim, Docker engine identity, and containers under the lock, then `down --volumes`,
- * then drop the ownership record, release lock, and project claim.
- */
-export async function releaseComposeStack(path: string, { envFileVariable, expectedToken, execute = executeComposeCommand, beforeRelease }: ComposeReleaseOptions): Promise<void> {
-  const initial = await readJsonRecord<ComposeOwnership>(path);
-  if (!initial) return;
-  if (expectedToken && initial.token !== expectedToken) {
-    throw new Error(`Compose project ${initial.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
-  }
-  const lockPath = `${initial.claim ?? path}.release.lock`;
-  await withReleaseLock(lockPath, { token: initial.token, project: initial.project }, async (releaseLock) => {
-    const owned = await readJsonRecord<ComposeOwnership>(path);
-    if (!owned) return;
-    if (owned.token !== initial.token || (expectedToken && owned.token !== expectedToken)) {
-      throw new Error(`Compose project ${owned.project} is now owned by another acquisition; this acquisition's release cannot be confirmed`);
-    }
-    const env = { ...process.env, [envFileVariable]: owned.envFile };
-    const args = composeCommand(owned);
-    await verifyReleaseTarget(owned, env, args, execute);
-    await beforeRelease?.();
-    await execute("docker", [...args, "down", "--volumes"], { cwd: owned.directory, env, signal: AbortSignal.timeout(60000) });
-    await removeOwnership(path);
-    await releaseLock();
-    await releaseClaim(owned.claim, owned.token);
-  });
-}
 
 /** Validation that holds for any Compose stack, before anything is allocated. */
 export function validateComposeConfiguration(options: Readonly<{ project: string; composeFiles: readonly string[]; services: readonly string[]; environment: Readonly<Record<string, string>> }>): void {
@@ -214,110 +102,57 @@ export const composeProgressState = (line: string) => line
 
 const reason = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-function claimPathFor(claimsDirectory: string | undefined, engineId: string, project: string): string {
-  const directory = claimsDirectory ?? join(homedir(), ".journey-mesh", "claims");
-  const key = createHash("sha256").update(`${engineId}\0${project}`).digest("hex").slice(0, 24);
-  return join(directory, `${key}.json`);
-}
-
-async function dockerEngineId(run: ComposeTools["run"]): Promise<string> {
-  const engineId = (await run("docker", ["info", "--format", "{{.ID}}"])).trim();
-  if (!engineId) throw new Error("Docker engine did not report an ID");
-  return engineId;
-}
-
-/** Claim the Docker resource (engine + project) before touching shared runtime files or containers. */
-async function acquireClaim(claimPath: string, claim: ComposeClaim): Promise<void> {
-  await createJsonRecord(claimPath, claim).catch(async (error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-    const existing = await readJsonRecord<ComposeClaim>(claimPath).catch(() => undefined);
-    const owner = existing?.ownershipFile ? ` (ownership record: ${existing.ownershipFile})` : "";
-    throw new Error(
-      `Compose project ${claim.project} is already claimed by another acquisition${owner}; remove stale claim ${claimPath} if no stack is running`,
-      { cause: error }
-    );
-  });
-}
-
-async function releaseClaim(claimPath: string | undefined, expectedToken: string): Promise<void> {
-  if (!claimPath) return;
-  const current = await readJsonRecord<ComposeClaim>(claimPath);
-  if (current?.token === expectedToken) await removeOwnership(claimPath);
-}
-
-/** Only one acquisition may own a project: the ownership record is created exclusively, never replaced. */
-async function claimOwnership(stack: ComposeStackOptions, owned: ComposeOwnership): Promise<void> {
-  await createJsonRecord(stack.ownershipFile, owned).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error;
-    throw new Error(`Compose project ${stack.project} is already owned by another acquisition; release it with journey-mesh services down`, { cause: error });
-  });
-}
-
-async function prepareOwnedStack(
-  stack: ComposeStackOptions,
-  hooks: ComposeStackHooks,
-  tools: Readonly<{ run: ComposeTools["run"]; docker: (...args: string[]) => Promise<string>; env: Record<string, string | undefined>; envFile: string; signal?: AbortSignal }>,
-  token: string,
-  engineId: string,
-  claimPath: string
-): Promise<ComposeOwnership> {
-  try {
-    let environment: Readonly<Record<string, string>> = stack.environment;
-    const prepared = await hooks.prepare?.({ run: tools.run, signal: tools.signal });
-    if (prepared) { environment = { ...environment, ...prepared }; Object.assign(tools.env, prepared); }
-    // Compose consumes a private dotenv file; quote values so '$', '#' and spaces remain literal.
-    await writeFile(tools.envFile, Object.entries(environment).map(([key, value]) => `${key}='${value.replaceAll("'", "\\'")}'`).join("\n") + "\n", { mode: 0o600 });
-    if (await tools.docker("ps", "--all", "--quiet")) throw new Error(`Compose project ${stack.project} already has containers; select a fresh managed project`);
-    if (await tools.run("docker", ["volume", "ls", "--filter", `label=com.docker.compose.project=${stack.project}`, "--quiet"])) throw new Error(`Compose project ${stack.project} already has volumes; select a fresh managed project`);
-    const owned: ComposeOwnership = { token, project: stack.project, engineId, composeFiles: stack.composeFiles, envFile: tools.envFile, directory: stack.directory, claim: claimPath };
-    await claimOwnership(stack, owned);
-    return owned;
-  } catch (error) {
-    try { await releaseClaim(claimPath, token); } catch (cleanup) {
-      throw new AggregateError([error, cleanup], `${stack.label} startup and claim cleanup failed: ${reason(error)}; cleanup: ${reason(cleanup)}`);
-    }
-    throw error;
-  }
-}
-
-/**
- * Start one acquisition of a Compose stack. A failure after `up` publishes `before-release` and
- * releases what this acquisition started before rethrowing; a failure before `up` drops its claim
- * and leaves nothing behind.
- */
 export async function startComposeStack(
   stack: ComposeStackOptions, hooks: ComposeStackHooks,
   { observations }: Readonly<{ observations: ObservationPublisher }>,
   { execute = executeComposeCommand, signal }: Readonly<{ execute?: ComposeExecutor; signal?: AbortSignal }> = {}
-): Promise<StartedService> {
-  const envFile = resolve(stack.directory, "stack.env");
-  const env: Record<string, string | undefined> = { ...process.env, ...stack.environment, [stack.envFileVariable]: envFile };
-  const compose = composeCommand({ project: stack.project, envFile, composeFiles: stack.composeFiles });
+): Promise<ServiceAcquisition> {
+  const project = `${stack.project}-${randomUUID()}`;
+  await mkdir(stack.directory, { recursive: true });
+  const directory = await mkdtemp(join(stack.directory, "compose-"));
+  const envFile = join(directory, "stack.env");
+  const environment = { ...stack.environment, [stack.envFileVariable]: envFile };
+  const env = { ...process.env, ...environment };
+  const binding: ComposeStack = { project, envFile, composeFiles: stack.composeFiles, services: stack.services };
+  const compose = composeCommand(binding);
   const run = (command: string, args: readonly string[], cwd = stack.directory) => execute(command, args, { cwd, env, signal });
   const docker = (...args: string[]) => run("docker", [...compose, ...args]);
-  await mkdir(stack.directory, { recursive: true });
-  const token = randomUUID();
-  const engineId = await dockerEngineId(run);
-  const claimPath = claimPathFor(stack.claimsDirectory, engineId, stack.project);
-  await acquireClaim(claimPath, { token, project: stack.project, engineId, ownershipFile: stack.ownershipFile });
-  const owned = await prepareOwnedStack(stack, hooks, { run, docker, env, envFile, signal }, token, engineId, claimPath);
-  const resource: ComposeResource = { id: token, project: stack.project, composeFiles: stack.composeFiles,
-    envFile, directory: stack.directory, environment: { [stack.envFileVariable]: envFile }, services: stack.services };
-  const release = () => releaseComposeStack(stack.ownershipFile, { envFileVariable: stack.envFileVariable, expectedToken: token, execute,
-    beforeRelease: () => observations.publish(composeLifecycle, { phase: "before-release", resource }) });
+  const resource: ComposeResource = { ...binding, id: project, directory: stack.directory, environment: { [stack.envFileVariable]: envFile } };
+  const engineIdentity = async (probeSignal?: AbortSignal) => {
+    const id = (await execute("docker", ["info", "--format", "{{.ID}}"], { cwd: stack.directory, env, signal: probeSignal })).trim();
+    if (!id) throw new Error("Cannot identify the Docker engine");
+    return id;
+  };
+  let engine: string | undefined;
+  const release = releaseOnce(async () => {
+    try {
+      if (engine) await observations.publish(composeLifecycle, { phase: "before-release", resource });
+    } finally {
+      if (engine) {
+        const cleanup = AbortSignal.timeout(60_000);
+        if (await engineIdentity(cleanup) !== engine) throw new Error(`Docker engine changed while project ${project} was running`);
+        await execute("docker", [...compose, "down", "--volumes"], { cwd: stack.directory, env, signal: cleanup });
+      }
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
   try {
+    const prepared = await hooks.prepare?.({ run, signal });
+    Object.assign(environment, prepared);
+    Object.assign(env, prepared);
+    await writeFile(envFile, Object.entries(environment).map(([key, value]) => `${key}='${value.replaceAll("'", "\\'")}'`).join("\n") + "\n", { mode: 0o600 });
+    signal?.throwIfAborted();
+    engine = await engineIdentity(signal);
     const seen = new Set<string>();
     let delivered = Promise.resolve();
     const progress = lineReader((line) => {
       const state = composeProgressState(line);
       if (!state || seen.has(state)) return;
       seen.add(state);
-      delivered = delivered.then(() => observations.publish(composeProgress, { project: stack.project, line: state }));
+      delivered = delivered.then(() => observations.publish(composeProgress, { project, line: state }));
     });
     try { await execute("docker", [...compose, "up", "-d"], { cwd: stack.directory, env, signal, onOutput: progress.write }); }
     finally { progress.flush(); await delivered; }
-    const containers = (await docker("ps", "--all", "--quiet")).split(/\s+/).filter(Boolean);
-    await writeJsonRecord(stack.ownershipFile, { ...owned, containers });
     await observations.publish(composeLifecycle, { phase: "allocated", resource });
     const entrypointFinished = (service: string, script: string) =>
       docker("exec", "-T", service, "cat", "/proc/1/cmdline").then((cmdline) => !cmdline.includes(script), () => false);
@@ -336,8 +171,8 @@ export async function startComposeStack(
         await new Promise<void>((accept) => setTimeout(accept, Math.min(readyPollMs, deadline - Date.now())));
       }
     };
-    const { outputs, provenance } = await hooks.bootstrap({ run, compose: docker, entrypointFinished, untilReady, signal });
-    return startedService(outputs, provenance, release);
+    const { outputs, provenance, access } = await hooks.bootstrap({ stack: binding, run, compose: docker, entrypointFinished, untilReady, signal });
+    return { ...serviceBinding(outputs, provenance, access), release };
   } catch (error) {
     // The message carries both causes: whoever records it keeps only the message, not the aggregated errors.
     try { await release(); } catch (cleanup) { throw new AggregateError([error, cleanup], `${stack.label} startup and cleanup failed: ${reason(error)}; cleanup: ${reason(cleanup)}`); }

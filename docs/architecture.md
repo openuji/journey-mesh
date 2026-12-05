@@ -46,7 +46,7 @@ the boundary contract that reporting reads.
 | Client             | Resolves an application's entry targets and transition values for one platform; holds no session         |
 | Executor           | Performs operations with one automation technology, owns its sessions, publishes an observation contract |
 | Toolkit            | Reusable infrastructure operations for a platform; no plugins                                            |
-| Service            | Provisions and releases infrastructure, and records what it provided                                     |
+| Service            | Resolves a binding or acquires infrastructure for the current invocation                                     |
 | Environment        | Sets up a test's fixtures and verifies modeled effects                                                   |
 | Journey observer   | Observes the runner's run and execution lifecycle                                                        |
 | Executor observer  | Collects evidence through an executor's observation contract                                             |
@@ -109,6 +109,10 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
 - **The model is the script.** A model binding lowers into the runner's existing
   operation kinds; unsupported source features fail explicitly. Executors
   perform what the model declares and never invent a path, step or locator.
+  A modality selector chooses among declared alternatives and never defines
+  them: preflight and the runner take the InputModalityProfile, modality and
+  TransitionMaterialization of every choice from the operation by `id`, and
+  reject a choice the operation does not declare.
   Native locator polls only inspect the device. Application prompts that require
   interaction belong in the journey. Device and browser fixtures are prepared
   before modeled interaction. A native executor rechecks functional cancellation
@@ -168,7 +172,9 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   and quarantines subsequent input modes and tests across the suite; a resource
   that arrives late is still disposed, failures of late compensation are surfaced
   through an explicit diagnostic callback without mutating the settled result,
-  and late settlement never clears quarantine.
+  and late settlement never clears quarantine. A scope reports its disposition
+  after a failed body too, so no caller can take unconfirmed disposal for a
+  release.
 - **Every modeled effect is verified by the test's environment**, never by
   observers, and effect checks never mutate the application. Environment plugins
   declare `verifiedEffects`, and the host rejects any plan effect outside that
@@ -176,25 +182,37 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   whose plan declares effects without an environment, or with effects its
   environment cannot verify, fails preflight; the runner refuses to start a plan
   whose effects no environment verifies. An effect is never skipped.
-- **Services own their effects.** Effects start at `start()`, which returns
-  outputs, provenance and a release handle. A resource scope around the whole
-  suite owns each handle from the moment its start begins, before outputs are
-  validated, and releases independent services best-effort in reverse order, each
-  in its own `cleanupTimeoutMs` window, also after failure or cancellation. A
-  dependency service is not released while a dependent service is still starting
-  or releasing; its release is marked unconfirmed and reconciled once active
-  dependents settle. Cancellation
-  stops waiting for a start; a start that settles later is still released, and
-  one that outlives its window fails the run. `services up` releases only after
-  a failed start. A service compensates its own partial acquisition, and
-  automatic release frees only what was acquired, never borrowed resources: a
-  service claims the resource it provisions before it changes any shared runtime
-  file (for Compose: the Docker engine and project, not the configuration), an
-  ownership record is created exclusively, never replaced, persists the owning
-  Docker engine identity, and release holds an exclusive release lock while
-  re-verifying ownership, claim, engine identity, and containers before removing
-  anything; a release that finds another acquisition's record or a different
-  engine fails instead of skipping.
+- **Declarative service graph.** A test selects named fixture services and typed
+  inputs. The host resolves their dependencies once in topological order.
+  Artifact producers resolve pinned sources and verified builds on demand.
+  Named setup operations can consume their outputs to prepare the application.
+  The Git source provider stores a complete checkout for each repository and
+  resolved commit under the configured cache directory. Resolving another pin
+  or a moving ref preserves previously bound files.
+  Build caches belong to their producers and survive the invocation. Device
+  binding, installation and verification use the same configured target.
+  Installers record expected and observed identity before a mismatch can stop provisioning.
+- **Infrastructure has an explicit lifecycle.** A binding to an externally
+  allocated device or server checks its suitability and grants no authority to
+  stop it. A managed provider allocates fresh infrastructure and returns its
+  release handle to the invocation's resource scope before output validation.
+  Cancellation or failure triggers bounded reverse disposal. A late acquisition
+  is compensated while the process lives. Active dependent work can leave an
+  ancestor's disposition unconfirmed. Active fixture hooks, their allocations
+  and their disposals retain the services the fixture uses. Typed environment
+  inputs always count. A fixture can declare its additional dependencies, which
+  otherwise include all services listed by the test. Independent cleanup continues.
+  Cleanup uncertainty fails the run.
+  Concurrent invocations require independently or exclusively allocated targets,
+  including ports. The provider or operator handles recovery after process or
+  host failure. Private connection settings have invocation-local lifetimes.
+- **Foreground manual walkthroughs.** The selected test's declared fixtures,
+  their dependencies and environment setup prepare one applicable input mode.
+  Only automated execution opens executor sessions and traverses modeled paths.
+  The foreground invocation holds the fixtures until the operator finishes,
+  then tears them down. Preflight, provisioning and fixture setup each have their
+  own deadline. Environment teardown receives its disposal step's signal.
+  Manual scratch evidence is private and independent of run publication.
 - **Diagnostics never decide.** Runtime observer creation, startup, delivery,
   and shutdown failures and timeouts are recorded as diagnostics; late-created
   or late-started observers are compensated rather than leaked, and failed
@@ -222,7 +240,8 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   arrays or at top level, `Map`, `Set`, `Date`, `RegExp`, typed arrays,
   non-plain class instances, accessors, symbol keys, functions, and circular
   references) are rejected.
-- **No secrets on disk.** Provenance and the run record carry no credentials,
+- **Keep credentials out of publications.** Providers can use private, invocation-local
+  configuration files. Provenance and the run record carry no credentials,
   and no runtime paths or connection metadata. Subprocess failures keep raw
   captured output on `OwnedProcessError.output` rather than `Error.message`, and
   run-record publication strips `stack` traces from persisted errors.
@@ -246,20 +265,30 @@ the executor ([`second-vendor.test.ts`](../packages/journey-host/test/second-ven
   the evidence files components registered — so pre-publication failures leave
   an existing run untouched, and refuses to replace unowned non-empty
   directories (publications carry a format-independent ownership marker).
-  Explicit service management writes its diagnostics outside the run output
-  directory so it never alters or blocks run publication. No presentation data,
+  Manual walkthroughs use a separate temporary workspace. No presentation data,
   size policy or chunking. (Directory replacement uses two renames, so it is
   not crash-atomic across the swap or safe for concurrent publishers.)
 - **One verdict rule**, `testPassed` in
   [`verdict.ts`](../packages/journey-run-record/src/verdict.ts): execution
   passed, resource disposition is `released`, no invalid observer output, no
-  observer errors. Nothing downstream changes it.
+  observer errors. Execution passed is derived from the executions themselves
+  by the runner's `runResultPassed` (no error, confirmed disposal, at least one
+  execution, each passed), never taken from a stored `ok`. A suite passes by
+  `suitePassed`: no suite error (cancellation is one), the same test IDs
+  selected and recorded, each once, and every recorded test passed; the run
+  record keeps the selected test IDs so a reader can tell. The writer and the
+  reader check a record with the same two functions, `checkTestVerdict` and
+  `checkRunVerdict`, so neither accepts what the other refuses: a stored
+  `result.ok`, `ok` or `run.ok` that contradicts its derivation, or a test ID
+  selected or recorded twice. Nothing downstream changes either verdict.
 - Every `href` is a relative path inside the run directory; readers reject
   references that escape it, including through symlinks. A run directory can be
   moved or published as is.
 - Readers and writers validate format, version, relative `href` containment, and
-  verdict agreement (`test.ok === testPassed(test)` and `run.json` index match)
-  on both `run.json` and individual test records, accepting only the current
+  verdict agreement (`result.ok === runResultPassed(result)`,
+  `test.ok === testPassed(test)`, the `run.json` index match, unique test IDs,
+  and `run.ok === suitePassed(run)`) on both `run.json` and individual test
+  records, accepting only the current
   version and rejecting older, newer, or mixed-version records without silent
   compatibility normalization.
 

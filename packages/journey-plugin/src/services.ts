@@ -8,6 +8,7 @@ export type SourceIdentity = Readonly<{
   pullRequest?: number;
   version?: string;
 }>;
+/** The provider preserves this checkout at its resolved commit. Build in a private copy if writes are needed. */
 export type SourceCheckout = Readonly<{ directory: string; identity: SourceIdentity }>;
 
 function validatePullRequest(value: unknown): number | undefined {

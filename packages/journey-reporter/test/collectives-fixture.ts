@@ -18,7 +18,7 @@ export async function collectivesTest(): Promise<TestRecord> {
   const sharing = operations.filter((operation) => operation.segment === "sharing" && operation.kind === "state");
   const counts = { violations: 0, incomplete: 0, passes: 15, inapplicable: 45 };
   return {
-    format: testRecordFormat, version: 3, ok: true,
+    format: testRecordFormat, version: 4, ok: true,
     id: "collective-own", segments, views: { collectives: { format: "journey-map", document: toJourneyMapDocument(document) } },
     plan: { id: "plan", operations }, observerErrors: [], files: [],
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "saved", plan: { id: "plan" }, errors: [],

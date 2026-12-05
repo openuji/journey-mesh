@@ -230,8 +230,10 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   ]);
 
   const session = new NativeSession();
+  // Declared through the selected modality, so the runner passes it on and the executor is the one that refuses it.
+  const declared = { ...touchTapMaterialization, modality: inputModalityProfile.modalities[0]! };
   const result = await runJourney({
-    plan: { id: "plan", operations: [state, transition] },
+    plan: { id: "plan", operations: [state, { ...transition, materializations: [declared] }] },
     inputModes: [
       {
         id: "selected",
@@ -239,13 +241,13 @@ test("declared materializations are refused for unmaterialized modalities on iOS
           inputModeId: "selected",
           inputModalityProfile,
           modality: inputModalityProfile.modalities[0]!,
-          materialization: { ...touchTapMaterialization, modality: inputModalityProfile.modalities[0]! }
+          materialization: declared
         })
       }
     ],
     executor: appiumIosExecutor(options(session))
   });
   assert.equal(result.ok, false);
-  assert.match(result.errors[0]!.message, /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap yet/);
+  assert.match(result.errors[0]!.message, /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(.+\) yet/);
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
 });

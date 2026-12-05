@@ -1,6 +1,6 @@
 import { validateHref } from "./paths.js";
 import { runRecordFormat, runRecordVersion, testRecordFormat, type RunRecord, type SuiteRun, type TestRecord } from "./types.js";
-import { testPassed } from "./verdict.js";
+import { checkRunVerdict, checkTestVerdict } from "./verdict.js";
 
 /** Reads the bytes of a file of a run directory; `href` is relative to the run directory. */
 export type RunReader = (href: string) => Promise<Uint8Array>;
@@ -19,7 +19,7 @@ function checkFileHrefs(files: unknown, label: string): void {
 }
 
 function checkRunRecord(raw: unknown): RunRecord {
-  const item = raw as { format?: unknown; version?: unknown; ok?: unknown; files?: unknown; tests?: unknown } | null;
+  const item = raw as { format?: unknown; version?: unknown; ok?: unknown; errors?: unknown; selectedTests?: unknown; files?: unknown; tests?: unknown } | null;
   if (!item || item.format !== runRecordFormat || !Array.isArray(item.tests)) {
     throw new Error("Expected a Journey Mesh run record (run.json).");
   }
@@ -29,18 +29,25 @@ function checkRunRecord(raw: unknown): RunRecord {
     );
   }
   if (typeof item.ok !== "boolean") throw new Error("Invalid run.json: ok must be a boolean");
+  if (!Array.isArray(item.errors)) throw new Error("Invalid run.json: errors must be an array");
+  if (!Array.isArray(item.selectedTests) || !item.selectedTests.every((id) => typeof id === "string")) {
+    throw new Error("Invalid run.json: selectedTests must be an array of test IDs");
+  }
   checkFileHrefs(item.files, "run.json");
-  const seen = new Set<string>();
-  for (const entry of item.tests) {
+  checkTestEntries(item.tests);
+  const run = item as RunRecord;
+  checkRunVerdict(run, "run.json");
+  return run;
+}
+
+function checkTestEntries(entries: readonly unknown[]): void {
+  for (const entry of entries) {
     const test = entry as { id?: unknown; ok?: unknown; href?: unknown } | null;
     if (!test || typeof test.id !== "string" || !test.id || typeof test.ok !== "boolean") {
       throw new Error("Invalid test entry in run.json");
     }
-    if (seen.has(test.id)) throw new Error(`Duplicate test entry ${test.id} in run.json`);
-    seen.add(test.id);
     validateHref(test.href as string);
   }
-  return item as RunRecord;
 }
 
 function checkTestRecord(raw: unknown, id: string, expectedOk: boolean): TestRecord {
@@ -51,18 +58,25 @@ function checkTestRecord(raw: unknown, id: string, expectedOk: boolean): TestRec
       `Unsupported test record version ${String(item.version)} for ${id} (expected version ${runRecordVersion}).`
     );
   }
-  if (typeof item.ok !== "boolean" || !item.result || !Array.isArray(item.observers) || !Array.isArray(item.observerErrors)) {
+  if (typeof item.ok !== "boolean" || !validResult(item.result) || !Array.isArray(item.observers) || !Array.isArray(item.observerErrors)) {
     throw new Error(`Invalid test record for ${id}`);
   }
   checkFileHrefs(item.files, `test record ${id}`);
   const test = item as TestRecord;
-  if (test.ok !== testPassed(test)) {
-    throw new Error(`Test record ${id} stored ok (${String(test.ok)}) contradicts testPassed()`);
-  }
+  checkTestVerdict(test);
   if (test.ok !== expectedOk) {
     throw new Error(`Test record ${id} verdict (${String(test.ok)}) does not match run.json (${String(expectedOk)})`);
   }
   return test;
+}
+
+/** The parts of a stored result its verdict is derived from. */
+function validResult(result: unknown): boolean {
+  const { ok, errors, executions, resourceDisposition } = (result ?? {}) as Partial<Record<keyof TestRecord["result"], unknown>>;
+  const disposition = (resourceDisposition ?? {}) as { kind?: unknown };
+  return typeof ok === "boolean" && Array.isArray(errors) && Array.isArray(executions)
+    && executions.every((execution) => typeof (execution as { outcome?: { kind?: unknown } } | null)?.outcome?.kind === "string")
+    && (disposition.kind === "released" || disposition.kind === "unknown");
 }
 
 /** Open `run.json`; test records load on demand. Works with filesystem reads and HTTP fetches. */

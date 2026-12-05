@@ -33,7 +33,7 @@ test("the build copies the checkout, records the release and file checksums, and
     builds.push({ args, recipe: await readFile(join(context, "Dockerfile.journey"), "utf8"), context: (await readdir(context)).sort(), marker: await readFile(join(context, ".journey-source-sha"), "utf8") });
     return "";
   };
-  const lease = await moodleBuildService(options, run, inputs).start({});
+  const lease = await moodleBuildService(options, run, inputs).resolve({});
   const image = lease.outputs.image as MoodleImage;
   assert.match(image.image, /^journey\/moodle:journey-[a-f0-9]{16}$/);
   assert.deepEqual(image.identity, { repository: "https://github.com/zavalit/moodle.git", sourceSha: sha, version: "6.0dev (Build: 20261021)" });
@@ -49,7 +49,7 @@ test("the build copies the checkout, records the release and file checksums, and
   assert.deepEqual((await readdir(source, { recursive: true })).sort(), before, "the checkout is not modified");
   assert.deepEqual(await readdir(options.directory), [], "the build context is removed");
   // The same source and recipe give the same tag.
-  const again = await moodleBuildService(options, async () => "", inputs).start({});
+  const again = await moodleBuildService(options, async () => "", inputs).resolve({});
   assert.equal((again.outputs.image as MoodleImage).image, image.image);
 });
 

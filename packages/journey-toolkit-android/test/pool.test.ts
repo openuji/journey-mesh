@@ -7,11 +7,10 @@ const pins = {
   localImages: { "darwin-arm64": "system-images;android-35;google_apis;arm64-v8a" }, deviceProfile: "pixel_6"
 };
 
-test("a single avd stays the legacy default device that records android.env", () => {
+test("a single AVD is bound as the default device", () => {
   const pool = parseAndroidPool({ ...pins, avd: "journey-mesh-api35" });
   assert.deepEqual(Object.keys(pool.targets), ["default"]);
   assert.equal(pool.targets.default!.avd, "journey-mesh-api35");
-  assert.equal(pool.environmentFile, true);
 });
 
 test("named devices share the pins and are reported only as outputs", () => {
@@ -19,7 +18,6 @@ test("named devices share the pins and are reported only as outputs", () => {
   assert.deepEqual(Object.keys(pool.targets), ["alice", "bob"]);
   assert.equal(pool.targets.bob!.avd, "journey-bob");
   assert.equal(pool.targets.bob!.deviceProfile, "pixel_6");
-  assert.equal(pool.environmentFile, false);
 });
 
 test("pool configuration rejects ambiguity", () => {

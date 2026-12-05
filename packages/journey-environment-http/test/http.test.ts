@@ -2,9 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { withResourceScope, type JourneyExecutionContext } from "@openuji/journey-runner";
+import { withResourceScope, type JourneyExecutionContext, type ResourceScopeSettlement } from "@openuji/journey-runner";
 import { httpEnvironment, pointer, type HttpOptions, type RequestStep } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
+
+/** The body must complete: a scope whose body failed fails the test with the original error. */
+async function completed<T>(settlement: Promise<ResourceScopeSettlement<T>>): Promise<ResourceScopeSettlement<T>> {
+  const result = await settlement;
+  if (result.kind === "failed") throw result.error;
+  return result;
+}
 
 const context = (id: string): JourneyExecutionContext => ({ runId: "run", executionId: id, inputMode: { id }, plan: { id: "plan", operations: [] } });
 test("HTTP fixtures capture native values, encode paths, assert subsets, isolate input modes and clean up", async () => {
@@ -32,10 +39,10 @@ test("HTTP fixtures capture native values, encode paths, assert subsets, isolate
     } });
     for (const id of ["first", "second"]) {
       const execution = context(id);
-      const settlement = await withResourceScope({}, async (resources) => {
+      const settlement = await completed(withResourceScope({}, async (resources) => {
         await env.setup!(execution, resources);
         await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
-      });
+      }));
       assert.deepEqual(settlement.disposition, { kind: "released" });
     }
     assert.deepEqual(events, ["POST /objects", "GET /objects", "DELETE /objects/a%2Fb%3F", "POST /objects", "GET /objects", "DELETE /objects/a%2Fb%3F"]);
@@ -52,10 +59,10 @@ test("a fixture whose assertions fail after capture is still cleaned up, also af
       assertions: [{ pointer: "/id", equals: 5 }], cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/{{id}}", status: [200] }] };
     const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 });
     const execution = { ...context("failed"), signal: abort.signal };
-    const settlement = await withResourceScope({ cleanupTimeoutMs: 1_000 }, async (resources) => {
+    const settlement = await completed(withResourceScope({ cleanupTimeoutMs: 1_000 }, async (resources) => {
       await assert.rejects(async () => env.setup!(execution, resources), /setup step create failed/);
       abort.abort();
-    });
+    }));
     assert.deepEqual(requests, ["POST", "DELETE"]);
     assert.deepEqual(settlement.disposition, { kind: "released" });
   } finally { globalThis.fetch = original; }
@@ -81,9 +88,9 @@ for (const [name, response] of [
       cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/{{id}}", status: [204] }] };
     const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
       async (_url, init) => { methods.push(init?.method ?? "GET"); return response(); });
-    const settlement = await withResourceScope({}, async (resources) => {
+    const settlement = await completed(withResourceScope({}, async (resources) => {
       await assert.rejects(async () => env.setup!(context("unconfirmed"), resources), /setup step create failed/);
-    });
+    }));
     assert.deepEqual(methods, ["POST"]);
     assert.deepEqual(settlement.disposition, { kind: "unknown", errors: [{
       name: "UnconfirmedFixtureError", message: "HTTP fixture create may exist, but its cleanup needs captures: id"
@@ -104,9 +111,9 @@ test("fixed-path cleanup runs even when the setup response fails status or JSON 
         methods.push(init?.method ?? "GET");
         return init?.method === "POST" ? response() : new Response(null, { status: 204 });
       });
-    const settlement = await withResourceScope({}, async (resources) => {
+    const settlement = await completed(withResourceScope({}, async (resources) => {
       await assert.rejects(async () => env.setup!(context("fixed"), resources), /setup step create-fixed failed/);
-    });
+    }));
     assert.deepEqual(methods, ["POST", "DELETE"]);
     assert.deepEqual(settlement.disposition, { kind: "released" });
   }
@@ -124,9 +131,9 @@ test("partial captures that satisfy cleanup still compensate even when another c
       calls.push(`${init?.method ?? "GET"} ${new URL(String(url)).pathname}`);
       return init?.method === "POST" ? Response.json({ id: 77 }, { status: 201 }) : new Response(null, { status: 204 });
     });
-  const settlement = await withResourceScope({}, async (resources) => {
+  const settlement = await completed(withResourceScope({}, async (resources) => {
     await assert.rejects(async () => env.setup!(context("partial"), resources), /setup step create-partial failed/);
-  });
+  }));
   assert.deepEqual(calls, ["POST /objects", "DELETE /objects/77"]);
   assert.deepEqual(settlement.disposition, { kind: "released" });
 });
@@ -150,12 +157,12 @@ test("late HTTP captures after cancellation and scope close trigger compensation
     });
   const controller = new AbortController();
   const execution = { ...context("late"), signal: controller.signal };
-  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 40 }, async (resources) => {
+  const settlement = await completed(withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 40 }, async (resources) => {
     const running = resources.run("setup", () => env.setup!(execution, resources));
     await new Promise<void>((done) => setImmediate(done));
     controller.abort(new Error("cancelled"));
     await assert.rejects(running, /cancelled/);
-  });
+  }));
   assert.equal(settlement.disposition.kind, "unknown");
   assert.deepEqual(calls, ["POST /objects"]);
 
@@ -188,12 +195,12 @@ test("fixed-path cleanup waits for an in-flight setup mutation within its window
     });
   const controller = new AbortController();
   const execution = { ...context("fixed-in-window"), signal: controller.signal };
-  const scopePromise = withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (resources) => {
+  const scopePromise = completed(withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 1_000 }, async (resources) => {
     const running = resources.run("setup", () => env.setup!(execution, resources));
     await postStarted;
     controller.abort(new Error("cancelled"));
     await assert.rejects(running, /cancelled/);
-  });
+  }));
   await new Promise<void>((done) => setTimeout(done, 20));
   assert.deepEqual(events, ["POST:start"], "cleanup must wait for the in-flight mutation instead of deleting early");
   resolvePost(new Response(null, { status: 201 }));
@@ -225,12 +232,12 @@ test("delayed fixed-path HTTP mutation that outlives its cleanup window reconcil
     });
   const controller = new AbortController();
   const execution = { ...context("fixed-late"), signal: controller.signal };
-  const settlement = await withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 30 }, async (resources) => {
+  const settlement = await completed(withResourceScope({ signal: controller.signal, cleanupTimeoutMs: 30 }, async (resources) => {
     const running = resources.run("setup", () => env.setup!(execution, resources));
     await postStarted;
     controller.abort(new Error("cancelled"));
     await assert.rejects(running, /cancelled/);
-  });
+  }));
   assert.equal(settlement.disposition.kind, "unknown");
   assert.deepEqual(events, ["POST:start"]);
 
@@ -254,9 +261,9 @@ test("client-side abort or timeout on a sent fixed-path mutation attempts cleanu
       if (init?.method === "POST") throw new DOMException("The operation was aborted", "AbortError");
       return new Response(null, { status: 204 });
     });
-  const settlement = await withResourceScope({}, async (resources) => {
+  const settlement = await completed(withResourceScope({}, async (resources) => {
     await assert.rejects(async () => env.setup!(context("aborted-fixed"), resources), /setup step create-aborted failed/);
-  });
+  }));
   assert.deepEqual(methods, ["POST", "DELETE"]);
   assert.equal(settlement.disposition.kind, "unknown");
   if (settlement.disposition.kind === "unknown") {
@@ -269,9 +276,9 @@ test("a fixture that fails before its request is sent owns nothing", async () =>
     cleanup: [{ id: "cleanup", client: "api", method: "DELETE", path: "/", status: [204] }] };
   const env = httpEnvironment({ clients: { api: { baseURL: "http://example.test" } }, setup: [create], effects: {}, timeoutMs: 100 }, undefined,
     async () => { throw new Error("must not send"); });
-  const settlement = await withResourceScope({}, async (resources) => {
+  const settlement = await completed(withResourceScope({}, async (resources) => {
     await assert.rejects(async () => env.setup!(context("unsent"), resources), /setup step create failed/);
-  });
+  }));
   assert.deepEqual(settlement.disposition, { kind: "released" });
 });
 
@@ -287,7 +294,7 @@ test("a failing cleanup step is reported once its fixture's other cleanup steps 
       methods.push(`${init?.method} ${new URL(String(url)).pathname}`);
       return new URL(String(url)).pathname === "/" ? Response.json({ id: 7 }) : new Response(null, { status: 500 });
     });
-  const settlement = await withResourceScope({}, async (resources) => { await env.setup!(context("failed-cleanup"), resources); });
+  const settlement = await completed(withResourceScope({}, async (resources) => { await env.setup!(context("failed-cleanup"), resources); }));
   assert.deepEqual(methods, ["POST /", "POST /trash/7", "DELETE /trash/7"]);
   assert.deepEqual(settlement.cleanupErrors.map((error) => error.message), [
     "HTTP fixture create cleanup failed: HTTP cleanup step trash failed (status 500); HTTP cleanup step purge failed (status 500)"
@@ -303,10 +310,10 @@ test("effect recipes are detached so callers cannot turn verification into hidde
     async (_url, init) => { methods.push(init?.method ?? "GET"); return new Response(null, { status: 204 }); });
   Object.assign(check, { method: "DELETE" });
   const execution = context("detached");
-  await withResourceScope({}, async (resources) => {
+  await completed(withResourceScope({}, async (resources) => {
     await env.setup!(execution, resources);
     await env.verifyEffect!({ context: execution, effect: { id: "check" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
-  });
+  }));
   assert.deepEqual(methods, ["GET"]);
 });
 
@@ -331,10 +338,10 @@ test("fixture cleanup retains its captures across later fixtures and effects and
     return new Response(null, { status: 204 });
   });
   const execution = context("cleanup-scopes");
-  await withResourceScope({}, async (resources) => {
+  await completed(withResourceScope({}, async (resources) => {
     await env.setup!(execution, resources);
     await env.verifyEffect!({ context: execution, effect: { id: "changed" } } as Parameters<NonNullable<typeof env.verifyEffect>>[0]);
-  });
+  }));
   assert.deepEqual(calls, ["POST /objects", "POST /objects", "GET /state", "POST /trash/2", "DELETE /trash/20", "POST /trash/1", "DELETE /trash/10"]);
 });
 

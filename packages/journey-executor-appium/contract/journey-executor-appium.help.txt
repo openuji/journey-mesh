@@ -12,9 +12,6 @@ Commands:
                         it is missing.
                         Defaults: --driver uiautomator2.
 
-To keep Appium running across tests, use the configured service instead:
-  journey-mesh services up|down <config.yaml> --service appium
-
 Exit codes:
   0  Success.
   1  The command failed.

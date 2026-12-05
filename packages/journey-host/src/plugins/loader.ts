@@ -21,12 +21,16 @@ import type { ComponentConfig } from "../config/schema.js";
 /** What `create()` returns for each plugin kind. */
 export type ComponentOf<K extends JourneyPluginKind> = Awaited<ReturnType<PluginOfKind<K>["create"]>>;
 /** Kinds whose components are created from settings and a context alone; executors and services also take dependencies. */
-export type ComponentKind = Exclude<JourneyPluginKind, "executor" | "service">;
+export type ComponentKind = Exclude<JourneyPluginKind, "executor" | "service" | "environment">;
 
 /** A component whose options are parsed; `create` builds a fresh instance. */
 export type LoadedPlugin<K extends ComponentKind> = Readonly<{
   plugin: PluginOfKind<K>;
   create(runtimeContext?: JourneyPluginContext): Promise<ComponentOf<K>>;
+}>;
+export type LoadedEnvironment = Readonly<{
+  plugin: PluginOfKind<"environment">;
+  create(dependencies: ServiceDependencies, context: JourneyPluginContext): Promise<ComponentOf<"environment">>;
 }>;
 export type LoadedExecutor = Readonly<{
   plugin: ExecutorPlugin;
@@ -49,6 +53,7 @@ export type PluginLoader = Readonly<{
     /** Checked before options are parsed, e.g. client and observer compatibility with an executor. */
     compatible?: (plugin: PluginOfKind<K>) => void
   ): Promise<LoadedPlugin<K>>;
+  loadEnvironment(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedEnvironment>;
   loadExecutor(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedExecutor>;
   loadService(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedServicePlugin>;
 }>;
@@ -69,7 +74,7 @@ const optStr = (value: unknown, key: string) => {
   const member = (value as Record<string, unknown> | null)?.[key];
   return member === undefined || typeof member === "string";
 };
-const isObject = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value);
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Runtime shape checks at the dynamic-import boundary, so the rest of the host can rely on the types. */
 const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
@@ -80,7 +85,7 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   "runtime-observer": (value) => isObject(value) && fn(value, "start") && fn(value, "close"),
   "modality-selector": (value) => isObject(value) && nonEmptyStr(value, "id") && optStr(value, "label") && optFn(value, "appliesTo") && optFn(value, "selectInputModality"),
   environment: (value) => isObject(value) && optFn(value, "setup") && optFn(value, "teardown") && optFn(value, "verifyEffect"),
-  service: (value) => isObject(value) && nonEmptyStr(value, "name") && fn(value, "start")
+  service: (value) => isObject(value) && nonEmptyStr(value, "name") && (fn(value, "acquire") ? !("resolve" in value) : fn(value, "resolve") && !("acquire" in value))
 };
 
 function checkedComponent<K extends JourneyPluginKind>(kind: K, creator: string, created: unknown): ComponentOf<K> {
@@ -139,7 +144,7 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     }
     catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : "invalid options"}`); }
   }
-  return Object.freeze({
+  return Object.freeze<PluginLoader>({
     resolve: resolvePlugin,
     async load<K extends ComponentKind>(kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext, compatible?: (plugin: PluginOfKind<K>) => void): Promise<LoadedPlugin<K>> {
       const plugin = await resolvePlugin(kind, component.use, label);
@@ -148,6 +153,12 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
       // Every component kind creates from settings and a context, so the call needs no per-kind branch.
       const creator: PluginOfKind<ComponentKind> = plugin;
       return Object.freeze({ plugin, create: async (runtimeContext = context): Promise<ComponentOf<K>> => checkedComponent(kind, label, await creator.create(settings, runtimeContext)) });
+    },
+    async loadEnvironment(component, label, context, inputNames) {
+      const plugin = await resolvePlugin("environment", component.use, label);
+      const settings = await settingsOf(plugin, component, label, context, inputNames);
+      return { plugin, create: async (dependencies, runtimeContext) =>
+        checkedComponent("environment", label, await plugin.create(settings, runtimeContext, dependencies)) };
     },
     async loadExecutor(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedExecutor> {
       const plugin = await resolvePlugin("executor", component.use, label);

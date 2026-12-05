@@ -24,7 +24,7 @@ export type JourneyConfigContext = {
   readonly env: Readonly<Record<string, string | undefined>>;
   /**
    * `discovery` in a run of `journey-mesh discover`, where transitions may lack declared steps
-   * because the executor finds them. Absent or `test` everywhere else.
+   * because the executor finds them. A manual walkthrough uses `manual` during preparation and setup.
    */
   readonly mode?: JourneyRunMode;
   resolvePath(path: string): string;
@@ -36,7 +36,7 @@ export type JourneyPluginContext = JourneyConfigContext & {
   readonly artifacts: JourneyArtifactStore;
   /** The single publishing channel for runtime observations, under this component's host-assigned source. */
   readonly observations: ObservationPublisher;
-  /** Stable within a configuration; separates persistent ownership of different services. */
+  /** Stable component identity within a configuration. */
   readonly componentId: string;
 };
 export type InputDeclarations = {
@@ -49,16 +49,18 @@ export type ResolvedInputs<R extends Record<string, Contract<unknown>> = Record<
 export type InputMetadata = Readonly<{ names: readonly string[] }>;
 export type ServiceDependencies<I = ResolvedInputs> = Readonly<{ inputs: I }>;
 
-/** A successful acquisition. Producers compensate partial failures before throwing. */
-export type StartedService = Readonly<{
+/** Runtime values for graph consumers. Only provenance is persisted in the run record. */
+export type ServiceBinding = Readonly<{
   outputs: Readonly<Record<string, unknown>>;
   provenance?: unknown;
-  release(): Promise<void>;
+  /** Public connection details explicitly selected for an interactive walkthrough. */
+  access?: readonly string[];
 }>;
-export type JourneyService = Readonly<{
-  name: string;
-  start(input: Readonly<{ signal?: AbortSignal }>): Promise<StartedService>;
-}>;
+export type ServiceAcquisition = ServiceBinding & Readonly<{ release(): Promise<void> }>;
+export type ServiceRequest = Readonly<{ signal?: AbortSignal; cleanupTimeoutMs?: number }>;
+export type BindingService = Readonly<{ name: string; resolve(input: ServiceRequest): Promise<ServiceBinding> }>;
+export type ManagedService = Readonly<{ name: string; acquire(input: ServiceRequest): Promise<ServiceAcquisition> }>;
+export type JourneyService = BindingService | ManagedService;
 
 /** A snapshot of the model document behind a journey source (e.g. format `journey-map`), recorded with the run. */
 export type JourneyModelView = Readonly<{ format: string; document: unknown }>;
@@ -120,13 +122,11 @@ export type ModelPlugin<S = unknown> = Plugin<"model", S, JourneyModelCompiler>;
  * Selectors must be pure and deterministic; the host constructs fresh instances per input mode assignment.
  */
 export type ModalitySelectorPlugin<S = unknown> = Plugin<"modality-selector", S, JourneyInputMode>;
-export type EnvironmentPlugin<S = unknown> = Plugin<"environment", S, JourneyEnvironment> & {
+export type EnvironmentPlugin<S = unknown, I = ResolvedInputs> = Plugin<"environment", S, JourneyEnvironment, ServiceDependencies<I>> & InputDeclarations & {
   /** Modeled effect IDs this environment verifies for the parsed settings. Omitted means none (fail closed). */
   verifiedEffects?(settings: S): Iterable<string>;
 };
 export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & {
-  /** Explicit CLI shutdown reads persisted ownership, never fabricated runtime inputs. */
-  stopConfigured?(context: JourneyPluginContext): Promise<void>;
   readonly outputs?: Readonly<Record<string, Contract<unknown>>>;
 };
 
@@ -145,7 +145,7 @@ export const defineExecutorObserverPlugin = <S, O>(plugin: ExecutorObserverPlugi
 export const defineRuntimeObserverPlugin = <S>(plugin: RuntimeObserverPlugin<S>) => plugin;
 export const defineModelPlugin = <S>(plugin: ModelPlugin<S>) => plugin;
 export const defineModalitySelectorPlugin = <S>(plugin: ModalitySelectorPlugin<S>) => plugin;
-export const defineEnvironmentPlugin = <S>(plugin: EnvironmentPlugin<S>) => plugin;
+export const defineEnvironmentPlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(plugin: Omit<EnvironmentPlugin<S, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>) => plugin;
 export const defineServicePlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(
   plugin: Omit<ServicePlugin<S, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>
 ) => plugin;

@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parse } from "yaml";
-import { executeSuite, JourneyConfigError, prepareSuite, runConfiguredServices, validateSuite } from "@openuji/journey-host";
+import { executeSuite, JourneyConfigError, prepareSuite, withManualEnvironment, validateSuite } from "@openuji/journey-host";
 import { testFailures } from "@openuji/journey-run-record";
 import { runDirectory } from "@openuji/journey-run-record/node";
 import { buildReport, compareRuns, defaultReportConfig, exportReport, loadReportConfig, type ComparisonPairing, type ReportConfig } from "@openuji/journey-reporter";
@@ -52,13 +52,10 @@ export const cli: CliDefinition = {
       ],
       exits: { 1: "a subject did not pass" }
     },
-    "services up": {
-      arguments: ["<config.yaml>"], options: { "--service": { value: "<key>" } },
-      description: ["Start configured services and their dependencies outside a test run, and leave them running. Without --service, every service in the YAML is selected."]
-    },
-    "services down": {
-      arguments: ["<config.yaml>"], options: { "--service": { value: "<key>" } },
-      description: ["Stop services started with services up, and their dependencies. Without --service, every service in the YAML is selected."]
+    manual: {
+      arguments: ["<config.yaml>"], options: { "--test": { value: "<id>", required: true }, "--input-mode": { value: "<id>" } },
+      description: ["Prepare one test's services and fixtures for a manual walkthrough. Defaults to its first applicable input mode. Prints public access details and Ready <test-id> <input-mode-id>. Stays in the foreground until SIGINT or SIGTERM, then cleans up. Runs no journey steps and writes no run record."],
+      exits: { 1: "startup was interrupted or setup or cleanup failed" }
     }
   },
   notes: ["View a report or comparison with the workspace renderer:", "  pnpm --filter @openuji/report-renderer serve <run-directory>"],
@@ -132,9 +129,13 @@ export async function main(args: string[]): Promise<number> {
     parsed = parseCommand(cli, args);
     const { name, positionals, options: flags, switches } = parsed;
     const [path] = positionals;
-    if (name === "services up" || name === "services down") {
+    if (name === "manual") {
       process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
-      await runConfiguredServices(path, name === "services up" ? "up" : "down", { service: flags["--service"], signal: controller.signal });
+      await withManualEnvironment(path, { test: flags["--test"], inputMode: flags["--input-mode"], signal: controller.signal }, async (session) => {
+        for (const detail of session.access) console.log(detail);
+        console.log(`Ready ${session.test} ${session.inputMode}`);
+        await waitForStop(controller.signal);
+      });
       return exitCodes.passed;
     }
     if (name === "report") {
@@ -218,4 +219,12 @@ export async function main(args: string[]): Promise<number> {
 
 function shellArgument(value: string): string {
   return /^[A-Za-z0-9_./:@-]+$/.test(value) ? value : "'" + value.split("'").join(`'"'"'`) + "'";
+}
+
+/** A signal listener alone does not keep a headless Node process running. */
+async function waitForStop(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  const keepAlive = setInterval(() => {}, 60_000);
+  try { await new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true })); }
+  finally { clearInterval(keepAlive); }
 }

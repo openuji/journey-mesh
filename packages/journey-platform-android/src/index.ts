@@ -13,7 +13,7 @@ export type AndroidApk = Readonly<{ path: string; sha256: string; package: strin
 export const androidApkContract = contract<AndroidApk>("@openuji/android-apk/v1");
 
 /** Booted devices by the names a mesh gives them. */
-export type AndroidDevice = Readonly<{ udid: string; avd: string; api: number }>;
+export type AndroidDevice = Readonly<{ udid: string; avd?: string; api: number }>;
 export type AndroidDevices = Readonly<Record<string, AndroidDevice>>;
 export const androidDevicesContract = contract<AndroidDevices>("@openuji/android-devices/v1");
 

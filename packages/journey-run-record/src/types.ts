@@ -6,7 +6,7 @@ import type { JourneyArtifact, SourceIdentity } from "@openuji/journey-plugin";
 export const runRecordFormat = "journey-mesh/run";
 export const testRecordFormat = "journey-mesh/run/test";
 /** The format version written and accepted today. Readers reject older, newer, or mixed-version records. */
-export const runRecordVersion = 3;
+export const runRecordVersion = 4;
 
 /** A file registered during a run. `href` is relative to the run directory. */
 export type EvidenceFile = JourneyArtifact;
@@ -40,7 +40,10 @@ export type RunRecord = Readonly<{
   version: typeof runRecordVersion;
   label?: string;
   target?: SourceIdentity;
+  /** The verdict: see `suitePassed`. */
   ok: boolean;
+  /** The IDs of the tests the run selected, so a reader can tell a test that never ran from one that was not selected. */
+  selectedTests: readonly string[];
   startedAt: string;
   finishedAt: string;
   errors: readonly JourneyRunError[];

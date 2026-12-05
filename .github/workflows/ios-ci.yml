@@ -22,6 +22,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 180
     env:
+      IOS_DEVICE_PROVIDER: "@openuji/journey-service-ios/external"
       APPIUM_HOME: ${{ github.workspace }}/.tmp/appium
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -71,13 +72,19 @@ jobs:
         run: pnpm --filter @openuji/example-nextcloud-filesharing ios:check --github-output
       # A fresh simulator's first boot migrates its data and is slow on a hosted runner. Do that while the runner
       # is idle, where a failure costs minutes, not an hour. Then shut it down: a running simulator competes with
-      # the Docker VM. The journey run boots it again when it needs it.
+      # the Docker VM. The job boots this same UDID again for execution.
       - name: Prepare iOS simulator
         timeout-minutes: 20
+        env:
+          IOS_RUNTIME: ${{ steps.ios-runtime.outputs.runtime }}
+          IOS_DEVICE_TYPE: ${{ steps.ios-runtime.outputs.device-type }}
         run: |
-          pnpm --filter @openuji/example-nextcloud-filesharing ios:up
-          pnpm --filter @openuji/example-nextcloud-filesharing ios:down
-          xcrun simctl list devices booted
+          udid=$(xcrun simctl create "journey-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" "$IOS_DEVICE_TYPE" "com.apple.CoreSimulator.SimRuntime.iOS-${IOS_RUNTIME//./-}")
+          echo "IOS_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl spawn "$udid" defaults write NSGlobalDomain AppleLanguages -array en
+          xcrun simctl spawn "$udid" defaults write NSGlobalDomain AppleLocale -string en_US
+          xcrun simctl shutdown "$udid"
       - name: Restore Nextcloud iOS build
         id: ios-build-cache
         uses: actions/cache/restore@v4
@@ -129,6 +136,7 @@ jobs:
           (while true; do date -u +"=== %Y-%m-%dT%H:%M:%SZ ==="; vm_stat; df -h /; sleep 15; done) > .tmp/ios-logs/resources.log 2>&1 &
           resource_pid=$!
           trap 'kill "$resource_pid" 2>/dev/null || true' EXIT
+          xcrun simctl bootstatus "$IOS_UDID" -b
           pnpm --filter @openuji/example-nextcloud-filesharing e2e:ios
       - name: Check for a usable iOS build
         id: ios-app
@@ -153,6 +161,7 @@ jobs:
           cp -R ~/Library/Logs/CoreSimulator .tmp/ios-logs/CoreSimulator 2>/dev/null || true
           vm_stat > .tmp/ios-logs/memory-after.txt 2>&1 || true
           df -h > .tmp/ios-logs/disk-after.txt 2>&1 || true
+          if [ -n "${IOS_UDID:-}" ]; then xcrun simctl delete "$IOS_UDID"; fi
           colima stop >/dev/null 2>&1 || true
       - name: Upload evidence and logs
         if: always()

@@ -3,12 +3,13 @@
 [![Nextcloud Filesharing CI](https://github.com/openuji/journey-mesh/actions/workflows/example-ci.yml/badge.svg?event=pull_request)](https://github.com/openuji/journey-mesh/actions/workflows/example-ci.yml)
 
 Alice shares a file with Bob across two federated Nextcloud instances. The same
-journeys run in two compositions, defined in [`mesh.yaml`](mesh.yaml):
+journeys run in three compositions, defined in [`mesh.yaml`](mesh.yaml):
 
 - `browser-sharing`: Alice and Bob in browsers (Playwright), with the default
   and keyboard-only input modes.
 - `native-recipient-sharing`: Alice in a browser, Bob in the Nextcloud Android
   app (Appium), in one ordered plan.
+- `ios-recipient-sharing` runs the mixed journey with Bob on an iOS simulator.
 
 Each test starts its own Nextcloud stacks and removes them afterward.
 
@@ -28,9 +29,8 @@ all reach:
 
 ```sh
 export NEXTCLOUD_ANDROID_STACK_HOST=192.168.1.10
-pnpm appium:up        # boots the emulator and Appium; they stay up
 pnpm e2e:android      # native-recipient-sharing
-pnpm appium:down
+pnpm exec journey-mesh manual mesh.yaml --test native-recipient-sharing
 ```
 
 Settings come from `mesh.yaml`, `deployment/.env.example` and an optional

@@ -1,9 +1,8 @@
-import { ownershipPath } from "@openuji/journey-plugin/node";
 import { managedStackContract, serverBuildContract, type ServerBuild } from "../contracts.js";
 import { sourceIdentityContract } from "@openuji/journey-plugin";
 import { defineServicePlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
 import { defaultReadyTimeoutMs } from "@openuji/journey-service-docker/compose";
-import { nextcloudStackRuntime, stopNextcloudStack, validateStackConfiguration, validateStackOptions, type StackBuild, type StackOptions, type PinnedSource } from "./stack.js";
+import { nextcloudStackRuntime, validateStackConfiguration, validateStackOptions, type StackBuild, type StackOptions, type PinnedSource } from "./stack.js";
 
 function settings(options: Record<string, unknown>, resolvePath: (path: string) => string, built = false): Omit<StackOptions, "image"> & { image?: string } {
   knownOptions(options, ["project", "composeFiles", "image", "expectedVersion", "environment", "directory", "services", "enabledApps", "systemConfig", "build", "readyTimeoutMs"]);
@@ -49,8 +48,7 @@ function settings(options: Record<string, unknown>, resolvePath: (path: string) 
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service", outputs: { stack: managedStackContract },
   parse(options, context) { return settings(options, context.resolvePath); },
-  create(settings, context) { return nextcloudStackRuntime(settings as StackOptions, context, undefined, ownershipPath(context.configPath, context.componentId)); },
-  stopConfigured: stopNextcloudStack
+  create(settings, context) { return nextcloudStackRuntime(settings as StackOptions, context); }
 });
 
 /** Image identity comes from the composed server build, never a second source declaration. */
@@ -63,7 +61,6 @@ export const builtStackPlugin = defineServicePlugin({
   create(config, context, { inputs }) {
     const image = inputs.image as ServerBuild;
     if (!image?.identity.version) throw new Error("Missing built server image or version");
-    return nextcloudStackRuntime({ ...config, image: image.image, expectedVersion: image.identity.version, sourceIdentity: image.identity }, context, undefined, ownershipPath(context.configPath, context.componentId));
-  },
-  stopConfigured: stopNextcloudStack
+    return nextcloudStackRuntime({ ...config, image: image.image, expectedVersion: image.identity.version, sourceIdentity: image.identity }, context);
+  }
 });

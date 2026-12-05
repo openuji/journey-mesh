@@ -1,12 +1,12 @@
 import { appiumServerUp, type AppiumRuntime, type AppiumState, type AppiumUpOptions } from "./server-lifecycle.js";
 
-const iosRuntime: AppiumRuntime = Object.freeze({
+/** The iOS (XCUITest) Appium server. */
+export const iosAppiumRuntime: AppiumRuntime = Object.freeze({
   label: "Appium iOS",
   logTag: "appium:ios",
   name: "appium-ios",
   defaultPort: 4725,
   noDevicesMessage: "Appium iOS needs at least one simulator device",
-  notReadyHint: "stop it before retrying",
   driver: "xcuitest",
   environment: async (environment) => ({ ...environment }),
   async checkDevices(devices, capture) {
@@ -20,7 +20,7 @@ const iosRuntime: AppiumRuntime = Object.freeze({
   }
 });
 
-/** Starts or reuses a local Appium server with XCUITest; never requires Android SDK tooling. */
-export async function appiumIosUp(options: AppiumUpOptions = {}): Promise<AppiumState & { owned: boolean }> {
-  return appiumServerUp(iosRuntime, options);
+/** Starts a local Appium server with XCUITest; never requires Android SDK tooling. */
+export async function appiumIosUp(options: AppiumUpOptions = {}): Promise<AppiumState> {
+  return appiumServerUp(iosAppiumRuntime, options);
 }

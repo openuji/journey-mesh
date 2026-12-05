@@ -9,13 +9,13 @@ export async function verifyAppBundleChecksum(app: IosAppBundle): Promise<void> 
 }
 
 export type InstalledIosAppIdentity = Readonly<Pick<IosAppBundle, "bundleId" | "bundleVersion" | "bundleShortVersionString" | "sha256">>;
-export type InstalledIosAppInspector = (udid: string, bundleId: string, signal?: AbortSignal) => Promise<InstalledIosAppIdentity>;
+export type InstalledIosAppInspector = (udid: string, bundleId: string, signal?: AbortSignal, env?: NodeJS.ProcessEnv) => Promise<InstalledIosAppIdentity>;
 
 /** Local `simctl` port: inspects the installed `.app` container directly on the booted simulator. */
-export const inspectInstalledIosApp: InstalledIosAppInspector = async (udid, bundleId, signal) => {
+export const inspectInstalledIosApp: InstalledIosAppInspector = async (udid, bundleId, signal, env) => {
   if (!/^[A-Za-z0-9_.-]+$/.test(bundleId)) throw new Error("Invalid iOS bundle identifier");
   const containerPath = (await runOwnedProcess("xcrun", ["simctl", "get_app_container", udid, bundleId, "app"], {
-    signal,
+    signal, env,
     stdoutOnly: true,
     // This follows the reboot that starts a session, while simctl can still be slow to answer.
     timeoutMs: 300_000
@@ -28,10 +28,10 @@ export const inspectInstalledIosApp: InstalledIosAppInspector = async (udid, bun
 export async function verifyInstalledIosApp(
   expected: IosAppBundle,
   udid: string,
-  options: { signal?: AbortSignal; inspect?: InstalledIosAppInspector } = {}
+  options: { signal?: AbortSignal; env?: NodeJS.ProcessEnv; inspect?: InstalledIosAppInspector } = {}
 ) {
   options.signal?.throwIfAborted();
-  const actual = await (options.inspect ?? inspectInstalledIosApp)(udid, expected.bundleId, options.signal);
+  const actual = await (options.inspect ?? inspectInstalledIosApp)(udid, expected.bundleId, options.signal, options.env);
   const { bundleId, bundleVersion, bundleShortVersionString, sha256 } = expected;
   const subject = Object.freeze({ bundleId, bundleVersion, bundleShortVersionString, sha256 });
   return Object.freeze({

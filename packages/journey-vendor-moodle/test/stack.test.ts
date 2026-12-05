@@ -50,19 +50,20 @@ async function fixture(overrides: Overrides = {}) {
   return { options, calls, phases, config, execute, files, ports: { artifacts, observations }, directory };
 }
 const index = (calls: string[][], predicate: (call: string[]) => boolean) => calls.findIndex(predicate);
-const stackRuntime = (options: MoodleStackOptions, built: MoodleImage, ports: Parameters<typeof moodleStackRuntime>[2], execute: ComposeExecutor) =>
-  moodleStackRuntime(options, built, ports, execute, undefined, join(options.directory, "claims"));
+const stackRuntime = moodleStackRuntime;
 
 test("a site is installed from the built image, configured, verified, and released with its project", async () => {
-  const { options, calls, phases, config, execute, files, ports, directory } = await fixture();
-  const lease = await stackRuntime(options, image, ports, execute).start({});
+  const { options, calls, phases, config, execute, files, ports } = await fixture();
+  const lease = await stackRuntime(options, image, ports, execute).acquire({});
   const install = calls.find((call) => call.includes("admin/cli/install.php"))!;
   assert.ok(install.includes("--wwwroot=http://localhost:18090") && install.includes("--dbtype=pgsql") && install.includes("--adminuser=admin") && install.includes("--non-interactive") && install.includes("--allow-unstable"));
   assert.deepEqual(install.slice(install.indexOf("exec"), install.indexOf("php")), ["exec", "-T", "-u", "www-data", "-w", "/var/www/html", "moodle"]);
   assert.ok(index(calls, (call) => call.at(-1) === "/proc/1/cmdline") < index(calls, (call) => call.includes("admin/cli/install.php")), "installs only after the entrypoint");
   assert.equal(config.get("theme"), "boost");
-  assert.deepEqual(lease.outputs, { stack: { project: "moodle-tour", composeFiles: ["/deployment/compose.yaml"], envFile: join(directory, "stack.env"), services: ["moodle"] }, identity: image.identity });
-  assert.match(await readFile(join(directory, "stack.env"), "utf8"), /MOODLE_IMAGE='journey\/moodle:journey-0123456789abcdef'/);
+  const { project, envFile } = lease.outputs.stack as { project: string; envFile: string };
+  assert.ok(project.startsWith(options.project + "-"));
+  assert.deepEqual(lease.outputs, { stack: { project, composeFiles: ["/deployment/compose.yaml"], envFile, services: ["moodle"] }, identity: image.identity });
+  assert.match(await readFile(envFile, "utf8"), /MOODLE_IMAGE='journey\/moodle:journey-0123456789abcdef'/);
   assert.doesNotMatch(JSON.stringify(lease.provenance), /secret/, "provenance holds no credentials");
   assert.equal(files.length, 1);
   await lease.release();
@@ -72,7 +73,7 @@ test("a site is installed from the built image, configured, verified, and releas
 
 test("installation waits until the image's entrypoint has started Apache", async () => {
   const { options, calls, execute, ports } = await fixture({ entrypointReads: 1 });
-  const lease = await stackRuntime(options, image, ports, execute).start({}); await lease.release();
+  const lease = await stackRuntime(options, image, ports, execute).acquire({}); await lease.release();
   assert.equal(calls.filter((call) => call.at(-1) === "/proc/1/cmdline").length, 2);
 });
 
@@ -85,7 +86,7 @@ for (const [scenario, overrides, message] of [
 ] as const) {
   test(`a mismatched ${scenario} fails startup and releases what was started`, async () => {
     const { options, calls, phases, execute, ports } = await fixture(overrides);
-    await assert.rejects(stackRuntime(options, image, ports, execute).start({}), message);
+    await assert.rejects(stackRuntime(options, image, ports, execute).acquire({}), message);
     assert.deepEqual(phases, ["allocated", "before-release"]);
     assert.ok(calls.some((call) => call.includes("down")));
   });
@@ -95,7 +96,7 @@ test("cancellation while the entrypoint runs stops startup and releases the proj
   const { options, calls, execute, ports } = await fixture({ entrypointReads: Number.POSITIVE_INFINITY });
   const controller = new AbortController();
   setTimeout(() => controller.abort(new Error("cancelled")), 50);
-  await assert.rejects(stackRuntime(options, image, ports, execute).start({ signal: controller.signal }), /cancelled/);
+  await assert.rejects(stackRuntime(options, image, ports, execute).acquire({ signal: controller.signal }), /cancelled/);
   assert.ok(!calls.some((call) => call.includes("admin/cli/install.php")));
   assert.ok(calls.some((call) => call.includes("down")));
 });

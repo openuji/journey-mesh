@@ -1,6 +1,6 @@
 {
   "packages/journey-cli/src/index.ts#main": {
-    "complexity": 38
+    "complexity": 36
   },
   "packages/journey-environment-http/src/plugin.ts#parseSteps.<callback:map>": {
     "complexity": 26
@@ -12,7 +12,7 @@
     "complexity": 14
   },
   "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
-    "complexity": 24
+    "complexity": 22
   },
   "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
     "complexity": 19
@@ -81,35 +81,29 @@
   "packages/journey-reporter/src/report.ts#interpret": {
     "complexity": 14
   },
-  "packages/journey-service-android/src/apk-build/service.ts#start": {
-    "complexity": 14
+  "packages/journey-service-android/src/apk-build/service.ts#resolve": {
+    "complexity": 14,
+    "reason": "Existing artifact or application verification runs as one binding resolution. The lifecycle migration preserves its build and identity checks."
   },
-  "packages/journey-service-android/src/emulator/plugin.ts#start": {
-    "complexity": 13
-  },
-  "packages/journey-service-ios/src/app-build/service.ts#start": {
-    "complexity": 20
+  "packages/journey-service-ios/src/app-build/service.ts#resolve": {
+    "complexity": 20,
+    "reason": "Existing artifact or application verification runs as one binding resolution. The lifecycle migration preserves its build and identity checks."
   },
   "packages/journey-service-ios/src/app-build/service.ts#validateIosAppBuild": {
     "complexity": 13
   },
-  "packages/journey-service-ios/src/simulator/plugin.ts#start": {
-    "complexity": 13
-  },
   "packages/journey-toolkit-android/src/sdk.ts#androidUp": {
-    "complexity": 31
+    "complexity": 28
   },
   "packages/journey-toolkit-android/src/sdk.ts#parseAndroidTarget": {
     "complexity": 18
   },
-  "packages/journey-toolkit-ios/src/simctl.ts#iosUp": {
-    "complexity": 22
-  },
   "packages/journey-vendor-moodle/src/services/stack/stack.ts#validateMoodleStackOptions": {
     "complexity": 13
   },
-  "packages/journey-vendor-nextcloud/src/services/app-install/app-install.ts#start": {
-    "complexity": 26
+  "packages/journey-vendor-nextcloud/src/services/app-install/app-install.ts#resolve": {
+    "complexity": 26,
+    "reason": "Existing artifact or application verification runs as one binding resolution. The lifecycle migration preserves its build and identity checks."
   },
   "packages/journey-vendor-nextcloud/src/services/build/build.ts#validateBuild": {
     "complexity": 13

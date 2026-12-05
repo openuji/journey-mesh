@@ -1,8 +1,7 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import type { JourneyPluginContext, JourneyService, SourceIdentity } from "@openuji/journey-plugin";
-import { ownershipPath } from "@openuji/journey-plugin/node";
-import { executeComposeCommand, releaseComposeStack, startComposeStack, validateComposeConfiguration, type ComposeExecutor } from "@openuji/journey-service-docker/compose";
+import type { JourneyPluginContext, ManagedService, SourceIdentity } from "@openuji/journey-plugin";
+import { executeComposeCommand, startComposeStack, validateComposeConfiguration, type ComposeExecutor } from "@openuji/journey-service-docker/compose";
 
 export type PinnedSource = Readonly<{ repository: string; sha: string }>;
 /** A pull request is resolved to its current head commit every time the stack starts; nothing about it is pinned. */
@@ -32,7 +31,6 @@ export const executeStackCommand: StackExecutor = executeComposeCommand;
 
 /** The variable the Nextcloud Compose files read to find the stack's private env file. */
 const envFileVariable = "NEXTCLOUD_STACK_ENV_FILE";
-export async function stopNextcloudStack(context: JourneyPluginContext): Promise<void> { await releaseComposeStack(ownershipPath(context.configPath, context.componentId), { envFileVariable }); }
 
 export function validateStackConfiguration(options: Pick<StackOptions, "project" | "composeFiles" | "services" | "systemConfig" | "environment">): void {
   for (const [key, value] of Object.entries(options.systemConfig ?? {})) {
@@ -71,70 +69,74 @@ async function sourceVersion(directory: string): Promise<string> {
   return match[1];
 }
 
+/** Resolves the optional inline build before the provider allocates a Compose project. */
+async function resolveStackImage(options: StackOptions, execute: StackExecutor, signal?: AbortSignal) {
+  const run = (command: string, args: readonly string[], cwd = options.directory) =>
+    execute(command, args, { cwd, env: { ...process.env, ...options.environment }, signal });
+  // A pull request's image tag and version are only known once its head commit has been fetched.
+  let image = options.image;
+  let sourceSha: string | null = options.sourceIdentity?.sourceSha ?? null;
+  let pullRequest: number | null = null;
+  let expectedVersion = options.expectedVersion;
+  /** Fetch `ref` into the clone at `directory`, check out what it points at, and return that commit. */
+  const checkout = async (repository: string, ref: string, directory: string): Promise<string> => {
+    const head = await run("git", ["rev-parse", "--show-toplevel"], directory).catch(() => null);
+    const reused = !!head && resolve(head) === resolve(directory);
+    if (!reused) {
+      await mkdir(dirname(directory), { recursive: true });
+      await run("git", ["clone", "--no-checkout", "--filter=blob:none", repository, directory]);
+    }
+    // Only a checkout that already existed can hold local changes. A fresh --no-checkout clone has an empty index,
+    // so `git status` reports every tracked file as deleted.
+    if (reused && await run("git", ["status", "--porcelain", "--untracked-files=no"], directory)) throw new Error("Refusing to build modified source");
+    await run("git", ["fetch", "origin", ref], directory).catch((error: Error) => { throw new Error(`Cannot fetch ${ref} from ${repository}: ${error.message}`); });
+    const sha = await run("git", ["rev-parse", "FETCH_HEAD^{commit}"], directory);
+    await run("git", ["checkout", "--detach", sha], directory);
+    if (await run("git", ["rev-parse", "HEAD"], directory) !== sha) throw new Error("Source checkout SHA mismatch");
+    return sha;
+  };
+  const checkoutPinned = async (source: PinnedSource, directory: string) => {
+    if (await checkout(source.repository, source.sha, directory) !== source.sha) throw new Error("Source checkout SHA mismatch");
+  };
+  if (options.build) {
+    await mkdir(options.directory, { recursive: true });
+    const build = options.build;
+    if ("pullRequest" in build) {
+      pullRequest = build.pullRequest;
+      sourceSha = await checkout(build.repository, `refs/pull/${build.pullRequest}/head`, build.directory);
+      image = `${options.image}:pr${build.pullRequest}-${sourceSha.slice(0, 12)}`;
+    } else {
+      await checkoutPinned(build, build.directory);
+      sourceSha = build.sha;
+    }
+    await run("git", ["submodule", "update", "--init", "--depth", "1"], build.directory);
+    for (const app of build.apps) await checkoutPinned(app, resolve(build.directory, "apps", app.id));
+    await writeFile(resolve(build.directory, ".source-sha"), `${sourceSha}\n`);
+    await writeFile(resolve(build.directory, ".dockerignore"), ".git\n**/.git\nnode_modules\n**/node_modules\n");
+    expectedVersion ??= await sourceVersion(build.directory);
+    await run("docker", ["build", "-f", build.dockerfile, "--build-arg", `SOURCE_SHA=${sourceSha}`, "-t", image, build.directory]);
+  }
+  if (!expectedVersion) throw new Error("expectedVersion is required unless the stack is built from source");
+  return { image, sourceSha, expectedVersion, pullRequest };
+}
+
 /** The component's runtime ports, exactly as the host scopes them in its plugin context. */
 export type StackPorts = Pick<JourneyPluginContext, "artifacts" | "observations">;
 
-export function nextcloudStackRuntime(options: StackOptions, { artifacts, observations }: StackPorts, execute: StackExecutor = executeStackCommand, ownershipFile = resolve(options.directory, "ownership.json"), claimsDirectory?: string): JourneyService {
+export function nextcloudStackRuntime(options: StackOptions, { artifacts, observations }: StackPorts, execute: StackExecutor = executeStackCommand): ManagedService {
   options = structuredClone(options);
   validateStackOptions(options);
   return {
     name: `nextcloud-stack:${options.project}`,
-    async start(input) {
-      const envFile = resolve(options.directory, "stack.env");
-      // A pull request's image tag and version are only known once its head commit has been fetched.
-      let image = options.image;
-      let sourceSha: string | null = options.sourceIdentity?.sourceSha ?? null;
-      let pullRequest: number | null = null;
-      let expectedVersion = options.expectedVersion;
+    async acquire(input) {
+      const { image, sourceSha, expectedVersion, pullRequest } = await resolveStackImage(options, execute, input.signal);
       return startComposeStack({
         label: "Nextcloud", project: options.project, composeFiles: options.composeFiles, directory: options.directory,
-        environment: { ...options.environment, NEXTCLOUD_IMAGE: options.image }, envFileVariable,
-        services: Object.keys(options.services), ownershipFile, claimsDirectory
+        environment: { ...options.environment, NEXTCLOUD_IMAGE: image }, envFileVariable,
+        services: Object.keys(options.services)
       }, {
-        /** Check out and build the server when the stack is built from source; nothing runs yet. */
-        async prepare({ run }) {
-          /** Fetch `ref` into the clone at `directory`, check out what it points at, and return that commit. */
-          const checkout = async (repository: string, ref: string, directory: string): Promise<string> => {
-            const head = await run("git", ["rev-parse", "--show-toplevel"], directory).catch(() => null);
-            const reused = !!head && resolve(head) === resolve(directory);
-            if (!reused) {
-              await mkdir(dirname(directory), { recursive: true });
-              await run("git", ["clone", "--no-checkout", "--filter=blob:none", repository, directory]);
-            }
-            // Only a checkout that already existed can hold local changes. A fresh --no-checkout clone has an empty index,
-            // so `git status` reports every tracked file as deleted.
-            if (reused && await run("git", ["status", "--porcelain", "--untracked-files=no"], directory)) throw new Error("Refusing to build modified source");
-            await run("git", ["fetch", "origin", ref], directory).catch((error: Error) => { throw new Error(`Cannot fetch ${ref} from ${repository}: ${error.message}`); });
-            const sha = await run("git", ["rev-parse", "FETCH_HEAD^{commit}"], directory);
-            await run("git", ["checkout", "--detach", sha], directory);
-            if (await run("git", ["rev-parse", "HEAD"], directory) !== sha) throw new Error("Source checkout SHA mismatch");
-            return sha;
-          };
-          const checkoutPinned = async (source: PinnedSource, directory: string) => {
-            if (await checkout(source.repository, source.sha, directory) !== source.sha) throw new Error("Source checkout SHA mismatch");
-          };
-          if (options.build) {
-            const build = options.build;
-            if ("pullRequest" in build) {
-              pullRequest = build.pullRequest;
-              sourceSha = await checkout(build.repository, `refs/pull/${build.pullRequest}/head`, build.directory);
-              image = `${options.image}:pr${build.pullRequest}-${sourceSha.slice(0, 12)}`;
-            } else {
-              await checkoutPinned(build, build.directory);
-              sourceSha = build.sha;
-            }
-            await run("git", ["submodule", "update", "--init", "--depth", "1"], build.directory);
-            for (const app of build.apps) await checkoutPinned(app, resolve(build.directory, "apps", app.id));
-            await writeFile(resolve(build.directory, ".source-sha"), `${sourceSha}\n`);
-            await writeFile(resolve(build.directory, ".dockerignore"), ".git\n**/.git\nnode_modules\n**/node_modules\n");
-            expectedVersion ??= await sourceVersion(build.directory);
-            await run("docker", ["build", "-f", build.dockerfile, "--build-arg", `SOURCE_SHA=${sourceSha}`, "-t", image, build.directory]);
-          }
-          if (!expectedVersion) throw new Error("expectedVersion is required unless the stack is built from source");
-          return { NEXTCLOUD_IMAGE: image };
-        },
         /** Install, configure and verify every Nextcloud service of the running stack, then record its identity. */
-        async bootstrap({ run, compose: docker, entrypointFinished, untilReady }) {
+        async bootstrap({ stack, run, compose: docker, entrypointFinished, untilReady }) {
           const occ = (service: string, ...args: string[]) => docker("exec", "-T", "-u", "www-data", service, "php", "occ", ...args);
           /**
            * The image's entrypoint keeps writing config.php (one `occ config:system:set` per trusted domain) after
@@ -194,9 +196,9 @@ export function nextcloudStackRuntime(options: StackOptions, { artifacts, observ
           const identity = { project: options.project, image, ...(pullRequest === null ? {} : { pullRequest }), verifiedAt: new Date().toISOString(), services };
           await artifacts.write({ name: `${options.project}.identity.json`, data: JSON.stringify(identity, null, 2), contentType: "application/json" });
           return {
-            outputs: { stack: { project: options.project, composeFiles: options.composeFiles, envFile, services: Object.keys(options.services) },
+            outputs: { stack,
               ...(options.sourceIdentity ? { identity: options.sourceIdentity } : {}) },
-            provenance: identity
+            access: Object.entries(options.services).map(([name, account]) => `${name} ${new URL(account.baseURL).origin}`), provenance: identity
           };
         }
       }, { observations }, { execute, signal: input.signal });

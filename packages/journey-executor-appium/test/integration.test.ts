@@ -105,12 +105,14 @@ test("declared materializations are refused, not tapped past", async () => {
   );
   assert.doesNotThrow(() => executor.describeOperation!({ ...transition, materializations: [{ ...touch, modality: { id: "observability:keyboard" } }] }));
   const session = new NativeSession();
+  // Declared through the selected modality, so the runner passes it on and the executor is the one that refuses it.
+  const declared = { ...touch, modality: inputModalityProfile.modalities[0]! };
   const result = await runJourney({
-    plan: { id: "plan", operations: [state, transition] },
-    inputModes: [{ id: "selected", selectInputModality: () => ({ inputModeId: "selected", inputModalityProfile, modality: inputModalityProfile.modalities[0]!, materialization: { ...touch, modality: inputModalityProfile.modalities[0]! } }) }],
+    plan: { id: "plan", operations: [state, { ...transition, materializations: [declared] }] },
+    inputModes: [{ id: "selected", selectInputModality: () => ({ inputModeId: "selected", inputModalityProfile, modality: inputModalityProfile.modalities[0]!, materialization: declared }) }],
     executor: appiumExecutor(options(session))
   });
   assert.equal(result.ok, false);
-  assert.match(result.errors[0]!.message, /Appium does not perform TransitionMaterialization urn:material:touch yet/);
+  assert.match(result.errors[0]!.message, /Appium does not perform TransitionMaterialization urn:material:touch \(urn:openuji:input-modality:keyboard-text-entry\) yet/);
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
 });

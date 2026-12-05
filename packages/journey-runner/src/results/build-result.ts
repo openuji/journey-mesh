@@ -21,6 +21,17 @@ function unconfirmedDisposalErrors(
     : [{ name: "UnconfirmedDisposalError", message: "Resource disposal is unknown" }];
 }
 
+/**
+ * The single execution verdict: no error, confirmed resource disposal, and at least one execution, each passed.
+ * `buildResult` derives `ok` with it, and the run-record reader re-derives it from what was persisted.
+ */
+export function runResultPassed(result: Pick<RunResult, "errors" | "resourceDisposition" | "executions">): boolean {
+  return result.errors.length === 0
+    && result.resourceDisposition.kind === "released"
+    && result.executions.length > 0
+    && result.executions.every(executionPassed);
+}
+
 /** Derive diagnostics and pass/fail once from immutable assessment and execution values. */
 export function buildResult(input: {
   runErrors: readonly JourneyRunError[];
@@ -52,10 +63,7 @@ export function buildResult(input: {
 
   return Object.freeze({
     resourceDisposition: input.resourceDisposition,
-    ok: errors.length === 0
-      && input.resourceDisposition.kind === "released"
-      && executions.length > 0
-      && executions.every(executionPassed),
+    ok: runResultPassed({ errors, resourceDisposition: input.resourceDisposition, executions }),
     runId,
     plan: planSnapshot(plan),
     assessments: Object.freeze([...assessments]),

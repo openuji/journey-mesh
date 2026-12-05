@@ -5,6 +5,7 @@
   "type": "module",
   "license": "MIT",
   "exports": {
+    "./external": "./src/external.ts",
     "./compose": "./src/compose.ts",
     "./observations": "./src/observations.ts"
   },

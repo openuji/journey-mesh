@@ -6,7 +6,9 @@
   "type": "module",
   "exports": {
     "./simulator/service": "./src/simulator/plugin.ts",
-    "./app-build/service": "./src/app-build/plugin.ts"
+    "./app-build/service": "./src/app-build/plugin.ts",
+    "./external": "./src/external.ts",
+    "./install": "./src/install.ts"
   },
   "bin": {
     "journey-service-ios": "./bin/journey-service-ios.mjs"

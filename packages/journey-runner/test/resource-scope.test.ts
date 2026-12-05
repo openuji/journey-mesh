@@ -15,7 +15,7 @@ test("disposals run once, in reverse registration order across acquire and defer
     scope.defer("close", () => { calls.push("close"); });
     return browser;
   });
-  assert.equal(settlement.value, "browser");
+  assert.equal(settlement.kind === "completed" && settlement.value, "browser");
   assert.deepEqual(calls, ["close", "dispose:browser", "teardown"]);
   assert.deepEqual(settlement.cleanupErrors, []);
   assert.deepEqual(settlement.disposition, { kind: "released" });
@@ -118,17 +118,31 @@ test("a disposal registered after close began is compensated at once and never r
   assert.deepEqual(messages(settlement), ["late was registered after its resource scope closed"]);
 });
 
-test("a failing body still closes the scope and is rethrown together with cleanup failures", async () => {
+test("a failing body still closes the scope and is returned with its cleanup failures and disposition", async () => {
   const calls: string[] = [];
-  await assert.rejects(withResourceScope({}, async (scope) => {
+  const released = await withResourceScope({}, async (scope) => {
     scope.defer("close", () => { calls.push("close"); });
     throw new Error("body failed");
-  }), (error: unknown) => error instanceof Error && error.message === "body failed");
-  await assert.rejects(withResourceScope({}, async (scope) => {
+  });
+  assert.equal(released.kind === "failed" && (released.error as Error).message, "body failed");
+  assert.deepEqual(released.disposition, { kind: "released" });
+  const failedClose = await withResourceScope({}, async (scope) => {
     scope.defer("close", () => { throw new Error("close failed"); });
     throw new Error("body failed");
-  }), (error: unknown) => error instanceof AggregateError && error.message === "body failed; cleanup failed: close failed");
+  });
+  assert.equal(failedClose.kind === "failed" && (failedClose.error as Error).message, "body failed");
+  assert.deepEqual(failedClose.cleanupErrors.map((error) => error.message), ["close failed"]);
+  assert.deepEqual(messages(failedClose), ["close failed"]);
   assert.deepEqual(calls, ["close"]);
+});
+
+test("a failing body whose disposal outlives its window keeps both the failure and the unknown disposition", async () => {
+  const settlement = await withResourceScope({ cleanupTimeoutMs: 20 }, async (scope) => {
+    scope.defer("hanging", () => new Promise<void>(() => {}));
+    throw new Error("body failed");
+  });
+  assert.equal(settlement.kind, "failed");
+  assert.deepEqual(messages(settlement), ["hanging exceeded its 20ms timeout"]);
 });
 
 test("an acquisition scope keeps what it acquired on success and accepts nothing more", async () => {
@@ -173,10 +187,11 @@ test("a cancelled acquisition scope still disposes a start that settles within i
 
 test("synchronous body throws still dispose in both resource and acquisition scopes", async () => {
   const disposed: string[] = [];
-  await assert.rejects(withResourceScope({}, ((scope) => {
+  const resource = await withResourceScope({}, ((scope) => {
     scope.defer("resource", () => { disposed.push("resource"); });
     throw new Error("sync resource throw");
-  }) as (scope: ResourceScope) => Promise<void>), /sync resource throw/);
+  }) as (scope: ResourceScope) => Promise<void>);
+  assert.equal(resource.kind === "failed" && (resource.error as Error).message, "sync resource throw");
 
   await assert.rejects(withAcquisitionScope({}, ((owner) => {
     owner.defer("acquisition", () => { disposed.push("acquisition"); });

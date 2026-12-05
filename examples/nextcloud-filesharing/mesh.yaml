@@ -132,7 +132,7 @@ services:
           password: *bob-password
       enabledApps: *enabled-apps
   android:
-    use: "@openuji/journey-service-android/emulator/service"
+    use: "${ANDROID_DEVICE_PROVIDER:-@openuji/journey-service-android/emulator/service}"
     options:
       api: 35
       avd: ${ANDROID_AVD_NAME:-journey-mesh-api35}
@@ -146,16 +146,32 @@ services:
       requiredPackages:
         - com.android.chrome
   appium:
-    use: "@openuji/journey-executor-appium/service"
-    dependsOn:
-      - android
+    use: "${ANDROID_APPIUM_PROVIDER:-@openuji/journey-executor-appium/service}"
+    inputs:
+      devices: { service: android, output: devices }
     options:
       port: ${APPIUM_PORT:-4723}
+  android-apk:
+    use: "@openuji/journey-service-android/pinned-apk"
+    options:
+      path: ${NEXTCLOUD_ANDROID_APK:-./.android/nextcloud-350000290.apk}
+      url: https://github.com/nextcloud/android/releases/download/stable-35.0.2/nextcloud-350000290.apk
+      sha256: eef8552fb198851d12e357bf590644b45d2923f36c76fe760027a10d9956db7a
+  android-install:
+    use: "@openuji/journey-service-android/install"
+    inputs:
+      application: { service: android-apk, output: apk }
+      devices: { service: android, output: devices }
+  ios-install:
+    use: "@openuji/journey-service-ios/install"
+    inputs:
+      application: { service: ios-app, output: app }
+      devices: { service: ios, output: devices }
   ios-source:
     use: "@openuji/journey-service-git/plugin"
     options:
       repository: https://github.com/nextcloud/ios.git
-      directory: ./.runtime/sources/nextcloud-ios
+      directory: ./.runtime/sources
       sha: ${NEXTCLOUD_IOS_SHA:-8104883d62b98f078b34479d9ebecdfa16b56cd7}
   ios-app:
     use: "@openuji/journey-service-ios/app-build/service"
@@ -173,14 +189,14 @@ services:
       files:
         GoogleService-Info.plist: ./deployment/fixtures/mock-GoogleService-Info.plist
   ios:
-    use: "@openuji/journey-service-ios/simulator/service"
+    use: "${IOS_DEVICE_PROVIDER:-@openuji/journey-service-ios/simulator/service}"
     options:
       simulator: ${IOS_SIMULATOR_NAME:-journey-mesh-ios}
       deviceType: ${IOS_DEVICE_TYPE:-iPhone 17}
       runtime: ${IOS_RUNTIME:-26.4}
       locale: en-US
   appium-ios:
-    use: "@openuji/journey-executor-appium/ios/service"
+    use: "${IOS_APPIUM_PROVIDER:-@openuji/journey-executor-appium/ios/service}"
     inputs:
       devices:
         service: ios
@@ -190,14 +206,6 @@ services:
 envFiles:
   - ./deployment/.env.example
   - path: ./deployment/.env
-    optional: true
-  - path: ./.runtime/android.env
-    optional: true
-  - path: ./.runtime/appium.env
-    optional: true
-  - path: ./.runtime/ios.env
-    optional: true
-  - path: ./.runtime/appium-ios.env
     optional: true
 model:
   use: "@openuji/journey-model-ujg/plugin"
@@ -260,11 +268,15 @@ tests:
   native-recipient-sharing:
     services:
       - android-stack
+      - android-install
     timeoutMs: ${UJG_EXAMPLE_TIMEOUT_MS:-900000}
     environment:
       use: "@openuji/journey-vendor-nextcloud/federated-sharing/android/plugin"
+      dependsOn: [android-stack]
+      inputs:
+        devices: { service: android, output: devices }
       options:
-        browserEmulator: ${ANDROID_UDID}
+        browserEmulator: default
         sharerTouchpoint: &android-alice
           baseURL: *android-alice-url
         recipientTouchpoint: &android-bob
@@ -310,6 +322,7 @@ tests:
   ios-recipient-sharing:
     services:
       - ios-stack
+      - ios-install
     # Fixed, because .env.example sets UJG_EXAMPLE_TIMEOUT_MS to 15 minutes. Both input modes share this limit.
     timeoutMs: 3600000
     environment:
@@ -496,20 +509,18 @@ executors:
             - urn:phase:setup
   android:
     use: "@openuji/journey-executor-appium/plugin"
+    inputs:
+      application: { service: android-apk, output: apk }
+      devices: { service: android, output: devices }
+      server: { service: appium, output: server }
     options:
-      endpoint: ${APPIUM_URL:-http://127.0.0.1:4723/}
       assertionTimeoutMs: 60000
       application:
         package: com.nextcloud.client
         activity: com.owncloud.android.ui.activity.FileDisplayActivity
-        apk: nextcloud-350000290.apk
-        url: https://github.com/nextcloud/android/releases/download/stable-35.0.2/nextcloud-350000290.apk
-        sha256: eef8552fb198851d12e357bf590644b45d2923f36c76fe760027a10d9956db7a
-      apkDirectory: ./.android
-      apk: ${NEXTCLOUD_ANDROID_APK:-}
       devices:
         urn:touchpoint:nextcloud-b:
-          udid: ${ANDROID_UDID}
+          device: default
     client:
       use: "@openuji/journey-vendor-nextcloud/android/plugin"
       options:

@@ -28,7 +28,7 @@ services:
     options:
       repository: https://github.com/zavalit/moodle.git
       sha: ${MOODLE_SOURCE_SHA:-b5b1675c7967fea1df5f1bd4961710c33a74ea43}
-      directory: ./.runtime/source/moodle
+      directory: ./.runtime/sources
   build:
     use: "@openuji/journey-vendor-moodle/build/service"
     inputs:

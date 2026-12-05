@@ -1,4 +1,4 @@
-import { runOwnedProcess } from "@openuji/journey-plugin/node";
+import { runOwnedProcess, type PartState } from "@openuji/journey-plugin/node";
 import { platform } from "node:os";
 
 /** The simulator pins a caller supplies directly in YAML `services.<key>.options`. */
@@ -125,6 +125,17 @@ function resolveDeviceType(deviceTypes: readonly SimctlDeviceType[], requested: 
   return found;
 }
 
+/** Reads the explicitly supplied simulator and checks its runtime and device type. */
+export function boundIosDevice(list: SimctlList, udid: string, pins: { runtime?: string; deviceType?: string }) {
+  const match = Object.entries(list.devices ?? {}).find(([, devices]) => devices.some((device) => device.udid === udid));
+  const device = match?.[1].find((item) => item.udid === udid);
+  if (!match || device?.state !== "Booted" || device.isAvailable === false || !device.deviceTypeIdentifier) throw new Error(`Simulator ${udid} is not booted and available`);
+  const runtime = resolveRuntime(list.runtimes ?? [], pins.runtime ?? match[0]);
+  const type = resolveDeviceType(list.devicetypes ?? [], pins.deviceType ?? device.deviceTypeIdentifier);
+  if (runtime.identifier !== match[0] || type.identifier !== device.deviceTypeIdentifier) throw new Error(`Simulator ${udid} does not match the requested target`);
+  return { udid, simulator: device.name, deviceType: type.identifier, runtime: runtime.identifier, platformVersion: runtime.version };
+}
+
 export type IosUpOptions = {
   root?: string;
   target: IosRuntimeTarget;
@@ -163,56 +174,13 @@ export async function iosUp({
   const resolvedRuntime = resolveRuntime(list.runtimes ?? [], target.runtime);
   const resolvedDeviceType = resolveDeviceType(list.devicetypes ?? [], target.deviceType);
 
-  const matchingNamed: Array<{ runtimeId: string; device: SimctlDevice }> = [];
-  for (const [runtimeId, devices] of Object.entries(list.devices ?? {})) {
-    for (const device of devices) {
-      if (device.isAvailable === false) continue;
-      if (device.name === target.simulator) matchingNamed.push({ runtimeId, device });
-    }
+  if (Object.values(list.devices ?? {}).flat().some((device) => device.name === target.simulator)) {
+    throw new Error(`Simulator ${target.simulator} already exists; choose an isolated name`);
   }
-
-  let udid: string;
-  let alreadyBooted = false;
-
-  if (matchingNamed.length > 0) {
-    const exact = matchingNamed.find(({ runtimeId, device }) =>
-      runtimeId === resolvedRuntime.identifier
-      && (!device.deviceTypeIdentifier || device.deviceTypeIdentifier === resolvedDeviceType.identifier)
-    );
-    if (!exact) {
-      const actual = matchingNamed[0]!;
-      const mismatches: string[] = [];
-      if (actual.runtimeId !== resolvedRuntime.identifier) mismatches.push(`runtime=${actual.runtimeId}`);
-      if (actual.device.deviceTypeIdentifier && actual.device.deviceTypeIdentifier !== resolvedDeviceType.identifier) {
-        mismatches.push(`deviceType=${actual.device.deviceTypeIdentifier}`);
-      }
-      throw new Error(`Simulator ${target.simulator} is incompatible (${mismatches.join(", ")}); remove it explicitly or choose another name`);
-    }
-    if (matchingNamed.length > 1) {
-      throw new Error(`Multiple simulators named ${target.simulator} exist; remove duplicates explicitly or choose another name`);
-    }
-    udid = exact.device.udid;
-    alreadyBooted = exact.device.state === "Booted";
-  } else {
-    log(`[ios:up] Create ${target.simulator} (${resolvedDeviceType.name}, ${resolvedRuntime.name})`);
-    udid = (await capture("xcrun", ["simctl", "create", target.simulator, resolvedDeviceType.identifier, resolvedRuntime.identifier])).stdout.trim();
-    if (!udid) throw new Error(`xcrun simctl create did not return a UDID for ${target.simulator}`);
-  }
-
-  if (alreadyBooted) {
-    log(`[ios:up] Reuse ${target.simulator} (${udid})`);
-    return Object.freeze({
-      udid,
-      simulator: target.simulator,
-      deviceType: resolvedDeviceType.identifier,
-      runtime: resolvedRuntime.identifier,
-      platformVersion: resolvedRuntime.version,
-      owned: false
-    });
-  }
-
-  // Shutdown is attempted from the boot request on: a boot that hangs may still leave a booting device behind.
-  let bootedByUs = false;
+  const udid = (await capture("xcrun", ["simctl", "create", target.simulator, resolvedDeviceType.identifier, resolvedRuntime.identifier])).stdout.trim();
+  if (!udid) throw new Error("simctl create did not return a UDID");
+  const acquisition = { udid, simulator: target.simulator, deviceType: resolvedDeviceType.identifier,
+    runtime: resolvedRuntime.identifier, platformVersion: resolvedRuntime.version, owned: true };
   const phase = async <T>(label: string, run: () => Promise<T>): Promise<T> => {
     const started = Date.now();
     log(`[ios:up] ${label}`);
@@ -225,7 +193,6 @@ export async function iosUp({
     }
   };
   try {
-    bootedByUs = true;
     await phase("requesting boot (simctl boot)", () => capture("xcrun", ["simctl", "boot", udid], { timeout: 300_000 }));
     await phase("waiting until the simulator is ready (simctl bootstatus)", () => capture("xcrun", ["simctl", "bootstatus", udid, "-b"], {
       // A new simulator migrates its data on first boot, which has taken over 10 minutes on a hosted Intel runner.
@@ -242,33 +209,29 @@ export async function iosUp({
       });
     }
     log(`[ios:up] Ready: ${target.simulator} (${udid})`);
-    return Object.freeze({
-      udid,
-      simulator: target.simulator,
-      deviceType: resolvedDeviceType.identifier,
-      runtime: resolvedRuntime.identifier,
-      platformVersion: resolvedRuntime.version,
-      owned: true
-    });
+    return acquisition;
   } catch (error) {
-    if (bootedByUs) {
-      try {
-        await releaseIosDevice({
-          udid,
-          simulator: target.simulator,
-          deviceType: resolvedDeviceType.identifier,
-          runtime: resolvedRuntime.identifier,
-          platformVersion: resolvedRuntime.version,
-          owned: true
-        }, { capture: suppliedCapture });
-      } catch (cleanup) {
-        throw new AggregateError([error, cleanup], "iOS simulator startup and cleanup failed");
-      }
-    }
+    try { await releaseIosDevice(acquisition, { capture: suppliedCapture }); }
+    catch (cleanup) { throw new AggregateError([error, cleanup], `iOS simulator startup and cleanup failed: ${error}; ${cleanup}`); }
     throw error;
   }
 }
 
+/** The simulator's state as simctl lists it (e.g. `Booted`, `Shutdown`), or undefined when it no longer exists. */
+async function simulatorState(udid: string, capture: IosCapture): Promise<string | undefined> {
+  const list = JSON.parse((await capture("xcrun", ["simctl", "list", "devices", "--json"])).stdout) as Pick<SimctlList, "devices">;
+  return Object.values(list.devices ?? {}).flat().find((device) => device.udid === udid)?.state;
+}
+
+/** The acquired simulator's state: running when booted, absent when shut down or gone, unknown in any other state. A simctl that does not answer throws. */
+export async function iosSimulatorState(device: IosAcquisition, options: { capture?: IosCapture } = {}): Promise<PartState> {
+  const state = await simulatorState(device.udid, options.capture ?? defaultCapture(process.env, process.cwd()));
+  if (state === "Booted") return "running";
+  if (state === undefined || state === "Shutdown") return "absent";
+  return { unknown: `iOS simulator ${device.simulator} (${device.udid}) is ${state}` };
+}
+
+/** Shuts down a simulator this acquisition booted and confirms it is shut down or gone; a borrowed one is left alone. */
 export async function releaseIosDevice(
   device: IosAcquisition,
   options: { capture?: IosCapture; log?: (message: string) => void } = {}
@@ -276,5 +239,14 @@ export async function releaseIosDevice(
   if (!device.owned) return;
   const capture = options.capture ?? defaultCapture(process.env, process.cwd());
   options.log?.(`[ios:release] Shutdown ${device.simulator} (${device.udid})`);
-  await capture("xcrun", ["simctl", "shutdown", device.udid], { optional: true, timeout: 60_000 });
+  // Shutting down a simulator that is already shut down fails; the state below decides.
+  const shutdown = await capture("xcrun", ["simctl", "shutdown", device.udid], { optional: true, timeout: 60_000 });
+  const state = await simulatorState(device.udid, capture);
+  if (state !== undefined && state !== "Shutdown") {
+    throw new Error(`iOS simulator ${device.simulator} (${device.udid}) did not shut down; it is ${state}${shutdown.failed ? `: ${shutdown.stderr}` : ""}`);
+  }
+  if (state !== undefined) {
+    await capture("xcrun", ["simctl", "delete", device.udid], { timeout: 60_000 });
+    if (await simulatorState(device.udid, capture) !== undefined) throw new Error(`iOS simulator ${device.udid} still exists after deletion`);
+  }
 }

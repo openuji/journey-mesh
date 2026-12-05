@@ -6,7 +6,7 @@ import { RunRecordReferenceError, testRecordHref, validateHref } from "./paths.j
 import { loadSuiteRun, type RunReader } from "./read.js";
 import { sanitizeSuiteRun } from "./sanitize.js";
 import { runRecordFormat, runRecordVersion, type EvidenceFile, type RunRecord, type SuiteRun } from "./types.js";
-import { testPassed } from "./verdict.js";
+import { checkRunVerdict, checkTestVerdict } from "./verdict.js";
 
 export * from "./index.js";
 
@@ -147,9 +147,8 @@ async function writeJson(directory: string, href: string, value: unknown): Promi
 /** Write the records into `target` next to copies of the registered evidence in `source`. `run.json` is written last. */
 export async function writeRunFiles(target: string, run: SuiteRun, source: string): Promise<void> {
   const publishable = sanitizeSuiteRun(run);
-  for (const test of publishable.tests) {
-    if (test.ok !== testPassed(test)) throw new Error(`Test record ${test.id} stored ok (${String(test.ok)}) contradicts testPassed()`);
-  }
+  for (const test of publishable.tests) checkTestVerdict(test);
+  checkRunVerdict(publishable, "Run");
   await copyEvidence([...publishable.files, ...publishable.tests.flatMap((test) => test.files)], source, target);
   for (const test of publishable.tests) await writeJson(target, testRecordHref(test.id), test);
   const { tests, ...summary } = publishable;
@@ -181,25 +180,37 @@ export async function publishRun(
   produce: (workDir: string, workspace: RunWorkspace) => Promise<SuiteRun>,
   options: PublishRunOptions = {}
 ): Promise<SuiteRun> {
-  const sealTimeoutMs = timeoutMs(options.sealTimeoutMs, 30_000, "sealTimeoutMs");
   const target = resolve(outputDir);
   await assertPublishableDirectory(target);
-  await mkdir(dirname(target), { recursive: true });
-  const workDir = await mkdtemp(join(dirname(target), ".journey-work-"));
-  const workspace = createRunWorkspace(workDir, sealTimeoutMs);
-  let sealed = false;
-  try {
+  return withEvidenceWorkspace(dirname(target), async (workDir, workspace) => {
     const run = await produce(workDir, workspace);
     await workspace.seal();
-    sealed = true;
     await publishAtomically(target, [workDir], (staging) => writeRunFiles(staging, run, workDir), false);
     return run;
-  } finally {
-    try { await workspace.seal(); sealed = true; }
+  }, options);
+}
+
+/** Scope private evidence I/O independently of publication. A failed drain retains the workspace. */
+export async function withEvidenceWorkspace<T>(
+  parent: string, work: (directory: string, workspace: RunWorkspace) => Promise<T>, options: PublishRunOptions = {}
+): Promise<T> {
+  const sealTimeoutMs = timeoutMs(options.sealTimeoutMs, 30_000, "sealTimeoutMs");
+  await mkdir(parent, { recursive: true });
+  const directory = await mkdtemp(join(parent, ".journey-work-"));
+  const workspace = createRunWorkspace(directory, sealTimeoutMs);
+  let completed = false;
+  try {
+    const result = await work(directory, workspace);
+    completed = true;
+    return result;
+  }
+  finally {
+    try { await workspace.seal(); await removeBestEffort(directory, options.onCleanupError); }
     catch (error) {
-      await reportCleanupError(new Error(`Temporary run workspace retained at ${workDir}: ${error instanceof Error ? error.message : String(error)}`, { cause: error }), options.onCleanupError);
+      const failure = new Error(`Temporary run workspace retained at ${directory}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      await reportCleanupError(failure, options.onCleanupError);
+      if (completed) throw failure;
     }
-    if (sealed) await removeBestEffort(workDir, options.onCleanupError);
   }
 }
 

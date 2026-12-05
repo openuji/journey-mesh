@@ -50,7 +50,7 @@ test("APK build options reject unsafe paths, tasks and arguments", () => {
 test("the build lays out source and sibling, reports APK identity, and reuses an unchanged pair", async (t) => {
   const f = await fixture(t);
   const inputs = { source: { directory: f.source, identity: identity("a") }, sibling: { directory: f.sibling, identity: identity("b", "https://github.com/example/library.git") } };
-  const lease = await apkBuildService(f.settings, f.dependencies, inputs).start({});
+  const lease = await apkBuildService(f.settings, f.dependencies, inputs).resolve({});
   const first = lease.outputs as Record<string, any>;
   assert.equal(f.runs.length, 1);
   assert.ok(f.runs[0]!.args.includes("--no-configuration-cache"));
@@ -68,35 +68,35 @@ test("the build lays out source and sibling, reports APK identity, and reuses an
   assert.match(provenance, /"sibling"/);
   assert.match(provenance, /"toolchains":\["17\.0\.13"\]/);
 
-  const again = (await apkBuildService(f.settings, f.dependencies, inputs).start({})).outputs as Record<string, any>;
+  const again = (await apkBuildService(f.settings, f.dependencies, inputs).resolve({})).outputs as Record<string, any>;
   assert.equal(f.runs.length, 1, "an unchanged source pair reuses the built APK");
   assert.deepEqual(again.apk, first.apk);
 
-  await apkBuildService(f.settings, f.dependencies, { ...inputs, sibling: { ...inputs.sibling, identity: identity("c") } }).start({});
+  await apkBuildService(f.settings, f.dependencies, { ...inputs, sibling: { ...inputs.sibling, identity: identity("c") } }).resolve({});
   assert.equal(f.runs.length, 2, "a new sibling head rebuilds");
 });
 
 test("cached builds retain current PR selection and invalidate when resolved tools change", async (t) => {
   const f = await fixture(t);
   const inputs = { source: { directory: f.source, identity: identity("a") }, sibling: { directory: f.sibling, identity: identity("b") } };
-  const first = await apkBuildService(f.settings, f.dependencies, inputs).start({});
+  const first = await apkBuildService(f.settings, f.dependencies, inputs).resolve({});
   const changed = { ...inputs, source: { ...inputs.source, identity: { ...inputs.source.identity, pullRequest: 8 } } };
-  const next = await apkBuildService(f.settings, f.dependencies, changed).start({});
+  const next = await apkBuildService(f.settings, f.dependencies, changed).resolve({});
   assert.equal((next.outputs.identity as any).pullRequest, 8);
   assert.equal((next.provenance as any).build.source.pullRequest, 7);
   assert.equal((next.provenance as any).cache.reused, true);
   assert.deepEqual(next.outputs.apk, first.outputs.apk);
   assert.equal(f.runs.length, 1);
-  await apkBuildService(f.settings, { ...f.dependencies, toolchain: async () => ({ ...await f.dependencies.toolchain(), fingerprint: "changed" }) }, changed).start({});
+  await apkBuildService(f.settings, { ...f.dependencies, toolchain: async () => ({ ...await f.dependencies.toolchain(), fingerprint: "changed" }) }, changed).resolve({});
   assert.equal(f.runs.length, 2);
   assert.equal(await readFile((first.outputs.apk as any).path, "utf8").then(() => true), true, "rebuilding preserves an APK held by an earlier lease");
 });
 
 test("a sibling checkout requires siblingDirectory and vice versa", async (t) => {
   const f = await fixture(t);
-  await assert.rejects(apkBuildService(f.settings, f.dependencies, { source: { directory: f.source, identity: identity("a") } }).start({}), /configured together/);
+  await assert.rejects(apkBuildService(f.settings, f.dependencies, { source: { directory: f.source, identity: identity("a") } }).resolve({}), /configured together/);
   const { siblingDirectory: _, ...withoutSibling } = f.settings;
-  await assert.rejects(apkBuildService(withoutSibling, f.dependencies, { source: { directory: f.source, identity: identity("a") }, sibling: { directory: f.sibling, identity: identity("b") } }).start({}), /configured together/);
+  await assert.rejects(apkBuildService(withoutSibling, f.dependencies, { source: { directory: f.source, identity: identity("a") }, sibling: { directory: f.sibling, identity: identity("b") } }).resolve({}), /configured together/);
 });
 
 test("the plugin declares the sibling as an optional input", () => {
@@ -108,17 +108,17 @@ test("the plugin declares the sibling as an optional input", () => {
 test("a corrupt APK rebuilds in a new generation and concurrent builds preserve both outputs", async (t) => {
   const f = await fixture(t);
   const inputs = { source: { directory: f.source, identity: identity("a") }, sibling: { directory: f.sibling, identity: identity("b") } };
-  const first = await apkBuildService(f.settings, f.dependencies, inputs).start({});
+  const first = await apkBuildService(f.settings, f.dependencies, inputs).resolve({});
   const oldPath = (first.outputs.apk as any).path;
   await writeFile(oldPath, "corrupted artifact");
-  const second = await apkBuildService(f.settings, f.dependencies, inputs).start({});
+  const second = await apkBuildService(f.settings, f.dependencies, inputs).resolve({});
   assert.notEqual((second.outputs.apk as any).path, oldPath);
   assert.equal(await readFile(oldPath, "utf8"), "corrupted artifact", "the earlier path was never removed or replaced");
   assert.equal(f.runs.length, 2);
   const changed = { ...inputs, source: { ...inputs.source, identity: identity("c") } };
-  const [left, right] = await Promise.all([apkBuildService(f.settings, f.dependencies, changed).start({}), apkBuildService(f.settings, f.dependencies, changed).start({})]);
+  const [left, right] = await Promise.all([apkBuildService(f.settings, f.dependencies, changed).resolve({}), apkBuildService(f.settings, f.dependencies, changed).resolve({})]);
   for (const lease of [left, right]) assert.ok((await readFile((lease.outputs.apk as any).path)).length);
   assert.notEqual((left.outputs.apk as any).path, (right.outputs.apk as any).path);
-  const cached = await apkBuildService(f.settings, f.dependencies, changed).start({});
+  const cached = await apkBuildService(f.settings, f.dependencies, changed).resolve({});
   assert.equal((cached.provenance as any).cache.reused, true);
 });

@@ -13,7 +13,7 @@ export type Environment = Readonly<Record<string, string | undefined>>;
 export type LoadedSuiteConfig = Readonly<{ config: SuiteConfig; path: string; env: Environment }>;
 
 /** Parse the YAML and its env files once. Component options stay uninterpolated until a component is selected. */
-export async function loadSuiteConfig(path: string, environment: Record<string, string | undefined> = process.env, readEnvFiles = true): Promise<LoadedSuiteConfig> {
+export async function loadSuiteConfig(path: string, environment: Record<string, string | undefined> = process.env): Promise<LoadedSuiteConfig> {
   const absolutePath = resolve(path);
   try {
     const document = parseDocument(await readFile(absolutePath, "utf8"), { uniqueKeys: true });
@@ -23,7 +23,7 @@ export async function loadSuiteConfig(path: string, environment: Record<string, 
     const tests = document.get("tests", true);
     const testOrder = isMap(tests) ? tests.items.map((pair) => requiredString(isScalar(pair.key) ? pair.key.value : undefined, "test ID")) : [];
     const config = immutableSnapshot(parseSuiteConfig(raw, testOrder));
-    const env = readEnvFiles ? await readEnvironment(config.envFiles, dirname(absolutePath), environment) : immutableSnapshot({ ...environment });
+    const env = await readEnvironment(config.envFiles, dirname(absolutePath), environment);
     return Object.freeze({ config, path: absolutePath, env });
   } catch (error) {
     if (error instanceof JourneyConfigError) throw error;

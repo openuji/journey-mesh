@@ -21,6 +21,8 @@ export { withAcquisitionScope, withResourceScope } from "./resource-scope.js";
 export type { LateCompensationFailure, ResourceOwner, ResourceScope, ResourceScopeOptions, ResourceScopeSettlement } from "./resource-scope.js";
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
+export { runResultPassed } from "./results/build-result.js";
+export { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
 
 export type {
   AccessibleFeature,

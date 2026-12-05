@@ -24,7 +24,7 @@ test("optional contract parse() rejects invalid service outputs while still rele
   const badService = join(directory, "bad-service.mjs");
   await writeFile(badService, `
 import { appendFile } from "node:fs/promises";
-import { sourceIdentityContract, startedService } from ${JSON.stringify(pluginEntry)};
+import { sourceIdentityContract } from ${JSON.stringify(pluginEntry)};
 export const journeyMeshPlugin = {
   kind: "service",
   outputs: { identity: sourceIdentityContract },
@@ -32,13 +32,13 @@ export const journeyMeshPlugin = {
   create(options, context) {
     return {
       name: "bad-service",
-      async start() {
+      async acquire() {
         await appendFile(context.resolvePath("events"), "bad-up\\n");
         const release = () => appendFile(context.resolvePath("events"), "bad-down\\n");
         if (options.malformedOutputs) {
           return { outputs: null, release };
         }
-        return startedService({ identity: { repository: "not-https", sourceSha: "short" } }, undefined, release);
+        return { outputs: { identity: { repository: "not-https", sourceSha: "short" } }, release };
       }
     };
   }
@@ -64,7 +64,7 @@ export const journeyMeshPlugin = {
   await writeConfig({ malformedOutputs: true });
   const malformedRun = await runSuite(configPath);
   assert.equal(malformedRun.ok, false);
-  assert.match(malformedRun.errors[0]!.message, /did not return an acquisition handle/);
+  assert.match(malformedRun.errors[0]!.message, /did not return service outputs/);
   assert.deepEqual((await readFile(join(directory, "events"), "utf8")).trim().split("\n"), ["bad-up", "bad-down"]);
 });
 
@@ -73,16 +73,16 @@ test("consumer-side optional contract parse() validates inputs even when produce
   const producer = join(directory, "loose-producer.mjs");
   const consumer = join(directory, "strict-consumer.mjs");
   await writeFile(producer, `
-import { contract, startedService } from ${JSON.stringify(pluginEntry)};
+import { contract, serviceBinding } from ${JSON.stringify(pluginEntry)};
 const loose = contract("shared/token/v1");
 export const journeyMeshPlugin = {
   kind: "service",
   outputs: { data: loose },
   parse: (o) => o,
-  create: () => ({ name: "loose", start: async () => startedService({ data: { version: 0 } }) })
+  create: () => ({ name: "loose", resolve: async () => serviceBinding({ data: { version: 0 } }) })
 };`);
   await writeFile(consumer, `
-import { contract, startedService } from ${JSON.stringify(pluginEntry)};
+import { contract, serviceBinding } from ${JSON.stringify(pluginEntry)};
 const strict = contract("shared/token/v1", (v) => {
   if (!v || typeof v.version !== "number" || v.version < 1) throw new Error("version must be >= 1");
   return v;
@@ -91,7 +91,7 @@ export const journeyMeshPlugin = {
   kind: "service",
   inputs: { data: strict },
   parse: (o) => o,
-  create: () => ({ name: "strict", start: async () => startedService({}) })
+  create: () => ({ name: "strict", resolve: async () => serviceBinding({}) })
 };`);
   const configPath = join(directory, "mesh.yaml");
   await writeFile(configPath, stringify({

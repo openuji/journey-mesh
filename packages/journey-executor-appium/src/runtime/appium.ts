@@ -4,14 +4,13 @@ import { appiumServerUp, type AppiumRuntime, type AppiumState, type AppiumUpOpti
 
 export { appiumDown, type AppiumDownOptions, type AppiumState, type AppiumUpOptions, type Background, type BackgroundHandle } from "./server-lifecycle.js";
 
-const androidRuntime: AppiumRuntime = Object.freeze({
+/** The Android (UiAutomator2) Appium server. */
+export const androidAppiumRuntime: AppiumRuntime = Object.freeze({
   label: "Appium",
   logTag: "appium",
   name: "appium",
   defaultPort: 4723,
   noDevicesMessage: "Appium needs at least one Android device",
-  // The example's package scripts expose the shutdown command.
-  notReadyHint: "run pnpm appium:down before retrying",
   driver: "uiautomator2",
   async environment(environment) {
     const sdk = await findSdk(environment);
@@ -26,7 +25,7 @@ const androidRuntime: AppiumRuntime = Object.freeze({
   }
 });
 
-/** No example-specific knowledge: the Android devices must already be online. */
-export async function appiumUp(options: AppiumUpOptions = {}): Promise<AppiumState & { owned: boolean }> {
-  return appiumServerUp(androidRuntime, options);
+/** Starts a local Appium server for Android. No example-specific knowledge: the Android devices must already be online. */
+export async function appiumUp(options: AppiumUpOptions = {}): Promise<AppiumState> {
+  return appiumServerUp(androidAppiumRuntime, options);
 }

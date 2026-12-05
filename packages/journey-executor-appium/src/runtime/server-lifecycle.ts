@@ -1,7 +1,7 @@
-import { runOwnedProcess, spawnOwnedProcess } from "@openuji/journey-plugin/node";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { runOwnedProcess, spawnOwnedProcess, type PartState } from "@openuji/journey-plugin/node";
+import { mkdir } from "node:fs/promises";
 import { createServer } from "node:net";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { defaultAppiumHome, ensureAutomationDriver, resolveAppiumEntry, type AutomationDriver } from "./appium-server.js";
 import { defaultCapture, type Capture, type Foreground } from "./process.js";
@@ -16,7 +16,6 @@ export type Background = (
 
 export type AppiumUpOptions = {
   root?: string;
-  statePath?: string;
   abortSignal?: AbortSignal;
   environment?: NodeJS.ProcessEnv;
   port?: number;
@@ -29,14 +28,13 @@ export type AppiumUpOptions = {
   signal?: (pid: number, name: NodeJS.Signals) => void;
   pause?: (ms: number) => Promise<void>;
   log?: (message: string) => void;
-  /** Device UDIDs that must be up; the service passes its devices input or its recorded device. */
+  /** Device UDIDs that must be up; the service passes its devices input. */
   devices?: readonly string[];
 };
 
 export type AppiumDownOptions = {
   root?: string;
-  statePath?: string;
-  state?: AppiumState;
+  state: AppiumState;
   capture?: Capture;
   alive?: (pid: number) => boolean;
   signal?: (pid: number, name: NodeJS.Signals) => void;
@@ -50,12 +48,10 @@ export type AppiumRuntime = Readonly<{
   label: string;
   /** Tags its log lines, e.g. `appium:ios` in `[appium:ios:up]`. */
   logTag: string;
-  /** Names its state file under `.runtime/`, its log directory under `.tmp/` and its log files. */
+  /** Names its service, its log directory under `.tmp/` and its log files. */
   name: string;
   defaultPort: number;
   noDevicesMessage: string;
-  /** How to recover from a recorded server that runs but does not answer. */
-  notReadyHint: string;
   driver: AutomationDriver;
   /** The server's environment; Android adds its SDK. */
   environment(environment: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv>;
@@ -71,12 +67,13 @@ export async function portAvailable(port: number): Promise<boolean> {
   });
 }
 
-export async function appiumReady(url: string): Promise<boolean> {
+export async function appiumReady(url: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    const response = await fetch(new URL("status", url), { signal: AbortSignal.timeout(5_000) });
+    const timeout = AbortSignal.timeout(5_000);
+    const response = await fetch(new URL("status", url.endsWith("/") ? url : url + "/"), { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     if (!response.ok) return false;
     const body = await response.json() as { value?: { ready?: boolean } };
-    return body?.value?.ready !== false;
+    return body?.value?.ready === true;
   } catch { return false; }
 }
 
@@ -108,29 +105,35 @@ function cancellable(capture: Capture, abortSignal?: AbortSignal): Capture {
   };
 }
 
-/** Starts or reuses the platform's local Appium server; the devices must already be up. */
-export async function appiumServerUp(runtime: AppiumRuntime, options: AppiumUpOptions = {}): Promise<AppiumState & { owned: boolean }> {
-  const { root = process.cwd(), port = runtime.defaultPort, devices, log = console.log } = options;
+/** Starts the platform's local Appium server; the devices must already be up. An occupied port fails allocation. */
+export async function appiumServerUp(runtime: AppiumRuntime, options: AppiumUpOptions = {}): Promise<AppiumState> {
+  const { root = process.cwd(), port = runtime.defaultPort, log = console.log } = options;
   options.abortSignal?.throwIfAborted();
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Appium port must be an integer from 1 through 65535");
-  const statePath = options.statePath ?? resolve(root, ".runtime", `${runtime.name}.json`);
-  if (!devices?.length) throw new Error(runtime.noDevicesMessage);
   const { env, appiumHome, capture, foreground } = await serverHost(runtime, root, options);
-  await runtime.checkDevices(devices, capture, env);
-  const reused = await reuseRecorded(runtime, statePath, port, options);
-  if (reused) return reused;
-  await rm(statePath, { force: true });
+  await requireDevices(runtime, options.devices, capture, env);
   if (!await (options.isPortAvailable ?? portAvailable)(port)) throw new Error(`Port ${port} is already in use; stop that service or pass --port <port>`);
   await ensureAutomationDriver(runtime.driver, { appiumHome, capture, foreground });
   const state = await startServer(runtime, { root, port, env, appiumHome }, options.background);
   try {
-    await awaitReady(runtime, state, statePath, options);
-    return { ...state, owned: true };
+    await awaitReady(runtime, state, options);
+    return state;
   } catch (error) {
-    try { await appiumDown({ root, statePath, state, alive: options.alive, signal: options.signal, pause: options.pause, capture: options.capture, log }); }
+    try { await appiumDown({ root, state, alive: options.alive, signal: options.signal, pause: options.pause, capture: options.capture, log }); }
     catch (cleanup) { throw new AggregateError([error, cleanup], `${runtime.label} startup and cleanup failed`); }
     throw error;
   }
+}
+
+/** Refuses devices that are not up, as a start does before anything else. */
+export async function appiumDevicesUp(runtime: AppiumRuntime, options: AppiumUpOptions = {}): Promise<void> {
+  const { env, capture } = await serverHost(runtime, options.root ?? process.cwd(), options);
+  await requireDevices(runtime, options.devices, capture, env);
+}
+
+async function requireDevices(runtime: AppiumRuntime, devices: readonly string[] | undefined, capture: Capture, env: NodeJS.ProcessEnv): Promise<void> {
+  if (!devices?.length) throw new Error(runtime.noDevicesMessage);
+  await runtime.checkDevices(devices, capture, env);
 }
 
 /** The environment the server runs in, and the ports its setup runs processes through. */
@@ -141,18 +144,6 @@ async function serverHost(runtime: AppiumRuntime, root: string, options: AppiumU
   const capture = cancellable(options.capture ?? ownedCapture(env, root, abortSignal), abortSignal);
   const foreground: Foreground = options.foreground ?? (async (command, args) => { await runOwnedProcess(command, args, { env, cwd: root, signal: abortSignal, onOutput: log }); });
   return { env, appiumHome, capture, foreground };
-}
-
-/** The recorded server when it is alive, answers and listens on `port`; none when nothing recorded is alive. */
-async function reuseRecorded(runtime: AppiumRuntime, statePath: string, port: number, options: AppiumUpOptions): Promise<(AppiumState & { owned: false }) | undefined> {
-  const { ready = appiumReady, alive = pidAlive, log = console.log } = options;
-  let existing: AppiumState | undefined;
-  try { existing = JSON.parse(await readFile(statePath, "utf8")); } catch {}
-  if (!existing?.pid || !alive(existing.pid)) return undefined;
-  if (!await ready(existing.url)) throw new Error(`Recorded ${runtime.label} process ${existing.pid} is running but not ready; ${runtime.notReadyHint}`);
-  log(`[${runtime.logTag}:up] Reuse ${existing.url} (pid ${existing.pid})`);
-  if (existing.port !== port) throw new Error(`Recorded ${runtime.label} port differs from configuration`);
-  return { ...existing, owned: false };
 }
 
 type ServerLaunch = Readonly<{ root: string; port: number; env: NodeJS.ProcessEnv; appiumHome: string }>;
@@ -169,11 +160,9 @@ async function startServer(runtime: AppiumRuntime, { root, port, env, appiumHome
   return { pid: processState.pid, port, url, logPath, appiumHome };
 }
 
-/** Records the started server, then waits up to a minute for it to answer. */
-async function awaitReady(runtime: AppiumRuntime, state: AppiumState, statePath: string, options: AppiumUpOptions): Promise<void> {
+/** Waits up to a minute for the started server to answer. */
+async function awaitReady(runtime: AppiumRuntime, state: AppiumState, options: AppiumUpOptions): Promise<void> {
   const { ready = appiumReady, alive = pidAlive, pause = delay, log = console.log, abortSignal } = options;
-  await mkdir(dirname(statePath), { recursive: true });
-  await writeFile(statePath, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
   for (let attempt = 0; attempt < 60; attempt++) {
     abortSignal?.throwIfAborted();
     if (!alive(state.pid)) throw new Error(`${runtime.label} exited before becoming ready; see ${state.logPath}`);
@@ -186,35 +175,29 @@ async function awaitReady(runtime: AppiumRuntime, state: AppiumState, statePath:
   throw new Error(`${runtime.label} startup timed out; see ${state.logPath}`);
 }
 
-/** Stops the recorded Appium server if it is still this runtime's process; a failed stop keeps the record. */
-export async function appiumDown(options: AppiumDownOptions = {}): Promise<void> {
-  const { root = process.cwd(), alive = pidAlive, log = console.log } = options;
-  const statePath = options.statePath ?? resolve(root, ".runtime/appium.json");
-  const state = options.state ?? await recordedState(statePath);
-  if (!state?.pid || !alive(state.pid)) {
-    log("[appium:down] Appium is not running");
-    await rm(statePath, { force: true });
-    return;
-  }
-  const capture = options.capture ?? defaultCapture(process.env, root);
-  const command = await capture("ps", ["-p", String(state.pid), "-o", "command="], { optional: true });
-  if (!command.stdout.includes("appium") || !command.stdout.includes(String(state.port))) {
-    log(`[appium:down] Recorded pid ${state.pid} no longer belongs to this Appium runtime`);
-    await rm(statePath, { force: true });
-    return;
-  }
-  log(`[appium:down] Stop ${state.url} (pid ${state.pid})`);
-  await stopProcessGroup(state.pid, alive, options.signal ?? killGroup, options.pause ?? delay);
-  // A failed stop retains the record so explicit shutdown can retry.
-  await rm(statePath, { force: true });
+/**
+ * The server's state: absent when its process is gone or `ps` names another program, running when `ps` names Appium on
+ * its port, and unknown when `ps` cannot name a live process.
+ */
+export async function appiumState(state: AppiumState, options: Omit<AppiumDownOptions, "state"> = {}): Promise<PartState> {
+  const { root = process.cwd(), alive = pidAlive } = options;
+  if (!alive(state.pid)) return "absent";
+  const command = await (options.capture ?? defaultCapture(process.env, root))("ps", ["-p", String(state.pid), "-o", "command="], { optional: true });
+  if (command.failed) return alive(state.pid) ? { unknown: `ps cannot name process ${state.pid}: ${command.stderr}` } : "absent";
+  return command.stdout.includes("appium") && command.stdout.includes(String(state.port)) ? "running" : "absent";
 }
 
-async function recordedState(statePath: string): Promise<AppiumState | undefined> {
-  try { return JSON.parse(await readFile(statePath, "utf8")) as AppiumState; }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return undefined;
+/** Stops the server if it still runs as this Appium; a process that is gone or now another program's is left alone. One `ps` cannot name fails. */
+export async function appiumDown(options: AppiumDownOptions): Promise<void> {
+  const { state, alive = pidAlive, log = console.log } = options;
+  const running = await appiumState(state, options);
+  if (running === "absent") {
+    log(`[appium:down] Appium ${state.url} (pid ${state.pid}) no longer runs`);
+    return;
   }
+  if (running !== "running") throw new Error(`Cannot tell whether Appium ${state.url} (pid ${state.pid}) still runs: ${running.unknown}`);
+  log(`[appium:down] Stop ${state.url} (pid ${state.pid})`);
+  await stopProcessGroup(state.pid, alive, options.signal ?? killGroup, options.pause ?? delay);
 }
 
 /** SIGTERM, then SIGKILL, each followed by up to five seconds for the process to exit. */

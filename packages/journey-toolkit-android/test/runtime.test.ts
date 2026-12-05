@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
-  releaseAndroidDevice, androidAvdHome, androidUp, parseAndroidTarget, selectSystemImage, validateAndroidTarget, type AndroidRuntimeTarget
+  releaseAndroidDevice, androidAvdHome, androidDeviceState, androidUp, parseAndroidTarget, selectSystemImage, validateAndroidTarget, type AndroidRuntimeTarget
 } from "../src/sdk.js";
 
 const target: AndroidRuntimeTarget = {
@@ -88,7 +88,7 @@ test("AVD directory follows the Android tools' environment precedence", () => {
   assert.equal(androidAvdHome({ ANDROID_USER_HOME: environment.ANDROID_USER_HOME }), "/user/avd");
 });
 
-test("android lifecycle creates, boots, reuses, and stops only its managed AVD", async (t) => {
+test("android lifecycle creates, boots, and stops only its managed AVD", async (t) => {
   const setup = await fixture(t);
   const options = {
     root: setup.example, target, environment: Object.freeze({ ANDROID_HOME: setup.sdk, XDG_CONFIG_HOME: join(setup.root, ".config") }), hostPlatform: "darwin", hostArch: "arm64", avdHome: setup.avdHome,
@@ -99,9 +99,7 @@ test("android lifecycle creates, boots, reuses, and stops only its managed AVD",
   assert.ok(setup.events.some((event) => event.kind === "foreground" && event.args.includes("create")));
   await assert.rejects(readFile(join(setup.example, ".runtime/android.env")), /ENOENT/, "low-level acquisition does not publish environment files");
   const starts = setup.events.filter((event) => event.kind === "background").length;
-  const borrowed = await androidUp(options);
-  await releaseAndroidDevice(borrowed, { capture: setup.capture });
-  assert.equal(setup.state.devices.length, 1, "borrowed emulators survive release");
+  await assert.rejects(androidUp(options), /already running/);
   assert.equal(setup.events.filter((event) => event.kind === "background").length, starts);
   await releaseAndroidDevice(first, { capture: setup.capture, log: () => {}, stop: async (pid) => {
     assert.equal(pid, 4242);
@@ -125,6 +123,57 @@ test("ADB discovery failure still stops the verified owned emulator and retains 
   assert.deepEqual(stopped, [4242], "borrowed emulators are never stopped");
 });
 
+test("a release fails when it cannot confirm the owned emulator stopped or its reverse ports were removed", async () => {
+  const device = { serial: "emulator-5556", avd: target.avd, image: target.image, sdk: "/sdk", pid: 4242, reversePorts: [18446] };
+  const online = async (_command: string, args: readonly string[]) => {
+    if (args[0] === "devices") return { stdout: "List of devices attached\nemulator-5556\tdevice", stderr: "" };
+    if (args.includes("name")) return { stdout: `${target.avd}\nOK\n`, stderr: "" };
+    return undefined;
+  };
+  const psFails = async (command: string, args: readonly string[]) => await online(command, args)
+    ?? (command === "ps" ? { stdout: "", stderr: "ps: operation not permitted", failed: true } : { stdout: "", stderr: "" });
+  assert.equal(await androidDeviceState(device, { capture: psFails }), "running");
+  const stopped: number[] = [];
+  const stop = async (pid: number) => { stopped.push(pid); };
+  await assert.rejects(releaseAndroidDevice(device, { capture: psFails, stop, alive: () => true }), /pid 4242\) still runs, but ps cannot confirm it: ps: operation not permitted/);
+  await releaseAndroidDevice(device, { capture: psFails, stop, alive: () => false });
+  assert.deepEqual(stopped, [], "a process ps cannot name is never signalled");
+  const removalFails = async (command: string, args: readonly string[]) => {
+    if (args.includes("--list")) return { stdout: "emulator-5556 tcp:18446 tcp:18446", stderr: "" };
+    if (args.includes("--remove")) throw new Error("adb: reverse removal failed");
+    return await online(command, args) ?? { stdout: `emulator -avd ${target.avd}`, stderr: "" };
+  };
+  await assert.rejects(releaseAndroidDevice(device, { capture: removalFails, stop }), /reverse removal failed/);
+  assert.deepEqual(stopped, [4242], "the emulator is still stopped");
+});
+
+test("a listed device ADB cannot name is unknown: the release then fails instead of skipping its reverse ports", async () => {
+  const device = { serial: "emulator-5556", avd: target.avd, image: target.image, sdk: "/sdk", reversePorts: [18446] };
+  const calls: string[][] = [];
+  const adb = (devices: string, name: (args: readonly string[]) => { stdout: string; stderr: string; failed?: boolean }) => async (_command: string, args: readonly string[]) => {
+    calls.push([...args]);
+    if (args[0] === "devices") return { stdout: `List of devices attached\n${devices}`, stderr: "" };
+    if (args.includes("name")) return name(args);
+    return { stdout: "", stderr: "" };
+  };
+  const nameFails = adb("emulator-5556\tdevice", () => ({ stdout: "", stderr: "adb: connection reset", failed: true }));
+  assert.deepEqual(await androidDeviceState(device, { capture: nameFails }), { unknown: "ADB cannot name the AVD emulator-5556 runs: adb: connection reset" });
+  await assert.rejects(releaseAndroidDevice(device, { capture: nameFails }),
+    /Cannot tell whether emulator-5556 still runs journey-mesh-api35, so its reverse ports cannot be removed: ADB cannot name the AVD emulator-5556 runs/);
+  assert.ok(!calls.some((args) => args.includes("reverse")), "nothing is removed from a device whose state is unknown");
+
+  for (const state of ["offline", "unauthorized", "authorizing"]) {
+    assert.deepEqual(await androidDeviceState(device, { capture: adb(`emulator-5556\t${state}`, () => ({ stdout: "", stderr: "" })) }), { unknown: `ADB lists emulator-5556 as ${state}` });
+  }
+  const gone = adb("emulator-5554\tdevice", () => ({ stdout: "other\nOK\n", stderr: "" }));
+  assert.equal(await androidDeviceState(device, { capture: gone }), "absent");
+  const renamed = adb("emulator-5556\tdevice", () => ({ stdout: "other\nOK\n", stderr: "" }));
+  assert.equal(await androidDeviceState(device, { capture: renamed }), "absent");
+  calls.length = 0;
+  await releaseAndroidDevice(device, { capture: gone });
+  assert.ok(!calls.some((args) => args.includes("reverse")), "a device that is gone keeps no reverse ports");
+});
+
 test("android lifecycle refuses an incompatible pre-existing AVD", async (t) => {
   const setup = await fixture(t, { existing: true, incompatible: true });
   await assert.rejects(androidUp({
@@ -134,41 +183,19 @@ test("android lifecycle refuses an incompatible pre-existing AVD", async (t) => 
   assert.ok(!setup.events.some((event) => event.kind === "background"));
 });
 
-test("reverse ports give the device localhost access to host services, on every boot or reuse", async (t) => {
+test("reverse ports give the device localhost access to host services, on a managed boot", async (t) => {
   const setup = await fixture(t);
   const reversed = { ...target, reversePorts: [18446] };
   assert.deepEqual(parseAndroidTarget({ ...target, reversePorts: ["18446"] }).reversePorts, [18446]);
   assert.throws(() => parseAndroidTarget({ ...target, reversePorts: [70000] }), /TCP ports/);
   const options = {
     root: setup.example, target: reversed, environment: { ANDROID_HOME: setup.sdk }, hostPlatform: "darwin", hostArch: "arm64", avdHome: setup.avdHome,
-    capture: setup.capture, foreground: setup.foreground, background: setup.background, choosePort: async () => 5568, pause: async () => {}, log: () => {},
-    environmentFile: false
+    capture: setup.capture, foreground: setup.foreground, background: setup.background, choosePort: async () => 5568, pause: async () => {}, log: () => {}
   };
   await androidUp(options);
-  await androidUp(options);
+  await assert.rejects(androidUp(options), /already running/);
   const reverses = setup.events.filter((event) => event.args.includes("reverse") && !event.args.includes("--list"));
-  assert.equal(reverses.length, 2);
+  assert.equal(reverses.length, 1);
   assert.deepEqual(reverses[0]!.args, ["-s", "emulator-5568", "reverse", "tcp:18446", "tcp:18446"]);
   await assert.rejects(readFile(join(setup.example, ".runtime/android.env")), /ENOENT/);
-});
-
-test("borrowed device release preserves pre-existing reverse mappings and removes only acquired mappings", async (t) => {
-  const setup = await fixture(t, { existing: true });
-  const mappings = new Map([[18446, 18446]]);
-  const capture = async (command: string, args: readonly string[]) => {
-    if (args.includes("reverse")) {
-      if (args.includes("--list")) return { stdout: [...mappings].map(([from, to]) => `emulator-5570 tcp:${from} tcp:${to}`).join("\n"), stderr: "" };
-      const ports = args.filter((arg) => arg.startsWith("tcp:")).map((arg) => Number(arg.slice(4)));
-      if (args.includes("--remove")) mappings.delete(ports[0]!); else mappings.set(ports[0]!, ports[1]!);
-      return { stdout: "", stderr: "" };
-    }
-    return setup.capture(command, args);
-  };
-  const acquired = await androidUp({ root: setup.example, target: { ...target, reversePorts: [18446, 18447] }, environment: { ANDROID_HOME: setup.sdk }, hostPlatform: "darwin", hostArch: "arm64", avdHome: setup.avdHome,
-    capture, foreground: setup.foreground, background: setup.background, pause: async () => {}, log: () => {} });
-  assert.equal(acquired.pid, undefined);
-  assert.deepEqual(acquired.reversePorts, [18447]);
-  await releaseAndroidDevice(acquired, { capture });
-  assert.deepEqual([...mappings], [[18446, 18446]]);
-  assert.equal(setup.state.devices.length, 1);
 });

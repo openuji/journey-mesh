@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createJsonRecord, readJsonRecord, writeJsonRecord } from "../src/node.js";
+import { tmpdir } from "node:os";
+import { readJsonRecord, writeJsonRecord } from "../src/records.js";
 
-test("a record is created only where none exists, and replaced only on purpose", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "journey-records-"));
-  const path = join(directory, "nested", "owner.json");
-  await createJsonRecord(path, { token: "first" });
-  await assert.rejects(createJsonRecord(path, { token: "second" }), { code: "EEXIST" });
-  assert.deepEqual(await readJsonRecord(path), { token: "first" });
-  await writeJsonRecord(path, { token: "replaced" });
-  assert.deepEqual(await readJsonRecord(path), { token: "replaced" });
-  assert.deepEqual(await readdir(join(directory, "nested")), ["owner.json"], "no temporary file is left behind");
+test("atomic cache manifests publish complete generations", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "cache-manifest-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const path = join(directory, "build.json");
+  assert.equal(await readJsonRecord(path), undefined);
+  await Promise.all([1, 2].map((generation) => writeJsonRecord(path, { generation })));
+  assert.ok([1, 2].includes((await readJsonRecord<{ generation: number }>(path))!.generation));
+  assert.deepEqual(await readdir(directory), ["build.json"]);
 });

@@ -6,7 +6,7 @@
  */
 
 /** Whether a run checks the model (`test`) or finds steps for it (`discovery`). */
-export type JourneyRunMode = "test" | "discovery";
+export type JourneyRunMode = "test" | "discovery" | "manual";
 
 /** One step of a discovered path, in the platform-neutral terms of a declared step. */
 export type DiscoveredMaterializationStep = Readonly<
