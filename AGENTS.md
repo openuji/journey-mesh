@@ -16,6 +16,8 @@ restates APIs, options, file formats or CLI usage: that belongs in code (types,
 the configuration schema, JSDoc, `--help`). When you change an invariant, change
 `docs/architecture.md` and the check that enforces it in the same commit.
 
+Architectural invariants must be single-sentence, implementation-independent boundary rules. Do not extend an invariant to describe a bug fix, algorithm, exceptional case or implementation detail; express those in code, types and regression tests instead.
+
 ## Code design & self-review
 
 Keep fixes from eroding modularity or inflating complexity:
