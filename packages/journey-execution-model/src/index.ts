@@ -157,8 +157,36 @@ export type JourneyPlanOperationBase<K extends JourneyPlanOperationKind> = CoreJ
   touchpointId: string;
   entry: JourneyEntryRef;
   entryBinding?: EntryBindingRef;
+  /**
+   * Whether to open an entry before this operation. `true` opens even when the session already has that entry
+   * open; `false` never opens. Absent, an entry opens when the operation's entry binding differs from the open one.
+   */
+  opensEntry?: boolean;
+  /**
+   * The entry to open when it is not the operation's own `entry` and `entryBinding`, for example an outer frame
+   * whose child the operation observes. Only with `opensEntry: true`. The operation keeps its own entry context.
+   */
+  entryOpening?: EntryOpening;
   source?: JourneyOperationSource;
 };
+
+/** An entry and the binding that opens it. */
+export type EntryOpening = Readonly<{ entry: JourneyEntryRef; entryBinding: EntryBindingRef }>;
+
+type EntryContext = Pick<JourneyPlanOperationBase<JourneyPlanOperationKind>, "id" | "entry" | "entryBinding" | "opensEntry" | "entryOpening">;
+
+/** The entry an operation opens when it opens one: its explicit opening, or else its own entry context. */
+export function entryOpeningOf(operation: EntryContext): EntryOpening | undefined {
+  if (operation.entryOpening) return operation.entryOpening;
+  return operation.entryBinding ? { entry: operation.entry, entryBinding: operation.entryBinding } : undefined;
+}
+
+/** Why an operation's opening instruction cannot be followed, if it cannot. */
+export function entryOpeningProblem(operation: EntryContext): string | undefined {
+  if (operation.entryOpening && operation.opensEntry !== true) return `Operation ${operation.id} names an entry to open but does not open an entry`;
+  if (operation.opensEntry === true && !entryOpeningOf(operation)) return `Operation ${operation.id} opens an entry but has no entry binding to open`;
+  return undefined;
+}
 
 export type StatePlanOperation = JourneyPlanOperationBase<"state"> & {
   state: LabeledRef;

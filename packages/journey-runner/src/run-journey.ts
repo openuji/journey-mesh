@@ -5,6 +5,7 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 import { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
+import { openingOf, openingProblem } from "./entry-opening.js";
 
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { createFunctionalBudget, type FunctionalBudget } from "./clock.js";
@@ -107,6 +108,7 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   if (options.inputModes.length === 0) throw new Error("runJourney requires at least one input mode");
   const label = options.executionTimeoutLabel ?? `Journey ${options.plan.id}`;
   assertRunDeadlines(options, label);
+  assertEntryOpenings(options);
   assertEffectVerifier(options);
   const budget = createFunctionalBudget({ timeoutMs: options.executionTimeoutMs, label, externalSignal: options.signal });
   const execute = () => runJourneyInBudget(options, budget);
@@ -442,10 +444,11 @@ async function ensureEntryOpen(
   entries: EntryMap,
   operation: JourneyPlanOperation
 ): Promise<EntryMap> {
-  if (!operation.entryBinding) return entries;
+  const opening = openingOf(operation);
+  if (operation.opensEntry === false || !opening) return entries;
   const sessionKey = JSON.stringify([operation.segment, operation.actorId, operation.touchpointId]);
-  const entryKey = `${operation.entry.id}\u0000${operation.entryBinding.id}\u0000${operation.entryBinding.value}`;
-  if (entries.get(sessionKey) === entryKey) return entries;
+  const entryKey = `${opening.entry.id}\u0000${opening.entryBinding.id}\u0000${opening.entryBinding.value}`;
+  if (operation.opensEntry !== true && entries.get(sessionKey) === entryKey) return entries;
   await execution.openEntry(operation);
   return new Map([...entries, [sessionKey, entryKey]]);
 }
@@ -467,6 +470,14 @@ function executionResult(context: JourneyExecutionContext, outcome: JourneyOutco
 }
 
 /** A plan whose modeled effects no environment can verify never starts, so no effect is skipped. */
+/** A plan whose entry opening instructions contradict each other never starts. */
+function assertEntryOpenings(options: RunJourneyOptions): void {
+  for (const operation of options.plan.operations) {
+    const problem = openingProblem(operation);
+    if (problem) throw new Error(problem);
+  }
+}
+
 function assertEffectVerifier(options: RunJourneyOptions): void {
   const effects = declaredEffectIds(options.plan.operations);
   if (effects.length && !options.environment?.verifyEffect) {

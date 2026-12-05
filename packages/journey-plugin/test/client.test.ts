@@ -52,3 +52,13 @@ test("plugin options parse into bindings, and every operation must be configured
   validateConfiguredOperations(raw, [operation]);
   assert.throws(() => validateConfiguredOperations(raw, [{ ...operation, touchpointId: "mobile" }]), /Missing touchpoint mobile/);
 });
+
+test("a user or touchpoint value needs no entry binding, and an explicit opening names the entry to open", () => {
+  const bindings = clientBindings({ ...options, entries: { ...options.entries, frame: "/frame" } }, { application: "Moodle", validateEntry: routes });
+  const { entryBinding: _entryBinding, ...unbound } = transition("login");
+  assert.equal(transitionValueForOperation(bindings, unbound), "learner");
+  assert.throws(() => bindingForOperation(bindings, unbound), /Operation operation has no entry binding/);
+  const opening = { entry: { id: "outer", stateId: "frame-state" }, entryBinding: { id: "outer-binding", value: "frame" } };
+  assert.equal(bindingForOperation(bindings, { ...operation, opensEntry: true, entryOpening: opening }).entry, "/frame");
+  assert.equal(bindingForOperation(bindings, operation).entry, "/course/view.php?id=2");
+});
