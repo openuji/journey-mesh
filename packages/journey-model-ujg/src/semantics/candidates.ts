@@ -1,0 +1,52 @@
+import type { Id, UjgModel } from "../model/model.js";
+import type { Configuration, OccurrenceId } from "./configuration.js";
+
+export type CandidateRule = "transition" | "exit-continuation" | "composition" | "entry-transition" | "adjacent" | "state-collection";
+
+/**
+ * A movement the Graph offers in the current configuration. A candidate is structural: it says nothing about whether
+ * the movement is eligible at run time, and `supported` says only whether this binding can perform it.
+ */
+export type Candidate = Readonly<{
+  rule: CandidateRule;
+  edge: Id;
+  /** The Journey occurrence the movement changes. */
+  source: OccurrenceId;
+  sourceVertex: OccurrenceId;
+  /** The vertex the movement enters, when it enters one. */
+  target?: Id;
+  toEntry?: Id;
+  /** For a CompositionTransition, the sibling Journey occurrence whose vertex it selects. */
+  targetJourney?: OccurrenceId;
+  /** For an exit continuation, the exited child it continues from. */
+  child?: OccurrenceId;
+  direction?: "forward" | "backward";
+  command?: Id;
+  guard?: Id;
+  conditionSets: readonly Id[];
+  /** A required movement must happen before any other work: an exit continuation. */
+  required: boolean;
+  supported: boolean;
+  reason?: string;
+}>;
+
+export interface MoveRule {
+  readonly rule: CandidateRule;
+  candidates(model: UjgModel, configuration: Configuration): Candidate[];
+  apply?(model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration;
+}
+
+/** The ConditionalTransitionSets an edge belongs to. */
+export const conditionSetsOf = (model: UjgModel, edge: Id): Id[] =>
+  [...model.conditionSets.values()].filter((set) => set.transitions.includes(edge)).map((set) => set.id);
+
+const occurrenceOrder = (id: OccurrenceId) => Number(id.slice(1));
+
+/** Candidates in a stable order: by source occurrence, then edge, then direction. */
+export function compareCandidates(left: Candidate, right: Candidate): number {
+  return occurrenceOrder(left.source) - occurrenceOrder(right.source)
+    || (left.edge < right.edge ? -1 : left.edge > right.edge ? 1 : 0)
+    || (left.direction ?? "").localeCompare(right.direction ?? "");
+}
+
+export const candidateKey = (candidate: Candidate) => [candidate.rule, candidate.source, candidate.sourceVertex, candidate.edge, candidate.direction ?? "", candidate.child ?? ""].join("\u0000");

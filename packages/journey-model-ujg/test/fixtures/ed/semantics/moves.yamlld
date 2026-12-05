@@ -1,0 +1,78 @@
+# A page composing a header and a body. The body's exits continue in the site; a wizard nests a continuation chain.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+id: urn:moves
+type: UJGDocument
+nodes:
+  - id: urn:j:site
+    type: Journey
+    defaultEntry: urn:e:site
+    entries:
+      - { id: urn:e:site, type: JourneyEntry, state: urn:s:page }
+    states:
+      - { id: urn:s:page, type: CompositeState, label: Page, subjourneys: [urn:j:header, urn:j:body] }
+      - { id: urn:s:leave, type: State }
+    transitions:
+      - { id: urn:t:close, type: Transition, from: urn:s:page, to: urn:s:leave, command: urn:c:close }
+      - { id: urn:t:leave-on-done, type: Transition, from: urn:s:page, fromExit: urn:x:body-done, to: urn:s:leave }
+      - { id: urn:t:again, type: Transition, from: urn:s:page, fromExit: urn:x:body-again, to: urn:s:page, toEntry: urn:e:body-second }
+  - id: urn:j:header
+    type: Journey
+    entries:
+      - { id: urn:e:header, type: JourneyEntry, state: urn:s:home }
+    states:
+      - id: urn:s:home
+        type: State
+        toEntryTransitions:
+          - { id: urn:ct:help, type: CompositionTransition, toEntry: urn:e:body-help, command: urn:c:help }
+      - { id: urn:s:menu, type: State }
+    transitions:
+      - { id: urn:t:open-menu, type: Transition, from: urn:s:home, to: urn:s:menu, command: urn:c:open-menu }
+  - id: urn:j:body
+    type: Journey
+    defaultEntry: urn:e:body-main
+    entries:
+      - { id: urn:e:body-main, type: JourneyEntry, state: urn:s:main }
+      - { id: urn:e:body-second, type: JourneyEntry, state: urn:s:second }
+      - { id: urn:e:body-help, type: JourneyEntry, state: urn:s:help }
+      - { id: urn:e:body-choose, type: JourneyEntry, state: urn:s:choose }
+      - { id: urn:e:body-wizard, type: JourneyEntry, state: urn:s:wizard }
+    states:
+      - { id: urn:s:main, type: State }
+      - { id: urn:s:second, type: State }
+      - { id: urn:s:help, type: State }
+      - { id: urn:s:choose, type: State }
+      - { id: urn:s:wizard, type: CompositeState, label: Wizard, subjourneys: [urn:j:steps] }
+    exits:
+      - { id: urn:x:body-done, type: JourneyExit }
+      - { id: urn:x:body-again, type: JourneyExit }
+    transitions:
+      - { id: urn:t:finish, type: Transition, from: urn:s:main, to: urn:x:body-done, command: urn:c:finish }
+      - { id: urn:t:retry, type: Transition, from: urn:s:help, to: urn:x:body-again, command: urn:c:retry }
+      - { id: urn:t:choose-a, type: Transition, from: urn:s:choose, to: urn:s:main, command: urn:c:a }
+      - { id: urn:t:choose-b, type: Transition, from: urn:s:choose, to: urn:s:second, command: urn:c:b }
+      - { id: urn:t:guarded, type: Transition, from: urn:s:second, to: urn:s:help, command: urn:c:g, condition: urn:cond:g }
+      - { id: urn:t:adjacent, type: AdjacentTransition, from: urn:s:main, to: urn:s:help }
+      - { id: urn:t:wizard-done, type: Transition, from: urn:s:wizard, fromExit: urn:x:steps-done, to: urn:x:body-done }
+  - id: urn:j:steps
+    type: Journey
+    entries:
+      - { id: urn:e:steps, type: JourneyEntry, state: urn:s:step }
+    states:
+      - { id: urn:s:step, type: State }
+    exits:
+      - { id: urn:x:steps-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:step-done, type: Transition, from: urn:s:step, to: urn:x:steps-done, command: urn:c:step }
+  - { id: urn:cond:g, type: Condition }
+  - { id: urn:c:close, type: Command }
+  - { id: urn:c:help, type: Command }
+  - { id: urn:c:open-menu, type: Command }
+  - { id: urn:c:finish, type: Command }
+  - { id: urn:c:retry, type: Command }
+  - { id: urn:c:a, type: Command }
+  - { id: urn:c:b, type: Command }
+  - { id: urn:c:g, type: Command }
+  - { id: urn:c:step, type: Command }
