@@ -151,7 +151,10 @@ test("Observability, entry binding and operability rules hold", async () => {
   await invalid(fixture((document) => { delete find(document, "urn:activate").previousStep; }), /exactly one first step/);
   await invalid(fixture((document) => { find(document, "urn:material").materializationModality = "ujgobservability:pointer"; }), /pointer materializations cannot use focus moves/);
   await invalid(fixture((document) => {
+    document.nodes.push({ id: "urn:material-2", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:press"] }, { id: "urn:press", type: "ActivationStep", stepLocator: "urn:locator" });
+  }), /more than one TransitionMaterialization for one direction and input modality/);
+  await load(fixture((document) => {
     document.nodes.push({ id: "urn:material-2", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:pointer", materializationSteps: ["urn:click"] }, { id: "urn:click", type: "ActivationStep", stepLocator: "urn:locator" });
-  }), /more than one TransitionMaterialization/);
+  }));
   await unsupportedFeature(fixture((document) => { find(document, "urn:material").type = "FallbackTransitionMaterialization"; }), /FallbackTransitionMaterialization is not supported/);
 });

@@ -13,12 +13,15 @@ const checkKinds: NodeRule = (item) => {
 
 export const operabilityNodeRules: readonly NodeRule[] = [checkKinds];
 
-/** Operability rule 2: at most one materialization per transition, or per direction of an AdjacentTransition. */
+/**
+ * At most one materialization per transition, direction and input modality. The pinned Operability rule 2 allows one
+ * per transition only; this binding keeps one per modality, which the execution model selects by modality.
+ */
 const checkOnePerTransition: GraphRule = (graph) => {
   const seen = new Set<string>();
   for (const material of graph.ofType("TransitionMaterialization")) {
-    const key = `${material.materializationTransition as string} ${material.materializationDirection as string ?? ""}`;
-    if (seen.has(key)) invalid(`${material.materializationTransition as string} has more than one TransitionMaterialization${material.materializationDirection ? " for that direction" : ""}`);
+    const key = [material.materializationTransition, material.materializationDirection, material.materializationModality].join(" ");
+    if (seen.has(key)) invalid(`${material.materializationTransition as string} has more than one TransitionMaterialization for one direction and input modality`);
     seen.add(key);
   }
 };
