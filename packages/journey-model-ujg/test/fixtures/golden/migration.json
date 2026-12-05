@@ -406,5 +406,216 @@
       },
       "operations": []
     }
-  ]
+  ],
+  "views": {
+    "replaced": {
+      "/phases": "Phases are the Scenarios that directly contain Steps, with the Scenarios' ids and labels; phase order is first appearance when the root Scenarios are expanded in IRI order"
+    },
+    "inputs": {
+      "filesharing.ujg.yamlld": {
+        "rc4": "filesharing.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:alice-federated-sharing/phaseRef",
+            "rc4": "urn:phase:remote-share-offered",
+            "ed": "urn:scenario:alice-federated-sharing",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:alice-federated-sharing/order",
+            "rc4": 1,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          },
+          {
+            "path": "/steps/urn:step:bob-remote-share-offer/phaseRef",
+            "rc4": "urn:phase:remote-share-offered",
+            "ed": "urn:scenario:bob-remote-share",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-remote-share-offer/order",
+            "rc4": 2,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          },
+          {
+            "path": "/steps/urn:step:bob-pending-share-offer-cleared/phaseRef",
+            "rc4": "urn:phase:pending-share-offer-cleared",
+            "ed": "urn:scenario:bob-remote-share",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-pending-share-offer-cleared/order",
+            "ed": 1,
+            "reason": "Step order is the position in its Scenario"
+          }
+        ]
+      },
+      "filesharing.android.ujg.yamlld": {
+        "rc4": "filesharing.android.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:alice-federated-sharing/phaseRef",
+            "rc4": "urn:phase:remote-share-offered",
+            "ed": "urn:scenario:alice-federated-sharing",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:alice-federated-sharing/order",
+            "rc4": 1,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          },
+          {
+            "path": "/steps/urn:step:bob-remote-share-offer/phaseRef",
+            "rc4": "urn:phase:remote-share-offered",
+            "ed": "urn:scenario:bob-remote-share",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-remote-share-offer/order",
+            "rc4": 2,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          },
+          {
+            "path": "/steps/urn:step:bob-pending-share-offer-cleared/phaseRef",
+            "rc4": "urn:phase:pending-share-offer-cleared",
+            "ed": "urn:scenario:bob-remote-share",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-pending-share-offer-cleared/order",
+            "ed": 1,
+            "reason": "Step order is the position in its Scenario"
+          }
+        ]
+      },
+      "filesharing.ios.ujg.yamlld": {
+        "rc4": "filesharing.ios.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:alice-federated-sharing/phaseRef",
+            "rc4": "urn:phase:remote-share-offered",
+            "ed": "urn:scenario:alice-federated-sharing",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:alice-federated-sharing/order",
+            "rc4": 1,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          },
+          {
+            "path": "/steps/urn:step:bob-remote-share-offer/phaseRef",
+            "rc4": "urn:phase:remote-share-offered",
+            "ed": "urn:scenario:bob-remote-share",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-remote-share-offer/order",
+            "rc4": 2,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          },
+          {
+            "path": "/steps/urn:step:bob-pending-share-offer-cleared/phaseRef",
+            "rc4": "urn:phase:pending-share-offer-cleared",
+            "ed": "urn:scenario:bob-remote-share",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-pending-share-offer-cleared/order",
+            "ed": 1,
+            "reason": "Step order is the position in its Scenario"
+          }
+        ]
+      },
+      "fixture.ujg.yamlld": {
+        "rc4": "fixture.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/states/urn:composite/label",
+            "ed": "composite",
+            "reason": "ED requires a CompositeState label; the translation adds the id's last segment"
+          },
+          {
+            "path": "/steps/urn:step/phaseRef",
+            "rc4": "urn:phase",
+            "ed": "urn:scenario",
+            "reason": "A Step's phase is the Scenario that contains it"
+          }
+        ]
+      },
+      "setup.android.ujg.yamlld": {
+        "rc4": "setup.android.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:bob-android-setup/phaseRef",
+            "rc4": "urn:phase:setup",
+            "ed": "urn:scenario:bob-android-setup",
+            "reason": "A Step's phase is the Scenario that contains it"
+          }
+        ]
+      },
+      "setup.ios.ujg.yamlld": {
+        "rc4": "setup.ios.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:bob-ios-setup/phaseRef",
+            "rc4": "urn:phase:setup",
+            "ed": "urn:scenario:bob-ios-setup",
+            "reason": "A Step's phase is the Scenario that contains it"
+          }
+        ]
+      },
+      "setup.web.ujg.yamlld": {
+        "rc4": "setup.web.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:alice-web-setup/phaseRef",
+            "rc4": "urn:phase:setup",
+            "ed": "urn:scenario:alice-web-setup",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-web-setup/phaseRef",
+            "rc4": "urn:phase:setup",
+            "ed": "urn:scenario:bob-web-setup",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:bob-web-setup/order",
+            "rc4": 1,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          }
+        ]
+      },
+      "usertour.ujg.yamlld": {
+        "rc4": "usertour.ujg.jsonld",
+        "differences": [
+          {
+            "path": "/steps/urn:step:admin-login/phaseRef",
+            "rc4": "urn:phase:setup",
+            "ed": "urn:scenario:admin-login",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:scrolled-tour/phaseRef",
+            "rc4": "urn:phase:tour",
+            "ed": "urn:scenario:scrolled-tour",
+            "reason": "A Step's phase is the Scenario that contains it"
+          },
+          {
+            "path": "/steps/urn:step:scrolled-tour/order",
+            "rc4": 1,
+            "ed": 0,
+            "reason": "Step order is the position in its Scenario"
+          }
+        ]
+      }
+    }
+  }
 }

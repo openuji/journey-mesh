@@ -1,0 +1,1820 @@
+{
+  "cases": [
+    {
+      "error": {
+        "code": "unsupported-feature",
+        "message": "unsupported-feature: select a Scenario; root Scenarios have no defined order"
+      }
+    },
+    {
+      "journeyId": "urn:scenario:admin-login",
+      "plan": {
+        "id": "urn:ujg:document:moodle-usertour-viewport:plan:ujg-ed:urn:scenario:admin-login",
+        "operations": [
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:000:admin-login-ready",
+            "kind": "state",
+            "opensEntry": true,
+            "sequence": 0,
+            "source": {
+              "references": {
+                "checkpoint": "0",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:admin-login-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "state": {
+              "id": "urn:state:admin-login-ready",
+              "label": "The login form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:admin-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "eventLabel": "Presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:admin-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Toggle sensitive",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:password-toggle",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:admin-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "eventLabel": "Presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:admin-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Toggle sensitive",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:password-toggle",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:admin-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:admin-login-ready",
+                "stateLabel": "The login form is ready",
+                "surfaceId": "urn:surface:admin-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "eventLabel": "Text entry",
+                  "id": "urn:obs:admin-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Username",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:username",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:admin-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "eventLabel": "Text entry",
+              "from": {
+                "id": "urn:state:admin-login-ready",
+                "label": "The login form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:admin-enters-username",
+              "to": {
+                "id": "urn:state:admin-username-entered",
+                "label": "The username is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:admin-enters-username",
+              "transitionLabel": "Enter the username"
+            },
+            "actorId": "urn:user:admin",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "from": {
+              "id": "urn:state:admin-login-ready",
+              "label": "The login form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:001:admin-enters-username",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:admin-enters-username:text-entry",
+                "label": "Focus moves to the field",
+                "modality": {
+                  "id": "urn:openuji:input-modality:keyboard-text-entry"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:admin-enters-username:text-entry:1",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  },
+                  {
+                    "id": "urn:step:admin-enters-username:text-entry:2",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Username",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:username",
+                      "role": "textbox"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:admin-enters-username:text-entry:1"
+                  }
+                ],
+                "transitionId": "urn:transition:admin-enters-username"
+              }
+            ],
+            "opensEntry": false,
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:admin-enters-username",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:admin-enters-username"
+            },
+            "to": {
+              "id": "urn:state:admin-username-entered",
+              "label": "The username is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:moodle",
+            "transition": {
+              "from": "urn:state:admin-login-ready",
+              "id": "urn:transition:admin-enters-username",
+              "label": "Enter the username",
+              "to": "urn:state:admin-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:002:admin-username-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 2,
+            "source": {
+              "references": {
+                "checkpoint": "1",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:admin-username-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "state": {
+              "id": "urn:state:admin-username-entered",
+              "label": "The username is entered"
+            },
+            "surface": {
+              "id": "urn:surface:admin-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "eventLabel": "Presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:admin-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:admin-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "eventLabel": "Presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:admin-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:admin-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:admin-username-entered",
+                "stateLabel": "The username is entered",
+                "surfaceId": "urn:surface:admin-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "eventLabel": "Text entry",
+                  "id": "urn:obs:admin-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:admin-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "eventLabel": "Text entry",
+              "from": {
+                "id": "urn:state:admin-username-entered",
+                "label": "The username is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:admin-enters-password",
+              "to": {
+                "id": "urn:state:admin-password-entered",
+                "label": "The password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:admin-enters-password",
+              "transitionLabel": "Enter the password"
+            },
+            "actorId": "urn:user:admin",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "from": {
+              "id": "urn:state:admin-username-entered",
+              "label": "The username is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:003:admin-enters-password",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:admin-enters-password:text-entry",
+                "label": "Focus moves to the field",
+                "modality": {
+                  "id": "urn:openuji:input-modality:keyboard-text-entry"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:admin-enters-password:text-entry:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:password",
+                      "role": "textbox"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  }
+                ],
+                "transitionId": "urn:transition:admin-enters-password"
+              }
+            ],
+            "opensEntry": false,
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:admin-enters-password",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:admin-enters-password"
+            },
+            "to": {
+              "id": "urn:state:admin-password-entered",
+              "label": "The password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:moodle",
+            "transition": {
+              "from": "urn:state:admin-username-entered",
+              "id": "urn:transition:admin-enters-password",
+              "label": "Enter the password",
+              "to": "urn:state:admin-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:004:admin-password-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 4,
+            "source": {
+              "references": {
+                "checkpoint": "2",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:admin-password-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "state": {
+              "id": "urn:state:admin-password-entered",
+              "label": "The password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:admin-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "eventLabel": "Presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:admin-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:log-in",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:admin-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "eventLabel": "Presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:admin-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:log-in",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:admin-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:admin-password-entered",
+                "stateLabel": "The password is entered",
+                "surfaceId": "urn:surface:admin-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:activation",
+                  "eventLabel": "Button activation",
+                  "id": "urn:obs:admin-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:log-in",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:admin-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:activation",
+              "eventLabel": "Button activation",
+              "from": {
+                "id": "urn:state:admin-password-entered",
+                "label": "The password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:admin-submits-login",
+              "to": {
+                "id": "urn:state:admin-authenticated",
+                "label": "The admin is on the dashboard",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:admin-submits-login",
+              "transitionLabel": "Log in"
+            },
+            "actorId": "urn:user:admin",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "from": {
+              "id": "urn:state:admin-password-entered",
+              "label": "The password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:005:admin-submits-login",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:admin-submits-login:pointer",
+                "label": "Point at Log in and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:admin-submits-login:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:log-in",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:admin-submits-login:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:admin-submits-login:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:admin-submits-login"
+              }
+            ],
+            "opensEntry": false,
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:admin-submits-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:admin-submits-login"
+            },
+            "to": {
+              "id": "urn:state:admin-authenticated",
+              "label": "The admin is on the dashboard",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:moodle",
+            "transition": {
+              "from": "urn:state:admin-password-entered",
+              "id": "urn:transition:admin-submits-login",
+              "label": "Log in",
+              "to": "urn:state:admin-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:admin-login",
+              "stateId": "urn:state:admin-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:admin-login",
+              "value": "moodle.login"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:006:admin-authenticated",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 6,
+            "source": {
+              "references": {
+                "checkpoint": "3",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:admin-authenticated",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:admin-login",
+                "proposal": "urn:scenario:admin-login",
+                "scenarioId": "urn:scenario:admin-login",
+                "scenarioPath": [
+                  "urn:step:admin-login"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:admin-login"
+              }
+            },
+            "state": {
+              "id": "urn:state:admin-authenticated",
+              "label": "The admin is on the dashboard"
+            },
+            "surface": {
+              "id": "urn:surface:admin-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "eventLabel": "Presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:admin-authenticated",
+                  "locators": [
+                    {
+                      "accessibleName": "Dashboard",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:dashboard-heading",
+                      "role": "heading"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:admin-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "eventLabel": "Presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:admin-authenticated",
+                    "locators": [
+                      {
+                        "accessibleName": "Dashboard",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:dashboard-heading",
+                        "role": "heading"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:admin-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:admin-authenticated",
+                "stateLabel": "The admin is on the dashboard",
+                "surfaceId": "urn:surface:admin-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:moodle-usertour-viewport",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:ed@f75d49099c53",
+            "notReached": [
+              "urn:transition:tour-end",
+              "urn:transition:tour-next"
+            ],
+            "notSelected": [],
+            "proposals": [
+              "urn:scenario:admin-login"
+            ],
+            "schedulePolicy": "round-robin/v1",
+            "scopeLeft": [],
+            "specVersion": "ed",
+            "unverifiedRetention": []
+          }
+        }
+      }
+    },
+    {
+      "journeyId": "urn:scenario:scrolled-tour",
+      "plan": {
+        "id": "urn:ujg:document:moodle-usertour-viewport:plan:ujg-ed:urn:scenario:scrolled-tour",
+        "operations": [
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:scrolled-tour",
+              "stateId": "urn:state:tour-footer-step"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:scrolled-tour",
+              "value": "moodle.administration"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:000:tour-footer-step",
+            "kind": "state",
+            "opensEntry": true,
+            "sequence": 0,
+            "source": {
+              "references": {
+                "checkpoint": "0",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:tour-footer-step",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:scrolled-tour",
+                "proposal": "urn:scenario:scrolled-tour",
+                "scenarioId": "urn:scenario:scrolled-tour",
+                "scenarioPath": [
+                  "urn:step:scrolled-tour"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:scrolled-tour"
+              }
+            },
+            "state": {
+              "id": "urn:state:tour-footer-step",
+              "label": "The tour step on the page footer is shown"
+            },
+            "surface": {
+              "id": "urn:surface:tour-footer-step"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "eventLabel": "Presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:tour-footer-step",
+                  "locators": [
+                    {
+                      "accessibleName": "Page footer",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:footer-step",
+                      "role": "dialog"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:tour-footer-step"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "eventLabel": "Presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:tour-footer-step",
+                    "locators": [
+                      {
+                        "accessibleName": "Page footer",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:footer-step",
+                        "role": "dialog"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:tour-footer-step"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:tour-footer-step",
+                "stateLabel": "The tour step on the page footer is shown",
+                "surfaceId": "urn:surface:tour-footer-step"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:activation",
+                  "eventLabel": "Button activation",
+                  "id": "urn:obs:tour-next",
+                  "locators": [
+                    {
+                      "accessibleName": "Next (1/2)",
+                      "contexts": [
+                        {
+                          "accessibleName": "Page footer",
+                          "contexts": [],
+                          "features": [
+                            {
+                              "id": "urn:feature:exact-name",
+                              "name": "accessible-name-exact",
+                              "value": "true"
+                            }
+                          ],
+                          "id": "urn:locator:footer-step",
+                          "role": "dialog"
+                        }
+                      ],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:next",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:tour-next"
+                }
+              ],
+              "eventId": "urn:observation-event:activation",
+              "eventLabel": "Button activation",
+              "from": {
+                "id": "urn:state:tour-footer-step",
+                "label": "The tour step on the page footer is shown",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:tour-next",
+              "to": {
+                "id": "urn:state:tour-orphaned-step",
+                "label": "The orphaned tour step is shown",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:tour-next",
+              "transitionLabel": "Go to the next tour step"
+            },
+            "actorId": "urn:user:admin",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:scrolled-tour",
+              "stateId": "urn:state:tour-footer-step"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:scrolled-tour",
+              "value": "moodle.administration"
+            },
+            "from": {
+              "id": "urn:state:tour-footer-step",
+              "label": "The tour step on the page footer is shown",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:001:tour-next",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:tour-next:pointer",
+                "label": "Point at Next (1/2) and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:tour-next:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Next (1/2)",
+                      "contexts": [
+                        {
+                          "accessibleName": "Page footer",
+                          "contexts": [],
+                          "features": [
+                            {
+                              "id": "urn:feature:exact-name",
+                              "name": "accessible-name-exact",
+                              "value": "true"
+                            }
+                          ],
+                          "id": "urn:locator:footer-step",
+                          "role": "dialog"
+                        }
+                      ],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:next",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:tour-next:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:tour-next:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:tour-next"
+              }
+            ],
+            "opensEntry": false,
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:tour-next",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:scrolled-tour",
+                "proposal": "urn:scenario:scrolled-tour",
+                "scenarioId": "urn:scenario:scrolled-tour",
+                "scenarioPath": [
+                  "urn:step:scrolled-tour"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:scrolled-tour"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:tour-next"
+            },
+            "to": {
+              "id": "urn:state:tour-orphaned-step",
+              "label": "The orphaned tour step is shown",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:moodle",
+            "transition": {
+              "from": "urn:state:tour-footer-step",
+              "id": "urn:transition:tour-next",
+              "label": "Go to the next tour step",
+              "to": "urn:state:tour-orphaned-step"
+            }
+          },
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:scrolled-tour",
+              "stateId": "urn:state:tour-footer-step"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:scrolled-tour",
+              "value": "moodle.administration"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:002:tour-orphaned-step",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 2,
+            "source": {
+              "references": {
+                "checkpoint": "1",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:tour-orphaned-step",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:scrolled-tour",
+                "proposal": "urn:scenario:scrolled-tour",
+                "scenarioId": "urn:scenario:scrolled-tour",
+                "scenarioPath": [
+                  "urn:step:scrolled-tour"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:scrolled-tour"
+              }
+            },
+            "state": {
+              "id": "urn:state:tour-orphaned-step",
+              "label": "The orphaned tour step is shown"
+            },
+            "surface": {
+              "id": "urn:surface:tour-orphaned-step"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "eventLabel": "Presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:tour-orphaned-step",
+                  "locators": [
+                    {
+                      "accessibleName": "Orphaned step",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:orphaned-step",
+                      "role": "dialog"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:tour-orphaned-step"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "eventLabel": "Presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:tour-orphaned-step",
+                    "locators": [
+                      {
+                        "accessibleName": "Orphaned step",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:orphaned-step",
+                        "role": "dialog"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:tour-orphaned-step"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:tour-orphaned-step",
+                "stateLabel": "The orphaned tour step is shown",
+                "surfaceId": "urn:surface:tour-orphaned-step"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:activation",
+                  "eventLabel": "Button activation",
+                  "id": "urn:obs:tour-end",
+                  "locators": [
+                    {
+                      "accessibleName": "End tour",
+                      "contexts": [
+                        {
+                          "accessibleName": "Orphaned step",
+                          "contexts": [],
+                          "features": [
+                            {
+                              "id": "urn:feature:exact-name",
+                              "name": "accessible-name-exact",
+                              "value": "true"
+                            }
+                          ],
+                          "id": "urn:locator:orphaned-step",
+                          "role": "dialog"
+                        }
+                      ],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:end-tour",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:tour-end"
+                }
+              ],
+              "eventId": "urn:observation-event:activation",
+              "eventLabel": "Button activation",
+              "from": {
+                "id": "urn:state:tour-orphaned-step",
+                "label": "The orphaned tour step is shown",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:tour-end",
+              "to": {
+                "id": "urn:state:tour-ended",
+                "label": "The tour is dismissed",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:tour-end",
+              "transitionLabel": "End the tour"
+            },
+            "actorId": "urn:user:admin",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:scrolled-tour",
+              "stateId": "urn:state:tour-footer-step"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:scrolled-tour",
+              "value": "moodle.administration"
+            },
+            "from": {
+              "id": "urn:state:tour-orphaned-step",
+              "label": "The orphaned tour step is shown",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:003:tour-end",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:tour-end:pointer",
+                "label": "Point at End tour and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:tour-end:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "End tour",
+                      "contexts": [
+                        {
+                          "accessibleName": "Orphaned step",
+                          "contexts": [],
+                          "features": [
+                            {
+                              "id": "urn:feature:exact-name",
+                              "name": "accessible-name-exact",
+                              "value": "true"
+                            }
+                          ],
+                          "id": "urn:locator:orphaned-step",
+                          "role": "dialog"
+                        }
+                      ],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:end-tour",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:tour-end:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:tour-end:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:tour-end"
+              }
+            ],
+            "opensEntry": false,
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:tour-end",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:scrolled-tour",
+                "proposal": "urn:scenario:scrolled-tour",
+                "scenarioId": "urn:scenario:scrolled-tour",
+                "scenarioPath": [
+                  "urn:step:scrolled-tour"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:scrolled-tour"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:tour-end"
+            },
+            "to": {
+              "id": "urn:state:tour-ended",
+              "label": "The tour is dismissed",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:moodle",
+            "transition": {
+              "from": "urn:state:tour-orphaned-step",
+              "id": "urn:transition:tour-end",
+              "label": "End the tour",
+              "to": "urn:state:tour-ended"
+            }
+          },
+          {
+            "actorId": "urn:user:admin",
+            "entry": {
+              "id": "urn:entry:scrolled-tour",
+              "stateId": "urn:state:tour-footer-step"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:scrolled-tour",
+              "value": "moodle.administration"
+            },
+            "id": "urn:ujg:document:moodle-usertour-viewport:operation:004:tour-ended",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 4,
+            "source": {
+              "references": {
+                "checkpoint": "2",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:tour-ended",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:scrolled-tour",
+                "proposal": "urn:scenario:scrolled-tour",
+                "scenarioId": "urn:scenario:scrolled-tour",
+                "scenarioPath": [
+                  "urn:step:scrolled-tour"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:moodle-usertour-viewport"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:scrolled-tour"
+              }
+            },
+            "state": {
+              "id": "urn:state:tour-ended",
+              "label": "The tour is dismissed"
+            },
+            "surface": {
+              "id": "urn:surface:tour-ended"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:absence",
+                  "eventLabel": "Absence",
+                  "expectedMatchCount": 0,
+                  "id": "urn:obs:tour-ended",
+                  "locators": [
+                    {
+                      "accessibleName": "Orphaned step",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:orphaned-step",
+                      "role": "dialog"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:tour-ended"
+                }
+              ],
+              "expectedMatchCount": 0,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:absence",
+                    "eventLabel": "Absence",
+                    "expectedMatchCount": 0,
+                    "id": "urn:obs:tour-ended",
+                    "locators": [
+                      {
+                        "accessibleName": "Orphaned step",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:orphaned-step",
+                        "role": "dialog"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:tour-ended"
+                  }
+                ],
+                "expectedMatchCount": 0,
+                "stateId": "urn:state:tour-ended",
+                "stateLabel": "The tour is dismissed",
+                "surfaceId": "urn:surface:tour-ended"
+              }
+            },
+            "touchpointId": "urn:touchpoint:moodle"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:moodle-usertour-viewport",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:ed@f75d49099c53",
+            "notReached": [
+              "urn:transition:admin-enters-password",
+              "urn:transition:admin-enters-username",
+              "urn:transition:admin-submits-login"
+            ],
+            "notSelected": [],
+            "proposals": [
+              "urn:scenario:scrolled-tour"
+            ],
+            "schedulePolicy": "round-robin/v1",
+            "scopeLeft": [],
+            "specVersion": "ed",
+            "unverifiedRetention": []
+          }
+        }
+      }
+    }
+  ],
+  "view": {
+    "journeyEntryIndex": {
+      "entryRefs": [
+        "urn:entry:admin-login",
+        "urn:entry:scrolled-tour"
+      ],
+      "id": "urn:index:moodle-usertour-viewport"
+    },
+    "locales": {
+      "urn:locale:en": {
+        "localeCode": "en"
+      }
+    },
+    "messageMeta": {
+      "urn:message:dashboard": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:end-tour": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:log-in": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:next": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:orphaned-step": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:page-footer": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:password": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:toggle-sensitive": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:username": {
+        "defaultLocaleRef": "urn:locale:en"
+      }
+    },
+    "messages": {
+      "urn:message-value:dashboard:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:dashboard",
+        "value": "Dashboard"
+      },
+      "urn:message-value:end-tour:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:end-tour",
+        "value": "End tour"
+      },
+      "urn:message-value:log-in:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:log-in",
+        "value": "Log in"
+      },
+      "urn:message-value:next:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:next",
+        "value": "Next (1/2)"
+      },
+      "urn:message-value:orphaned-step:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:orphaned-step",
+        "value": "Orphaned step"
+      },
+      "urn:message-value:page-footer:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:page-footer",
+        "value": "Page footer"
+      },
+      "urn:message-value:password:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:password",
+        "value": "Password"
+      },
+      "urn:message-value:toggle-sensitive:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:toggle-sensitive",
+        "value": "Toggle sensitive"
+      },
+      "urn:message-value:username:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:username",
+        "value": "Username"
+      }
+    },
+    "phases": {
+      "urn:scenario:admin-login": {
+        "label": "Admin signs in",
+        "order": 0
+      },
+      "urn:scenario:scrolled-tour": {
+        "label": "Scrolled user tour",
+        "order": 1
+      }
+    },
+    "states": {
+      "urn:composite:admin-login": {
+        "label": "Admin login",
+        "subjourney": {
+          "defaultEntryRef": "urn:entry:admin-login",
+          "entries": {
+            "urn:entry:admin-login": {
+              "stateRef": "urn:state:admin-login-ready"
+            }
+          },
+          "id": "urn:journey:admin-login",
+          "states": {
+            "urn:state:admin-authenticated": {
+              "label": "The admin is on the dashboard",
+              "surface": {
+                "id": "urn:surface:admin-authenticated"
+              }
+            },
+            "urn:state:admin-login-ready": {
+              "label": "The login form is ready",
+              "surface": {
+                "id": "urn:surface:admin-login-ready"
+              }
+            },
+            "urn:state:admin-password-entered": {
+              "label": "The password is entered",
+              "surface": {
+                "id": "urn:surface:admin-password-entered"
+              }
+            },
+            "urn:state:admin-username-entered": {
+              "label": "The username is entered",
+              "surface": {
+                "id": "urn:surface:admin-username-entered"
+              }
+            }
+          },
+          "transitions": [
+            {
+              "commandRef": "urn:transition:admin-enters-password:command",
+              "from": "urn:state:admin-username-entered",
+              "id": "urn:transition:admin-enters-password",
+              "label": "Enter the password",
+              "surface": {
+                "id": "urn:surface:admin-enters-password"
+              },
+              "to": "urn:state:admin-password-entered"
+            },
+            {
+              "commandRef": "urn:transition:admin-enters-username:command",
+              "from": "urn:state:admin-login-ready",
+              "id": "urn:transition:admin-enters-username",
+              "label": "Enter the username",
+              "surface": {
+                "id": "urn:surface:admin-enters-username"
+              },
+              "to": "urn:state:admin-username-entered"
+            },
+            {
+              "commandRef": "urn:transition:admin-submits-login:command",
+              "from": "urn:state:admin-password-entered",
+              "id": "urn:transition:admin-submits-login",
+              "label": "Log in",
+              "surface": {
+                "id": "urn:surface:admin-submits-login"
+              },
+              "to": "urn:state:admin-authenticated"
+            }
+          ]
+        },
+        "type": "CompositeState"
+      },
+      "urn:composite:scrolled-tour": {
+        "label": "Scrolled user tour",
+        "subjourney": {
+          "defaultEntryRef": "urn:entry:scrolled-tour",
+          "entries": {
+            "urn:entry:scrolled-tour": {
+              "stateRef": "urn:state:tour-footer-step"
+            }
+          },
+          "id": "urn:journey:scrolled-tour",
+          "states": {
+            "urn:state:tour-ended": {
+              "label": "The tour is dismissed",
+              "surface": {
+                "id": "urn:surface:tour-ended"
+              }
+            },
+            "urn:state:tour-footer-step": {
+              "label": "The tour step on the page footer is shown",
+              "surface": {
+                "id": "urn:surface:tour-footer-step"
+              }
+            },
+            "urn:state:tour-orphaned-step": {
+              "label": "The orphaned tour step is shown",
+              "surface": {
+                "id": "urn:surface:tour-orphaned-step"
+              }
+            }
+          },
+          "transitions": [
+            {
+              "commandRef": "urn:transition:tour-end:command",
+              "from": "urn:state:tour-orphaned-step",
+              "id": "urn:transition:tour-end",
+              "label": "End the tour",
+              "surface": {
+                "id": "urn:surface:tour-end"
+              },
+              "to": "urn:state:tour-ended"
+            },
+            {
+              "commandRef": "urn:transition:tour-next:command",
+              "from": "urn:state:tour-footer-step",
+              "id": "urn:transition:tour-next",
+              "label": "Go to the next tour step",
+              "surface": {
+                "id": "urn:surface:tour-next"
+              },
+              "to": "urn:state:tour-orphaned-step"
+            }
+          ]
+        },
+        "type": "CompositeState"
+      }
+    },
+    "steps": {
+      "urn:step:admin-login": {
+        "compositeStateRef": "urn:composite:admin-login",
+        "label": "Admin login",
+        "order": 0,
+        "phaseRef": "urn:scenario:admin-login"
+      },
+      "urn:step:scrolled-tour": {
+        "compositeStateRef": "urn:composite:scrolled-tour",
+        "label": "Scrolled user tour",
+        "order": 0,
+        "phaseRef": "urn:scenario:scrolled-tour"
+      }
+    },
+    "touchpoints": {
+      "urn:touchpoint:moodle": {
+        "journeyRefs": [
+          "urn:journey:admin-login",
+          "urn:journey:scrolled-tour"
+        ]
+      }
+    },
+    "users": {
+      "urn:user:admin": {
+        "touchpointRefs": [
+          "urn:touchpoint:moodle"
+        ]
+      }
+    }
+  }
+}

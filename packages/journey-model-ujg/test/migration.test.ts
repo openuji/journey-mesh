@@ -6,7 +6,9 @@ import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-execution-model";
 
-import { compileUjgJourneyPlan, loadUjgDocumentGraph } from "../src/index.js";
+import { isDeepStrictEqual } from "node:util";
+
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, toJourneyMapDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
 
 const golden = new URL("./fixtures/golden/", import.meta.url);
@@ -18,7 +20,11 @@ type Case = {
   error?: string;
   reason?: string;
 };
-type Migration = { plan: { fields: string[] }; operationFields: Record<string, string>; references: Record<string, string>; steps: Record<string, string[]>; cases: Case[] };
+type ViewDifference = { path: string; rc4?: unknown; ed?: unknown; reason: string };
+type Migration = {
+  plan: { fields: string[] }; operationFields: Record<string, string>; references: Record<string, string>; steps: Record<string, string[]>; cases: Case[];
+  views: { replaced: Record<string, string>; inputs: Record<string, { rc4: string; differences: ViewDifference[] }> };
+};
 
 const migration = JSON.parse(await readFile(new URL("migration.json", golden), "utf8")) as Migration;
 const expectedPlans = async (input: string) =>
@@ -87,4 +93,24 @@ test("every ED Step belongs to exactly one Scenario, and every mapped RC4 Step h
     for (const step of Object.keys(migration.steps).filter((id) => model.steps.has(id))) assert.ok(mapped.has(step));
   }
   for (const [rc4, ed] of Object.entries(migration.steps)) assert.ok(ed.length >= 1, rc4);
+});
+
+/** Leaf values of a view by path; arrays are leaves. */
+const leaves = (value: unknown, path = ""): [string, unknown][] => value && typeof value === "object" && !Array.isArray(value)
+  ? Object.entries(value).flatMap(([key, item]) => leaves(item, `${path}/${key}`)) : [[path, value]];
+
+test("each ED journey map equals its RC4 view except for the replaced phases and the listed differences", async () => {
+  const replaced = Object.keys(migration.views.replaced);
+  const outside = (entries: [string, unknown][]) => new Map(entries.filter(([path]) => !replaced.some((prefix) => path.startsWith(prefix))));
+  assert.deepEqual(Object.keys(migration.views.inputs).sort(), (await readdir(new URL("ed/inputs/", golden))).sort());
+  for (const [input, listedView] of Object.entries(migration.views.inputs)) {
+    const ed = outside(leaves(JSON.parse(JSON.stringify(toJourneyMapDocument(await loadUjgDocumentGraph(edInput(input)))))));
+    const rc4 = outside(leaves((JSON.parse(await readFile(new URL(`rc4/expected/${listedView.rc4.replace(/\.jsonld$/, ".json")}`, golden), "utf8")) as { view: unknown }).view));
+    const differences = [...new Set([...ed.keys(), ...rc4.keys()])].filter((path) => !isDeepStrictEqual(ed.get(path), rc4.get(path))).sort();
+    assert.deepEqual(differences, listedView.differences.map((item) => item.path).sort(), input);
+    for (const item of listedView.differences) {
+      assert.deepEqual([rc4.get(item.path), ed.get(item.path)], [item.rc4, item.ed], `${input} ${item.path}`);
+      assert.ok(item.reason.length > 20);
+    }
+  }
 });

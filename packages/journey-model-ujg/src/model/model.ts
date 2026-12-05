@@ -52,6 +52,8 @@ export type ModelEffect = Labeled & Readonly<{ produced: Ids; consumed: Ids }>;
 export type ModelArtifact = Labeled & Readonly<{ name?: Id; sourceTouchpoint?: Id; targetTouchpoints: Ids }>;
 export type ModelMessageMeta = Labeled & Readonly<{ defaultLocale?: Id }>;
 export type ModelMessage = Labeled & Readonly<{ meta?: Id; locale?: Id; value?: string }>;
+export type ModelLocale = Labeled & Readonly<{ code?: string }>;
+export type ModelEntryIndex = Labeled & Readonly<{ entries: Ids }>;
 
 type Table<T> = ReadonlyMap<Id, T>;
 export type UjgModel = Readonly<{
@@ -89,7 +91,8 @@ export type UjgModel = Readonly<{
   artifacts: Table<ModelArtifact>;
   messageMetas: Table<ModelMessageMeta>;
   messages: Table<ModelMessage>;
-  locales: Table<Labeled>;
+  locales: Table<ModelLocale>;
+  entryIndexes: Table<ModelEntryIndex>;
   /** Source documents of each node, for provenance. */
   nodeSources: Readonly<Record<Id, readonly string[]>>;
 }>;

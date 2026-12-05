@@ -1,0 +1,4053 @@
+{
+  "cases": [
+    {
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-ios-setup:plan:ujg-ed:urn:scenario:bob-ios-setup",
+        "operations": [
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:000:ios-welcome",
+            "kind": "state",
+            "opensEntry": true,
+            "sequence": 0,
+            "source": {
+              "references": {
+                "checkpoint": "0",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-welcome",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-welcome",
+              "label": "Nextcloud iOS welcome is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-welcome"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-welcome",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-login",
+                          "name": "name",
+                          "value": "login"
+                        }
+                      ],
+                      "id": "urn:locator:ios-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-welcome"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-welcome",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:ios-login",
+                            "name": "name",
+                            "value": "login"
+                          }
+                        ],
+                        "id": "urn:locator:ios-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-welcome"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-welcome",
+                "stateLabel": "Nextcloud iOS welcome is ready",
+                "surfaceId": "urn:surface:ios-welcome"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-opens-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-login",
+                          "name": "name",
+                          "value": "login"
+                        }
+                      ],
+                      "id": "urn:locator:ios-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-opens-server-form"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-welcome",
+                "label": "Nextcloud iOS welcome is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-opens-server-form",
+              "to": {
+                "id": "urn:state:ios-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-opens-server-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-welcome",
+              "label": "Nextcloud iOS welcome is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:001:ios-opens-server-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-opens-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-opens-server-form"
+            },
+            "to": {
+              "id": "urn:state:ios-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-welcome",
+              "id": "urn:transition:ios-opens-server-form",
+              "to": "urn:state:ios-server-form"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:002:ios-server-form",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 2,
+            "source": {
+              "references": {
+                "checkpoint": "1",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-server-form",
+              "label": "Server address form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-server-form"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-host",
+                          "name": "name",
+                          "value": "serverAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-host",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-server-form"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-server-form",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:ios-host",
+                            "name": "name",
+                            "value": "serverAddress"
+                          }
+                        ],
+                        "id": "urn:locator:ios-host",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-server-form"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-server-form",
+                "stateLabel": "Server address form is ready",
+                "surfaceId": "urn:surface:ios-server-form"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-text",
+                  "id": "urn:obs:ios-enters-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-host",
+                          "name": "name",
+                          "value": "serverAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-host",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-enters-server"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-text",
+              "from": {
+                "id": "urn:state:ios-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-enters-server",
+              "to": {
+                "id": "urn:state:ios-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-enters-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:003:ios-enters-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-enters-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-enters-server"
+            },
+            "to": {
+              "id": "urn:state:ios-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-server-form",
+              "id": "urn:transition:ios-enters-server",
+              "to": "urn:state:ios-server-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:004:ios-server-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 4,
+            "source": {
+              "references": {
+                "checkpoint": "2",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-server-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-server-entered",
+              "label": "Server address is entered"
+            },
+            "surface": {
+              "id": "urn:surface:ios-server-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-server-entered",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-connect",
+                          "name": "name",
+                          "value": "submitServerAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-connect",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-server-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-server-entered",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:ios-connect",
+                            "name": "name",
+                            "value": "submitServerAddress"
+                          }
+                        ],
+                        "id": "urn:locator:ios-connect",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-server-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-server-entered",
+                "stateLabel": "Server address is entered",
+                "surfaceId": "urn:surface:ios-server-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-connects-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-connect",
+                          "name": "name",
+                          "value": "submitServerAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-connect",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-connects-server"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-connects-server",
+              "to": {
+                "id": "urn:state:ios-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-connects-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:005:ios-connects-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-connects-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-connects-server"
+            },
+            "to": {
+              "id": "urn:state:ios-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-server-entered",
+              "id": "urn:transition:ios-connects-server",
+              "to": "urn:state:ios-web-login-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:006:ios-web-login-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 6,
+            "source": {
+              "references": {
+                "checkpoint": "3",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-web-login-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-web-login-ready",
+              "label": "Nextcloud web login action is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-web-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-web-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-web-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-web-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-web-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-web-login-ready",
+                "stateLabel": "Nextcloud web login action is ready",
+                "surfaceId": "urn:surface:ios-web-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-opens-login-form",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-opens-login-form"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-opens-login-form",
+              "to": {
+                "id": "urn:state:ios-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-opens-login-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:007:ios-opens-login-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 7,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-opens-login-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-opens-login-form"
+            },
+            "to": {
+              "id": "urn:state:ios-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-web-login-ready",
+              "id": "urn:transition:ios-opens-login-form",
+              "to": "urn:state:ios-credentials-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:008:ios-credentials-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 8,
+            "source": {
+              "references": {
+                "checkpoint": "4",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-credentials-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-credentials-ready",
+              "label": "Account credentials form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-credentials-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-credentials-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-credentials-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-credentials-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Account name or email",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-credentials-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-credentials-ready",
+                "stateLabel": "Account credentials form is ready",
+                "surfaceId": "urn:surface:ios-credentials-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-text",
+                  "id": "urn:obs:ios-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-text",
+              "from": {
+                "id": "urn:state:ios-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-enters-username",
+              "to": {
+                "id": "urn:state:ios-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-enters-username"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:009:ios-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 9,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-enters-username",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-enters-username"
+            },
+            "to": {
+              "id": "urn:state:ios-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-credentials-ready",
+              "id": "urn:transition:ios-enters-username",
+              "to": "urn:state:ios-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:010:ios-username-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 10,
+            "source": {
+              "references": {
+                "checkpoint": "5",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-username-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-username-entered",
+              "label": "Account name is entered"
+            },
+            "surface": {
+              "id": "urn:surface:ios-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-username-entered",
+                "stateLabel": "Account name is entered",
+                "surfaceId": "urn:surface:ios-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-text",
+                  "id": "urn:obs:ios-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-text",
+              "from": {
+                "id": "urn:state:ios-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-enters-password",
+              "to": {
+                "id": "urn:state:ios-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-enters-password"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:011:ios-enters-password",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 11,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-enters-password",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-enters-password"
+            },
+            "to": {
+              "id": "urn:state:ios-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-username-entered",
+              "id": "urn:transition:ios-enters-password",
+              "to": "urn:state:ios-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:012:ios-password-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 12,
+            "source": {
+              "references": {
+                "checkpoint": "6",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-password-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-password-entered",
+              "label": "Account password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:ios-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-password-entered",
+                "stateLabel": "Account password is entered",
+                "surfaceId": "urn:surface:ios-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-submits-login",
+              "to": {
+                "id": "urn:state:ios-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-submits-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:013:ios-submits-login",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 13,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-submits-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-submits-login"
+            },
+            "to": {
+              "id": "urn:state:ios-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-password-entered",
+              "id": "urn:transition:ios-submits-login",
+              "to": "urn:state:ios-authorization-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:014:ios-authorization-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 14,
+            "source": {
+              "references": {
+                "checkpoint": "7",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-authorization-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-authorization-ready",
+              "label": "Account access authorization is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-authorization-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-authorization-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-authorization-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-authorization-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Grant access",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-grant",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-authorization-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-authorization-ready",
+                "stateLabel": "Account access authorization is ready",
+                "surfaceId": "urn:surface:ios-authorization-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-grants-access",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-grants-access"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-grants-access",
+              "to": {
+                "id": "urn:state:ios-account-tip-visible",
+                "label": "First-run account tip is shown",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-grants-access"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:015:ios-grants-access",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 15,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-grants-access",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-grants-access"
+            },
+            "to": {
+              "id": "urn:state:ios-account-tip-visible",
+              "label": "First-run account tip is shown",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-authorization-ready",
+              "id": "urn:transition:ios-grants-access",
+              "to": "urn:state:ios-account-tip-visible"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:016:ios-account-tip-visible",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 16,
+            "source": {
+              "references": {
+                "checkpoint": "8",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-account-tip-visible",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-account-tip-visible",
+              "label": "First-run account tip is shown"
+            },
+            "surface": {
+              "id": "urn:surface:ios-account-tip-visible"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-account-tip-visible",
+                  "locators": [
+                    {
+                      "accessibleName": "Touch here to change account or to add a new one",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account-tip",
+                      "role": "text"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-account-tip-visible"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-account-tip-visible",
+                    "locators": [
+                      {
+                        "accessibleName": "Touch here to change account or to add a new one",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-account-tip",
+                        "role": "text"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-account-tip-visible"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-account-tip-visible",
+                "stateLabel": "First-run account tip is shown",
+                "surfaceId": "urn:surface:ios-account-tip-visible"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-dismisses-account-tip",
+                  "locators": [
+                    {
+                      "accessibleName": "Touch here to change account or to add a new one",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account-tip",
+                      "role": "text"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-dismisses-account-tip"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-account-tip-visible",
+                "label": "First-run account tip is shown",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-dismisses-account-tip",
+              "to": {
+                "id": "urn:state:ios-authenticated",
+                "label": "Native iOS file screen is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-dismisses-account-tip"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-account-tip-visible",
+              "label": "First-run account tip is shown",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:017:ios-dismisses-account-tip",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 17,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-dismisses-account-tip",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-dismisses-account-tip"
+            },
+            "to": {
+              "id": "urn:state:ios-authenticated",
+              "label": "Native iOS file screen is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-account-tip-visible",
+              "id": "urn:transition:ios-dismisses-account-tip",
+              "to": "urn:state:ios-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:018:ios-authenticated",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 18,
+            "source": {
+              "references": {
+                "checkpoint": "9",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-authenticated",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-authenticated",
+              "label": "Native iOS file screen is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:absence",
+                  "expectedMatchCount": 0,
+                  "id": "urn:obs:ios-authenticated",
+                  "locators": [
+                    {
+                      "accessibleName": "Touch here to change account or to add a new one",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account-tip",
+                      "role": "text"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-authenticated"
+                }
+              ],
+              "expectedMatchCount": 0,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:absence",
+                    "expectedMatchCount": 0,
+                    "id": "urn:obs:ios-authenticated",
+                    "locators": [
+                      {
+                        "accessibleName": "Touch here to change account or to add a new one",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-account-tip",
+                        "role": "text"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 0,
+                "stateId": "urn:state:ios-authenticated",
+                "stateLabel": "Native iOS file screen is ready",
+                "surfaceId": "urn:surface:ios-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-ios-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:ed@f75d49099c53",
+            "notReached": [],
+            "notSelected": [],
+            "proposals": [
+              "urn:scenario:bob-ios-setup"
+            ],
+            "schedulePolicy": "round-robin/v1",
+            "scopeLeft": [],
+            "specVersion": "ed",
+            "unverifiedRetention": []
+          }
+        }
+      }
+    },
+    {
+      "journeyId": "urn:scenario:bob-ios-setup",
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-ios-setup:plan:ujg-ed:urn:scenario:bob-ios-setup",
+        "operations": [
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:000:ios-welcome",
+            "kind": "state",
+            "opensEntry": true,
+            "sequence": 0,
+            "source": {
+              "references": {
+                "checkpoint": "0",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-welcome",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-welcome",
+              "label": "Nextcloud iOS welcome is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-welcome"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-welcome",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-login",
+                          "name": "name",
+                          "value": "login"
+                        }
+                      ],
+                      "id": "urn:locator:ios-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-welcome"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-welcome",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:ios-login",
+                            "name": "name",
+                            "value": "login"
+                          }
+                        ],
+                        "id": "urn:locator:ios-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-welcome"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-welcome",
+                "stateLabel": "Nextcloud iOS welcome is ready",
+                "surfaceId": "urn:surface:ios-welcome"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-opens-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-login",
+                          "name": "name",
+                          "value": "login"
+                        }
+                      ],
+                      "id": "urn:locator:ios-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-opens-server-form"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-welcome",
+                "label": "Nextcloud iOS welcome is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-opens-server-form",
+              "to": {
+                "id": "urn:state:ios-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-opens-server-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-welcome",
+              "label": "Nextcloud iOS welcome is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:001:ios-opens-server-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-opens-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-opens-server-form"
+            },
+            "to": {
+              "id": "urn:state:ios-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-welcome",
+              "id": "urn:transition:ios-opens-server-form",
+              "to": "urn:state:ios-server-form"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:002:ios-server-form",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 2,
+            "source": {
+              "references": {
+                "checkpoint": "1",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-server-form",
+              "label": "Server address form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-server-form"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-host",
+                          "name": "name",
+                          "value": "serverAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-host",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-server-form"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-server-form",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:ios-host",
+                            "name": "name",
+                            "value": "serverAddress"
+                          }
+                        ],
+                        "id": "urn:locator:ios-host",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-server-form"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-server-form",
+                "stateLabel": "Server address form is ready",
+                "surfaceId": "urn:surface:ios-server-form"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-text",
+                  "id": "urn:obs:ios-enters-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-host",
+                          "name": "name",
+                          "value": "serverAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-host",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-enters-server"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-text",
+              "from": {
+                "id": "urn:state:ios-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-enters-server",
+              "to": {
+                "id": "urn:state:ios-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-enters-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:003:ios-enters-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-enters-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-enters-server"
+            },
+            "to": {
+              "id": "urn:state:ios-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-server-form",
+              "id": "urn:transition:ios-enters-server",
+              "to": "urn:state:ios-server-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:004:ios-server-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 4,
+            "source": {
+              "references": {
+                "checkpoint": "2",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-server-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-server-entered",
+              "label": "Server address is entered"
+            },
+            "surface": {
+              "id": "urn:surface:ios-server-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-server-entered",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-connect",
+                          "name": "name",
+                          "value": "submitServerAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-connect",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-server-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-server-entered",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:ios-connect",
+                            "name": "name",
+                            "value": "submitServerAddress"
+                          }
+                        ],
+                        "id": "urn:locator:ios-connect",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-server-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-server-entered",
+                "stateLabel": "Server address is entered",
+                "surfaceId": "urn:surface:ios-server-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-connects-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:ios-connect",
+                          "name": "name",
+                          "value": "submitServerAddress"
+                        }
+                      ],
+                      "id": "urn:locator:ios-connect",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-connects-server"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-connects-server",
+              "to": {
+                "id": "urn:state:ios-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-connects-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:005:ios-connects-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-connects-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-connects-server"
+            },
+            "to": {
+              "id": "urn:state:ios-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-server-entered",
+              "id": "urn:transition:ios-connects-server",
+              "to": "urn:state:ios-web-login-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:006:ios-web-login-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 6,
+            "source": {
+              "references": {
+                "checkpoint": "3",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-web-login-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-web-login-ready",
+              "label": "Nextcloud web login action is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-web-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-web-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-web-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-web-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-web-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-web-login-ready",
+                "stateLabel": "Nextcloud web login action is ready",
+                "surfaceId": "urn:surface:ios-web-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-opens-login-form",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-opens-login-form"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-opens-login-form",
+              "to": {
+                "id": "urn:state:ios-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-opens-login-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:007:ios-opens-login-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 7,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-opens-login-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-opens-login-form"
+            },
+            "to": {
+              "id": "urn:state:ios-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-web-login-ready",
+              "id": "urn:transition:ios-opens-login-form",
+              "to": "urn:state:ios-credentials-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:008:ios-credentials-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 8,
+            "source": {
+              "references": {
+                "checkpoint": "4",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-credentials-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-credentials-ready",
+              "label": "Account credentials form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-credentials-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-credentials-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-credentials-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-credentials-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Account name or email",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-credentials-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-credentials-ready",
+                "stateLabel": "Account credentials form is ready",
+                "surfaceId": "urn:surface:ios-credentials-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-text",
+                  "id": "urn:obs:ios-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-text",
+              "from": {
+                "id": "urn:state:ios-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-enters-username",
+              "to": {
+                "id": "urn:state:ios-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-enters-username"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:009:ios-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 9,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-enters-username",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-enters-username"
+            },
+            "to": {
+              "id": "urn:state:ios-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-credentials-ready",
+              "id": "urn:transition:ios-enters-username",
+              "to": "urn:state:ios-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:010:ios-username-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 10,
+            "source": {
+              "references": {
+                "checkpoint": "5",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-username-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-username-entered",
+              "label": "Account name is entered"
+            },
+            "surface": {
+              "id": "urn:surface:ios-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-username-entered",
+                "stateLabel": "Account name is entered",
+                "surfaceId": "urn:surface:ios-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-text",
+                  "id": "urn:obs:ios-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-text",
+              "from": {
+                "id": "urn:state:ios-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-enters-password",
+              "to": {
+                "id": "urn:state:ios-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-enters-password"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:011:ios-enters-password",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 11,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-enters-password",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-enters-password"
+            },
+            "to": {
+              "id": "urn:state:ios-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-username-entered",
+              "id": "urn:transition:ios-enters-password",
+              "to": "urn:state:ios-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:012:ios-password-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 12,
+            "source": {
+              "references": {
+                "checkpoint": "6",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-password-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-password-entered",
+              "label": "Account password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:ios-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-password-entered",
+                "stateLabel": "Account password is entered",
+                "surfaceId": "urn:surface:ios-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-submits-login",
+              "to": {
+                "id": "urn:state:ios-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-submits-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:013:ios-submits-login",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 13,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-submits-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-submits-login"
+            },
+            "to": {
+              "id": "urn:state:ios-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-password-entered",
+              "id": "urn:transition:ios-submits-login",
+              "to": "urn:state:ios-authorization-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:014:ios-authorization-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 14,
+            "source": {
+              "references": {
+                "checkpoint": "7",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-authorization-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-authorization-ready",
+              "label": "Account access authorization is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-authorization-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-authorization-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-authorization-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-authorization-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Grant access",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-grant",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-authorization-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-authorization-ready",
+                "stateLabel": "Account access authorization is ready",
+                "surfaceId": "urn:surface:ios-authorization-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-grants-access",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-grants-access"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-grants-access",
+              "to": {
+                "id": "urn:state:ios-account-tip-visible",
+                "label": "First-run account tip is shown",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-grants-access"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:015:ios-grants-access",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 15,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-grants-access",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-grants-access"
+            },
+            "to": {
+              "id": "urn:state:ios-account-tip-visible",
+              "label": "First-run account tip is shown",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-authorization-ready",
+              "id": "urn:transition:ios-grants-access",
+              "to": "urn:state:ios-account-tip-visible"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:016:ios-account-tip-visible",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 16,
+            "source": {
+              "references": {
+                "checkpoint": "8",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-account-tip-visible",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-account-tip-visible",
+              "label": "First-run account tip is shown"
+            },
+            "surface": {
+              "id": "urn:surface:ios-account-tip-visible"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:ios-account-tip-visible",
+                  "locators": [
+                    {
+                      "accessibleName": "Touch here to change account or to add a new one",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account-tip",
+                      "role": "text"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-account-tip-visible"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:ios-account-tip-visible",
+                    "locators": [
+                      {
+                        "accessibleName": "Touch here to change account or to add a new one",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-account-tip",
+                        "role": "text"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-account-tip-visible"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:ios-account-tip-visible",
+                "stateLabel": "First-run account tip is shown",
+                "surfaceId": "urn:surface:ios-account-tip-visible"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:ios-touch",
+                  "id": "urn:obs:ios-dismisses-account-tip",
+                  "locators": [
+                    {
+                      "accessibleName": "Touch here to change account or to add a new one",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account-tip",
+                      "role": "text"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:ios-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:ios-dismisses-account-tip"
+                }
+              ],
+              "eventId": "urn:observation-event:ios-touch",
+              "from": {
+                "id": "urn:state:ios-account-tip-visible",
+                "label": "First-run account tip is shown",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:ios-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:ios-dismisses-account-tip",
+              "to": {
+                "id": "urn:state:ios-authenticated",
+                "label": "Native iOS file screen is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:ios-dismisses-account-tip"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "from": {
+              "id": "urn:state:ios-account-tip-visible",
+              "label": "First-run account tip is shown",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:017:ios-dismisses-account-tip",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 17,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:ios-dismisses-account-tip",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:ios-dismisses-account-tip"
+            },
+            "to": {
+              "id": "urn:state:ios-authenticated",
+              "label": "Native iOS file screen is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:ios-account-tip-visible",
+              "id": "urn:transition:ios-dismisses-account-tip",
+              "to": "urn:state:ios-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-ios-setup",
+              "stateId": "urn:state:ios-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-ios-setup",
+              "value": "nextcloud.ios.application"
+            },
+            "id": "urn:ujg:document:nextcloud-ios-setup:operation:018:ios-authenticated",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 18,
+            "source": {
+              "references": {
+                "checkpoint": "9",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:ios-authenticated",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-ios-setup",
+                "proposal": "urn:scenario:bob-ios-setup",
+                "scenarioId": "urn:scenario:bob-ios-setup",
+                "scenarioPath": [
+                  "urn:step:bob-ios-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-ios-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-ios-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:ios-authenticated",
+              "label": "Native iOS file screen is ready"
+            },
+            "surface": {
+              "id": "urn:surface:ios-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:absence",
+                  "expectedMatchCount": 0,
+                  "id": "urn:obs:ios-authenticated",
+                  "locators": [
+                    {
+                      "accessibleName": "Touch here to change account or to add a new one",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:ios-account-tip",
+                      "role": "text"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:ios-authenticated"
+                }
+              ],
+              "expectedMatchCount": 0,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:absence",
+                    "expectedMatchCount": 0,
+                    "id": "urn:obs:ios-authenticated",
+                    "locators": [
+                      {
+                        "accessibleName": "Touch here to change account or to add a new one",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:ios-account-tip",
+                        "role": "text"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:ios-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 0,
+                "stateId": "urn:state:ios-authenticated",
+                "stateLabel": "Native iOS file screen is ready",
+                "surfaceId": "urn:surface:ios-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-ios-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:ed@f75d49099c53",
+            "notReached": [],
+            "notSelected": [],
+            "proposals": [
+              "urn:scenario:bob-ios-setup"
+            ],
+            "schedulePolicy": "round-robin/v1",
+            "scopeLeft": [],
+            "specVersion": "ed",
+            "unverifiedRetention": []
+          }
+        }
+      }
+    }
+  ],
+  "view": {
+    "journeyEntryIndex": {
+      "entryRefs": [
+        "urn:entry:bob-ios-setup"
+      ],
+      "id": "urn:index:nextcloud-ios-setup"
+    },
+    "locales": {
+      "urn:locale:en": {
+        "localeCode": "en"
+      }
+    },
+    "messageMeta": {
+      "urn:message:ios-account": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:ios-account-tip": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:ios-grant": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:ios-login": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:ios-password": {
+        "defaultLocaleRef": "urn:locale:en"
+      }
+    },
+    "messages": {
+      "urn:message-value:ios-account-tip:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:ios-account-tip",
+        "value": "Touch here to change account or to add a new one"
+      },
+      "urn:message-value:ios-account:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:ios-account",
+        "value": "Account name or email"
+      },
+      "urn:message-value:ios-grant:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:ios-grant",
+        "value": "Grant access"
+      },
+      "urn:message-value:ios-login:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:ios-login",
+        "value": "Log in"
+      },
+      "urn:message-value:ios-password:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:ios-password",
+        "value": "Password"
+      }
+    },
+    "phases": {
+      "urn:scenario:bob-ios-setup": {
+        "label": "Bob sets up the iOS app",
+        "order": 0
+      }
+    },
+    "states": {
+      "urn:composite:bob-ios-setup": {
+        "label": "Bob iOS login setup",
+        "subjourney": {
+          "defaultEntryRef": "urn:entry:bob-ios-setup",
+          "entries": {
+            "urn:entry:bob-ios-setup": {
+              "stateRef": "urn:state:ios-welcome"
+            }
+          },
+          "id": "urn:journey:bob-ios-setup",
+          "states": {
+            "urn:state:ios-account-tip-visible": {
+              "label": "First-run account tip is shown",
+              "surface": {
+                "id": "urn:surface:ios-account-tip-visible"
+              }
+            },
+            "urn:state:ios-authenticated": {
+              "label": "Native iOS file screen is ready",
+              "surface": {
+                "id": "urn:surface:ios-authenticated"
+              }
+            },
+            "urn:state:ios-authorization-ready": {
+              "label": "Account access authorization is ready",
+              "surface": {
+                "id": "urn:surface:ios-authorization-ready"
+              }
+            },
+            "urn:state:ios-credentials-ready": {
+              "label": "Account credentials form is ready",
+              "surface": {
+                "id": "urn:surface:ios-credentials-ready"
+              }
+            },
+            "urn:state:ios-password-entered": {
+              "label": "Account password is entered",
+              "surface": {
+                "id": "urn:surface:ios-password-entered"
+              }
+            },
+            "urn:state:ios-server-entered": {
+              "label": "Server address is entered",
+              "surface": {
+                "id": "urn:surface:ios-server-entered"
+              }
+            },
+            "urn:state:ios-server-form": {
+              "label": "Server address form is ready",
+              "surface": {
+                "id": "urn:surface:ios-server-form"
+              }
+            },
+            "urn:state:ios-username-entered": {
+              "label": "Account name is entered",
+              "surface": {
+                "id": "urn:surface:ios-username-entered"
+              }
+            },
+            "urn:state:ios-web-login-ready": {
+              "label": "Nextcloud web login action is ready",
+              "surface": {
+                "id": "urn:surface:ios-web-login-ready"
+              }
+            },
+            "urn:state:ios-welcome": {
+              "label": "Nextcloud iOS welcome is ready",
+              "surface": {
+                "id": "urn:surface:ios-welcome"
+              }
+            }
+          },
+          "transitions": [
+            {
+              "commandRef": "urn:transition:ios-connects-server:command",
+              "from": "urn:state:ios-server-entered",
+              "id": "urn:transition:ios-connects-server",
+              "surface": {
+                "id": "urn:surface:ios-connects-server"
+              },
+              "to": "urn:state:ios-web-login-ready"
+            },
+            {
+              "commandRef": "urn:transition:ios-dismisses-account-tip:command",
+              "from": "urn:state:ios-account-tip-visible",
+              "id": "urn:transition:ios-dismisses-account-tip",
+              "surface": {
+                "id": "urn:surface:ios-dismisses-account-tip"
+              },
+              "to": "urn:state:ios-authenticated"
+            },
+            {
+              "commandRef": "urn:transition:ios-enters-password:command",
+              "from": "urn:state:ios-username-entered",
+              "id": "urn:transition:ios-enters-password",
+              "surface": {
+                "id": "urn:surface:ios-enters-password"
+              },
+              "to": "urn:state:ios-password-entered"
+            },
+            {
+              "commandRef": "urn:transition:ios-enters-server:command",
+              "from": "urn:state:ios-server-form",
+              "id": "urn:transition:ios-enters-server",
+              "surface": {
+                "id": "urn:surface:ios-enters-server"
+              },
+              "to": "urn:state:ios-server-entered"
+            },
+            {
+              "commandRef": "urn:transition:ios-enters-username:command",
+              "from": "urn:state:ios-credentials-ready",
+              "id": "urn:transition:ios-enters-username",
+              "surface": {
+                "id": "urn:surface:ios-enters-username"
+              },
+              "to": "urn:state:ios-username-entered"
+            },
+            {
+              "commandRef": "urn:transition:ios-grants-access:command",
+              "from": "urn:state:ios-authorization-ready",
+              "id": "urn:transition:ios-grants-access",
+              "surface": {
+                "id": "urn:surface:ios-grants-access"
+              },
+              "to": "urn:state:ios-account-tip-visible"
+            },
+            {
+              "commandRef": "urn:transition:ios-opens-login-form:command",
+              "from": "urn:state:ios-web-login-ready",
+              "id": "urn:transition:ios-opens-login-form",
+              "surface": {
+                "id": "urn:surface:ios-opens-login-form"
+              },
+              "to": "urn:state:ios-credentials-ready"
+            },
+            {
+              "commandRef": "urn:transition:ios-opens-server-form:command",
+              "from": "urn:state:ios-welcome",
+              "id": "urn:transition:ios-opens-server-form",
+              "surface": {
+                "id": "urn:surface:ios-opens-server-form"
+              },
+              "to": "urn:state:ios-server-form"
+            },
+            {
+              "commandRef": "urn:transition:ios-submits-login:command",
+              "from": "urn:state:ios-password-entered",
+              "id": "urn:transition:ios-submits-login",
+              "surface": {
+                "id": "urn:surface:ios-submits-login"
+              },
+              "to": "urn:state:ios-authorization-ready"
+            }
+          ]
+        },
+        "type": "CompositeState"
+      }
+    },
+    "steps": {
+      "urn:step:bob-ios-setup": {
+        "compositeStateRef": "urn:composite:bob-ios-setup",
+        "order": 0,
+        "phaseRef": "urn:scenario:bob-ios-setup"
+      }
+    },
+    "touchpoints": {
+      "urn:touchpoint:nextcloud-b": {
+        "journeyRefs": [
+          "urn:journey:bob-ios-setup"
+        ]
+      }
+    },
+    "users": {
+      "urn:user:bob": {
+        "touchpointRefs": [
+          "urn:touchpoint:nextcloud-b"
+        ]
+      }
+    }
+  }
+}

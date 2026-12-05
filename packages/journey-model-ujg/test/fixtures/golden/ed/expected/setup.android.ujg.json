@@ -1,0 +1,4554 @@
+{
+  "cases": [
+    {
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-android-setup:plan:ujg-ed:urn:scenario:bob-android-setup",
+        "operations": [
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:000:android-welcome",
+            "kind": "state",
+            "opensEntry": true,
+            "sequence": 0,
+            "source": {
+              "references": {
+                "checkpoint": "0",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-welcome",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-welcome",
+              "label": "Nextcloud Android welcome is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-welcome"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-welcome",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-login",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/login"
+                        }
+                      ],
+                      "id": "urn:locator:android-login"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-welcome"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-welcome",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-login",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/login"
+                          }
+                        ],
+                        "id": "urn:locator:android-login"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-welcome"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-welcome",
+                "stateLabel": "Nextcloud Android welcome is ready",
+                "surfaceId": "urn:surface:android-welcome"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-opens-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-login",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/login"
+                        }
+                      ],
+                      "id": "urn:locator:android-login"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-opens-server-form"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-welcome",
+                "label": "Nextcloud Android welcome is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-opens-server-form",
+              "to": {
+                "id": "urn:state:android-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-opens-server-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-welcome",
+              "label": "Nextcloud Android welcome is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:001:android-opens-server-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-opens-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-opens-server-form"
+            },
+            "to": {
+              "id": "urn:state:android-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-welcome",
+              "id": "urn:transition:android-opens-server-form",
+              "to": "urn:state:android-server-form"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:002:android-server-form",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 2,
+            "source": {
+              "references": {
+                "checkpoint": "1",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-server-form",
+              "label": "Server address form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-server-form"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-host",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/host_url_input"
+                        }
+                      ],
+                      "id": "urn:locator:android-host"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-server-form"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-server-form",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-host",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/host_url_input"
+                          }
+                        ],
+                        "id": "urn:locator:android-host"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-server-form"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-server-form",
+                "stateLabel": "Server address form is ready",
+                "surfaceId": "urn:surface:android-server-form"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-text",
+                  "id": "urn:obs:android-enters-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-host",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/host_url_input"
+                        }
+                      ],
+                      "id": "urn:locator:android-host"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-enters-server"
+                }
+              ],
+              "eventId": "urn:observation-event:android-text",
+              "from": {
+                "id": "urn:state:android-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-enters-server",
+              "to": {
+                "id": "urn:state:android-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-enters-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:003:android-enters-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-enters-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-enters-server"
+            },
+            "to": {
+              "id": "urn:state:android-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-server-form",
+              "id": "urn:transition:android-enters-server",
+              "to": "urn:state:android-server-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:004:android-server-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 4,
+            "source": {
+              "references": {
+                "checkpoint": "2",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-server-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-server-entered",
+              "label": "Server address is entered"
+            },
+            "surface": {
+              "id": "urn:surface:android-server-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-server-entered",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-connect",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/text_input_end_icon"
+                        }
+                      ],
+                      "id": "urn:locator:android-connect"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-server-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-server-entered",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-connect",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/text_input_end_icon"
+                          }
+                        ],
+                        "id": "urn:locator:android-connect"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-server-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-server-entered",
+                "stateLabel": "Server address is entered",
+                "surfaceId": "urn:surface:android-server-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-connects-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-connect",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/text_input_end_icon"
+                        }
+                      ],
+                      "id": "urn:locator:android-connect"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-connects-server"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-connects-server",
+              "to": {
+                "id": "urn:state:android-chrome-welcome",
+                "label": "Chrome offers to continue without an account",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-connects-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:005:android-connects-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-connects-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-connects-server"
+            },
+            "to": {
+              "id": "urn:state:android-chrome-welcome",
+              "label": "Chrome offers to continue without an account",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-server-entered",
+              "id": "urn:transition:android-connects-server",
+              "to": "urn:state:android-chrome-welcome"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:006:android-chrome-welcome",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 6,
+            "source": {
+              "references": {
+                "checkpoint": "3",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-chrome-welcome",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-chrome-welcome",
+              "label": "Chrome offers to continue without an account"
+            },
+            "surface": {
+              "id": "urn:surface:android-chrome-welcome"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-chrome-welcome",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-chrome-skip-signin",
+                          "name": "resource-id",
+                          "value": "com.android.chrome:id/signin_fre_dismiss_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-chrome-skip-signin"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-chrome-welcome"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-chrome-welcome",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-chrome-skip-signin",
+                            "name": "resource-id",
+                            "value": "com.android.chrome:id/signin_fre_dismiss_button"
+                          }
+                        ],
+                        "id": "urn:locator:android-chrome-skip-signin"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-chrome-welcome"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-chrome-welcome",
+                "stateLabel": "Chrome offers to continue without an account",
+                "surfaceId": "urn:surface:android-chrome-welcome"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-uses-chrome-without-account",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-chrome-skip-signin",
+                          "name": "resource-id",
+                          "value": "com.android.chrome:id/signin_fre_dismiss_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-chrome-skip-signin"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-uses-chrome-without-account"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-chrome-welcome",
+                "label": "Chrome offers to continue without an account",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-uses-chrome-without-account",
+              "to": {
+                "id": "urn:state:android-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-uses-chrome-without-account"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-chrome-welcome",
+              "label": "Chrome offers to continue without an account",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:007:android-uses-chrome-without-account",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 7,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-uses-chrome-without-account",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-uses-chrome-without-account"
+            },
+            "to": {
+              "id": "urn:state:android-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-chrome-welcome",
+              "id": "urn:transition:android-uses-chrome-without-account",
+              "to": "urn:state:android-web-login-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:008:android-web-login-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 8,
+            "source": {
+              "references": {
+                "checkpoint": "4",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-web-login-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-web-login-ready",
+              "label": "Nextcloud web login action is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-web-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-web-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-web-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-web-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:android-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-web-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-web-login-ready",
+                "stateLabel": "Nextcloud web login action is ready",
+                "surfaceId": "urn:surface:android-web-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-opens-login-form",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-opens-login-form"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-opens-login-form",
+              "to": {
+                "id": "urn:state:android-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-opens-login-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:009:android-opens-login-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 9,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-opens-login-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-opens-login-form"
+            },
+            "to": {
+              "id": "urn:state:android-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-web-login-ready",
+              "id": "urn:transition:android-opens-login-form",
+              "to": "urn:state:android-credentials-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:010:android-credentials-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 10,
+            "source": {
+              "references": {
+                "checkpoint": "5",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-credentials-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-credentials-ready",
+              "label": "Account credentials form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-credentials-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-credentials-ready",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-account",
+                          "name": "hint",
+                          "value": "Account name or email"
+                        }
+                      ],
+                      "id": "urn:locator:android-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-credentials-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-credentials-ready",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-web-account",
+                            "name": "hint",
+                            "value": "Account name or email"
+                          }
+                        ],
+                        "id": "urn:locator:android-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-credentials-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-credentials-ready",
+                "stateLabel": "Account credentials form is ready",
+                "surfaceId": "urn:surface:android-credentials-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-text",
+                  "id": "urn:obs:android-enters-username",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-account",
+                          "name": "hint",
+                          "value": "Account name or email"
+                        }
+                      ],
+                      "id": "urn:locator:android-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:android-text",
+              "from": {
+                "id": "urn:state:android-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-enters-username",
+              "to": {
+                "id": "urn:state:android-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-enters-username"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:011:android-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 11,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-enters-username",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-enters-username"
+            },
+            "to": {
+              "id": "urn:state:android-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-credentials-ready",
+              "id": "urn:transition:android-enters-username",
+              "to": "urn:state:android-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:012:android-username-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 12,
+            "source": {
+              "references": {
+                "checkpoint": "6",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-username-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-username-entered",
+              "label": "Account name is entered"
+            },
+            "surface": {
+              "id": "urn:surface:android-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-username-entered",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-password",
+                          "name": "hint",
+                          "value": "Password"
+                        }
+                      ],
+                      "id": "urn:locator:android-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-username-entered",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-web-password",
+                            "name": "hint",
+                            "value": "Password"
+                          }
+                        ],
+                        "id": "urn:locator:android-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-username-entered",
+                "stateLabel": "Account name is entered",
+                "surfaceId": "urn:surface:android-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-text",
+                  "id": "urn:obs:android-enters-password",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-password",
+                          "name": "hint",
+                          "value": "Password"
+                        }
+                      ],
+                      "id": "urn:locator:android-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:android-text",
+              "from": {
+                "id": "urn:state:android-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-enters-password",
+              "to": {
+                "id": "urn:state:android-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-enters-password"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:013:android-enters-password",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 13,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-enters-password",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-enters-password"
+            },
+            "to": {
+              "id": "urn:state:android-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-username-entered",
+              "id": "urn:transition:android-enters-password",
+              "to": "urn:state:android-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:014:android-password-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 14,
+            "source": {
+              "references": {
+                "checkpoint": "7",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-password-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-password-entered",
+              "label": "Account password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:android-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:android-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-password-entered",
+                "stateLabel": "Account password is entered",
+                "surfaceId": "urn:surface:android-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-submits-login",
+              "to": {
+                "id": "urn:state:android-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-submits-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:015:android-submits-login",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 15,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-submits-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-submits-login"
+            },
+            "to": {
+              "id": "urn:state:android-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-password-entered",
+              "id": "urn:transition:android-submits-login",
+              "to": "urn:state:android-authorization-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:016:android-authorization-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 16,
+            "source": {
+              "references": {
+                "checkpoint": "8",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-authorization-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-authorization-ready",
+              "label": "Account access authorization is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-authorization-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-authorization-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-authorization-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-authorization-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Grant access",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:android-grant",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-authorization-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-authorization-ready",
+                "stateLabel": "Account access authorization is ready",
+                "surfaceId": "urn:surface:android-authorization-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-grants-access",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-grants-access"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-grants-access",
+              "to": {
+                "id": "urn:state:android-account-connected",
+                "label": "Browser account connection is complete",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-grants-access"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:017:android-grants-access",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 17,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-grants-access",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-grants-access"
+            },
+            "to": {
+              "id": "urn:state:android-account-connected",
+              "label": "Browser account connection is complete",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-authorization-ready",
+              "id": "urn:transition:android-grants-access",
+              "to": "urn:state:android-account-connected"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:018:android-account-connected",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 18,
+            "source": {
+              "references": {
+                "checkpoint": "9",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-account-connected",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-account-connected",
+              "label": "Browser account connection is complete"
+            },
+            "surface": {
+              "id": "urn:surface:android-account-connected"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-account-connected",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-account-connected",
+                          "name": "text",
+                          "value": "Account connected"
+                        }
+                      ],
+                      "id": "urn:locator:android-account-connected"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-account-connected"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-account-connected",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-account-connected",
+                            "name": "text",
+                            "value": "Account connected"
+                          }
+                        ],
+                        "id": "urn:locator:android-account-connected"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-account-connected"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-account-connected",
+                "stateLabel": "Browser account connection is complete",
+                "surfaceId": "urn:surface:android-account-connected"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-closes-browser-login",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-chrome-close",
+                          "name": "resource-id",
+                          "value": "com.android.chrome:id/close_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-chrome-close"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-closes-browser-login"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-account-connected",
+                "label": "Browser account connection is complete",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-closes-browser-login",
+              "to": {
+                "id": "urn:state:android-authenticated",
+                "label": "Native file screen is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-closes-browser-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-account-connected",
+              "label": "Browser account connection is complete",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:019:android-closes-browser-login",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 19,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-closes-browser-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-closes-browser-login"
+            },
+            "to": {
+              "id": "urn:state:android-authenticated",
+              "label": "Native file screen is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-account-connected",
+              "id": "urn:transition:android-closes-browser-login",
+              "to": "urn:state:android-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:020:android-authenticated",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 20,
+            "source": {
+              "references": {
+                "checkpoint": "10",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-authenticated",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-authenticated",
+              "label": "Native file screen is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-authenticated",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-menu",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/menu_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-menu"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-authenticated",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-menu",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/menu_button"
+                          }
+                        ],
+                        "id": "urn:locator:android-menu"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-authenticated",
+                "stateLabel": "Native file screen is ready",
+                "surfaceId": "urn:surface:android-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-android-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:ed@f75d49099c53",
+            "notReached": [],
+            "notSelected": [],
+            "proposals": [
+              "urn:scenario:bob-android-setup"
+            ],
+            "schedulePolicy": "round-robin/v1",
+            "scopeLeft": [],
+            "specVersion": "ed",
+            "unverifiedRetention": []
+          }
+        }
+      }
+    },
+    {
+      "journeyId": "urn:scenario:bob-android-setup",
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-android-setup:plan:ujg-ed:urn:scenario:bob-android-setup",
+        "operations": [
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:000:android-welcome",
+            "kind": "state",
+            "opensEntry": true,
+            "sequence": 0,
+            "source": {
+              "references": {
+                "checkpoint": "0",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-welcome",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-welcome",
+              "label": "Nextcloud Android welcome is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-welcome"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-welcome",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-login",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/login"
+                        }
+                      ],
+                      "id": "urn:locator:android-login"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-welcome"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-welcome",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-login",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/login"
+                          }
+                        ],
+                        "id": "urn:locator:android-login"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-welcome"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-welcome",
+                "stateLabel": "Nextcloud Android welcome is ready",
+                "surfaceId": "urn:surface:android-welcome"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-opens-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-login",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/login"
+                        }
+                      ],
+                      "id": "urn:locator:android-login"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-opens-server-form"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-welcome",
+                "label": "Nextcloud Android welcome is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-opens-server-form",
+              "to": {
+                "id": "urn:state:android-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-opens-server-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-welcome",
+              "label": "Nextcloud Android welcome is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:001:android-opens-server-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-opens-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-opens-server-form"
+            },
+            "to": {
+              "id": "urn:state:android-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-welcome",
+              "id": "urn:transition:android-opens-server-form",
+              "to": "urn:state:android-server-form"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:002:android-server-form",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 2,
+            "source": {
+              "references": {
+                "checkpoint": "1",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-server-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-server-form",
+              "label": "Server address form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-server-form"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-server-form",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-host",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/host_url_input"
+                        }
+                      ],
+                      "id": "urn:locator:android-host"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-server-form"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-server-form",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-host",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/host_url_input"
+                          }
+                        ],
+                        "id": "urn:locator:android-host"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-server-form"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-server-form",
+                "stateLabel": "Server address form is ready",
+                "surfaceId": "urn:surface:android-server-form"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-text",
+                  "id": "urn:obs:android-enters-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-host",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/host_url_input"
+                        }
+                      ],
+                      "id": "urn:locator:android-host"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-enters-server"
+                }
+              ],
+              "eventId": "urn:observation-event:android-text",
+              "from": {
+                "id": "urn:state:android-server-form",
+                "label": "Server address form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-enters-server",
+              "to": {
+                "id": "urn:state:android-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-enters-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-server-form",
+              "label": "Server address form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:003:android-enters-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-enters-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-enters-server"
+            },
+            "to": {
+              "id": "urn:state:android-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-server-form",
+              "id": "urn:transition:android-enters-server",
+              "to": "urn:state:android-server-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:004:android-server-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 4,
+            "source": {
+              "references": {
+                "checkpoint": "2",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-server-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-server-entered",
+              "label": "Server address is entered"
+            },
+            "surface": {
+              "id": "urn:surface:android-server-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-server-entered",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-connect",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/text_input_end_icon"
+                        }
+                      ],
+                      "id": "urn:locator:android-connect"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-server-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-server-entered",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-connect",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/text_input_end_icon"
+                          }
+                        ],
+                        "id": "urn:locator:android-connect"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-server-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-server-entered",
+                "stateLabel": "Server address is entered",
+                "surfaceId": "urn:surface:android-server-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-connects-server",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-connect",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/text_input_end_icon"
+                        }
+                      ],
+                      "id": "urn:locator:android-connect"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-connects-server"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-server-entered",
+                "label": "Server address is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-connects-server",
+              "to": {
+                "id": "urn:state:android-chrome-welcome",
+                "label": "Chrome offers to continue without an account",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-connects-server"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-server-entered",
+              "label": "Server address is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:005:android-connects-server",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-connects-server",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-connects-server"
+            },
+            "to": {
+              "id": "urn:state:android-chrome-welcome",
+              "label": "Chrome offers to continue without an account",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-server-entered",
+              "id": "urn:transition:android-connects-server",
+              "to": "urn:state:android-chrome-welcome"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:006:android-chrome-welcome",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 6,
+            "source": {
+              "references": {
+                "checkpoint": "3",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-chrome-welcome",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-chrome-welcome",
+              "label": "Chrome offers to continue without an account"
+            },
+            "surface": {
+              "id": "urn:surface:android-chrome-welcome"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-chrome-welcome",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-chrome-skip-signin",
+                          "name": "resource-id",
+                          "value": "com.android.chrome:id/signin_fre_dismiss_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-chrome-skip-signin"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-chrome-welcome"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-chrome-welcome",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-chrome-skip-signin",
+                            "name": "resource-id",
+                            "value": "com.android.chrome:id/signin_fre_dismiss_button"
+                          }
+                        ],
+                        "id": "urn:locator:android-chrome-skip-signin"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-chrome-welcome"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-chrome-welcome",
+                "stateLabel": "Chrome offers to continue without an account",
+                "surfaceId": "urn:surface:android-chrome-welcome"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-uses-chrome-without-account",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-chrome-skip-signin",
+                          "name": "resource-id",
+                          "value": "com.android.chrome:id/signin_fre_dismiss_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-chrome-skip-signin"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-uses-chrome-without-account"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-chrome-welcome",
+                "label": "Chrome offers to continue without an account",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-uses-chrome-without-account",
+              "to": {
+                "id": "urn:state:android-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-uses-chrome-without-account"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-chrome-welcome",
+              "label": "Chrome offers to continue without an account",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:007:android-uses-chrome-without-account",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 7,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-uses-chrome-without-account",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-uses-chrome-without-account"
+            },
+            "to": {
+              "id": "urn:state:android-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-chrome-welcome",
+              "id": "urn:transition:android-uses-chrome-without-account",
+              "to": "urn:state:android-web-login-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:008:android-web-login-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 8,
+            "source": {
+              "references": {
+                "checkpoint": "4",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-web-login-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-web-login-ready",
+              "label": "Nextcloud web login action is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-web-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-web-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-web-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-web-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:android-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-web-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-web-login-ready",
+                "stateLabel": "Nextcloud web login action is ready",
+                "surfaceId": "urn:surface:android-web-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-opens-login-form",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-opens-login-form"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-web-login-ready",
+                "label": "Nextcloud web login action is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-opens-login-form",
+              "to": {
+                "id": "urn:state:android-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-opens-login-form"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-web-login-ready",
+              "label": "Nextcloud web login action is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:009:android-opens-login-form",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 9,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-opens-login-form",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-opens-login-form"
+            },
+            "to": {
+              "id": "urn:state:android-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-web-login-ready",
+              "id": "urn:transition:android-opens-login-form",
+              "to": "urn:state:android-credentials-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:010:android-credentials-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 10,
+            "source": {
+              "references": {
+                "checkpoint": "5",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-credentials-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-credentials-ready",
+              "label": "Account credentials form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-credentials-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-credentials-ready",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-account",
+                          "name": "hint",
+                          "value": "Account name or email"
+                        }
+                      ],
+                      "id": "urn:locator:android-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-credentials-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-credentials-ready",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-web-account",
+                            "name": "hint",
+                            "value": "Account name or email"
+                          }
+                        ],
+                        "id": "urn:locator:android-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-credentials-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-credentials-ready",
+                "stateLabel": "Account credentials form is ready",
+                "surfaceId": "urn:surface:android-credentials-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-text",
+                  "id": "urn:obs:android-enters-username",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-account",
+                          "name": "hint",
+                          "value": "Account name or email"
+                        }
+                      ],
+                      "id": "urn:locator:android-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:android-text",
+              "from": {
+                "id": "urn:state:android-credentials-ready",
+                "label": "Account credentials form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-enters-username",
+              "to": {
+                "id": "urn:state:android-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-enters-username"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-credentials-ready",
+              "label": "Account credentials form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:011:android-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 11,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-enters-username",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-enters-username"
+            },
+            "to": {
+              "id": "urn:state:android-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-credentials-ready",
+              "id": "urn:transition:android-enters-username",
+              "to": "urn:state:android-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:012:android-username-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 12,
+            "source": {
+              "references": {
+                "checkpoint": "6",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-username-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-username-entered",
+              "label": "Account name is entered"
+            },
+            "surface": {
+              "id": "urn:surface:android-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-username-entered",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-password",
+                          "name": "hint",
+                          "value": "Password"
+                        }
+                      ],
+                      "id": "urn:locator:android-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-username-entered",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-web-password",
+                            "name": "hint",
+                            "value": "Password"
+                          }
+                        ],
+                        "id": "urn:locator:android-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-username-entered",
+                "stateLabel": "Account name is entered",
+                "surfaceId": "urn:surface:android-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-text",
+                  "id": "urn:obs:android-enters-password",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-web-password",
+                          "name": "hint",
+                          "value": "Password"
+                        }
+                      ],
+                      "id": "urn:locator:android-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-text",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:android-text",
+              "from": {
+                "id": "urn:state:android-username-entered",
+                "label": "Account name is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-text",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-enters-password",
+              "to": {
+                "id": "urn:state:android-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-enters-password"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-username-entered",
+              "label": "Account name is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:013:android-enters-password",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 13,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-enters-password",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-enters-password"
+            },
+            "to": {
+              "id": "urn:state:android-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-username-entered",
+              "id": "urn:transition:android-enters-password",
+              "to": "urn:state:android-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:014:android-password-entered",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 14,
+            "source": {
+              "references": {
+                "checkpoint": "7",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-password-entered",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-password-entered",
+              "label": "Account password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:android-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:android-web-login",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-password-entered",
+                "stateLabel": "Account password is entered",
+                "surfaceId": "urn:surface:android-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-web-login",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-password-entered",
+                "label": "Account password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-submits-login",
+              "to": {
+                "id": "urn:state:android-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-submits-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-password-entered",
+              "label": "Account password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:015:android-submits-login",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 15,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-submits-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-submits-login"
+            },
+            "to": {
+              "id": "urn:state:android-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-password-entered",
+              "id": "urn:transition:android-submits-login",
+              "to": "urn:state:android-authorization-ready"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:016:android-authorization-ready",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 16,
+            "source": {
+              "references": {
+                "checkpoint": "8",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-authorization-ready",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-authorization-ready",
+              "label": "Account access authorization is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-authorization-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-authorization-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-authorization-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-authorization-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Grant access",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:android-grant",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-authorization-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-authorization-ready",
+                "stateLabel": "Account access authorization is ready",
+                "surfaceId": "urn:surface:android-authorization-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-grants-access",
+                  "locators": [
+                    {
+                      "accessibleName": "Grant access",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:android-grant",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-grants-access"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-authorization-ready",
+                "label": "Account access authorization is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-grants-access",
+              "to": {
+                "id": "urn:state:android-account-connected",
+                "label": "Browser account connection is complete",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-grants-access"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-authorization-ready",
+              "label": "Account access authorization is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:017:android-grants-access",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 17,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-grants-access",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-grants-access"
+            },
+            "to": {
+              "id": "urn:state:android-account-connected",
+              "label": "Browser account connection is complete",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-authorization-ready",
+              "id": "urn:transition:android-grants-access",
+              "to": "urn:state:android-account-connected"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:018:android-account-connected",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 18,
+            "source": {
+              "references": {
+                "checkpoint": "9",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-account-connected",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-account-connected",
+              "label": "Browser account connection is complete"
+            },
+            "surface": {
+              "id": "urn:surface:android-account-connected"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-account-connected",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-account-connected",
+                          "name": "text",
+                          "value": "Account connected"
+                        }
+                      ],
+                      "id": "urn:locator:android-account-connected"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-account-connected"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-account-connected",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-account-connected",
+                            "name": "text",
+                            "value": "Account connected"
+                          }
+                        ],
+                        "id": "urn:locator:android-account-connected"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-account-connected"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-account-connected",
+                "stateLabel": "Browser account connection is complete",
+                "surfaceId": "urn:surface:android-account-connected"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:android-touch",
+                  "id": "urn:obs:android-closes-browser-login",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-chrome-close",
+                          "name": "resource-id",
+                          "value": "com.android.chrome:id/close_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-chrome-close"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:android-touch",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input:touch-tap"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:android-closes-browser-login"
+                }
+              ],
+              "eventId": "urn:observation-event:android-touch",
+              "from": {
+                "id": "urn:state:android-account-connected",
+                "label": "Browser account connection is complete",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:android-touch",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input:touch-tap"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:android-closes-browser-login",
+              "to": {
+                "id": "urn:state:android-authenticated",
+                "label": "Native file screen is ready",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:android-closes-browser-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "from": {
+              "id": "urn:state:android-account-connected",
+              "label": "Browser account connection is complete",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:019:android-closes-browser-login",
+            "kind": "transition",
+            "materializations": [],
+            "opensEntry": false,
+            "sequence": 19,
+            "source": {
+              "references": {
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:transition:android-closes-browser-login",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:android-closes-browser-login"
+            },
+            "to": {
+              "id": "urn:state:android-authenticated",
+              "label": "Native file screen is ready",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:android-account-connected",
+              "id": "urn:transition:android-closes-browser-login",
+              "to": "urn:state:android-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-android-setup",
+              "stateId": "urn:state:android-welcome"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-android-setup",
+              "value": "nextcloud.android.application"
+            },
+            "id": "urn:ujg:document:nextcloud-android-setup:operation:020:android-authenticated",
+            "kind": "state",
+            "opensEntry": false,
+            "sequence": 20,
+            "source": {
+              "references": {
+                "checkpoint": "10",
+                "compilerId": "ujg:ed@f75d49099c53",
+                "effectiveConditions": [],
+                "graphNodeId": "urn:state:android-authenticated",
+                "occurrenceId": "o2",
+                "phaseId": "urn:scenario:bob-android-setup",
+                "proposal": "urn:scenario:bob-android-setup",
+                "scenarioId": "urn:scenario:bob-android-setup",
+                "scenarioPath": [
+                  "urn:step:bob-android-setup"
+                ],
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-android-setup"
+                ],
+                "specVersion": "ed",
+                "stepId": "urn:step:bob-android-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:android-authenticated",
+              "label": "Native file screen is ready"
+            },
+            "surface": {
+              "id": "urn:surface:android-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:android-authenticated",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:android-menu",
+                          "name": "resource-id",
+                          "value": "com.nextcloud.client:id/menu_button"
+                        }
+                      ],
+                      "id": "urn:locator:android-menu"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:android-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:android-authenticated",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:android-menu",
+                            "name": "resource-id",
+                            "value": "com.nextcloud.client:id/menu_button"
+                          }
+                        ],
+                        "id": "urn:locator:android-menu"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:android-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:android-authenticated",
+                "stateLabel": "Native file screen is ready",
+                "surfaceId": "urn:surface:android-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-android-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:ed@f75d49099c53",
+            "notReached": [],
+            "notSelected": [],
+            "proposals": [
+              "urn:scenario:bob-android-setup"
+            ],
+            "schedulePolicy": "round-robin/v1",
+            "scopeLeft": [],
+            "specVersion": "ed",
+            "unverifiedRetention": []
+          }
+        }
+      }
+    }
+  ],
+  "view": {
+    "journeyEntryIndex": {
+      "entryRefs": [
+        "urn:entry:bob-android-setup"
+      ],
+      "id": "urn:index:nextcloud-android-setup"
+    },
+    "locales": {
+      "urn:locale:en": {
+        "localeCode": "en"
+      }
+    },
+    "messageMeta": {
+      "urn:message:android-account": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:android-grant": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:android-login": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:android-password": {
+        "defaultLocaleRef": "urn:locale:en"
+      }
+    },
+    "messages": {
+      "urn:message-value:android-account:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:android-account",
+        "value": "Account name or email"
+      },
+      "urn:message-value:android-grant:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:android-grant",
+        "value": "Grant access"
+      },
+      "urn:message-value:android-login:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:android-login",
+        "value": "Log in"
+      },
+      "urn:message-value:android-password:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:android-password",
+        "value": "Password"
+      }
+    },
+    "phases": {
+      "urn:scenario:bob-android-setup": {
+        "label": "Bob sets up the Android app",
+        "order": 0
+      }
+    },
+    "states": {
+      "urn:composite:bob-android-setup": {
+        "label": "Bob Android login setup",
+        "subjourney": {
+          "defaultEntryRef": "urn:entry:bob-android-setup",
+          "entries": {
+            "urn:entry:bob-android-setup": {
+              "stateRef": "urn:state:android-welcome"
+            }
+          },
+          "id": "urn:journey:bob-android-setup",
+          "states": {
+            "urn:state:android-account-connected": {
+              "label": "Browser account connection is complete",
+              "surface": {
+                "id": "urn:surface:android-account-connected"
+              }
+            },
+            "urn:state:android-authenticated": {
+              "label": "Native file screen is ready",
+              "surface": {
+                "id": "urn:surface:android-authenticated"
+              }
+            },
+            "urn:state:android-authorization-ready": {
+              "label": "Account access authorization is ready",
+              "surface": {
+                "id": "urn:surface:android-authorization-ready"
+              }
+            },
+            "urn:state:android-chrome-welcome": {
+              "label": "Chrome offers to continue without an account",
+              "surface": {
+                "id": "urn:surface:android-chrome-welcome"
+              }
+            },
+            "urn:state:android-credentials-ready": {
+              "label": "Account credentials form is ready",
+              "surface": {
+                "id": "urn:surface:android-credentials-ready"
+              }
+            },
+            "urn:state:android-password-entered": {
+              "label": "Account password is entered",
+              "surface": {
+                "id": "urn:surface:android-password-entered"
+              }
+            },
+            "urn:state:android-server-entered": {
+              "label": "Server address is entered",
+              "surface": {
+                "id": "urn:surface:android-server-entered"
+              }
+            },
+            "urn:state:android-server-form": {
+              "label": "Server address form is ready",
+              "surface": {
+                "id": "urn:surface:android-server-form"
+              }
+            },
+            "urn:state:android-username-entered": {
+              "label": "Account name is entered",
+              "surface": {
+                "id": "urn:surface:android-username-entered"
+              }
+            },
+            "urn:state:android-web-login-ready": {
+              "label": "Nextcloud web login action is ready",
+              "surface": {
+                "id": "urn:surface:android-web-login-ready"
+              }
+            },
+            "urn:state:android-welcome": {
+              "label": "Nextcloud Android welcome is ready",
+              "surface": {
+                "id": "urn:surface:android-welcome"
+              }
+            }
+          },
+          "transitions": [
+            {
+              "commandRef": "urn:transition:android-closes-browser-login:command",
+              "from": "urn:state:android-account-connected",
+              "id": "urn:transition:android-closes-browser-login",
+              "surface": {
+                "id": "urn:surface:android-closes-browser-login"
+              },
+              "to": "urn:state:android-authenticated"
+            },
+            {
+              "commandRef": "urn:transition:android-connects-server:command",
+              "from": "urn:state:android-server-entered",
+              "id": "urn:transition:android-connects-server",
+              "surface": {
+                "id": "urn:surface:android-connects-server"
+              },
+              "to": "urn:state:android-chrome-welcome"
+            },
+            {
+              "commandRef": "urn:transition:android-enters-password:command",
+              "from": "urn:state:android-username-entered",
+              "id": "urn:transition:android-enters-password",
+              "surface": {
+                "id": "urn:surface:android-enters-password"
+              },
+              "to": "urn:state:android-password-entered"
+            },
+            {
+              "commandRef": "urn:transition:android-enters-server:command",
+              "from": "urn:state:android-server-form",
+              "id": "urn:transition:android-enters-server",
+              "surface": {
+                "id": "urn:surface:android-enters-server"
+              },
+              "to": "urn:state:android-server-entered"
+            },
+            {
+              "commandRef": "urn:transition:android-enters-username:command",
+              "from": "urn:state:android-credentials-ready",
+              "id": "urn:transition:android-enters-username",
+              "surface": {
+                "id": "urn:surface:android-enters-username"
+              },
+              "to": "urn:state:android-username-entered"
+            },
+            {
+              "commandRef": "urn:transition:android-grants-access:command",
+              "from": "urn:state:android-authorization-ready",
+              "id": "urn:transition:android-grants-access",
+              "surface": {
+                "id": "urn:surface:android-grants-access"
+              },
+              "to": "urn:state:android-account-connected"
+            },
+            {
+              "commandRef": "urn:transition:android-opens-login-form:command",
+              "from": "urn:state:android-web-login-ready",
+              "id": "urn:transition:android-opens-login-form",
+              "surface": {
+                "id": "urn:surface:android-opens-login-form"
+              },
+              "to": "urn:state:android-credentials-ready"
+            },
+            {
+              "commandRef": "urn:transition:android-opens-server-form:command",
+              "from": "urn:state:android-welcome",
+              "id": "urn:transition:android-opens-server-form",
+              "surface": {
+                "id": "urn:surface:android-opens-server-form"
+              },
+              "to": "urn:state:android-server-form"
+            },
+            {
+              "commandRef": "urn:transition:android-submits-login:command",
+              "from": "urn:state:android-password-entered",
+              "id": "urn:transition:android-submits-login",
+              "surface": {
+                "id": "urn:surface:android-submits-login"
+              },
+              "to": "urn:state:android-authorization-ready"
+            },
+            {
+              "commandRef": "urn:transition:android-uses-chrome-without-account:command",
+              "from": "urn:state:android-chrome-welcome",
+              "id": "urn:transition:android-uses-chrome-without-account",
+              "surface": {
+                "id": "urn:surface:android-uses-chrome-without-account"
+              },
+              "to": "urn:state:android-web-login-ready"
+            }
+          ]
+        },
+        "type": "CompositeState"
+      }
+    },
+    "steps": {
+      "urn:step:bob-android-setup": {
+        "compositeStateRef": "urn:composite:bob-android-setup",
+        "order": 0,
+        "phaseRef": "urn:scenario:bob-android-setup"
+      }
+    },
+    "touchpoints": {
+      "urn:touchpoint:nextcloud-b": {
+        "journeyRefs": [
+          "urn:journey:bob-android-setup"
+        ]
+      }
+    },
+    "users": {
+      "urn:user:bob": {
+        "touchpointRefs": [
+          "urn:touchpoint:nextcloud-b"
+        ]
+      }
+    }
+  }
+}

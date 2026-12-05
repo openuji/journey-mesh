@@ -1,8 +1,14 @@
 import { readFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { stringify } from "yaml";
 import { defineModelPlugin, knownOptions, optionalString, optionsObject, requiredString } from "@openuji/journey-plugin";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph } from "./index.js";
 import { toJourneyMapDocument } from "./journey-map.js";
+import { readUjgText } from "./text.js";
+
+/** The rewritten document in its source's format: JSON-LD stays JSON, YAML-LD stays YAML (comments are not kept). */
+const serializeLike = (source: string, document: unknown) =>
+  /^\s*[[{]/.test(source) ? `${JSON.stringify(document, null, 2)}\n` : stringify(document, { lineWidth: 0 });
 
 type ExecutionChoice = Readonly<{ step: string; edge: string; journey?: string }>;
 
@@ -54,9 +60,10 @@ export const journeyMeshPlugin = defineModelPlugin({
       async declareMaterializations(source, found) {
         const path = source.startsWith("file:") ? fileURLToPath(source) : URL.canParse(source) ? undefined : source;
         if (!path) throw new Error(`Discovered steps can be declared only in a local UJG document, not ${source}`);
-        const result = declareDiscoveredMaterializations(JSON.parse(await readFile(path, "utf8")), found);
+        const text = await readFile(path, "utf8");
+        const result = declareDiscoveredMaterializations(readUjgText(text, pathToFileURL(path)), found);
         const changed = result.writes.some((write) => write.outcome !== "kept");
-        return { ...(changed ? { document: `${JSON.stringify(result.document, null, 2)}\n` } : {}), writes: result.writes };
+        return { ...(changed ? { document: serializeLike(text, result.document) } : {}), writes: result.writes };
       }
     };
   }

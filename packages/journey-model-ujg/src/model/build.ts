@@ -59,7 +59,8 @@ const builders: ReadonlyArray<readonly [TableName, string, Builder]> = [
   ["artifacts", "Artifact", (item) => ({ ...labeled(item), ...optional("name", one(item, "name")), ...optional("sourceTouchpoint", one(item, "sourceTouchpoint")), targetTouchpoints: refs(item.targetTouchpoints) })],
   ["messageMetas", "MessageMeta", (item) => ({ ...labeled(item), ...optional("defaultLocale", one(item, "defaultLocale")) })],
   ["messages", "Message", (item) => ({ ...labeled(item), ...optional("meta", one(item, "messageMeta")), ...optional("locale", one(item, "locale")), ...optional("value", text(item, "messageValue")) })],
-  ["locales", "Locale", labeled]
+  ["locales", "Locale", (item) => ({ ...labeled(item), ...optional("code", text(item, "localeCode")) })],
+  ["entryIndexes", "JourneyEntryIndex", (item) => ({ ...labeled(item), entries: refs(item.entries) })]
 ];
 
 function owner(item: UjgNode, graph: EdGraph) {

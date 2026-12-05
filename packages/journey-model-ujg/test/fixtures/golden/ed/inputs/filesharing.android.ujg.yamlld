@@ -860,6 +860,7 @@ nodes:
     label: Alice shares a file with a federated user
   - id: urn:step:alice-federated-sharing
     type: Step
+    label: Alice offers the remote share
     scenario: urn:scenario:alice-federated-sharing
     subject: urn:composite:alice-federated-sharing
   - id: urn:scenario:bob-remote-share
@@ -867,10 +868,12 @@ nodes:
     label: Bob accepts the remote share
   - id: urn:step:bob-remote-share-offer
     type: Step
+    label: Bob receives the remote-share offer
     scenario: urn:scenario:bob-remote-share
     subject: urn:composite:bob-remote-share-offer
   - id: urn:step:bob-pending-share-offer-cleared
     type: Step
+    label: Bob verifies accepted remote-share access
     scenario: urn:scenario:bob-remote-share
     subject: urn:composite:bob-pending-share-offer-cleared
     previous: urn:step:bob-remote-share-offer

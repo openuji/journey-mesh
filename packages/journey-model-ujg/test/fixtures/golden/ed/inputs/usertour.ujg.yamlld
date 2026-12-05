@@ -493,6 +493,7 @@ nodes:
     label: Admin signs in
   - id: urn:step:admin-login
     type: Step
+    label: Admin login
     scenario: urn:scenario:admin-login
     subject: urn:composite:admin-login
   - id: urn:scenario:scrolled-tour
@@ -500,5 +501,6 @@ nodes:
     label: Scrolled user tour
   - id: urn:step:scrolled-tour
     type: Step
+    label: Scrolled user tour
     scenario: urn:scenario:scrolled-tour
     subject: urn:composite:scrolled-tour
