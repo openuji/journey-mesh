@@ -38,12 +38,21 @@ function omitted(configuration: Configuration, candidate: Candidate, category: O
   return { category, edge: candidate.edge, source: candidate.source, journey: journeyOccurrence(configuration, candidate.source).journey, ...(cause ? { cause } : {}), reason };
 }
 
+/** Discovered work of the Journey occurrences a movement removed, captured before their removal. */
+export function scopeLeftBy(model: UjgModel, before: Configuration, after: Configuration, cause: Candidate): { item: Candidate; entry: OmittedWork }[] {
+  const removed = new Set([...before.journeys.keys()].filter((id) => !after.journeys.has(id)));
+  return candidates(model, before).filter((item) => removed.has(item.source)).map((item) => ({ item, entry: omitted(before, item, "scope-left", cause.edge) }));
+}
+
+/** Retention a checkpoint claims but observes by presence only. */
+export const unverifiedRetention = (point: Checkpoint) => point.observations.filter((item) => item.continuity === "retained")
+  .map((item) => `${item.journey} at ${item.vertex} (${item.occurrence}) at checkpoint ${point.index}: presence does not establish continuity`);
+
+export const describeOmitted = (item: OmittedWork) => `${item.edge} at ${item.journey} (${item.source})${item.cause ? ` left by ${item.cause}` : ""}: ${item.reason}`;
+
 export function walkEvidence(model: UjgModel, start: Configuration, scheduled: Schedule, checkpoints: readonly Checkpoint[]): WalkEvidence {
   const plannedKeys = new Set(scheduled.moves.map((move) => candidateKey(move.candidate)));
-  const scopeLeft = scheduled.moves.flatMap((move) => {
-    const removed = new Set([...move.before.journeys.keys()].filter((id) => !move.after.journeys.has(id)));
-    return candidates(model, move.before).filter((item) => removed.has(item.source)).map((item) => ({ item, entry: omitted(move.before, item, "scope-left", move.candidate.edge) }));
-  });
+  const scopeLeft = scheduled.moves.flatMap((move) => scopeLeftBy(model, move.before, move.after, move.candidate));
   const left = new Set(scopeLeft.map(({ item }) => candidateKey(item)));
   const notSelected = scheduled.notSelected.filter((item) => !plannedKeys.has(candidateKey(item)) && !left.has(candidateKey(item)));
   const configurations = [start, ...scheduled.moves.map((move) => move.after)];
@@ -51,8 +60,7 @@ export function walkEvidence(model: UjgModel, start: Configuration, scheduled: S
     policy: scheduled.policy, endpoint: scheduled.endpoint,
     planned: scheduled.moves.map((move) => move.candidate.edge),
     omitted: [...notSelected.map((item) => omitted(configurationOf(scheduled, start, item), item, "not-selected")), ...scopeLeft.map(({ entry }) => entry)],
-    unverified: checkpoints.flatMap((point) => point.observations.filter((item) => item.continuity === "retained")
-      .map((item) => `${item.journey} at ${item.vertex} (${item.occurrence}) at checkpoint ${point.index}: presence does not establish continuity`)),
+    unverified: checkpoints.flatMap(unverifiedRetention),
     discovered: [...new Set(configurations.flatMap((configuration) => candidates(model, configuration).map((item) => item.edge)))].sort()
   });
 }
@@ -69,7 +77,7 @@ export function notReached(model: UjgModel, discovered: Iterable<Id>): Id[] {
 
 /** The evidence as plan provenance: string values and string arrays only. */
 export function evidenceReferences(evidence: WalkEvidence): JourneySourceReferences {
-  const describe = (item: OmittedWork) => `${item.edge} at ${item.journey} (${item.source})${item.cause ? ` left by ${item.cause}` : ""}: ${item.reason}`;
+  const describe = describeOmitted;
   return {
     schedulePolicy: evidence.policy, endpoint: evidence.endpoint, plannedEdges: evidence.planned,
     notSelected: evidence.omitted.filter((item) => item.category === "not-selected").map(describe),

@@ -39,17 +39,17 @@ export type Schedule = Readonly<{
 type Next = Readonly<{ candidate: Candidate; reason: ScheduledMove["reason"] }>;
 type State = { configuration: Configuration; moves: ScheduledMove[]; choice: number; last: string; seen: Set<string>; notSelected: Map<string, Candidate> };
 
-/** Moves the subject occurrence's active descendants until the subject is left or nothing more is owed. */
+/** Moves the subject's active descendants until the subject is left or nothing more is owed. */
 export function schedule(model: UjgModel, start: Configuration, subject: OccurrenceId, policy: SchedulePolicy = {}): Schedule {
   assertChoiceEdges(model, policy.choices ?? []);
   const state: State = { configuration: start, moves: [], choice: 0, last: "", seen: new Set([signature(start, 0, "")]), notSelected: new Map() };
   const limit = policy.maxMoves ?? defaultMaxMoves;
   for (;;) {
     const required = requiredMove(state, model, policy);
-    if (!required && state.configuration.journeys.get(subject)?.status !== "active") return finish(state, "exit", policy);
+    if (!required && !isCurrent(state.configuration, subject)) return finish(state, "exit", policy);
     const next = required ?? optionalMove(state, model, subject, policy);
     if (!next) return finish(state, "quiescent", policy);
-    if (state.moves.length >= limit) unsupported(`Walk of ${journeyOccurrence(start, subject).journey} exceeds ${limit} moves`);
+    if (state.moves.length >= limit) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${limit} moves`);
     advance(state, model, next);
   }
 }
@@ -128,8 +128,15 @@ function matches(state: State, candidate: Candidate, policy: SchedulePolicy): bo
   return choice !== undefined && candidate.edge === choice.edge && (choice.journey === undefined || journeyOccurrence(state.configuration, candidate.source).journey === choice.journey);
 }
 
+/** A subject is a Journey occurrence or a CompositeState occurrence; work inside it is in scope. */
 const inScope = (configuration: Configuration, offered: readonly Candidate[], subject: OccurrenceId) =>
-  offered.filter((candidate) => ancestry(configuration, candidate.source).some((item) => item.id === subject));
+  offered.filter((candidate) => ancestry(configuration, candidate.source).some((item) => item.id === subject || item.parentScope === subject));
+
+const isCurrent = (configuration: Configuration, subject: OccurrenceId) =>
+  configuration.composites.has(subject) || configuration.journeys.get(subject)?.status === "active";
+
+const subjectName = (configuration: Configuration, subject: OccurrenceId) =>
+  configuration.composites.get(subject)?.composite ?? journeyOccurrence(configuration, subject).journey;
 
 const describe = (configuration: Configuration, candidate: Candidate) => `${candidate.edge} at ${journeyOccurrence(configuration, candidate.source).journey} (${candidate.source})`;
 

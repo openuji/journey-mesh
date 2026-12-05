@@ -12,11 +12,11 @@ function pairsFor(model: UjgModel, journey: Id): Assignment[] {
 }
 
 /** The one assignment shared by the given occurrences and all their ancestors; none or several are unsupported. */
-export function assignmentFor(model: UjgModel, configuration: Configuration, occurrences: readonly OccurrenceId[]): Assignment {
+export function assignmentFor(model: UjgModel, configuration: Configuration, occurrences: readonly OccurrenceId[], subject?: Id): Assignment {
   const journeys = [...new Set(occurrences.flatMap((id) => ancestry(configuration, id).map((item) => item.journey)))];
   const pairs = new Map(journeys.flatMap((journey) => pairsFor(model, journey)).map((pair) => [`${pair.personaId} ${pair.touchpointId}`, pair]));
-  const subject = configuration.journeys.get(occurrences[0])?.journey ?? occurrences[0];
-  if (pairs.size === 0) unsupported(`No persona/touchpoint assignment for ${subject}`);
-  if (pairs.size > 1) unsupported(`Conflicting persona/touchpoint assignment for ${subject}`);
+  const name = subject ?? configuration.journeys.get(occurrences[0])?.journey ?? occurrences[0];
+  if (pairs.size === 0) unsupported(`No persona/touchpoint assignment for ${name}`);
+  if (pairs.size > 1) unsupported(`Conflicting persona/touchpoint assignment for ${name}`);
   return Object.freeze([...pairs.values()][0]);
 }

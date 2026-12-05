@@ -28,7 +28,16 @@ export type ResolvedUjgDocumentGraph = Readonly<{
   nodeSources: Readonly<Record<string, readonly string[]>>;
 }>;
 
-export type CompileUjgJourneyPlanOptions = { journeyId?: string; documentUrl?: URL | string };
+export type CompileUjgJourneyPlanOptions = {
+  /** What to compile: a Journey IRI for a 1.0-rc4 document, a Scenario IRI for an editor's-draft document. */
+  journeyId?: string;
+  documentUrl?: URL | string;
+  /**
+   * Editor's draft only: test-policy choices that resolve a branch or a scheduling conflict while a Step is walked,
+   * applied in order, each once. A choice that is never offered fails; a choice never introduces a movement.
+   */
+  executionChoices?: readonly Readonly<{ step: string; edge: string; journey?: string }>[];
+};
 export type UjgInput = UjgDocument | ResolvedUjgDocumentGraph | URL | string;
 
 export class UjgCompileError extends Error {

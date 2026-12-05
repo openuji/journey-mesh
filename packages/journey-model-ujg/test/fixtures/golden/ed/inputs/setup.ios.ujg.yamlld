@@ -1,0 +1,476 @@
+# ED version of ../../rc4/inputs/setup.ios.ujg.jsonld for the migration test: the same node ids with ED term names;
+# Phases and Steps are replaced by Scenarios (see ../../migration.json).
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:ujg:document:nextcloud-ios-setup
+type: UJGDocument
+nodes:
+  - id: urn:index:nextcloud-ios-setup
+    type: JourneyEntryIndex
+    entries:
+      - urn:entry:bob-ios-setup
+  - id: urn:composite:bob-ios-setup
+    type: CompositeState
+    label: Bob iOS login setup
+    subjourneys:
+      - urn:journey:bob-ios-setup
+  - id: urn:journey:bob-ios-setup
+    type: Journey
+    defaultEntry: urn:entry:bob-ios-setup
+    entries:
+      - urn:entry:bob-ios-setup
+    states:
+      - urn:state:ios-welcome
+      - urn:state:ios-server-form
+      - urn:state:ios-server-entered
+      - urn:state:ios-web-login-ready
+      - urn:state:ios-credentials-ready
+      - urn:state:ios-username-entered
+      - urn:state:ios-password-entered
+      - urn:state:ios-authorization-ready
+      - urn:state:ios-account-tip-visible
+      - urn:state:ios-authenticated
+    transitions:
+      - urn:transition:ios-opens-server-form
+      - urn:transition:ios-enters-server
+      - urn:transition:ios-connects-server
+      - urn:transition:ios-opens-login-form
+      - urn:transition:ios-enters-username
+      - urn:transition:ios-enters-password
+      - urn:transition:ios-submits-login
+      - urn:transition:ios-grants-access
+      - urn:transition:ios-dismisses-account-tip
+  - id: urn:entry:bob-ios-setup
+    type: JourneyEntry
+    state: urn:state:ios-welcome
+  - id: urn:entry-binding:bob-ios-setup
+    type: EntryBinding
+    entry: urn:entry:bob-ios-setup
+    bindingValue: nextcloud.ios.application
+  - id: urn:state:ios-welcome
+    type: State
+    label: Nextcloud iOS welcome is ready
+  - id: urn:surface:ios-welcome
+    type: Surface
+    graphNode: urn:state:ios-welcome
+  - id: urn:state:ios-server-form
+    type: State
+    label: Server address form is ready
+  - id: urn:surface:ios-server-form
+    type: Surface
+    graphNode: urn:state:ios-server-form
+  - id: urn:state:ios-server-entered
+    type: State
+    label: Server address is entered
+  - id: urn:surface:ios-server-entered
+    type: Surface
+    graphNode: urn:state:ios-server-entered
+  - id: urn:state:ios-web-login-ready
+    type: State
+    label: Nextcloud web login action is ready
+  - id: urn:surface:ios-web-login-ready
+    type: Surface
+    graphNode: urn:state:ios-web-login-ready
+  - id: urn:state:ios-credentials-ready
+    type: State
+    label: Account credentials form is ready
+  - id: urn:surface:ios-credentials-ready
+    type: Surface
+    graphNode: urn:state:ios-credentials-ready
+  - id: urn:state:ios-username-entered
+    type: State
+    label: Account name is entered
+  - id: urn:surface:ios-username-entered
+    type: Surface
+    graphNode: urn:state:ios-username-entered
+  - id: urn:state:ios-password-entered
+    type: State
+    label: Account password is entered
+  - id: urn:surface:ios-password-entered
+    type: Surface
+    graphNode: urn:state:ios-password-entered
+  - id: urn:state:ios-authorization-ready
+    type: State
+    label: Account access authorization is ready
+  - id: urn:surface:ios-authorization-ready
+    type: Surface
+    graphNode: urn:state:ios-authorization-ready
+  - id: urn:state:ios-authenticated
+    type: State
+    label: Native iOS file screen is ready
+  - id: urn:surface:ios-authenticated
+    type: Surface
+    graphNode: urn:state:ios-authenticated
+  - id: urn:transition:ios-opens-server-form
+    type: Transition
+    from: urn:state:ios-welcome
+    to: urn:state:ios-server-form
+    command: urn:transition:ios-opens-server-form:command
+  - id: urn:surface:ios-opens-server-form
+    type: Surface
+    graphNode: urn:transition:ios-opens-server-form:command
+  - id: urn:transition:ios-enters-server
+    type: Transition
+    from: urn:state:ios-server-form
+    to: urn:state:ios-server-entered
+    command: urn:transition:ios-enters-server:command
+  - id: urn:surface:ios-enters-server
+    type: Surface
+    graphNode: urn:transition:ios-enters-server:command
+  - id: urn:transition:ios-connects-server
+    type: Transition
+    from: urn:state:ios-server-entered
+    to: urn:state:ios-web-login-ready
+    command: urn:transition:ios-connects-server:command
+  - id: urn:surface:ios-connects-server
+    type: Surface
+    graphNode: urn:transition:ios-connects-server:command
+  - id: urn:transition:ios-opens-login-form
+    type: Transition
+    from: urn:state:ios-web-login-ready
+    to: urn:state:ios-credentials-ready
+    command: urn:transition:ios-opens-login-form:command
+  - id: urn:surface:ios-opens-login-form
+    type: Surface
+    graphNode: urn:transition:ios-opens-login-form:command
+  - id: urn:transition:ios-enters-username
+    type: Transition
+    from: urn:state:ios-credentials-ready
+    to: urn:state:ios-username-entered
+    command: urn:transition:ios-enters-username:command
+  - id: urn:surface:ios-enters-username
+    type: Surface
+    graphNode: urn:transition:ios-enters-username:command
+  - id: urn:transition:ios-enters-password
+    type: Transition
+    from: urn:state:ios-username-entered
+    to: urn:state:ios-password-entered
+    command: urn:transition:ios-enters-password:command
+  - id: urn:surface:ios-enters-password
+    type: Surface
+    graphNode: urn:transition:ios-enters-password:command
+  - id: urn:transition:ios-submits-login
+    type: Transition
+    from: urn:state:ios-password-entered
+    to: urn:state:ios-authorization-ready
+    command: urn:transition:ios-submits-login:command
+  - id: urn:surface:ios-submits-login
+    type: Surface
+    graphNode: urn:transition:ios-submits-login:command
+  - id: urn:transition:ios-grants-access
+    type: Transition
+    from: urn:state:ios-authorization-ready
+    to: urn:state:ios-account-tip-visible
+    command: urn:transition:ios-grants-access:command
+  - id: urn:surface:ios-grants-access
+    type: Surface
+    graphNode: urn:transition:ios-grants-access:command
+  - id: urn:touchpoint:nextcloud-b
+    type: Touchpoint
+    journeys:
+      - urn:journey:bob-ios-setup
+  - id: urn:user:bob
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:nextcloud-b
+  - id: urn:feature:ios-login
+    type: AccessibleFeature
+    accessibleFeatureName: name
+    accessibleFeatureValue: login
+  - id: urn:feature:ios-host
+    type: AccessibleFeature
+    accessibleFeatureName: name
+    accessibleFeatureValue: serverAddress
+  - id: urn:feature:ios-connect
+    type: AccessibleFeature
+    accessibleFeatureName: name
+    accessibleFeatureValue: submitServerAddress
+  - id: urn:feature:ios-account-switcher
+    type: AccessibleFeature
+    accessibleFeatureName: name
+    accessibleFeatureValue: accountSwitcher
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: urn:message:ios-account
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:message-value:ios-account:en
+    type: Message
+    messageMeta: urn:message:ios-account
+    locale: urn:locale:en
+    messageValue: Account name or email
+  - id: urn:message:ios-password
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:message-value:ios-password:en
+    type: Message
+    messageMeta: urn:message:ios-password
+    locale: urn:locale:en
+    messageValue: Password
+  - id: urn:message:ios-login
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:message-value:ios-login:en
+    type: Message
+    messageMeta: urn:message:ios-login
+    locale: urn:locale:en
+    messageValue: Log in
+  - id: urn:message:ios-grant
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:message-value:ios-grant:en
+    type: Message
+    messageMeta: urn:message:ios-grant
+    locale: urn:locale:en
+    messageValue: Grant access
+  - id: urn:locator:ios-login
+    type: AccessibleLocator
+    role: button
+    accessibleFeatures:
+      - urn:feature:ios-login
+  - id: urn:locator:ios-host
+    type: AccessibleLocator
+    role: textbox
+    accessibleFeatures:
+      - urn:feature:ios-host
+  - id: urn:locator:ios-connect
+    type: AccessibleLocator
+    role: button
+    accessibleFeatures:
+      - urn:feature:ios-connect
+  - id: urn:locator:ios-account
+    type: AccessibleLocator
+    role: textbox
+    accessibleName: urn:message:ios-account
+  - id: urn:locator:ios-password
+    type: AccessibleLocator
+    role: textbox
+    accessibleName: urn:message:ios-password
+  - id: urn:locator:ios-web-login
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:message:ios-login
+  - id: urn:locator:ios-grant
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:message:ios-grant
+  - id: urn:locator:ios-account-switcher
+    type: AccessibleLocator
+    role: button
+    accessibleFeatures:
+      - urn:feature:ios-account-switcher
+  - id: urn:openuji:input-modality:keyboard-text-entry
+    type: InputModality
+  - id: urn:openuji:input:touch-tap
+    type: InputModality
+  - id: urn:input-profile:ios-text
+    type: InputModalityProfile
+    inputModalities:
+      - urn:openuji:input-modality:keyboard-text-entry
+  - id: urn:input-profile:ios-touch
+    type: InputModalityProfile
+    inputModalities:
+      - urn:openuji:input:touch-tap
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+  - id: urn:observation-event:ios-text
+    type: ObservationEvent
+    requiredInputModalityProfiles:
+      - urn:input-profile:ios-text
+  - id: urn:observation-event:ios-touch
+    type: ObservationEvent
+    requiredInputModalityProfiles:
+      - urn:input-profile:ios-touch
+  - id: urn:obs:ios-welcome
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-welcome
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-login
+  - id: urn:obs:ios-server-form
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-server-form
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-host
+  - id: urn:obs:ios-server-entered
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-server-entered
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-connect
+  - id: urn:obs:ios-web-login-ready
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-web-login-ready
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-web-login
+  - id: urn:obs:ios-credentials-ready
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-credentials-ready
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-account
+  - id: urn:obs:ios-username-entered
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-username-entered
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-password
+  - id: urn:obs:ios-password-entered
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-password-entered
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-web-login
+  - id: urn:obs:ios-authorization-ready
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-authorization-ready
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-grant
+  - id: urn:obs:ios-authenticated
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-authenticated
+    observationEvent: urn:observation-event:absence
+    expectedMatchCount: 0
+    locators:
+      - urn:locator:ios-account-tip
+  - id: urn:obs:ios-opens-server-form
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-opens-server-form
+    observationEvent: urn:observation-event:ios-touch
+    locators:
+      - urn:locator:ios-login
+  - id: urn:obs:ios-enters-server
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-enters-server
+    observationEvent: urn:observation-event:ios-text
+    locators:
+      - urn:locator:ios-host
+  - id: urn:obs:ios-connects-server
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-connects-server
+    observationEvent: urn:observation-event:ios-touch
+    locators:
+      - urn:locator:ios-connect
+  - id: urn:obs:ios-opens-login-form
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-opens-login-form
+    observationEvent: urn:observation-event:ios-touch
+    locators:
+      - urn:locator:ios-web-login
+  - id: urn:obs:ios-enters-username
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-enters-username
+    observationEvent: urn:observation-event:ios-text
+    locators:
+      - urn:locator:ios-account
+  - id: urn:obs:ios-enters-password
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-enters-password
+    observationEvent: urn:observation-event:ios-text
+    locators:
+      - urn:locator:ios-password
+  - id: urn:obs:ios-submits-login
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-submits-login
+    observationEvent: urn:observation-event:ios-touch
+    locators:
+      - urn:locator:ios-web-login
+  - id: urn:obs:ios-grants-access
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-grants-access
+    observationEvent: urn:observation-event:ios-touch
+    locators:
+      - urn:locator:ios-grant
+  - id: urn:transition:ios-opens-server-form:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-enters-server:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-connects-server:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-opens-login-form:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-enters-username:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-enters-password:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-submits-login:command
+    type: Command
+    label: Invoke
+  - id: urn:transition:ios-grants-access:command
+    type: Command
+    label: Invoke
+  - id: urn:state:ios-account-tip-visible
+    type: State
+    label: First-run account tip is shown
+  - id: urn:surface:ios-account-tip-visible
+    type: Surface
+    graphNode: urn:state:ios-account-tip-visible
+  - id: urn:transition:ios-dismisses-account-tip
+    type: Transition
+    from: urn:state:ios-account-tip-visible
+    to: urn:state:ios-authenticated
+    command: urn:transition:ios-dismisses-account-tip:command
+  - id: urn:transition:ios-dismisses-account-tip:command
+    type: Command
+    label: Invoke
+  - id: urn:surface:ios-dismisses-account-tip
+    type: Surface
+    graphNode: urn:transition:ios-dismisses-account-tip:command
+  - id: urn:message:ios-account-tip
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:message-value:ios-account-tip:en
+    type: Message
+    messageMeta: urn:message:ios-account-tip
+    locale: urn:locale:en
+    messageValue: Touch here to change account or to add a new one
+  - id: urn:locator:ios-account-tip
+    type: AccessibleLocator
+    role: text
+    accessibleName: urn:message:ios-account-tip
+  - id: urn:observation-event:absence
+    type: ObservationEvent
+  - id: urn:obs:ios-account-tip-visible
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-account-tip-visible
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:ios-account-tip
+  - id: urn:obs:ios-dismisses-account-tip
+    type: ObservationBinding
+    observeSurface: urn:surface:ios-dismisses-account-tip
+    observationEvent: urn:observation-event:ios-touch
+    locators:
+      - urn:locator:ios-account-tip
+  - id: urn:scenario:bob-ios-setup
+    type: Scenario
+    label: Bob sets up the iOS app
+  - id: urn:step:bob-ios-setup
+    type: Step
+    scenario: urn:scenario:bob-ios-setup
+    subject: urn:composite:bob-ios-setup

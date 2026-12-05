@@ -1,0 +1,423 @@
+# Alice's first Step ends with an exit continuation into urn:s:alice-second; Bob enters
+# independently; Alice's third Step arrives there by continuation from her kept session.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:alice-bob-alice
+type: UJGDocument
+nodes:
+  - id: urn:j:alice
+    type: Journey
+    entries:
+      - id: urn:e:alice
+        type: JourneyEntry
+        state: urn:s:alice-first
+    states:
+      - id: urn:s:alice-first
+        type: CompositeState
+        label: alice first
+        subjourneys:
+          - urn:j:alice-first
+      - id: urn:s:alice-second
+        type: CompositeState
+        label: alice second
+        subjourneys:
+          - urn:j:alice-second
+    transitions:
+      - id: urn:t:alice-next
+        type: Transition
+        from: urn:s:alice-first
+        fromExit: urn:x:alice-done
+        to: urn:s:alice-second
+  - id: urn:j:alice-first
+    type: Journey
+    entries:
+      - id: urn:e:alice-first
+        type: JourneyEntry
+        state: urn:s:alice-a
+    states:
+      - id: urn:s:alice-a
+        type: State
+    exits:
+      - id: urn:x:alice-done
+        type: JourneyExit
+    transitions:
+      - id: urn:t:alice-done
+        type: Transition
+        from: urn:s:alice-a
+        to: urn:x:alice-done
+        command: urn:c:alice-done
+  - id: urn:j:alice-second
+    type: Journey
+    entries:
+      - id: urn:e:alice-second
+        type: JourneyEntry
+        state: urn:s:alice-b
+    states:
+      - id: urn:s:alice-b
+        type: State
+      - id: urn:s:alice-c
+        type: State
+    transitions:
+      - id: urn:t:alice-c
+        type: Transition
+        from: urn:s:alice-b
+        to: urn:s:alice-c
+        command: urn:c:alice-c
+  - id: urn:c:alice-done
+    type: Command
+  - id: urn:c:alice-c
+    type: Command
+  - id: urn:j:bob
+    type: Journey
+    entries:
+      - id: urn:e:bob
+        type: JourneyEntry
+        state: urn:s:bob-first
+    states:
+      - id: urn:s:bob-first
+        type: CompositeState
+        label: bob first
+        subjourneys:
+          - urn:j:bob-first
+      - id: urn:s:bob-second
+        type: CompositeState
+        label: bob second
+        subjourneys:
+          - urn:j:bob-second
+    transitions:
+      - id: urn:t:bob-next
+        type: Transition
+        from: urn:s:bob-first
+        fromExit: urn:x:bob-done
+        to: urn:s:bob-second
+  - id: urn:j:bob-first
+    type: Journey
+    entries:
+      - id: urn:e:bob-first
+        type: JourneyEntry
+        state: urn:s:bob-a
+    states:
+      - id: urn:s:bob-a
+        type: State
+    exits:
+      - id: urn:x:bob-done
+        type: JourneyExit
+    transitions:
+      - id: urn:t:bob-done
+        type: Transition
+        from: urn:s:bob-a
+        to: urn:x:bob-done
+        command: urn:c:bob-done
+  - id: urn:j:bob-second
+    type: Journey
+    entries:
+      - id: urn:e:bob-second
+        type: JourneyEntry
+        state: urn:s:bob-b
+    states:
+      - id: urn:s:bob-b
+        type: State
+      - id: urn:s:bob-c
+        type: State
+    transitions:
+      - id: urn:t:bob-c
+        type: Transition
+        from: urn:s:bob-b
+        to: urn:s:bob-c
+        command: urn:c:bob-c
+  - id: urn:c:bob-done
+    type: Command
+  - id: urn:c:bob-c
+    type: Command
+  - id: urn:scenario:handover
+    type: Scenario
+  - id: urn:step:alice-1
+    type: Step
+    scenario: urn:scenario:handover
+    subject: urn:s:alice-first
+  - id: urn:step:bob-1
+    type: Step
+    scenario: urn:scenario:handover
+    subject: urn:s:bob-first
+    previous: urn:step:alice-1
+  - id: urn:step:alice-2
+    type: Step
+    scenario: urn:scenario:handover
+    subject: urn:s:alice-second
+    previous: urn:step:bob-1
+  - id: urn:scenario:two-actors
+    type: Scenario
+  - id: urn:step:two-actors:alice
+    type: Step
+    scenario: urn:scenario:two-actors
+    subject: urn:s:alice-first
+  - id: urn:step:two-actors:bob
+    type: Step
+    scenario: urn:scenario:two-actors
+    subject: urn:s:bob-first
+    previous: urn:step:two-actors:alice
+  - id: urn:tp:alice
+    type: Touchpoint
+    journeys:
+      - urn:j:alice
+  - id: urn:p:alice
+    type: Persona
+    touchpoints:
+      - urn:tp:alice
+  - id: urn:tp:bob
+    type: Touchpoint
+    journeys:
+      - urn:j:bob
+  - id: urn:p:bob
+    type: Persona
+    touchpoints:
+      - urn:tp:bob
+  - id: urn:e:alice-entry-binding
+    type: EntryBinding
+    entry: urn:e:alice
+    bindingValue: alice.home
+  - id: urn:e:bob-entry-binding
+    type: EntryBinding
+    entry: urn:e:bob
+    bindingValue: bob.home
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: urn:s:alice-a-surface
+    type: Surface
+    graphNode: urn:s:alice-a
+  - id: urn:s:alice-a-binding
+    type: ObservationBinding
+    observeSurface: urn:s:alice-a-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:alice-a-locator
+  - id: urn:s:alice-a-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:alice-a-name
+  - id: urn:s:alice-a-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:alice-a-name-en
+    type: Message
+    messageMeta: urn:s:alice-a-name
+    locale: urn:locale:en
+    messageValue: alice-a
+  - id: urn:s:alice-b-surface
+    type: Surface
+    graphNode: urn:s:alice-b
+  - id: urn:s:alice-b-binding
+    type: ObservationBinding
+    observeSurface: urn:s:alice-b-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:alice-b-locator
+  - id: urn:s:alice-b-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:alice-b-name
+  - id: urn:s:alice-b-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:alice-b-name-en
+    type: Message
+    messageMeta: urn:s:alice-b-name
+    locale: urn:locale:en
+    messageValue: alice-b
+  - id: urn:s:alice-c-surface
+    type: Surface
+    graphNode: urn:s:alice-c
+  - id: urn:s:alice-c-binding
+    type: ObservationBinding
+    observeSurface: urn:s:alice-c-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:alice-c-locator
+  - id: urn:s:alice-c-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:alice-c-name
+  - id: urn:s:alice-c-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:alice-c-name-en
+    type: Message
+    messageMeta: urn:s:alice-c-name
+    locale: urn:locale:en
+    messageValue: alice-c
+  - id: urn:s:bob-a-surface
+    type: Surface
+    graphNode: urn:s:bob-a
+  - id: urn:s:bob-a-binding
+    type: ObservationBinding
+    observeSurface: urn:s:bob-a-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:bob-a-locator
+  - id: urn:s:bob-a-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:bob-a-name
+  - id: urn:s:bob-a-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:bob-a-name-en
+    type: Message
+    messageMeta: urn:s:bob-a-name
+    locale: urn:locale:en
+    messageValue: bob-a
+  - id: urn:s:bob-b-surface
+    type: Surface
+    graphNode: urn:s:bob-b
+  - id: urn:s:bob-b-binding
+    type: ObservationBinding
+    observeSurface: urn:s:bob-b-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:bob-b-locator
+  - id: urn:s:bob-b-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:bob-b-name
+  - id: urn:s:bob-b-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:bob-b-name-en
+    type: Message
+    messageMeta: urn:s:bob-b-name
+    locale: urn:locale:en
+    messageValue: bob-b
+  - id: urn:s:bob-c-surface
+    type: Surface
+    graphNode: urn:s:bob-c
+  - id: urn:s:bob-c-binding
+    type: ObservationBinding
+    observeSurface: urn:s:bob-c-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:bob-c-locator
+  - id: urn:s:bob-c-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:bob-c-name
+  - id: urn:s:bob-c-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:bob-c-name-en
+    type: Message
+    messageMeta: urn:s:bob-c-name
+    locale: urn:locale:en
+    messageValue: bob-c
+  - id: urn:c:alice-done-surface
+    type: Surface
+    graphNode: urn:c:alice-done
+  - id: urn:c:alice-done-binding
+    type: ObservationBinding
+    observeSurface: urn:c:alice-done-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:c:alice-done-locator
+  - id: urn:c:alice-done-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:c:alice-done-name
+  - id: urn:c:alice-done-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:c:alice-done-name-en
+    type: Message
+    messageMeta: urn:c:alice-done-name
+    locale: urn:locale:en
+    messageValue: alice-done
+  - id: urn:c:alice-c-surface
+    type: Surface
+    graphNode: urn:c:alice-c
+  - id: urn:c:alice-c-binding
+    type: ObservationBinding
+    observeSurface: urn:c:alice-c-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:c:alice-c-locator
+  - id: urn:c:alice-c-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:c:alice-c-name
+  - id: urn:c:alice-c-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:c:alice-c-name-en
+    type: Message
+    messageMeta: urn:c:alice-c-name
+    locale: urn:locale:en
+    messageValue: alice-c
+  - id: urn:c:bob-done-surface
+    type: Surface
+    graphNode: urn:c:bob-done
+  - id: urn:c:bob-done-binding
+    type: ObservationBinding
+    observeSurface: urn:c:bob-done-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:c:bob-done-locator
+  - id: urn:c:bob-done-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:c:bob-done-name
+  - id: urn:c:bob-done-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:c:bob-done-name-en
+    type: Message
+    messageMeta: urn:c:bob-done-name
+    locale: urn:locale:en
+    messageValue: bob-done
+  - id: urn:c:bob-c-surface
+    type: Surface
+    graphNode: urn:c:bob-c
+  - id: urn:c:bob-c-binding
+    type: ObservationBinding
+    observeSurface: urn:c:bob-c-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:c:bob-c-locator
+  - id: urn:c:bob-c-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:c:bob-c-name
+  - id: urn:c:bob-c-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:c:bob-c-name-en
+    type: Message
+    messageMeta: urn:c:bob-c-name
+    locale: urn:locale:en
+    messageValue: bob-c

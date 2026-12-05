@@ -49,8 +49,8 @@ test("YAML-LD is read within what JSON can express; JSON-LD text is still read a
   assert.throws(() => readUjgText("{ not json"), /invalid-document: Invalid JSON/);
 });
 
-test("ED compilation is not implemented yet and fails as unsupported, not invalid", async () => {
-  await assert.rejects(compileUjgJourneyPlan(edFixture() as unknown as UjgDocument), /^UjgCompileError: unsupported-feature: ED compilation is not implemented$|unsupported-feature: ED compilation is not implemented/);
+test("ED compilation walks the Scenario and reports a State it cannot observe as unsupported, not invalid", async () => {
+  await assert.rejects(compileUjgJourneyPlan(edFixture() as unknown as UjgDocument), /unsupported-feature: occurrence o\d+, checkpoint 0: No state ObservationBinding found for surface urn:surface:start/);
 });
 
 test("parsing resolves aliases and relative IRIs, flattens embedded nodes, and is idempotent", async () => {

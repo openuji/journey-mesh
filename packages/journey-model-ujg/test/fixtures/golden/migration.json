@@ -1,0 +1,410 @@
+{
+  "description": "Maps each RC4 golden case to its ED counterpart. Only the differences listed here may occur; every other operation field must equal the RC4 golden.",
+  "plan": {
+    "fields": [
+      "id",
+      "source"
+    ],
+    "reason": "The plan id, specVersion, compilerId and plan-level evidence identify the pinned editor's draft binding and the selected Scenario"
+  },
+  "operationFields": {
+    "opensEntry": "Decision 5: explicit entry opening; true on the first operation of an independent arrival that has a binding to open, false everywhere else"
+  },
+  "references": {
+    "specVersion": "Identifies the editor's draft",
+    "compilerId": "Identifies the editor's draft binding and its pinned specification commit",
+    "sourceDocumentIds": "The ED inputs are different files",
+    "phaseId": "D3: phaseId repeats the leaf scenarioId",
+    "scenarioId": "Decision 8 provenance",
+    "scenarioPath": "Decision 8 provenance",
+    "effectiveConditions": "Decision 8 provenance",
+    "proposal": "A1: the name of the resolver proposal that produced the operation",
+    "occurrenceId": "Decision 8: occurrence identity",
+    "checkpoint": "D7: the checkpoint a state observation belongs to"
+  },
+  "steps": {
+    "urn:step:alice-federated-sharing": [
+      "urn:step:alice-federated-sharing"
+    ],
+    "urn:step:bob-remote-share-offer": [
+      "urn:step:bob-remote-share-offer"
+    ],
+    "urn:step:bob-pending-share-offer-cleared": [
+      "urn:step:bob-pending-share-offer-cleared"
+    ],
+    "urn:step": [
+      "urn:step"
+    ],
+    "urn:step:bob-android-setup": [
+      "urn:step:bob-android-setup"
+    ],
+    "urn:step:bob-ios-setup": [
+      "urn:step:bob-ios-setup"
+    ],
+    "urn:step:alice-web-setup": [
+      "urn:step:alice-web-setup"
+    ],
+    "urn:step:bob-web-setup": [
+      "urn:step:bob-web-setup"
+    ],
+    "urn:step:admin-login": [
+      "urn:step:admin-login"
+    ],
+    "urn:step:scrolled-tour": [
+      "urn:step:scrolled-tour"
+    ]
+  },
+  "cases": [
+    {
+      "rc4": {
+        "input": "filesharing.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "filesharing.ujg.yamlld",
+        "scenario": "urn:scenario:federated-sharing"
+      },
+      "operations": [
+        {
+          "sequence": 9,
+          "field": "entryOpening",
+          "entry": "urn:entry:bob-remote-share",
+          "entryBinding": "urn:entry-binding:bob-remote-share",
+          "reason": "Decision 5: Bob's independent arrival opens the frame entry of his root CompositeState's only child, urn:entry:bob-remote-share, instead of the nested child's own binding; the operation keeps its own entry and binding"
+        }
+      ]
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ujg.jsonld",
+        "journeyId": "urn:journey:alice-federated-sharing"
+      },
+      "ed": {
+        "input": "filesharing.ujg.yamlld",
+        "scenario": "urn:scenario:alice-federated-sharing"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ujg.jsonld",
+        "journeyId": "urn:journey:bob-remote-share"
+      },
+      "ed": {
+        "input": "filesharing.ujg.yamlld",
+        "scenario": "urn:scenario:bob-remote-share"
+      },
+      "operations": [
+        {
+          "sequence": 0,
+          "field": "entryOpening",
+          "entry": "urn:entry:bob-remote-share",
+          "entryBinding": "urn:entry-binding:bob-remote-share",
+          "reason": "Decision 5: Bob's independent arrival opens the frame entry of his root CompositeState's only child, urn:entry:bob-remote-share, instead of the nested child's own binding; the operation keeps its own entry and binding"
+        }
+      ]
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ujg.jsonld",
+        "journeyId": "urn:journey:bob-remote-share-offer"
+      },
+      "ed": {
+        "input": "filesharing.ujg.yamlld",
+        "journeyId": "urn:journey:bob-remote-share-offer"
+      },
+      "error": "unsupported-feature: select a Scenario; urn:journey:bob-remote-share-offer is a Journey",
+      "reason": "RC4 journey selection artifact: selecting a nested child Journey left its owning composite without a persona/touchpoint assignment; ED selects Scenarios (D1), and bob-remote-share covers this experience"
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ujg.jsonld",
+        "journeyId": "urn:journey:bob-pending-share-offer-cleared"
+      },
+      "ed": {
+        "input": "filesharing.ujg.yamlld",
+        "journeyId": "urn:journey:bob-pending-share-offer-cleared"
+      },
+      "error": "unsupported-feature: select a Scenario; urn:journey:bob-pending-share-offer-cleared is a Journey",
+      "reason": "RC4 journey selection artifact: selecting a nested child Journey left its owning composite without a persona/touchpoint assignment; ED selects Scenarios (D1), and bob-remote-share covers this experience"
+    },
+    {
+      "rc4": {
+        "input": "filesharing.android.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "filesharing.android.ujg.yamlld",
+        "scenario": "urn:scenario:federated-sharing"
+      },
+      "operations": [
+        {
+          "sequence": 9,
+          "field": "entryOpening",
+          "entry": "urn:entry:bob-remote-share",
+          "entryBinding": "urn:entry-binding:bob-remote-share",
+          "reason": "Decision 5: Bob's independent arrival opens the frame entry of his root CompositeState's only child, urn:entry:bob-remote-share, instead of the nested child's own binding; the operation keeps its own entry and binding"
+        }
+      ]
+    },
+    {
+      "rc4": {
+        "input": "filesharing.android.ujg.jsonld",
+        "journeyId": "urn:journey:alice-federated-sharing"
+      },
+      "ed": {
+        "input": "filesharing.android.ujg.yamlld",
+        "scenario": "urn:scenario:alice-federated-sharing"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "filesharing.android.ujg.jsonld",
+        "journeyId": "urn:journey:bob-remote-share"
+      },
+      "ed": {
+        "input": "filesharing.android.ujg.yamlld",
+        "scenario": "urn:scenario:bob-remote-share"
+      },
+      "operations": [
+        {
+          "sequence": 0,
+          "field": "entryOpening",
+          "entry": "urn:entry:bob-remote-share",
+          "entryBinding": "urn:entry-binding:bob-remote-share",
+          "reason": "Decision 5: Bob's independent arrival opens the frame entry of his root CompositeState's only child, urn:entry:bob-remote-share, instead of the nested child's own binding; the operation keeps its own entry and binding"
+        }
+      ]
+    },
+    {
+      "rc4": {
+        "input": "filesharing.android.ujg.jsonld",
+        "journeyId": "urn:journey:bob-remote-share-offer"
+      },
+      "ed": {
+        "input": "filesharing.android.ujg.yamlld",
+        "journeyId": "urn:journey:bob-remote-share-offer"
+      },
+      "error": "unsupported-feature: select a Scenario; urn:journey:bob-remote-share-offer is a Journey",
+      "reason": "RC4 journey selection artifact: selecting a nested child Journey left its owning composite without a persona/touchpoint assignment; ED selects Scenarios (D1), and bob-remote-share covers this experience"
+    },
+    {
+      "rc4": {
+        "input": "filesharing.android.ujg.jsonld",
+        "journeyId": "urn:journey:bob-pending-share-offer-cleared"
+      },
+      "ed": {
+        "input": "filesharing.android.ujg.yamlld",
+        "journeyId": "urn:journey:bob-pending-share-offer-cleared"
+      },
+      "error": "unsupported-feature: select a Scenario; urn:journey:bob-pending-share-offer-cleared is a Journey",
+      "reason": "RC4 journey selection artifact: selecting a nested child Journey left its owning composite without a persona/touchpoint assignment; ED selects Scenarios (D1), and bob-remote-share covers this experience"
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ios.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "filesharing.ios.ujg.yamlld",
+        "scenario": "urn:scenario:federated-sharing"
+      },
+      "operations": [
+        {
+          "sequence": 9,
+          "field": "entryOpening",
+          "entry": "urn:entry:bob-remote-share",
+          "entryBinding": "urn:entry-binding:bob-remote-share",
+          "reason": "Decision 5: Bob's independent arrival opens the frame entry of his root CompositeState's only child, urn:entry:bob-remote-share, instead of the nested child's own binding; the operation keeps its own entry and binding"
+        }
+      ]
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ios.ujg.jsonld",
+        "journeyId": "urn:journey:alice-federated-sharing"
+      },
+      "ed": {
+        "input": "filesharing.ios.ujg.yamlld",
+        "scenario": "urn:scenario:alice-federated-sharing"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ios.ujg.jsonld",
+        "journeyId": "urn:journey:bob-remote-share"
+      },
+      "ed": {
+        "input": "filesharing.ios.ujg.yamlld",
+        "scenario": "urn:scenario:bob-remote-share"
+      },
+      "operations": [
+        {
+          "sequence": 0,
+          "field": "entryOpening",
+          "entry": "urn:entry:bob-remote-share",
+          "entryBinding": "urn:entry-binding:bob-remote-share",
+          "reason": "Decision 5: Bob's independent arrival opens the frame entry of his root CompositeState's only child, urn:entry:bob-remote-share, instead of the nested child's own binding; the operation keeps its own entry and binding"
+        }
+      ]
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ios.ujg.jsonld",
+        "journeyId": "urn:journey:bob-remote-share-offer"
+      },
+      "ed": {
+        "input": "filesharing.ios.ujg.yamlld",
+        "journeyId": "urn:journey:bob-remote-share-offer"
+      },
+      "error": "unsupported-feature: select a Scenario; urn:journey:bob-remote-share-offer is a Journey",
+      "reason": "RC4 journey selection artifact: selecting a nested child Journey left its owning composite without a persona/touchpoint assignment; ED selects Scenarios (D1), and bob-remote-share covers this experience"
+    },
+    {
+      "rc4": {
+        "input": "filesharing.ios.ujg.jsonld",
+        "journeyId": "urn:journey:bob-pending-share-offer-cleared"
+      },
+      "ed": {
+        "input": "filesharing.ios.ujg.yamlld",
+        "journeyId": "urn:journey:bob-pending-share-offer-cleared"
+      },
+      "error": "unsupported-feature: select a Scenario; urn:journey:bob-pending-share-offer-cleared is a Journey",
+      "reason": "RC4 journey selection artifact: selecting a nested child Journey left its owning composite without a persona/touchpoint assignment; ED selects Scenarios (D1), and bob-remote-share covers this experience"
+    },
+    {
+      "rc4": {
+        "input": "fixture.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "fixture.ujg.yamlld",
+        "scenario": "urn:scenario"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "fixture.ujg.jsonld",
+        "journeyId": "urn:journey"
+      },
+      "ed": {
+        "input": "fixture.ujg.yamlld",
+        "scenario": "urn:scenario"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.android.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "setup.android.ujg.yamlld",
+        "scenario": "urn:scenario:bob-android-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.android.ujg.jsonld",
+        "journeyId": "urn:journey:bob-android-setup"
+      },
+      "ed": {
+        "input": "setup.android.ujg.yamlld",
+        "scenario": "urn:scenario:bob-android-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.ios.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "setup.ios.ujg.yamlld",
+        "scenario": "urn:scenario:bob-ios-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.ios.ujg.jsonld",
+        "journeyId": "urn:journey:bob-ios-setup"
+      },
+      "ed": {
+        "input": "setup.ios.ujg.yamlld",
+        "scenario": "urn:scenario:bob-ios-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.web.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "setup.web.ujg.yamlld",
+        "scenario": "urn:scenario:web-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.web.ujg.jsonld",
+        "journeyId": "urn:journey:alice-web-setup"
+      },
+      "ed": {
+        "input": "setup.web.ujg.yamlld",
+        "scenario": "urn:scenario:alice-web-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "setup.web.ujg.jsonld",
+        "journeyId": "urn:journey:bob-web-setup"
+      },
+      "ed": {
+        "input": "setup.web.ujg.yamlld",
+        "scenario": "urn:scenario:bob-web-setup"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "usertour.ujg.jsonld",
+        "journeyId": null
+      },
+      "ed": {
+        "input": "usertour.ujg.yamlld"
+      },
+      "error": "unsupported-feature: select a Scenario; root Scenarios have no defined order",
+      "reason": "Two root Scenarios under D2; one root Scenario composing both would fail decision 4, because the admin's second Step is not reached by a Graph move"
+    },
+    {
+      "rc4": {
+        "input": "usertour.ujg.jsonld",
+        "journeyId": "urn:journey:admin-login"
+      },
+      "ed": {
+        "input": "usertour.ujg.yamlld",
+        "scenario": "urn:scenario:admin-login"
+      },
+      "operations": []
+    },
+    {
+      "rc4": {
+        "input": "usertour.ujg.jsonld",
+        "journeyId": "urn:journey:scrolled-tour"
+      },
+      "ed": {
+        "input": "usertour.ujg.yamlld",
+        "scenario": "urn:scenario:scrolled-tour"
+      },
+      "operations": []
+    }
+  ]
+}

@@ -13,6 +13,7 @@ function continuedScope(model: UjgModel, configuration: Configuration, exited: J
   let left: JourneyOccurrence | undefined;
   for (let child = exited, reached = exit; child.parentScope !== undefined; ) {
     const scope = configuration.composites.get(child.parentScope)!;
+    if (scope.parentJourney === undefined) break;
     const parent = journeyOccurrence(configuration, scope.parentJourney);
     const continuation = model.journeys.get(parent.journey)!.transitions.map((id) => model.transitions.get(id)!)
       .find((edge) => edge.kind === "transition" && edge.from === scope.composite && edge.fromExit === reached);

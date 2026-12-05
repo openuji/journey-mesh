@@ -1,0 +1,983 @@
+# ED version of ../../rc4/inputs/filesharing.ujg.jsonld for the migration test: the same node ids with ED term names;
+# Phases and Steps are replaced by Scenarios (see ../../migration.json).
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/effect.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/artifact.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:ujg:document:nextcloud-federated-sharing
+type: UJGDocument
+nodes:
+  - id: urn:index:nextcloud-federated-sharing
+    type: JourneyEntryIndex
+    label: Federated sharing local journey entries
+    entries:
+      - urn:entry:alice-federated-sharing
+      - urn:entry:bob-remote-share
+  - id: urn:entry-binding:alice-files
+    type: EntryBinding
+    label: Alice files entry boot
+    entry: urn:entry:alice-federated-sharing
+    bindingValue: nextcloud.files
+  - id: urn:entry-binding:bob-remote-share
+    type: EntryBinding
+    label: Bob remote-share entry boot
+    entry: urn:entry:bob-remote-share
+    bindingValue: nextcloud.pendingShares
+  - id: urn:entry-binding:bob-remote-share-offer
+    type: EntryBinding
+    label: Bob remote-share offer entry boot
+    entry: urn:entry:bob-remote-share-offer
+    bindingValue: nextcloud.pendingShares
+  - id: urn:composite:alice-federated-sharing
+    type: CompositeState
+    label: Alice federated sharing entry
+    subjourneys:
+      - urn:journey:alice-federated-sharing
+  - id: urn:journey:alice-federated-sharing
+    type: Journey
+    label: Alice shares a file with a remote recipient
+    defaultEntry: urn:entry:alice-federated-sharing
+    entries:
+      - urn:entry:alice-federated-sharing
+    states:
+      - urn:state:alice-files-ready
+      - urn:state:alice-share-panel-open
+      - urn:state:alice-remote-recipient-entered
+      - urn:state:alice-share-permissions-open
+      - urn:state:alice-share-confirmed
+    transitions:
+      - urn:transition:alice-opens-file-menu
+      - urn:transition:alice-enters-remote-bob
+      - urn:transition:alice-selects-remote-recipient
+      - urn:transition:alice-confirms-share
+  - id: urn:entry:alice-federated-sharing
+    type: JourneyEntry
+    label: Alice files entry
+    state: urn:state:alice-files-ready
+  - id: urn:state:alice-files-ready
+    type: State
+    label: Alice files app is ready
+  - id: urn:surface:alice-files-ready
+    type: Surface
+    label: Alice files list with target file
+    graphNode: urn:state:alice-files-ready
+  - id: urn:state:alice-share-panel-open
+    type: State
+    label: Alice sharing panel is open
+  - id: urn:surface:alice-share-panel-open
+    type: Surface
+    label: Alice share panel for target file
+    graphNode: urn:state:alice-share-panel-open
+  - id: urn:state:alice-remote-recipient-entered
+    type: State
+    label: Alice entered Bob as a remote recipient
+  - id: urn:surface:alice-remote-recipient-entered
+    type: Surface
+    label: Alice remote recipient entry
+    graphNode: urn:state:alice-remote-recipient-entered
+  - id: urn:state:alice-share-permissions-open
+    type: State
+    label: Alice share permissions are open
+  - id: urn:surface:alice-share-permissions-open
+    type: Surface
+    label: Alice share permissions form
+    graphNode: urn:state:alice-share-permissions-open
+  - id: urn:state:alice-share-confirmed
+    type: State
+    label: Alice confirmed the remote share
+  - id: urn:surface:alice-share-confirmed
+    type: Surface
+    label: Alice outgoing remote share is confirmed
+    graphNode: urn:state:alice-share-confirmed
+  - id: urn:transition:alice-opens-file-menu
+    type: Transition
+    label: Alice opens the sharing panel
+    from: urn:state:alice-files-ready
+    to: urn:state:alice-share-panel-open
+    command: urn:transition:alice-opens-file-menu:command
+  - id: urn:surface:alice-opens-file-menu
+    type: Surface
+    label: Alice file share action
+    graphNode: urn:transition:alice-opens-file-menu:command
+  - id: urn:transition:alice-enters-remote-bob
+    type: Transition
+    label: Alice enters Bob's federated address
+    from: urn:state:alice-share-panel-open
+    to: urn:state:alice-remote-recipient-entered
+    command: urn:transition:alice-enters-remote-bob:command
+  - id: urn:surface:alice-enters-remote-bob
+    type: Surface
+    label: Alice remote recipient input
+    graphNode: urn:transition:alice-enters-remote-bob:command
+  - id: urn:transition:alice-selects-remote-recipient
+    type: Transition
+    label: Alice selects Bob as the remote recipient
+    from: urn:state:alice-remote-recipient-entered
+    to: urn:state:alice-share-permissions-open
+    command: urn:transition:alice-selects-remote-recipient:command
+  - id: urn:surface:alice-selects-remote-recipient
+    type: Surface
+    label: Alice remote recipient option
+    graphNode: urn:transition:alice-selects-remote-recipient:command
+  - id: urn:transition:alice-confirms-share
+    type: Transition
+    label: Alice confirms the share
+    from: urn:state:alice-share-permissions-open
+    to: urn:state:alice-share-confirmed
+    effect: urn:effect:alice-confirm-share
+    command: urn:transition:alice-confirms-share:command
+  - id: urn:surface:alice-confirms-share
+    type: Surface
+    label: Alice confirm-share action
+    graphNode: urn:transition:alice-confirms-share:command
+  - id: urn:composite:bob-remote-share
+    type: CompositeState
+    label: Bob remote-share entry
+    subjourneys:
+      - urn:journey:bob-remote-share
+  - id: urn:journey:bob-remote-share
+    type: Journey
+    label: Bob handles an incoming remote share
+    defaultEntry: urn:entry:bob-remote-share
+    entries:
+      - urn:entry:bob-remote-share
+    states:
+      - urn:composite:bob-remote-share-offer
+      - urn:composite:bob-pending-share-offer-cleared
+    transitions:
+      - urn:transition:bob-continues-after-share-offer-cleared
+  - id: urn:entry:bob-remote-share
+    type: JourneyEntry
+    label: Bob incoming remote share entry
+    state: urn:composite:bob-remote-share-offer
+  - id: urn:composite:bob-remote-share-offer
+    type: CompositeState
+    label: Bob remote-share offer
+    subjourneys:
+      - urn:journey:bob-remote-share-offer
+  - id: urn:journey:bob-remote-share-offer
+    type: Journey
+    label: Bob resolves the incoming remote-share offer
+    defaultEntry: urn:entry:bob-remote-share-offer
+    entries:
+      - urn:entry:bob-remote-share-offer
+    states:
+      - urn:state:bob-incoming-share-visible
+    transitions:
+      - urn:transition:bob-accepts-share
+    exits:
+      - urn:exit:bob-share-offer-accepted
+  - id: urn:entry:bob-remote-share-offer
+    type: JourneyEntry
+    label: Bob pending remote share entry
+    state: urn:state:bob-incoming-share-visible
+  - id: urn:state:bob-incoming-share-visible
+    type: State
+    label: Bob sees the pending remote share
+  - id: urn:surface:bob-incoming-share-visible
+    type: Surface
+    label: Bob incoming remote share row
+    graphNode: urn:state:bob-incoming-share-visible
+  - id: urn:exit:bob-share-offer-accepted
+    type: JourneyExit
+    label: Remote share accepted
+  - id: urn:transition:bob-accepts-share
+    type: Transition
+    label: Bob accepts the remote share
+    from: urn:state:bob-incoming-share-visible
+    to: urn:exit:bob-share-offer-accepted
+    effect: urn:effect:bob-accept-share
+    command: urn:transition:bob-accepts-share:command
+  - id: urn:surface:bob-accepts-share
+    type: Surface
+    label: Bob accept-share action
+    graphNode: urn:transition:bob-accepts-share:command
+  - id: urn:composite:bob-pending-share-offer-cleared
+    type: CompositeState
+    label: Bob pending share offer cleared
+    subjourneys:
+      - urn:journey:bob-pending-share-offer-cleared
+  - id: urn:journey:bob-pending-share-offer-cleared
+    type: Journey
+    label: Bob verifies the pending remote-share offer is cleared
+    defaultEntry: urn:entry:bob-pending-share-offer-cleared
+    entries:
+      - urn:entry:bob-pending-share-offer-cleared
+    states:
+      - urn:state:bob-pending-share-offer-cleared
+      - urn:state:bob-shared-report-visible
+    transitions:
+      - urn:transition:bob-opens-shares-overview
+  - id: urn:entry:bob-pending-share-offer-cleared
+    type: JourneyEntry
+    label: Bob pending share offer cleared entry
+    state: urn:state:bob-pending-share-offer-cleared
+  - id: urn:state:bob-pending-share-offer-cleared
+    type: State
+    label: Bob pending remote-share offer is cleared
+  - id: urn:surface:bob-pending-share-offer-cleared
+    type: Surface
+    label: Bob pending remote share row is removed
+    graphNode: urn:state:bob-pending-share-offer-cleared
+  - id: urn:state:bob-shared-report-visible
+    type: State
+    label: Bob sees file marked as shared
+  - id: urn:surface:bob-shared-report-visible
+    type: Surface
+    label: Bob shared report row
+    graphNode: urn:state:bob-shared-report-visible
+  - id: urn:transition:bob-opens-shares-overview
+    type: Transition
+    label: Bob opens Shares overview
+    from: urn:state:bob-pending-share-offer-cleared
+    to: urn:state:bob-shared-report-visible
+    command: urn:transition:bob-opens-shares-overview:command
+  - id: urn:surface:bob-opens-shares-overview
+    type: Surface
+    label: Bob Shares overview link
+    graphNode: urn:transition:bob-opens-shares-overview:command
+  - id: urn:transition:bob-continues-after-share-offer-cleared
+    type: Transition
+    label: Bob accepted the remote share
+    from: urn:composite:bob-remote-share-offer
+    fromExit: urn:exit:bob-share-offer-accepted
+    to: urn:composite:bob-pending-share-offer-cleared
+    toEntry: urn:entry:bob-pending-share-offer-cleared
+  - id: urn:touchpoint:nextcloud-a
+    type: Touchpoint
+    label: Nextcloud A
+    journeys:
+      - urn:journey:alice-federated-sharing
+  - id: urn:touchpoint:nextcloud-b
+    type: Touchpoint
+    label: Nextcloud B
+    journeys:
+      - urn:journey:bob-remote-share
+  - id: urn:user:alice
+    type: Persona
+    label: Alice
+    touchpoints:
+      - urn:touchpoint:nextcloud-a
+  - id: urn:user:bob
+    type: Persona
+    label: Bob
+    touchpoints:
+      - urn:touchpoint:nextcloud-b
+  - id: urn:artifact:federated-share
+    type: Artifact
+    label: Federated share for the test file
+    name: urn:message:report-pdf-file-name
+    sourceTouchpoint: urn:touchpoint:nextcloud-a
+    targetTouchpoints:
+      - urn:touchpoint:nextcloud-b
+  - id: urn:effect:alice-confirm-share
+    type: Effect
+    label: Alice confirms the remote share
+    producedResources:
+      - urn:artifact:federated-share
+  - id: urn:effect:bob-accept-share
+    type: Effect
+    label: Bob accepts the remote share
+    consumedResources:
+      - urn:artifact:federated-share
+  - id: urn:locale:en
+    type: Locale
+    label: English
+    localeCode: en
+  - id: urn:message:sharing-panel
+    type: MessageMeta
+    label: Sharing panel label
+    defaultLocale: urn:locale:en
+  - id: urn:message:remote-recipient-input
+    type: MessageMeta
+    label: Remote recipient input label
+    defaultLocale: urn:locale:en
+  - id: urn:message:share-action
+    type: MessageMeta
+    label: Sharing options action
+    defaultLocale: urn:locale:en
+  - id: urn:message:save-share-action
+    type: MessageMeta
+    label: Save share action
+    defaultLocale: urn:locale:en
+  - id: urn:message:accept-action
+    type: MessageMeta
+    label: Accept action
+    defaultLocale: urn:locale:en
+  - id: urn:message:report-pdf-file-name
+    type: MessageMeta
+    label: Report PDF file name
+    defaultLocale: urn:locale:en
+  - id: urn:message:report-file-basename
+    type: MessageMeta
+    label: Report file basename
+    defaultLocale: urn:locale:en
+  - id: urn:message:report-pdf-shared-row
+    type: MessageMeta
+    label: Shared file row status
+    defaultLocale: urn:locale:en
+  - id: urn:message:shares-overview
+    type: MessageMeta
+    label: Shares overview navigation
+    defaultLocale: urn:locale:en
+  - id: urn:message-value:sharing-panel:en
+    type: Message
+    messageMeta: urn:message:sharing-panel
+    locale: urn:locale:en
+    messageValue: Sharing
+  - id: urn:message-value:remote-recipient-input:en
+    type: Message
+    messageMeta: urn:message:remote-recipient-input
+    locale: urn:locale:en
+    messageValue: Enter external recipients
+  - id: urn:message-value:share-action:en
+    type: Message
+    messageMeta: urn:message:share-action
+    locale: urn:locale:en
+    messageValue: Sharing options
+  - id: urn:message-value:save-share-action:en
+    type: Message
+    messageMeta: urn:message:save-share-action
+    locale: urn:locale:en
+    messageValue: Save share
+  - id: urn:message-value:accept-action:en
+    type: Message
+    messageMeta: urn:message:accept-action
+    locale: urn:locale:en
+    messageValue: Accept share
+  - id: urn:message-value:report-pdf-file-name:en
+    type: Message
+    messageMeta: urn:message:report-pdf-file-name
+    locale: urn:locale:en
+    messageValue: report.pdf
+  - id: urn:message-value:report-file-basename:en
+    type: Message
+    messageMeta: urn:message:report-file-basename
+    locale: urn:locale:en
+    messageValue: report
+  - id: urn:message-value:report-pdf-shared-row:en
+    type: Message
+    messageMeta: urn:message:report-pdf-shared-row
+    locale: urn:locale:en
+    messageValue: Shared
+  - id: urn:message-value:shares-overview:en
+    type: Message
+    messageMeta: urn:message:shares-overview
+    locale: urn:locale:en
+    messageValue: Shares
+  - id: urn:feature:artifact-instance-key
+    type: AccessibleFeature
+    label: Artifact instance key
+    accessibleFeatureName: file-id
+    accessibleFeatureValue: "*"
+  - id: urn:feature:remote-recipient-instance-key
+    type: AccessibleFeature
+    label: Remote recipient instance key
+    accessibleFeatureName: federated-cloud-id
+    accessibleFeatureValue: "*"
+  - id: urn:locator:sharing-panel
+    type: AccessibleLocator
+    label: Sharing panel
+    role: complementary
+  - id: urn:locator:alice-file-row
+    type: AccessibleLocator
+    label: Alice target file row
+    role: row
+    accessibleName: urn:message:report-pdf-file-name
+  - id: urn:locator:remote-recipient-entry
+    type: AccessibleLocator
+    label: Remote recipient result
+    role: option
+    accessibleFeatures:
+      - urn:feature:remote-recipient-instance-key
+  - id: urn:locator:alice-share-row
+    type: AccessibleLocator
+    label: Alice shared file row
+    role: row
+    accessibleName: urn:message:report-pdf-shared-row
+  - id: urn:locator:incoming-share-row
+    type: AccessibleLocator
+    label: Incoming share row
+    role: row
+    accessibleName: urn:message:report-file-basename
+  - id: urn:locator:bob-shared-report-file-row
+    type: AccessibleLocator
+    label: Bob shared report file row
+    role: row
+    accessibleName: urn:message:report-pdf-file-name
+  - id: urn:locator:bob-shared-report-status-row
+    type: AccessibleLocator
+    label: Bob shared report status row
+    role: row
+    accessibleName: urn:message:report-pdf-shared-row
+  - id: urn:locator:shares-overview-link
+    type: AccessibleLocator
+    label: Shares overview link
+    role: link
+    accessibleName: urn:message:shares-overview
+  - id: urn:locator:file-share-action
+    type: AccessibleLocator
+    label: File share action
+    role: button
+    accessibleName: urn:message:share-action
+    contextLocators:
+      - urn:locator:alice-file-row
+  - id: urn:locator:remote-recipient-input
+    type: AccessibleLocator
+    label: Remote recipient input
+    role: combobox
+    accessibleName: urn:message:remote-recipient-input
+    contextLocators:
+      - urn:locator:sharing-panel
+  - id: urn:locator:save-share-button
+    type: AccessibleLocator
+    label: Save share button
+    role: button
+    accessibleName: urn:message:save-share-action
+    contextLocators:
+      - urn:locator:sharing-panel
+  - id: urn:locator:bob-accept-share-button
+    type: AccessibleLocator
+    label: Bob accept share button
+    role: button
+    accessibleName: urn:message:accept-action
+    contextLocators:
+      - urn:locator:incoming-share-row
+  - id: urn:resolver:artifact-instance
+    type: SurfaceInstanceResolver
+    label: Resolve repeated artifact surface instances
+    instanceKeyFeature: urn:feature:artifact-instance-key
+  - id: urn:openuji:input-modality:keyboard-text-entry
+    type: InputModality
+    label: Keyboard text entry
+  - id: urn:input-modality-profile:keyboard-text-entry
+    type: InputModalityProfile
+    label: Keyboard text entry
+    inputModalities:
+      - urn:openuji:input-modality:keyboard-text-entry
+  - id: urn:input-modality-profile:keyboard
+    type: InputModalityProfile
+    label: Keyboard interaction
+    inputModalities:
+      - observability:keyboard
+  - id: urn:input-modality-profile:pointer
+    type: InputModalityProfile
+    label: Pointer interaction
+    inputModalities:
+      - observability:pointer
+  - id: urn:observation-event:button-activation
+    type: ObservationEvent
+    label: Button activation
+    requiredInputModalityProfiles:
+      - urn:input-modality-profile:keyboard
+      - urn:input-modality-profile:pointer
+  - id: urn:observation-event:option-activation
+    type: ObservationEvent
+    label: Option activation
+    requiredInputModalityProfiles:
+      - urn:input-modality-profile:keyboard
+      - urn:input-modality-profile:pointer
+  - id: urn:observation-event:link-activation
+    type: ObservationEvent
+    label: Link activation
+    requiredInputModalityProfiles:
+      - urn:input-modality-profile:keyboard
+      - urn:input-modality-profile:pointer
+  - id: urn:observation-event:text-entry-activation
+    type: ObservationEvent
+    label: Text entry activation
+    requiredInputModalityProfiles:
+      - urn:input-modality-profile:keyboard-text-entry
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:absence
+    type: ObservationEvent
+    label: Absence
+  - id: urn:obs:alice-files-ready-presence
+    type: ObservationBinding
+    label: Observe Alice files ready
+    observeSurface: urn:surface:alice-files-ready
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:alice-file-row
+  - id: urn:obs:alice-share-panel-open-presence
+    type: ObservationBinding
+    label: Observe Alice share panel open
+    observeSurface: urn:surface:alice-share-panel-open
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:sharing-panel
+  - id: urn:obs:alice-remote-recipient-entered-presence
+    type: ObservationBinding
+    label: Observe Alice remote recipient entered
+    observeSurface: urn:surface:alice-remote-recipient-entered
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:remote-recipient-entry
+  - id: urn:obs:alice-share-permissions-open-presence
+    type: ObservationBinding
+    label: Observe Alice share permissions open
+    observeSurface: urn:surface:alice-share-permissions-open
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:save-share-button
+  - id: urn:obs:alice-share-confirmed-presence
+    type: ObservationBinding
+    label: Observe Alice share confirmed
+    observeSurface: urn:surface:alice-share-confirmed
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:alice-share-row
+    surfaceInstanceResolver: urn:resolver:artifact-instance
+  - id: urn:obs:bob-incoming-share-visible-presence
+    type: ObservationBinding
+    label: Observe Bob incoming share
+    observeSurface: urn:surface:bob-incoming-share-visible
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:incoming-share-row
+  - id: urn:obs:bob-pending-share-offer-cleared-absence
+    type: ObservationBinding
+    label: Observe Bob pending share removed
+    observeSurface: urn:surface:bob-pending-share-offer-cleared
+    observationEvent: urn:observation-event:absence
+    expectedMatchCount: 0
+    locators:
+      - urn:locator:incoming-share-row
+  - id: urn:obs:bob-shared-report-visible-presence
+    type: ObservationBinding
+    label: Observe Bob shared report row
+    observeSurface: urn:surface:bob-shared-report-visible
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:bob-shared-report-file-row
+      - urn:locator:bob-shared-report-status-row
+  - id: urn:obs:alice-opens-file-menu-activation
+    type: ObservationBinding
+    label: Activate Alice share action
+    observeSurface: urn:surface:alice-opens-file-menu
+    observationEvent: urn:observation-event:button-activation
+    locators:
+      - urn:locator:file-share-action
+    surfaceInstanceResolver: urn:resolver:artifact-instance
+  - id: urn:obs:alice-enters-remote-bob-activation
+    type: ObservationBinding
+    label: Activate Alice remote recipient entry
+    observeSurface: urn:surface:alice-enters-remote-bob
+    observationEvent: urn:observation-event:text-entry-activation
+    locators:
+      - urn:locator:remote-recipient-input
+  - id: urn:obs:alice-selects-remote-recipient-activation
+    type: ObservationBinding
+    label: Activate Alice remote recipient option
+    observeSurface: urn:surface:alice-selects-remote-recipient
+    observationEvent: urn:observation-event:option-activation
+    locators:
+      - urn:locator:remote-recipient-entry
+    surfaceInstanceResolver: urn:resolver:artifact-instance
+  - id: urn:obs:alice-confirms-share-activation
+    type: ObservationBinding
+    label: Activate Alice share confirmation
+    observeSurface: urn:surface:alice-confirms-share
+    observationEvent: urn:observation-event:button-activation
+    locators:
+      - urn:locator:save-share-button
+  - id: urn:obs:bob-accepts-share-activation
+    type: ObservationBinding
+    label: Activate Bob share acceptance
+    observeSurface: urn:surface:bob-accepts-share
+    observationEvent: urn:observation-event:button-activation
+    locators:
+      - urn:locator:bob-accept-share-button
+  - id: urn:obs:bob-opens-shares-overview-activation
+    type: ObservationBinding
+    label: Activate Bob Shares overview navigation
+    observeSurface: urn:surface:bob-opens-shares-overview
+    observationEvent: urn:observation-event:link-activation
+    locators:
+      - urn:locator:shares-overview-link
+  - id: urn:transition:alice-opens-file-menu:command
+    type: Command
+    label: Alice opens the sharing panel
+  - id: urn:transition:alice-enters-remote-bob:command
+    type: Command
+    label: Alice enters Bob's federated address
+  - id: urn:transition:alice-selects-remote-recipient:command
+    type: Command
+    label: Alice selects Bob as the remote recipient
+  - id: urn:transition:alice-confirms-share:command
+    type: Command
+    label: Alice confirms the share
+  - id: urn:transition:bob-accepts-share:command
+    type: Command
+    label: Bob accepts the remote share
+  - id: urn:transition:bob-opens-shares-overview:command
+    type: Command
+    label: Bob opens Shares overview
+  - id: urn:materialization:alice-opens-file-menu:keyboard
+    type: TransitionMaterialization
+    label: Backwards from the top of the page, past the last row, to the report.pdf sharing button
+    materializationTransition: urn:transition:alice-opens-file-menu
+    materializationModality: observability:keyboard
+    materializationSteps:
+      - urn:step:alice-opens-file-menu:keyboard:1
+      - urn:step:alice-opens-file-menu:keyboard:2
+      - urn:step:alice-opens-file-menu:keyboard:3
+      - urn:step:alice-opens-file-menu:keyboard:4
+      - urn:step:alice-opens-file-menu:keyboard:5
+      - urn:step:alice-opens-file-menu:keyboard:6
+      - urn:step:alice-opens-file-menu:keyboard:7
+  - id: urn:step:alice-opens-file-menu:keyboard:1
+    type: MoveStep
+    stepMoveKind: operability:previousStop
+  - id: urn:step:alice-opens-file-menu:keyboard:2
+    type: MoveStep
+    previousStep: urn:step:alice-opens-file-menu:keyboard:1
+    stepMoveKind: operability:previousStop
+  - id: urn:step:alice-opens-file-menu:keyboard:3
+    type: MoveStep
+    previousStep: urn:step:alice-opens-file-menu:keyboard:2
+    stepMoveKind: operability:previousStop
+  - id: urn:step:alice-opens-file-menu:keyboard:4
+    type: MoveStep
+    previousStep: urn:step:alice-opens-file-menu:keyboard:3
+    stepMoveKind: operability:previousStop
+  - id: urn:step:alice-opens-file-menu:keyboard:5
+    type: MoveStep
+    previousStep: urn:step:alice-opens-file-menu:keyboard:4
+    stepMoveKind: operability:previousStop
+  - id: urn:step:alice-opens-file-menu:keyboard:6
+    type: MoveStep
+    previousStep: urn:step:alice-opens-file-menu:keyboard:5
+    stepMoveKind: operability:previousStop
+    stepLocator: urn:locator:file-share-action
+  - id: urn:step:alice-opens-file-menu:keyboard:7
+    type: ActivationStep
+    previousStep: urn:step:alice-opens-file-menu:keyboard:6
+  - id: urn:materialization:alice-opens-file-menu:pointer
+    type: TransitionMaterialization
+    label: Point at the report.pdf sharing button and press
+    materializationTransition: urn:transition:alice-opens-file-menu
+    materializationModality: observability:pointer
+    materializationSteps:
+      - urn:step:alice-opens-file-menu:pointer:1
+      - urn:step:alice-opens-file-menu:pointer:2
+  - id: urn:step:alice-opens-file-menu:pointer:1
+    type: MoveStep
+    stepMoveKind: operability:pointAt
+    stepLocator: urn:locator:file-share-action
+  - id: urn:step:alice-opens-file-menu:pointer:2
+    type: ActivationStep
+    previousStep: urn:step:alice-opens-file-menu:pointer:1
+  - id: urn:materialization:alice-enters-remote-bob:text-entry
+    type: TransitionMaterialization
+    label: From the sharing button, past the last row and the sidebar's internal sharing controls, to the external recipient field
+    materializationTransition: urn:transition:alice-enters-remote-bob
+    materializationModality: urn:openuji:input-modality:keyboard-text-entry
+    materializationSteps:
+      - urn:step:alice-enters-remote-bob:text-entry:1
+      - urn:step:alice-enters-remote-bob:text-entry:2
+      - urn:step:alice-enters-remote-bob:text-entry:3
+      - urn:step:alice-enters-remote-bob:text-entry:4
+      - urn:step:alice-enters-remote-bob:text-entry:5
+      - urn:step:alice-enters-remote-bob:text-entry:6
+      - urn:step:alice-enters-remote-bob:text-entry:7
+      - urn:step:alice-enters-remote-bob:text-entry:8
+      - urn:step:alice-enters-remote-bob:text-entry:9
+      - urn:step:alice-enters-remote-bob:text-entry:10
+      - urn:step:alice-enters-remote-bob:text-entry:11
+      - urn:step:alice-enters-remote-bob:text-entry:12
+      - urn:step:alice-enters-remote-bob:text-entry:13
+      - urn:step:alice-enters-remote-bob:text-entry:14
+      - urn:step:alice-enters-remote-bob:text-entry:15
+  - id: urn:step:alice-enters-remote-bob:text-entry:1
+    type: MoveStep
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:2
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:1
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:3
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:2
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:4
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:3
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:5
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:4
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:6
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:5
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:7
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:6
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:8
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:7
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:9
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:8
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:10
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:9
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:11
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:10
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:12
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:11
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:13
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:12
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:14
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:13
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-enters-remote-bob:text-entry:15
+    type: MoveStep
+    previousStep: urn:step:alice-enters-remote-bob:text-entry:14
+    stepMoveKind: operability:nextStop
+    stepLocator: urn:locator:remote-recipient-input
+  - id: urn:materialization:alice-selects-remote-recipient:keyboard
+    type: TransitionMaterialization
+    label: The first suggestion is the active option after typing
+    materializationTransition: urn:transition:alice-selects-remote-recipient
+    materializationModality: observability:keyboard
+    materializationSteps:
+      - urn:step:alice-selects-remote-recipient:keyboard:1
+  - id: urn:step:alice-selects-remote-recipient:keyboard:1
+    type: ActivationStep
+    stepLocator: urn:locator:remote-recipient-entry
+  - id: urn:materialization:alice-selects-remote-recipient:pointer
+    type: TransitionMaterialization
+    label: Point at the remote recipient suggestion and press
+    materializationTransition: urn:transition:alice-selects-remote-recipient
+    materializationModality: observability:pointer
+    materializationSteps:
+      - urn:step:alice-selects-remote-recipient:pointer:1
+      - urn:step:alice-selects-remote-recipient:pointer:2
+  - id: urn:step:alice-selects-remote-recipient:pointer:1
+    type: MoveStep
+    stepMoveKind: operability:pointAt
+    stepLocator: urn:locator:remote-recipient-entry
+  - id: urn:step:alice-selects-remote-recipient:pointer:2
+    type: ActivationStep
+    previousStep: urn:step:alice-selects-remote-recipient:pointer:1
+  - id: urn:materialization:alice-confirms-share:keyboard
+    type: TransitionMaterialization
+    label: From the permission choice, past Advanced settings and Cancel, to Save share
+    materializationTransition: urn:transition:alice-confirms-share
+    materializationModality: observability:keyboard
+    materializationSteps:
+      - urn:step:alice-confirms-share:keyboard:1
+      - urn:step:alice-confirms-share:keyboard:2
+      - urn:step:alice-confirms-share:keyboard:3
+      - urn:step:alice-confirms-share:keyboard:4
+  - id: urn:step:alice-confirms-share:keyboard:1
+    type: MoveStep
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-confirms-share:keyboard:2
+    type: MoveStep
+    previousStep: urn:step:alice-confirms-share:keyboard:1
+    stepMoveKind: operability:nextStop
+  - id: urn:step:alice-confirms-share:keyboard:3
+    type: MoveStep
+    previousStep: urn:step:alice-confirms-share:keyboard:2
+    stepMoveKind: operability:nextStop
+    stepLocator: urn:locator:save-share-button
+  - id: urn:step:alice-confirms-share:keyboard:4
+    type: ActivationStep
+    previousStep: urn:step:alice-confirms-share:keyboard:3
+  - id: urn:materialization:alice-confirms-share:pointer
+    type: TransitionMaterialization
+    label: Point at Save share and press
+    materializationTransition: urn:transition:alice-confirms-share
+    materializationModality: observability:pointer
+    materializationSteps:
+      - urn:step:alice-confirms-share:pointer:1
+      - urn:step:alice-confirms-share:pointer:2
+  - id: urn:step:alice-confirms-share:pointer:1
+    type: MoveStep
+    stepMoveKind: operability:pointAt
+    stepLocator: urn:locator:save-share-button
+  - id: urn:step:alice-confirms-share:pointer:2
+    type: ActivationStep
+    previousStep: urn:step:alice-confirms-share:pointer:1
+  - id: urn:materialization:bob-accepts-share:keyboard
+    type: TransitionMaterialization
+    label: Backwards from the top of the page, past Reject share, to Accept share
+    materializationTransition: urn:transition:bob-accepts-share
+    materializationModality: observability:keyboard
+    materializationSteps:
+      - urn:step:bob-accepts-share:keyboard:1
+      - urn:step:bob-accepts-share:keyboard:2
+      - urn:step:bob-accepts-share:keyboard:3
+  - id: urn:step:bob-accepts-share:keyboard:1
+    type: MoveStep
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-accepts-share:keyboard:2
+    type: MoveStep
+    previousStep: urn:step:bob-accepts-share:keyboard:1
+    stepMoveKind: operability:previousStop
+    stepLocator: urn:locator:bob-accept-share-button
+  - id: urn:step:bob-accepts-share:keyboard:3
+    type: ActivationStep
+    previousStep: urn:step:bob-accepts-share:keyboard:2
+  - id: urn:materialization:bob-accepts-share:pointer
+    type: TransitionMaterialization
+    label: Point at Accept share and press
+    materializationTransition: urn:transition:bob-accepts-share
+    materializationModality: observability:pointer
+    materializationSteps:
+      - urn:step:bob-accepts-share:pointer:1
+      - urn:step:bob-accepts-share:pointer:2
+  - id: urn:step:bob-accepts-share:pointer:1
+    type: MoveStep
+    stepMoveKind: operability:pointAt
+    stepLocator: urn:locator:bob-accept-share-button
+  - id: urn:step:bob-accepts-share:pointer:2
+    type: ActivationStep
+    previousStep: urn:step:bob-accepts-share:pointer:1
+  - id: urn:materialization:bob-opens-shares-overview:keyboard
+    type: TransitionMaterialization
+    label: Accepting removes the row and its focus; backwards through the list toolbar and app navigation to Shares
+    materializationTransition: urn:transition:bob-opens-shares-overview
+    materializationModality: observability:keyboard
+    materializationSteps:
+      - urn:step:bob-opens-shares-overview:keyboard:1
+      - urn:step:bob-opens-shares-overview:keyboard:2
+      - urn:step:bob-opens-shares-overview:keyboard:3
+      - urn:step:bob-opens-shares-overview:keyboard:4
+      - urn:step:bob-opens-shares-overview:keyboard:5
+      - urn:step:bob-opens-shares-overview:keyboard:6
+      - urn:step:bob-opens-shares-overview:keyboard:7
+      - urn:step:bob-opens-shares-overview:keyboard:8
+      - urn:step:bob-opens-shares-overview:keyboard:9
+      - urn:step:bob-opens-shares-overview:keyboard:10
+      - urn:step:bob-opens-shares-overview:keyboard:11
+      - urn:step:bob-opens-shares-overview:keyboard:12
+      - urn:step:bob-opens-shares-overview:keyboard:13
+  - id: urn:step:bob-opens-shares-overview:keyboard:1
+    type: MoveStep
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:2
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:1
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:3
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:2
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:4
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:3
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:5
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:4
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:6
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:5
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:7
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:6
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:8
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:7
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:9
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:8
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:10
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:9
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:11
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:10
+    stepMoveKind: operability:previousStop
+  - id: urn:step:bob-opens-shares-overview:keyboard:12
+    type: MoveStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:11
+    stepMoveKind: operability:previousStop
+    stepLocator: urn:locator:shares-overview-link
+  - id: urn:step:bob-opens-shares-overview:keyboard:13
+    type: ActivationStep
+    previousStep: urn:step:bob-opens-shares-overview:keyboard:12
+  - id: urn:materialization:bob-opens-shares-overview:pointer
+    type: TransitionMaterialization
+    label: Point at Shares and press
+    materializationTransition: urn:transition:bob-opens-shares-overview
+    materializationModality: observability:pointer
+    materializationSteps:
+      - urn:step:bob-opens-shares-overview:pointer:1
+      - urn:step:bob-opens-shares-overview:pointer:2
+  - id: urn:step:bob-opens-shares-overview:pointer:1
+    type: MoveStep
+    stepMoveKind: operability:pointAt
+    stepLocator: urn:locator:shares-overview-link
+  - id: urn:step:bob-opens-shares-overview:pointer:2
+    type: ActivationStep
+    previousStep: urn:step:bob-opens-shares-overview:pointer:1
+  - id: urn:scenario:alice-federated-sharing
+    type: Scenario
+    label: Alice shares a file with a federated user
+  - id: urn:step:alice-federated-sharing
+    type: Step
+    scenario: urn:scenario:alice-federated-sharing
+    subject: urn:composite:alice-federated-sharing
+  - id: urn:scenario:bob-remote-share
+    type: Scenario
+    label: Bob accepts the remote share
+  - id: urn:step:bob-remote-share-offer
+    type: Step
+    scenario: urn:scenario:bob-remote-share
+    subject: urn:composite:bob-remote-share-offer
+  - id: urn:step:bob-pending-share-offer-cleared
+    type: Step
+    scenario: urn:scenario:bob-remote-share
+    subject: urn:composite:bob-pending-share-offer-cleared
+    previous: urn:step:bob-remote-share-offer
+  - id: urn:scenario:federated-sharing
+    type: Scenario
+    label: Federated sharing
+  - id: urn:step:federated-sharing:alice
+    type: Step
+    scenario: urn:scenario:federated-sharing
+    subject: urn:scenario:alice-federated-sharing
+  - id: urn:step:federated-sharing:bob
+    type: Step
+    scenario: urn:scenario:federated-sharing
+    subject: urn:scenario:bob-remote-share
+    previous: urn:step:federated-sharing:alice

@@ -17,11 +17,14 @@ export type JourneyOccurrence = Readonly<{
   status: "active" | "exited";
 }>;
 
-/** A current CompositeState, identified by its vertex occurrence; its children have no order. */
+/**
+ * A current CompositeState, identified by its vertex occurrence; its children have no order. A CompositeState that no
+ * Journey owns can be a root scope, without a parent Journey.
+ */
 export type CompositeOccurrence = Readonly<{
   id: OccurrenceId;
   composite: Id;
-  parentJourney: OccurrenceId;
+  parentJourney?: OccurrenceId;
   children: readonly OccurrenceId[];
 }>;
 
@@ -59,7 +62,7 @@ export function ancestry(configuration: Configuration, id: OccurrenceId): readon
   for (let current: JourneyOccurrence | undefined = journeyOccurrence(configuration, id); current; ) {
     chain.push(current);
     const scope: CompositeOccurrence | undefined = current.parentScope === undefined ? undefined : configuration.composites.get(current.parentScope);
-    current = scope ? configuration.journeys.get(scope.parentJourney) : undefined;
+    current = scope?.parentJourney === undefined ? undefined : configuration.journeys.get(scope.parentJourney);
   }
   return chain;
 }

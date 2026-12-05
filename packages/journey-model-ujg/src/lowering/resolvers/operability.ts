@@ -1,8 +1,8 @@
-import type { EntryBindingRef, ResolvedTransitionMaterialization } from "@openuji/journey-execution-model";
+import type { EntryBindingRef, EntryOpening, ResolvedTransitionMaterialization } from "@openuji/journey-execution-model";
 
 import { unsupported } from "../../document.js";
 import type { Id, ModelMaterialization, UjgModel } from "../../model/model.js";
-import { labeledRef, required } from "../refs.js";
+import { entryRef, labeledRef, required } from "../refs.js";
 import { resolveAccessibleLocator, resolveInputModality } from "./observability.js";
 
 type ResolvedStep = ResolvedTransitionMaterialization["steps"][number];
@@ -41,4 +41,11 @@ export function entryBindingFor(model: UjgModel, entryId: Id): EntryBindingRef |
   const bindings = [...model.entryBindings.values()].filter((binding) => binding.entry === entryId);
   if (bindings.length > 1) unsupported(`Expected at most one EntryBinding for ${entryId}, found ${bindings.length}`);
   return bindings.length ? { id: bindings[0].id, label: bindings[0].label, value: bindings[0].value } : undefined;
+}
+
+/** The entry and binding an operation opens when the frame to open is not its own entry. */
+export function entryOpeningFor(model: UjgModel, entryId: Id): EntryOpening {
+  const entryBinding = entryBindingFor(model, entryId);
+  if (!entryBinding) unsupported(`${entryId} has no EntryBinding to open`);
+  return { entry: entryRef(required(model.entries, entryId, "JourneyEntry")), entryBinding };
 }

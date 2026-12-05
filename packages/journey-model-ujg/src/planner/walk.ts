@@ -38,7 +38,7 @@ export function walkInstructions(walk: Walk): readonly PlannedInstruction[] {
     : [moveInstruction(step.move)]);
 }
 
-function moveInstruction(move: ResolvedMove): PlannedInstruction {
+export function moveInstruction(move: ResolvedMove): PlannedInstruction {
   const { candidate, before } = move;
   const source = journeyOccurrence(before, candidate.source);
   if (candidate.rule === "transition") return { instruction: { kind: "transition", transition: candidate.edge }, occurrence: source.id, entry: source.entry };

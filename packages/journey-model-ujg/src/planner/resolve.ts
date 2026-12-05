@@ -1,0 +1,125 @@
+// The built-in Scenario resolver: it expands the selected Scenario and walks each Step's subject in the session of
+// its Persona and Touchpoint. A session's first Step enters independently; every later Step must find its subject
+// current and not yet experienced, reached by Graph movement. There is no re-entry fallback.
+import type { JourneySourceReferences } from "@openuji/journey-execution-model";
+
+import { unsupported } from "../document.js";
+import type { Id, UjgModel } from "../model/model.js";
+import { assignmentFor } from "../semantics/assignment.js";
+import { candidateKey } from "../semantics/candidates.js";
+import type { Configuration, OccurrenceId } from "../semantics/configuration.js";
+import type { OpenRef } from "../semantics/kernel.js";
+import { maxDepth } from "../semantics/scope.js";
+import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type SessionKey } from "./resolver.js";
+import { expandScenario, type ExperienceStep } from "./scenario.js";
+import { schedule, schedulePolicyId, type ExecutionChoice } from "./schedule.js";
+
+/** An execution choice for one Step: the test policy that resolves a branch or a conflict while walking it. */
+export type StepChoice = ExecutionChoice & Readonly<{ step: Id }>;
+
+export type ScenarioResolverOptions = Readonly<{ choices?: readonly StepChoice[]; maxMoves?: number }>;
+
+type Session = Readonly<{ key: SessionKey; configuration: Configuration; experienced: ReadonlySet<OccurrenceId> }>;
+type Arrival = Readonly<{ key: SessionKey; configuration: Configuration; subject: OccurrenceId; proposed: ProposedStep }>;
+
+export function scenarioResolver(options: ScenarioResolverOptions = {}): Resolver {
+  return Object.freeze({ name: "scenario", resolve: (input: ResolveInput) => [resolveScenario(input, options)] });
+}
+
+/** D1 and D2: a selected Scenario, or the only root Scenario (one no Step uses as its subject). */
+export function selectScenario(model: UjgModel, selection: string | undefined): Id {
+  if (selection !== undefined) {
+    if (model.journeys.has(selection)) unsupported(`select a Scenario; ${selection} is a Journey`);
+    if (!model.scenarios.has(selection)) unsupported(`select a Scenario; ${selection} is not a Scenario`);
+    return selection;
+  }
+  const referenced = new Set([...model.steps.values()].filter((step) => step.subjectKind === "scenario").map((step) => step.subject));
+  const roots = [...model.scenarios.keys()].filter((id) => !referenced.has(id));
+  if (roots.length > 1) unsupported("select a Scenario; root Scenarios have no defined order");
+  if (!roots.length) unsupported("document declares no Scenario");
+  return roots[0];
+}
+
+function resolveScenario(input: ResolveInput, options: ScenarioResolverOptions): PathProposal {
+  const { model } = input;
+  const scenario = selectScenario(model, input.selection);
+  const sessions = new Map<string, Session>();
+  const steps: ProposedStep[] = [];
+  const notSelected: string[] = [];
+  for (const step of expandScenario(model, scenario)) {
+    const provenance = stepProvenance(step);
+    const arrival = arrive(input, sessions, step, provenance);
+    const choices = (options.choices ?? []).filter((choice) => choice.step === step.step);
+    const walked = schedule(model, arrival.configuration, arrival.subject, { choices, ...(options.maxMoves ? { maxMoves: options.maxMoves } : {}) });
+    steps.push(arrival.proposed, ...walked.moves.map((move): ProposedStep => ({ move: candidateRef(move.candidate), session: arrival.key, provenance })));
+    const planned = new Set(walked.moves.map((move) => candidateKey(move.candidate)));
+    notSelected.push(...walked.notSelected.filter((item) => !planned.has(candidateKey(item))).map((item) => `${step.scenarioPath.join(" > ")}: ${item.edge} at ${item.source} (${item.supported ? "available" : `unsupported: ${item.reason}`})`));
+    const previous = sessions.get(sessionId(arrival.key));
+    sessions.set(sessionId(arrival.key), { key: arrival.key, configuration: walked.configuration, experienced: new Set([...previous?.experienced ?? [], arrival.subject]) });
+  }
+  return Object.freeze({ name: scenario, steps: Object.freeze(steps), evidence: { schedulePolicy: schedulePolicyId, notSelected } });
+}
+
+/**
+ * Decision 8 provenance. `phaseId` repeats `scenarioId` (D3) for consumers that still read it. Known limitation:
+ * excluding a Scenario by `phaseId` excludes only the Steps it directly contains, not Steps of Scenarios it references.
+ */
+const stepProvenance = (step: ExperienceStep): JourneySourceReferences => ({
+  scenarioId: step.scenario, phaseId: step.scenario, scenarioPath: step.scenarioPath, stepId: step.step, effectiveConditions: [...step.effectiveConditions].sort()
+});
+
+function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
+  const where = step.scenarioPath.join(" > ");
+  const current = [...sessions.values()].flatMap((session) => [...session.configuration.composites.values()]
+    .filter((composite) => composite.composite === step.subject).map((composite) => ({ session, occurrence: composite.id })));
+  const fresh = current.filter((item) => !item.session.experienced.has(item.occurrence));
+  if (fresh.length > 1) unsupported(`${where}: ${step.subject} is current in several places; arrival is ambiguous`);
+  if (fresh.length === 1) {
+    const { session, occurrence } = fresh[0];
+    return { key: session.key, configuration: session.configuration, subject: occurrence, proposed: { arrive: { session: session.key, subject: step.subject }, provenance } };
+  }
+  if (current.length) unsupported(`${where}: ${step.subject} is a retained occurrence already experienced (${current[0].occurrence}); experiencing it again as a new Step is not supported`);
+  return independentArrival(input, sessions, step, provenance);
+}
+
+function independentArrival(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
+  const open = rootFor(input.model, step.subject);
+  const configuration = input.kernel.open(open);
+  const subjects = [...configuration.composites.values()].filter((composite) => composite.composite === step.subject);
+  if (subjects.length !== 1) unsupported(`${step.scenarioPath.join(" > ")}: opening ${open.entry} makes ${step.subject} current ${subjects.length} times`);
+  const assignment = assignmentFor(input.model, configuration, subjects[0].children, step.subject);
+  const key: SessionKey = { personaId: assignment.personaId, touchpointId: assignment.touchpointId };
+  if (sessions.has(sessionId(key))) {
+    unsupported(`${step.scenarioPath.join(" > ")}: ${step.subject} is not current in the session of ${key.personaId} on ${key.touchpointId}; entering it again independently is not supported`);
+  }
+  return { key, configuration, subject: subjects[0].id, proposed: { open: { ...open, session: key }, provenance } };
+}
+
+/**
+ * The root an independent arrival activates to make `subject` current: up through the Journeys that own it, each
+ * entered at its JourneyEntry for that vertex, to a root Journey or a CompositeState that no Journey owns.
+ */
+function rootFor(model: UjgModel, subject: Id): OpenRef {
+  const select: Record<Id, Id> = {};
+  let vertex = subject;
+  for (let depth = 0; depth <= maxDepth; depth++) {
+    const journey = model.vertices.get(vertex)!.journey;
+    if (journey === undefined) return { entry: vertex, select };
+    const entry = entryAt(model, journey, vertex);
+    const parents = [...model.vertices.values()].filter((item) => item.kind === "composite" && item.subjourneys.includes(journey));
+    if (!parents.length) return { entry, select };
+    if (parents.length > 1) unsupported(`${subject}: ${journey} is a child of several CompositeStates; independent arrival needs a selected path`);
+    select[journey] = entry;
+    vertex = parents[0].id;
+  }
+  return unsupported(`${subject}: independent arrival exceeds ${maxDepth} levels`);
+}
+
+function entryAt(model: UjgModel, journeyId: Id, vertex: Id): Id {
+  const journey = model.journeys.get(journeyId)!;
+  const entries = journey.entries.filter((id) => model.entries.get(id)!.state === vertex);
+  if (entries.length === 1) return entries[0];
+  if (entries.length > 1 && journey.defaultEntry !== undefined && entries.includes(journey.defaultEntry)) return journey.defaultEntry;
+  if (entries.length > 1) unsupported(`Several entries of ${journeyId} reach ${vertex}; independent arrival needs a selected entry`);
+  return unsupported(`${vertex} is not the State of any JourneyEntry of ${journeyId}; it is reached only by movement, not by independent arrival`);
+}

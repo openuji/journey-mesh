@@ -14,6 +14,7 @@ export const exitContinuationRule: MoveRule = {
   candidates(model, configuration) {
     const result: Candidate[] = [];
     for (const composite of configuration.composites.values()) {
+      if (composite.parentJourney === undefined) continue;
       const parent = configuration.journeys.get(composite.parentJourney)!;
       for (const childId of composite.children) {
         const child = configuration.journeys.get(childId)!;

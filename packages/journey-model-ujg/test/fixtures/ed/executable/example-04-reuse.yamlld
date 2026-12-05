@@ -1,0 +1,157 @@
+# Scenario example 04 used twice: saving the address leaves #address-form through a child exit and
+# #again re-enters it, so the second use arrives by continuation at a new occurrence.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - "@base": https://example.com/ujg/scenario/reuse
+id: ""
+type: UJGDocument
+nodes:
+  - id: "#account"
+    type: Journey
+    entries:
+      - id: "#account-entry"
+        type: JourneyEntry
+        state: "#address-form"
+    states:
+      - id: "#address-form"
+        type: CompositeState
+        label: Address form
+        subjourneys:
+          - id: "#address-journey"
+            type: Journey
+            entries:
+              - id: "#address-entry"
+                type: JourneyEntry
+                state: "#address-fields"
+            states:
+              - id: "#address-fields"
+                type: State
+                label: Address fields
+            exits:
+              - id: "#address-saved"
+                type: JourneyExit
+            transitions:
+              - id: "#save"
+                type: Transition
+                from: "#address-fields"
+                to: "#address-saved"
+                command: "#save-address"
+    transitions:
+      - id: "#again"
+        type: Transition
+        from: "#address-form"
+        fromExit: "#address-saved"
+        to: "#address-form"
+  - id: "#address"
+    type: Scenario
+  - id: "#address-editable"
+    type: Condition
+    label: Address can be edited
+  - id: "#shipping-required"
+    type: Condition
+    label: Shipping address is required
+  - id: "#billing-required"
+    type: Condition
+    label: Billing address is required
+  - id: "#enter-address"
+    type: Step
+    scenario: "#address"
+    subject: "#address-form"
+    conditions:
+      - "#address-editable"
+  - id: "#checkout"
+    type: Scenario
+  - id: "#shipping-address"
+    type: Step
+    scenario: "#checkout"
+    subject: "#address"
+    conditions:
+      - "#shipping-required"
+  - id: "#billing-address"
+    type: Step
+    scenario: "#checkout"
+    subject: "#address"
+    previous: "#shipping-address"
+    conditions:
+      - "#billing-required"
+  - id: "#save-address"
+    type: Command
+    label: Save address
+  - id: "#web"
+    type: Touchpoint
+    journeys:
+      - "#account"
+  - id: "#shopper"
+    type: Persona
+    touchpoints:
+      - "#web"
+  - id: "#account-entry-entry-binding"
+    type: EntryBinding
+    entry: "#account-entry"
+    bindingValue: account
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: "#address-fields-surface"
+    type: Surface
+    graphNode: "#address-fields"
+  - id: "#address-fields-binding"
+    type: ObservationBinding
+    observeSurface: "#address-fields-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#address-fields-locator"
+  - id: "#address-fields-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#address-fields-name"
+  - id: "#address-fields-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#address-fields-name-en"
+    type: Message
+    messageMeta: "#address-fields-name"
+    locale: urn:locale:en
+    messageValue: Address fields
+  - id: "#save-address-surface"
+    type: Surface
+    graphNode: "#save-address"
+  - id: "#save-address-binding"
+    type: ObservationBinding
+    observeSurface: "#save-address-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - "#save-address-locator"
+  - id: "#save-address-locator"
+    type: AccessibleLocator
+    role: button
+    accessibleName: "#save-address-name"
+  - id: "#save-address-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#save-address-name-en"
+    type: Message
+    messageMeta: "#save-address-name"
+    locale: urn:locale:en
+    messageValue: Save address
