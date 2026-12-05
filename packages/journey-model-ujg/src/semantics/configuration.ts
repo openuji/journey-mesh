@@ -82,3 +82,6 @@ export function nestedIn(configuration: Configuration, vertexOccurrence: Occurre
   }
   return { journeys, composites };
 }
+
+/** An occurrence's Journeys from the root: stable across fresh identities and serialization, unlike the identity. */
+export const journeyPath = (configuration: Configuration, id: OccurrenceId) => ancestry(configuration, id).map((item) => item.journey).reverse().join(" / ");

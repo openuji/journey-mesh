@@ -4,7 +4,7 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
-import { ancestry, journeyOccurrence, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
+import { ancestry, journeyOccurrence, journeyPath as pathKey, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
 import { conflicts, footprint } from "../semantics/footprint.js";
 import { apply, candidates } from "../semantics/kernel.js";
 import { localDecisions, type LocalPolicy } from "./policy.js";
@@ -130,9 +130,6 @@ function matches(state: State, candidate: Candidate, policy: SchedulePolicy): bo
 
 const inScope = (configuration: Configuration, offered: readonly Candidate[], subject: OccurrenceId) =>
   offered.filter((candidate) => ancestry(configuration, candidate.source).some((item) => item.id === subject));
-
-/** An occurrence's Journeys from the root: stable across fresh identities, unlike the identity itself. */
-const pathKey = (configuration: Configuration, id: OccurrenceId) => ancestry(configuration, id).map((item) => item.journey).reverse().join(" / ");
 
 const describe = (configuration: Configuration, candidate: Candidate) => `${candidate.edge} at ${journeyOccurrence(configuration, candidate.source).journey} (${candidate.source})`;
 

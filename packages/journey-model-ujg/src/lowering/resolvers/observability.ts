@@ -5,8 +5,8 @@ import type {
 } from "@openuji/journey-execution-model";
 
 import { invalid, unsupported } from "../../document.js";
-import type { Id, ModelObservationBinding, ModelSurface, ModelTransition, UjgModel } from "../../model/model.js";
-import { graphVertexRef, labeledRef, required } from "../refs.js";
+import type { Id, ModelObservationBinding, ModelSurface, UjgModel } from "../../model/model.js";
+import { graphVertexRef, labeledRef, required, type Movement } from "../refs.js";
 import { resolveMessage } from "./l10n.js";
 
 /** Events that observe a State being present or absent, rather than a Command being invoked. */
@@ -28,22 +28,34 @@ export function resolveStateObservationTarget(model: UjgModel, stateId: Id): Res
   return { observation, expectedMatchCount: observation.expectedMatchCount, bindings: observation.bindings };
 }
 
+const stateBindingsFor = (model: UjgModel, surface: Id) => bindingsFor(model, surface).filter((binding) => stateObservationEventIds.has(binding.event));
+
+/** Why a State cannot be observed as required: no single Surface, or no single state binding with a match count. */
+export function stateObservationProblem(model: UjgModel, stateId: Id): string | undefined {
+  const surfaces = [...model.surfaces.values()].filter((surface) => surface.graphNode === stateId);
+  if (surfaces.length !== 1) return `Expected one Surface for ${stateId}, found ${surfaces.length}`;
+  const bindings = stateBindingsFor(model, surfaces[0].id);
+  if (bindings.length === 0) return `No state ObservationBinding found for surface ${surfaces[0].id}`;
+  if (bindings.length !== 1) return `Expected one state ObservationBinding for surface ${surfaces[0].id}, found ${bindings.length}`;
+  if (bindings[0].expectedMatchCount === undefined) return `State ObservationBinding ${bindings[0].id} must declare expectedMatchCount`;
+  return undefined;
+}
+
 function resolveStateObservation(model: UjgModel, stateId: Id): ResolvedStateObservation {
   const state = required(model.vertices, stateId, "State");
   if (state.kind !== "state") invalid(`Expected ${stateId} to be State`);
+  const problem = stateObservationProblem(model, stateId);
+  if (problem !== undefined) unsupported(problem);
   const surface = surfaceFor(model, stateId);
-  const bindings = bindingsFor(model, surface.id).filter((binding) => stateObservationEventIds.has(binding.event)).map((binding) => resolveObservationBinding(model, binding));
-  if (bindings.length === 0) unsupported(`No state ObservationBinding found for surface ${surface.id}`);
-  if (bindings.length !== 1) unsupported(`Expected one state ObservationBinding for surface ${surface.id}, found ${bindings.length}`);
-  if (bindings[0].expectedMatchCount === undefined) unsupported(`State ObservationBinding ${bindings[0].id} must declare expectedMatchCount`);
+  const bindings = stateBindingsFor(model, surface.id).map((binding) => resolveObservationBinding(model, binding));
   return {
     stateId: state.id, stateLabel: state.label, surfaceId: surface.id, surfaceLabel: surface.label,
-    expectedMatchCount: bindings[0].expectedMatchCount, bindings
+    expectedMatchCount: bindings[0].expectedMatchCount!, bindings
   };
 }
 
 /** The Command Surface event that activates a Command-backed transition, with the bindings that observe it. */
-export function resolveTransitionActivation(model: UjgModel, transition: ModelTransition): ResolvedTransitionActivation {
+export function resolveTransitionActivation(model: UjgModel, transition: Movement): ResolvedTransitionActivation {
   if (transition.command === undefined) unsupported(`${transition.id}: this lowering subset requires a Command Surface`);
   const surface = surfaceFor(model, transition.command);
   const activations = bindingsFor(model, surface.id).filter((binding) => !stateObservationEventIds.has(binding.event));

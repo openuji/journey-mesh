@@ -1,0 +1,40 @@
+// Adds what lowering needs to a semantic fixture: a Surface and a presence ObservationBinding for each State, and a
+// Surface with a keyboard activation binding for each Command.
+import { readFile } from "node:fs/promises";
+
+import { readUjgText } from "../../src/text.js";
+
+type Json = Record<string, unknown>;
+export type JsonDocument = Json & { "@context": string[]; nodes: Json[] };
+
+const context = (module: string) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`;
+
+function ids(value: unknown, type: string): string[] {
+  if (Array.isArray(value)) return value.flatMap((item) => ids(item, type));
+  if (!value || typeof value !== "object") return [];
+  const node = value as Json;
+  return [...(node.type === type ? [node.id as string] : []), ...Object.values(node).flatMap((item) => ids(item, type))];
+}
+
+const binding = (graphNode: string, event: string): Json[] => [
+  { id: `${graphNode}#surface`, type: "Surface", graphNode },
+  { id: `${graphNode}#binding`, type: "ObservationBinding", observeSurface: `${graphNode}#surface`, observationEvent: event, expectedMatchCount: 1, locators: [`${graphNode}#locator`] },
+  { id: `${graphNode}#locator`, type: "AccessibleLocator", role: "region" }
+];
+
+export function observable(document: JsonDocument): JsonDocument {
+  return {
+    ...document,
+    "@context": [...document["@context"], context("surface"), context("observability")],
+    nodes: [
+      ...document.nodes,
+      { id: "urn:observation-event:presence", type: "ObservationEvent" },
+      { id: "urn:observation-event:activate", type: "ObservationEvent", requiredInputModalityProfiles: ["urn:keyboard-profile"] },
+      { id: "urn:keyboard-profile", type: "InputModalityProfile", inputModalities: ["ujgobservability:keyboard"] },
+      ...ids(document.nodes, "State").flatMap((state) => binding(state, "urn:observation-event:presence")),
+      ...ids(document.nodes, "Command").flatMap((command) => binding(command, "urn:observation-event:activate"))
+    ]
+  };
+}
+
+export const readFixture = async (url: URL) => readUjgText(await readFile(url, "utf8")) as JsonDocument;

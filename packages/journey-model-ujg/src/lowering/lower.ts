@@ -2,17 +2,15 @@
 // State to observe or which transition to perform, and lowering only looks up what the plan needs to do it.
 import type { ControlFlowPlanOperation, JourneyPlanOperation, JourneySourceReferences, StatePlanOperation, TransitionPlanOperation } from "@openuji/journey-execution-model";
 
-import { invalid } from "../document.js";
+import { invalid, unsupported } from "../document.js";
+import type { Instruction } from "../instruction.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { controlFlowTransitionRef, entryRef, labeledRef, operationId, required, transitionRef } from "./refs.js";
 import { resolveTransitionEffects } from "./resolvers/effect.js";
-import { resolveStateObservationTarget, resolveTransitionActivation, surfaceRef } from "./resolvers/observability.js";
+import { resolveStateObservationTarget, resolveTransitionActivation, stateObservationProblem, surfaceRef } from "./resolvers/observability.js";
 import { entryBindingFor, resolveMaterializations } from "./resolvers/operability.js";
 
-export type LowerInstruction =
-  | Readonly<{ kind: "state"; vertex: Id }>
-  | Readonly<{ kind: "transition"; transition: Id }>
-  | Readonly<{ kind: "control-flow"; transition: Id; fromExit: Id; toEntry?: Id }>;
+export type LowerInstruction = Instruction;
 
 export type LowerContext = Readonly<{
   sequence: number;
@@ -22,6 +20,8 @@ export type LowerContext = Readonly<{
   entry: Id;
   /** Provenance for the operation; `graphNodeId` is added from the instruction. */
   references: JourneySourceReferences;
+  /** Where the operation sits in a walk (Step, occurrence, checkpoint), named when a required observation is missing. */
+  where?: string;
 }>;
 
 const graphNodeOf = (instruction: LowerInstruction) => instruction.kind === "state" ? instruction.vertex : instruction.transition;
@@ -36,15 +36,18 @@ export function lowerStep(model: UjgModel, instruction: LowerInstruction, contex
     source: { references: { ...context.references, graphNodeId } },
     ...(entryBinding ? { entryBinding } : {})
   };
-  if (instruction.kind === "state") return lowerState(model, instruction.vertex, base);
+  if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
   if (instruction.kind === "transition") return lowerTransition(model, instruction.transition, base);
+  if (instruction.kind === "composition") return lowerComposition(model, instruction, base);
   return lowerControlFlow(model, instruction, base);
 }
 
 type Base = Omit<StatePlanOperation, "kind" | "state" | "surface" | "target">;
 
-function lowerState(model: UjgModel, vertex: Id, base: Base): StatePlanOperation {
+function lowerState(model: UjgModel, vertex: Id, base: Base, where: string | undefined): StatePlanOperation {
   const state = required(model.vertices, vertex, "State");
+  const problem = state.kind === "state" ? stateObservationProblem(model, vertex) : undefined;
+  if (problem !== undefined) unsupported(where === undefined ? problem : `${where}: ${problem}`);
   return { ...base, kind: "state", state: labeledRef(state), surface: surfaceRef(model, vertex), target: resolveStateObservationTarget(model, vertex) };
 }
 
@@ -55,6 +58,23 @@ function lowerTransition(model: UjgModel, id: Id, base: Base): TransitionPlanOpe
     ...base, kind: "transition", transition: transitionRef(transition), from: activation.from, to: activation.to,
     surface: surfaceRef(model, transition.command!), activation,
     materializations: resolveMaterializations(model, id), effects: resolveTransitionEffects(model, transition.effect)
+  };
+}
+
+/**
+ * A CompositionTransition as the transition it is: performed from its actual source State, entering the target entry's
+ * State in the sibling. Only materializations for that source, or for any source, apply.
+ */
+function lowerComposition(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "composition" }>, base: Base): TransitionPlanOperation {
+  const edge = required(model.entryTransitions, instruction.transition, "CompositionTransition");
+  if (edge.kind !== "composition") invalid(`Expected ${edge.id} to be CompositionTransition`);
+  const movement = { id: edge.id, label: edge.label, command: edge.command, from: instruction.source, to: required(model.entries, edge.toEntry!, "JourneyEntry").state, effect: edge.effect };
+  const activation = resolveTransitionActivation(model, movement);
+  return {
+    ...base, kind: "transition", transition: transitionRef(movement), from: activation.from, to: activation.to,
+    surface: surfaceRef(model, edge.command!), activation,
+    materializations: resolveMaterializations(model, edge.id).filter((item) => item.sourceStateId === undefined || item.sourceStateId === instruction.source),
+    effects: resolveTransitionEffects(model, edge.effect)
   };
 }
 

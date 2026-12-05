@@ -17,7 +17,10 @@ export const graphVertexRef = (vertex: ModelVertex): GraphVertexRef => ({ ...lab
 
 export const entryRef = (entry: ModelEntry): JourneyEntryRef => ({ ...labeledRef(entry), stateId: entry.state });
 
-export const transitionRef = (transition: ModelTransition): TransitionPlanOperation["transition"] =>
+/** The parts of a transition that its operation references; a CompositionTransition supplies its actual endpoints. */
+export type Movement = Pick<ModelTransition, "id" | "label" | "command" | "from" | "to" | "effect">;
+
+export const transitionRef = (transition: Movement): TransitionPlanOperation["transition"] =>
   ({ ...labeledRef(transition), from: transition.from, to: transition.to, effectRef: transition.effect });
 
 export function controlFlowTransitionRef(transition: ModelTransition): ControlFlowPlanOperation["transition"] {
