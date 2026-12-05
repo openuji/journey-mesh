@@ -29,9 +29,15 @@ function decide(offered: readonly Candidate[], policy: LocalPolicy): LocalDecisi
   if (required.length) return choose(required, policy, []);
   const excluded = offered.filter((candidate) => policy.excludedRules?.has(candidate.rule));
   const options = offered.filter((candidate) => !excluded.includes(candidate));
-  if (!options.length) return { kind: "quiescent", excluded };
+  if (!options.some((candidate) => progresses(candidate, policy))) return { kind: "quiescent", excluded: [...excluded, ...options] };
   return choose(options, policy, excluded);
 }
+
+/**
+ * Whether a candidate is progression the source still owes. A CompositionTransition changes a sibling, not its own
+ * source: a source that offers nothing else is quiescent unless the policy selects one.
+ */
+const progresses = (candidate: Candidate, policy: LocalPolicy) => candidate.rule !== "composition" || policy.selectedEdges?.has(candidate.edge) === true;
 
 function choose(options: readonly Candidate[], policy: LocalPolicy, excluded: readonly Candidate[]): LocalDecision {
   const chosen = options.filter((candidate) => policy.selectedEdges?.has(candidate.edge));

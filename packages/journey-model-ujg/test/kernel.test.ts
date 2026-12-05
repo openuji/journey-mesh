@@ -23,7 +23,7 @@ const take = (configuration: Configuration, edge: string) => apply(model, config
 
 test("candidates cover every active occurrence, supported or not, in a stable frozen order", () => {
   const { configuration } = start();
-  assert.deepEqual(edges(candidates(model, configuration)), ["urn:t:close", "urn:t:adjacent!", "urn:t:finish", "urn:ct:help!", "urn:t:open-menu"]);
+  assert.deepEqual(edges(candidates(model, configuration)), ["urn:t:close", "urn:t:adjacent!", "urn:t:finish", "urn:ct:help", "urn:t:open-menu"]);
   assert.deepEqual(candidates(model, configuration), candidates(model, configuration));
   assert.ok(Object.isFrozen(candidates(model, configuration)) && Object.isFrozen(candidates(model, configuration)[0]));
   const composition = candidates(model, configuration).find((item) => item.rule === "composition")!;
@@ -89,7 +89,7 @@ test("applying a stale or unsupported candidate fails", () => {
   const finish = candidates(model, configuration).find((item) => item.edge === "urn:t:finish")!;
   const after = apply(model, configuration, finish);
   assert.throws(() => apply(model, after, finish), /not offered by the current configuration/);
-  assert.throws(() => apply(model, configuration, candidates(model, configuration).find((item) => item.rule === "composition")!), /not supported/);
+  assert.throws(() => apply(model, configuration, candidates(model, configuration).find((item) => item.rule === "adjacent")!), /not supported/);
 });
 
 test("assignment follows the actual ancestry and keeps conflict diagnostics", async () => {

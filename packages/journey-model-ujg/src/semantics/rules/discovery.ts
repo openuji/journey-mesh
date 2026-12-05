@@ -6,25 +6,6 @@ import type { Configuration, JourneyOccurrence } from "../configuration.js";
 
 const active = (configuration: Configuration) => [...configuration.journeys.values()].filter((item) => item.status === "active");
 
-/** CompositionTransitions from a current State, with the direct sibling whose entry they select. */
-export const compositionRule: MoveRule = {
-  rule: "composition",
-  candidates(model, configuration) {
-    return active(configuration).flatMap((occurrence) => entryTransitionsAt(model, occurrence).filter((item) => item.kind === "composition").map((item): Candidate => {
-      const owner = model.entries.get(item.toEntry!)!.journey;
-      const scope = occurrence.parentScope === undefined ? undefined : configuration.composites.get(occurrence.parentScope);
-      const sibling = scope?.children.map((id) => configuration.journeys.get(id)!).find((child) => child.journey === owner);
-      return {
-        rule: "composition", edge: item.id, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence, toEntry: item.toEntry,
-        target: model.entries.get(item.toEntry!)!.state, ...(sibling ? { targetJourney: sibling.id } : {}),
-        ...(item.command ? { command: item.command } : {}), ...(item.condition ? { guard: item.condition } : {}),
-        conditionSets: conditionSetsOf(model, item.id), required: false, supported: false,
-        reason: sibling?.status === "active" ? "CompositionTransition application is not implemented yet" : "the target sibling Journey is not active"
-      };
-    }));
-  }
-};
-
 /** OutgoingTransitions and InvokingTransitions from a current State. */
 export const entryTransitionRule: MoveRule = {
   rule: "entry-transition",

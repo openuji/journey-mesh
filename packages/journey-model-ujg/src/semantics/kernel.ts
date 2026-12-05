@@ -3,7 +3,8 @@
 import type { UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type MoveRule } from "./candidates.js";
 import type { Configuration } from "./configuration.js";
-import { adjacencyRule, compositionRule, entryTransitionRule, stateCollectionRule } from "./rules/discovery.js";
+import { compositionRule } from "./rules/composition.js";
+import { adjacencyRule, entryTransitionRule, stateCollectionRule } from "./rules/discovery.js";
 import { exitContinuationRule } from "./rules/exit-continuation.js";
 import { transitionRule } from "./rules/transition.js";
 
