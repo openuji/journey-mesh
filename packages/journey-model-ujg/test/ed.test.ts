@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, parseUjgDocument, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { readUjgText } from "../src/text.js";
 import { specCommit } from "../src/versions/ed/vocabulary.js";
 import { edContext, edFixture, find } from "./ed-fixtures.js";
 
 type Json = Record<string, unknown>;
 const spec = new URL("./fixtures/ed/spec/", import.meta.url);
-const specDocument = async (name: string): Promise<Json & { nodes: Json[] }> => JSON.parse(await readFile(new URL(name, spec), "utf8"));
+const specDocument = async (name: string) => readUjgText(await readFile(new URL(name, spec), "utf8")) as Json & { nodes: Json[] };
 const load = (document: unknown) => loadUjgDocumentGraph(structuredClone(document) as UjgDocument);
 const fails = (document: unknown, code: UjgCompileError["code"], message: RegExp) =>
   assert.rejects(load(document), (error: unknown) => error instanceof UjgCompileError && error.code === code && message.test(error.message));
@@ -25,15 +27,26 @@ const fixture = (change: (document: ReturnType<typeof edFixture>) => void) => {
   return document;
 };
 
-test("every vendored specification example names its pinned source and validates", async () => {
-  const sources = JSON.parse(await readFile(new URL("sources.json", spec), "utf8")) as { commit: string; files: Record<string, { source: string }> };
-  const names = (await readdir(spec)).filter((name) => name.endsWith(".jsonld")).sort();
+test("every vendored specification example is a byte copy of its pinned source and validates from its file", async () => {
+  const sources = JSON.parse(await readFile(new URL("sources.json", spec), "utf8")) as { commit: string; files: Record<string, { source: string; sha256: string }> };
+  const names = (await readdir(spec)).filter((name) => name.endsWith(".yamlld")).sort();
   assert.equal(sources.commit, specCommit);
   assert.deepEqual(Object.keys(sources.files).sort(), names);
   for (const name of names) {
     assert.ok(sources.files[name].source.includes(specCommit), name);
-    await load(await specDocument(name));
+    assert.equal(createHash("sha256").update(await readFile(new URL(name, spec))).digest("hex"), sources.files[name].sha256, name);
+    await loadUjgDocumentGraph(new URL(name, spec));
   }
+});
+
+test("YAML-LD is read within what JSON can express; JSON-LD text is still read as JSON", async () => {
+  const yaml = await readFile(new URL("graph-example-25.yamlld", spec), "utf8");
+  assert.deepEqual(parseUjgDocument(yaml), parseUjgDocument(JSON.stringify(readUjgText(yaml))));
+  assert.throws(() => readUjgText("a: &x 1\nb: *x\n"), /invalid-document: Invalid YAML-LD/);
+  assert.throws(() => readUjgText("a: !custom 1\n"), /invalid-document: Invalid YAML-LD/);
+  assert.throws(() => readUjgText("a: 1\n---\nb: 2\n"), /invalid-document: Invalid YAML-LD/);
+  assert.throws(() => readUjgText("a: 1\na: 2\n"), /invalid-document: Invalid YAML-LD/);
+  assert.throws(() => readUjgText("{ not json"), /invalid-document: Invalid JSON/);
 });
 
 test("ED compilation is not implemented yet and fails as unsupported, not invalid", async () => {
@@ -41,7 +54,7 @@ test("ED compilation is not implemented yet and fails as unsupported, not invali
 });
 
 test("parsing resolves aliases and relative IRIs, flattens embedded nodes, and is idempotent", async () => {
-  const parsed = parseUjgDocument(JSON.stringify(await specDocument("scenario-example-04.jsonld")));
+  const parsed = parseUjgDocument(JSON.stringify(await specDocument("scenario-example-04.yamlld")));
   const base = "https://example.com/ujg/scenario/reuse";
   assert.equal(parsed["@id"], base);
   assert.deepEqual(parsed["@context"], ["core", "graph", "scenario", "condition"].map(edContext));
@@ -81,7 +94,7 @@ test("a valid fixture covering composition, observation, entry binding, material
 });
 
 test("Scenario structure: one root, one acyclic chain, a subject of the right class and no reference cycles", async () => {
-  const reuse = "scenario-example-04.jsonld";
+  const reuse = "scenario-example-04.yamlld";
   await invalid(await edit(reuse, (document) => { delete find(document, "#billing-address").previous; }), /exactly one root Step/);
   await invalid(await edit(reuse, (document) => {
     find(document, "#billing-address").previous = "#review-address";
@@ -95,14 +108,14 @@ test("Scenario structure: one root, one acyclic chain, a subject of the right cl
 });
 
 test("Conditions: only Steps declare them, each names a Condition, and conditional sets share a source", async () => {
-  await invalid(await edit("scenario-example-04.jsonld", (document) => { find(document, "#enter-address").conditions = ["#address-form"]; }), /must reference Condition/);
-  await invalid(await edit("scenario-example-04.jsonld", (document) => { find(document, "#checkout").conditions = ["#billing-required"]; }), /conditions is on the wrong node type/);
-  await invalid(await edit("scenario-example-05.jsonld", (document) => { delete find(document, "#reject-credentials").condition; }), /must have exactly one condition/);
-  await invalid(await edit("scenario-example-05.jsonld", (document) => { find(document, "#reject-credentials").from = "#login-error"; }), /share a common source State/);
+  await invalid(await edit("scenario-example-04.yamlld", (document) => { find(document, "#enter-address").conditions = ["#address-form"]; }), /must reference Condition/);
+  await invalid(await edit("scenario-example-04.yamlld", (document) => { find(document, "#checkout").conditions = ["#billing-required"]; }), /conditions is on the wrong node type/);
+  await invalid(await edit("scenario-example-05.yamlld", (document) => { delete find(document, "#reject-credentials").condition; }), /must have exactly one condition/);
+  await invalid(await edit("scenario-example-05.yamlld", (document) => { find(document, "#reject-credentials").from = "#login-error"; }), /share a common source State/);
 });
 
 test("CompositionTransition: listed by a State, owned by one composite, targeting a distinct sibling", async () => {
-  const header = "graph-example-25.jsonld";
+  const header = "graph-example-25.yamlld";
   await invalid(await edit(header, (document) => { find(document, "urn:ct:open-category").toEntry = "urn:entry:header"; }), /distinct direct child Journey/);
   await invalid(await edit(header, (document) => { find(document, "urn:ct:open-category").from = "urn:state:header"; }), /from is on the wrong node type/);
   await invalid(await edit(header, (document) => {
@@ -119,7 +132,7 @@ test("CompositionTransition: listed by a State, owned by one composite, targetin
 });
 
 test("sibling and shared child Journeys validate", async () => {
-  await load(await specDocument("graph-example-25.jsonld"));
+  await load(await specDocument("graph-example-25.yamlld"));
   await load(fixture((document) => {
     (find(document, "urn:journey").states as Json[]).push({ id: "urn:composite-2", type: "CompositeState", label: "Again", subjourneys: ["urn:child"] });
   }));

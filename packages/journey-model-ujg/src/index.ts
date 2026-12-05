@@ -1,5 +1,6 @@
 import { unsupported, UjgCompileError, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph, type CompileUjgJourneyPlanOptions } from "./document.js";
 import { documentLocation, readDocument, loadUjgDocumentGraph, assertResolvedGraph } from "./imports.js";
+import { readUjgText } from "./text.js";
 import { registry } from "./versions/index.js";
 
 export type { UjgNode, UjgDocument, UjgInput, ResolvedUjgDocumentGraph, CompileUjgJourneyPlanOptions } from "./document.js";
@@ -9,11 +10,9 @@ export { declareDiscoveredMaterializations } from "./materializations.js";
 export type { UjgJsonDocument } from "./document.js";
 export type { JourneyMapDocument } from "./journey-map.js";
 
-/** Parse a single document; reference validation requires its import closure. */
+/** Parse a single YAML-LD or JSON-LD document; reference validation requires its import closure. */
 export function parseUjgDocument(source: string): UjgDocument {
-  let value: unknown;
-  try { value = JSON.parse(source); }
-  catch (error) { throw new UjgCompileError("invalid-document", `Invalid JSON: ${String(error)}`, { cause: error }); }
+  const value = readUjgText(source);
   return registry.select(value).parse(value);
 }
 

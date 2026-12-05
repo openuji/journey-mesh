@@ -1,4 +1,6 @@
 import { readFile } from "node:fs/promises";
+
+import { readUjgText } from "./text.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalNode, snapshot, unsupported, UjgCompileError, type UjgNode, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph } from "./document.js";
@@ -39,9 +41,7 @@ export async function readDocument(location: URL, cache = new Map<string, Retrie
     if (!response.ok) { await response.body?.cancel(); throw new Error(`HTTP ${response.status} at ${location.href}`); }
     source = await response.text();
   }
-  let value: unknown;
-  try { value = JSON.parse(source); }
-  catch (error) { throw new UjgCompileError("invalid-document", `Invalid JSON at ${location.href}: ${String(error)}`, { cause: error }); }
+  const value = readUjgText(source, location);
   const result = { document: registry.select(value).parse(value), location };
   cache.set(location.href, result);
   return result;

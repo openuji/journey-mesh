@@ -500,6 +500,9 @@ importers:
       '@openuji/journey-plugin':
         specifier: workspace:*
         version: link:../journey-plugin
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
     devDependencies:
       tsx:
         specifier: ^4.20.3
