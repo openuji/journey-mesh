@@ -7,8 +7,8 @@ import test from "node:test";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
 import type { UjgModel } from "../src/model/model.js";
-import { occurrenceOnce, type TakenMove } from "../src/planner/resolvers/scenario/progression.js";
-import { walk, type Walk } from "../src/planner/resolvers/scenario/resolve.js";
+import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
+import { walk as walkWith, type Walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import type { Candidate } from "../src/semantics/candidates.js";
 import { currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
@@ -24,6 +24,9 @@ const text = await readFile(new URL("schedule.yamlld", semantics), "utf8");
 const model = await load("schedule.yamlld");
 const moves = await load("moves.yamlld");
 const progression = await load("progression.yamlld");
+/** The default policies, bound as the Scenario resolver binds them. */
+const defaults: WalkPolicies = { progression: occurrenceOnce, scheduling: roundRobin };
+const walk = (on: UjgModel, configuration: Configuration, subject: string, maxMoves?: number) => walkWith(on, configuration, subject, defaults, maxMoves);
 const unsupported = (run: () => unknown, message: RegExp) =>
   assert.throws(run, (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message));
 
@@ -36,7 +39,7 @@ function page(on: UjgModel, entries: Record<string, string> = {}, root = "urn:e:
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!;
 const walkPage = (entries: Record<string, string>, on = model, maxMoves?: number) => {
   const { configuration, site } = page(on, entries);
-  return walk(on, configuration, site, undefined, maxMoves);
+  return walk(on, configuration, site, maxMoves);
 };
 const edges = (result: Walk) => result.moves.map((move) => move.candidate.edge);
 const leaves = (configuration: Configuration) => currentLeaves(configuration).map((item) => item.vertex).sort();
@@ -146,7 +149,7 @@ test("a walk stays inside its subject, and ends when the subject is left after t
 });
 
 test("a loop is a cycle the default fails, whatever moved in between; a custom resolver's revisit replays; an exhausted budget fails", async () => {
-  unsupported(() => walkPage({ "urn:j:a": "urn:e:a-loop" }), /Cycle: urn:t:loop-there at urn:j:a \(o\d+\) returns to a configuration this Step already had; a custom resolver can revisit intentionally$/);
+  unsupported(() => walkPage({ "urn:j:a": "urn:e:a-loop" }), /Cycle: urn:t:loop-back at urn:j:a \(o\d+\) returns to a resolution state this Step already had; a custom resolver can revisit intentionally$/);
   const revisit = ["urn:t:loop-there", "urn:t:loop-back", "urn:t:loop-there", "urn:t:b1"];
   assert.deepEqual(await movements(compileOrder({ "urn:j:a": "urn:e:a-loop" }, revisit)), revisit);
   unsupported(() => walkPage({}, model, 2), /Walk of urn:j:site exceeds 2 moves$/);
@@ -178,14 +181,12 @@ test("occurrence-once: undecided occurrences with one candidate each are not a b
   assert.deepEqual(progress.omitted, ["urn:ct:show-detail at urn:j:site / urn:j:left: urn:s:l0 decided earlier in this Step"]);
 });
 
-test("occurrence-once: returning to a configuration with the same decisions is a cycle; fresh identities are no progress", () => {
-  const { configuration: start } = page(model, { "urn:j:a": "urn:e:a-loop" });
-  const take = (configuration: Configuration, edge: string): TakenMove => ({ candidate: candidates(model, configuration).find((item) => item.edge === edge)!, before: configuration, required: false });
-  const there = take(start, "urn:t:loop-there");
-  const back = take(apply(model, start, there.candidate), "urn:t:loop-back");
-  const again = apply(model, back.before, back.candidate);
-  assert.notEqual(occurrence(again, "urn:j:a").vertexOccurrence, occurrence(start, "urn:j:a").vertexOccurrence);
-  unsupported(() => occurrenceOnce(again, candidates(model, again), [there, back]), /Cycle: urn:t:loop-back at urn:j:a \(o\d+\) returns to a configuration this Step already had/);
+test("a cycle is a resolution state met again, scheduling included: after A moves to its own State, B still progresses", () => {
+  // A's self-transition gives a configuration equal to the start but for fresh identities; round-robin now favours B.
+  // With room for two moves the walk takes a-self and b1, then exceeds its budget: no cycle was reported after a-self.
+  unsupported(() => walkPage({ "urn:j:a": "urn:e:a-self" }, model, 2), /Walk of urn:j:site exceeds 2 moves$/);
+  // Once B owes nothing, A's next self-transition meets a state again (b1 current, A last to move).
+  unsupported(() => walkPage({ "urn:j:a": "urn:e:a-self" }), /Cycle: urn:t:a-self at urn:j:a \(o\d+\) returns to a resolution state this Step already had/);
 });
 
 test("unsupported relevant work blocks or makes a branch; it is never quiescence", () => {

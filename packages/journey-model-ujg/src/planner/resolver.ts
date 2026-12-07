@@ -29,8 +29,11 @@ export type PathProposal = Readonly<{
   /** Stable; recorded in operation provenance. */
   name: string;
   steps: readonly ProposedStep[];
-  /** Planned policy evidence, such as alternatives the resolver left aside. */
-  evidence?: JourneySourceReferences;
+  /**
+   * Planned policy evidence by key, such as alternatives the resolver left aside. Replay concatenates the lists under
+   * one key over all proposals, in order, so no proposal's evidence replaces another's.
+   */
+  evidence?: Readonly<Record<string, readonly string[]>>;
 }>;
 
 export type ResolveInput = Readonly<{

@@ -14,34 +14,19 @@ export type Progression = (configuration: Configuration, offered: readonly Candi
 
 const where = (configuration: Configuration, source: OccurrenceId) => `${journeyOccurrence(configuration, source).journey} (${source})`;
 
-/** A configuration by Journey path, with whether each current vertex occurrence has decided: identities are no progress. */
-const signature = (configuration: Configuration, decided: ReadonlySet<OccurrenceId>) => [...configuration.journeys.values()]
-  .map((item) => `${journeyPath(configuration, item.id)}=${item.vertex}:${item.entry}:${item.status}:${decided.has(item.vertexOccurrence) ? "decided" : "open"}`)
-  .sort().join("\n");
-
-/** The configurations the walk decided in, and the vertex occurrences that decided. */
-function decisions(history: readonly TakenMove[]) {
-  const decided = new Set<OccurrenceId>();
-  const seen = new Set<string>();
-  for (const move of history.filter((item) => !item.required)) {
-    seen.add(signature(move.before, decided));
-    decided.add(move.candidate.sourceVertex);
-  }
-  return { decided, seen };
-}
-
 /**
- * Occurrence-once: each live source vertex occurrence makes at most one optional decision in a Step. An undecided one
- * with one candidate moves; with several, the branch is unresolved; a decided one owes nothing. Entering a vertex again
- * is a new occurrence that decides again, so a return to a configuration the Step already decided in is a cycle and
- * fails: this policy cannot tell an intended revisit from a loop.
+ * Occurrence-once, the Scenario resolver's default progression: each live source vertex occurrence makes at most one
+ * optional decision in a Step. An undecided one with one candidate moves; with several, the branch is unresolved; a
+ * decided one owes nothing; entering a vertex again is a new occurrence that decides again.
+ *
+ * This is one test realization of an experience, not a semantic rule of UJG: nothing in the Graph or the Scenario says
+ * a source owes one movement. Known limitations, each left to a custom resolver: a retained source is used once, so
+ * repeated navigation from it is recorded as omitted; competing alternatives at one source are an unresolved branch;
+ * a CompositionTransition to an already-current target uses up its source's decision; and a Step that returns to a
+ * resolution state it already had, such as a form saving back to the list it was opened from, fails as a cycle.
  */
 export const occurrenceOnce: Progression = (configuration, offered, history) => {
-  const { decided, seen } = decisions(history);
-  if (seen.has(signature(configuration, decided))) {
-    const last = history.at(-1)!;
-    unsupported(`Cycle: ${last.candidate.edge} at ${where(last.before, last.candidate.source)} returns to a configuration this Step already had; a custom resolver can revisit intentionally`);
-  }
+  const decided = new Set(history.filter((move) => !move.required).map((move) => move.candidate.sourceVertex));
   const byVertex = new Map<OccurrenceId, Candidate[]>();
   for (const candidate of offered) byVertex.set(candidate.sourceVertex, [...byVertex.get(candidate.sourceVertex) ?? [], candidate]);
   const selected: Candidate[] = [];

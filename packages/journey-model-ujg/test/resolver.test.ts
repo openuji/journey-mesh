@@ -168,6 +168,18 @@ test("reopening a session opens its entry again from a fresh configuration; chec
   ]);
 });
 
+test("replay keeps every proposal's evidence: the lists under one key are concatenated in proposal order, then replay's own", () => {
+  const category: ProposedStep = { move: { rule: "composition", edge: "urn:ct:open-category", source: websiteOccurrence("urn:journey:header") }, session: visitor };
+  const { evidence } = replay(websiteModel, { name: "probe" }, [
+    { name: "first", steps: [{ open: website }], evidence: { notSelected: ["first: left aside"] } },
+    { name: "second", steps: [{ open: website }, category], evidence: { notSelected: ["second: left aside"], scopeLeft: ["second: its own"] } }
+  ]);
+  assert.deepEqual(evidence.notSelected, ["first: left aside", "second: left aside"]);
+  assert.deepEqual(evidence.scopeLeft, ["second: its own"]);
+  throws(() => replay(websiteModel, { name: "probe" }, [{ name: "bad", steps: [{ open: website }], evidence: { notSelected: "one" as never } }]),
+    /^Resolver probe proposal bad: evidence notSelected must be a list of strings$/);
+});
+
 test("replay rejects more proposals and steps than its limit before replaying any of them", () => {
   assert.equal(replayLimit, 4096);
   const never: ProposedStep = { move: { rule: "transition", edge: "urn:t:submit", source: "o1" }, session: visitor };

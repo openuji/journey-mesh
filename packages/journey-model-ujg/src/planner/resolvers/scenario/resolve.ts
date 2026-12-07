@@ -8,7 +8,7 @@ import { unsupported } from "../../../document.js";
 import type { Id, UjgModel } from "../../../model/model.js";
 import { assignmentFor } from "../../../semantics/assignment.js";
 import type { Candidate } from "../../../semantics/candidates.js";
-import { ancestry, journeyOccurrence, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
+import { ancestry, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
 import { apply, candidates, type OpenRef } from "../../../semantics/kernel.js";
 import { maxDepth } from "../../../semantics/scope.js";
 import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
@@ -16,13 +16,18 @@ import { occurrenceOnce, type Progression, type TakenMove } from "./progression.
 import { expandScenario, type ExperienceStep } from "./scenario.js";
 import { roundRobin, type Scheduling } from "./scheduling.js";
 
-const progressions: Readonly<Record<string, Progression>> = { "occurrence-once": occurrenceOnce };
-const schedulings: Readonly<Record<string, Scheduling>> = { "round-robin": roundRobin };
-const slots: Readonly<Record<string, Readonly<Record<string, unknown>>>> = { progression: progressions, scheduling: schedulings };
-const defaultPolicies: ResolverPolicies = Object.freeze({ progression: "occurrence-once", scheduling: "round-robin" });
-
-/** The policy functions a walk runs with, bound once from validated names. */
+/**
+ * The policy functions a walk runs with. Each reads history only through which current vertex occurrences have moved
+ * optionally and which Journey path moved last: the walk's cycle check relies on it.
+ */
 export type WalkPolicies = Readonly<{ progression: Progression; scheduling: Scheduling }>;
+
+/** The named policies of each slot, and the name each slot defaults to. */
+const policyFunctions: Readonly<{ [Slot in keyof WalkPolicies]: Readonly<Record<string, WalkPolicies[Slot]>> }> = {
+  progression: { "occurrence-once": occurrenceOnce },
+  scheduling: { "round-robin": roundRobin }
+};
+const defaultPolicies = Object.freeze({ progression: "occurrence-once", scheduling: "round-robin" });
 
 /** Why the walk of a Step subject stopped: it was left, or it owes nothing more. Neither is joint Graph completion. */
 export type Endpoint = "exit" | "quiescent";
@@ -40,27 +45,16 @@ export const defaultMaxMoves = 256;
 type Session = Readonly<{ key: SessionKey; configuration: Configuration; experienced: ReadonlySet<OccurrenceId> }>;
 type Arrival = Readonly<{ key: SessionKey; configuration: Configuration; subject: OccurrenceId; proposed: ProposedStep }>;
 
-export const scenarioResolver = (): Resolver => resolverWith(defaultPolicies);
-
-function resolverWith(policies: ResolverPolicies): Resolver {
-  const bound = bindPolicies(policies);
-  return Object.freeze({
-    name: "scenario", policies,
-    resolve: (input: ResolveInput) => [resolveScenario(input, bound)],
-    bind: (selection: ResolverPolicies) => resolverWith(checkedPolicies(selection))
-  });
-}
-
-const bindPolicies = (policies: ResolverPolicies): WalkPolicies =>
-  Object.freeze({ progression: progressions[policies.progression], scheduling: schedulings[policies.scheduling] });
-
-/** A selection over the defaults; an unknown slot or value is rejected with what the resolver supports. */
-function checkedPolicies(selection: ResolverPolicies): ResolverPolicies {
-  for (const [slot, value] of Object.entries(selection)) {
-    if (!Object.hasOwn(slots, slot)) unsupported(`Resolver scenario has no policy ${slot}; its policies are ${Object.keys(slots).join(", ")}`);
-    if (!Object.hasOwn(slots[slot], value)) unsupported(`Resolver scenario has no ${slot} policy ${value}; it supports ${Object.keys(slots[slot]).join(", ")}`);
+/** The Scenario resolver with `selection` over its default policies; an unknown slot or name fails before anything resolves. */
+export function scenarioResolver(selection: ResolverPolicies = {}): Resolver {
+  for (const [slot, name] of Object.entries(selection)) {
+    if (!Object.hasOwn(policyFunctions, slot)) unsupported(`Resolver scenario has no policy ${slot}; its policies are ${Object.keys(policyFunctions).join(", ")}`);
+    const names = Object.keys(policyFunctions[slot as keyof WalkPolicies]);
+    if (!names.includes(name)) unsupported(`Resolver scenario has no ${slot} policy ${name}; it supports ${names.join(", ")}`);
   }
-  return Object.freeze({ ...defaultPolicies, ...selection });
+  const policies = Object.freeze({ ...defaultPolicies, ...selection });
+  const bound: WalkPolicies = { progression: policyFunctions.progression[policies.progression], scheduling: policyFunctions.scheduling[policies.scheduling] };
+  return Object.freeze({ name: "scenario", policies, resolve: (input: ResolveInput) => [resolveScenario(input, bound)], bind: scenarioResolver });
 }
 
 /** D1 and D2: a selected Scenario, or the only root Scenario (one no Step uses as its subject). */
@@ -100,16 +94,18 @@ function resolveScenario(input: ResolveInput, policies: WalkPolicies): PathPropo
 
 /**
  * Moves the subject's active descendants until the subject is left or its progression owes nothing more. Required
- * exit continuations come first, wherever they are in the session; the move budget bounds every walk.
+ * exit continuations come first, wherever they are in the session. A resolution state met again is a cycle, and the
+ * move budget bounds every walk.
  */
-export function walk(model: UjgModel, start: Configuration, subject: OccurrenceId, policies: WalkPolicies = bindPolicies(defaultPolicies), maxMoves = defaultMaxMoves): Walk {
+export function walk(model: UjgModel, start: Configuration, subject: OccurrenceId, policies: WalkPolicies, maxMoves = defaultMaxMoves): Walk {
   const moves: TakenMove[] = [];
   const omitted = new Set<string>();
+  const states = new Set<string>();
   let configuration = start;
   for (;;) {
     const required = requiredMove(model, configuration);
     if (!required && !isCurrent(configuration, subject)) return finish(moves, configuration, "exit", omitted);
-    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, subject, policies, moves);
+    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, subject, policies, moves, states);
     for (const item of next.omitted) omitted.add(item);
     if (!next.candidate) return finish(moves, configuration, "quiescent", omitted);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
@@ -121,9 +117,29 @@ export function walk(model: UjgModel, start: Configuration, subject: OccurrenceI
 const finish = (moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk =>
   Object.freeze({ moves: Object.freeze(moves), configuration, endpoint, omitted: Object.freeze([...omitted]) });
 
-function optionalMove(model: UjgModel, configuration: Configuration, subject: OccurrenceId, policies: WalkPolicies, history: readonly TakenMove[]) {
+/** The policies' next move from a resolution state the walk has not met before. */
+function optionalMove(model: UjgModel, configuration: Configuration, subject: OccurrenceId, policies: WalkPolicies, history: readonly TakenMove[], states: Set<string>) {
+  const state = resolutionState(configuration, history);
+  if (states.has(state)) {
+    const last = history.at(-1)!;
+    unsupported(`Cycle: ${last.candidate.edge} at ${journeyOccurrence(last.before, last.candidate.source).journey} (${last.candidate.source}) returns to a resolution state this Step already had; a custom resolver can revisit intentionally`);
+  }
+  states.add(state);
   const progress = policies.progression(configuration, inScope(configuration, candidates(model, configuration), subject), history);
   return { candidate: policies.scheduling(model, configuration, progress.selected, history), omitted: progress.omitted };
+}
+
+/**
+ * What the policies decide from: the configuration by Journey path, whether each current vertex occurrence has moved
+ * optionally in this Step, and the Journey path that moved last. Occurrence identities are no progress.
+ */
+function resolutionState(configuration: Configuration, history: readonly TakenMove[]): string {
+  const optional = history.filter((move) => !move.required);
+  const moved = new Set(optional.map((move) => move.candidate.sourceVertex));
+  const last = optional.at(-1);
+  const journeys = [...configuration.journeys.values()]
+    .map((item) => `${journeyPath(configuration, item.id)}=${item.vertex}:${item.entry}:${item.status}:${moved.has(item.vertexOccurrence)}`).sort();
+  return [...journeys, `last=${last ? journeyPath(last.before, last.candidate.source) : ""}`].join("\n");
 }
 
 /** An already-triggered exit continuation is taken before any other work; several at one source are unresolved. */

@@ -62,16 +62,23 @@ export function replay(model: UjgModel, resolver: Pick<Resolver, "name" | "polic
   const state: Replayer = {
     model, kernel: kernelView(model), resolver: resolver.name, stamp: stampOf(resolver), proposal: "", sessions: new Map(), instructions: [], checkpoints: 0, scopeLeft: [], unverified: [], discovered: new Set()
   };
+  const evidence: Record<string, string[]> = {};
   for (const proposal of proposals) {
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
     finishProposal(state);
+    collect(state, evidence, proposal.evidence ?? {});
   }
-  const evidence = Object.assign({}, ...proposals.map((proposal) => proposal.evidence ?? {})) as JourneySourceReferences;
-  return Object.freeze({
-    instructions: Object.freeze(state.instructions),
-    evidence: { ...evidence, scopeLeft: state.scopeLeft, unverifiedRetention: state.unverified, notReached: notReached(model, state.discovered) }
-  });
+  collect(state, evidence, { scopeLeft: state.scopeLeft, unverifiedRetention: state.unverified, notReached: notReached(model, state.discovered) });
+  return Object.freeze({ instructions: Object.freeze(state.instructions), evidence });
+}
+
+/** Evidence by key: the lists under one key are concatenated over every proposal in order, then replay's own. */
+function collect(state: Replayer, evidence: Record<string, string[]>, added: Readonly<Record<string, readonly string[]>>): void {
+  for (const [key, items] of Object.entries(added)) {
+    if (!Array.isArray(items) || !items.every((item) => typeof item === "string")) reject(state, `evidence ${key} must be a list of strings`);
+    evidence[key] = [...evidence[key] ?? [], ...items];
+  }
 }
 
 function replayStep(state: Replayer, step: ProposedStep): void {

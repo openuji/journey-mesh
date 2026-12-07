@@ -1,6 +1,6 @@
 # Three co-present children of one page. A and B progress independently; A can also leave the page through a parent
-# continuation, at once or after one move (a-pre), select B's entry through a CompositionTransition, or loop. C has no
-# work and is only retained.
+# continuation, at once or after one move (a-pre), select B's entry through a CompositionTransition, loop, or move to
+# its own State again (a-self). C has no work and is only retained.
 "@context":
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
@@ -26,12 +26,14 @@ nodes:
       - { id: urn:e:a-nav, type: JourneyEntry, state: urn:s:a-nav }
       - { id: urn:e:a-loop, type: JourneyEntry, state: urn:s:a-loop1 }
       - { id: urn:e:a-pre, type: JourneyEntry, state: urn:s:a-pre }
+      - { id: urn:e:a-self, type: JourneyEntry, state: urn:s:a-self }
     states:
       - { id: urn:s:a0, type: State }
       - { id: urn:s:a1, type: State }
       - { id: urn:s:a2, type: State }
       - { id: urn:s:a-leave, type: State }
       - { id: urn:s:a-pre, type: State }
+      - { id: urn:s:a-self, type: State }
       - id: urn:s:a-nav
         type: State
         toEntryTransitions:
@@ -45,6 +47,7 @@ nodes:
       - { id: urn:t:a2, type: Transition, from: urn:s:a1, to: urn:s:a2, command: urn:c:a2 }
       - { id: urn:t:a-leave, type: Transition, from: urn:s:a-leave, to: urn:x:a-done, command: urn:c:leave }
       - { id: urn:t:a-pre, type: Transition, from: urn:s:a-pre, to: urn:s:a-leave, command: urn:c:pre }
+      - { id: urn:t:a-self, type: Transition, from: urn:s:a-self, to: urn:s:a-self, command: urn:c:self }
       - { id: urn:t:loop-there, type: Transition, from: urn:s:a-loop1, to: urn:s:a-loop2, command: urn:c:loop }
       - { id: urn:t:loop-back, type: Transition, from: urn:s:a-loop2, to: urn:s:a-loop1, command: urn:c:loop }
   - id: urn:j:b
@@ -78,6 +81,7 @@ nodes:
   - { id: urn:c:a2, type: Command }
   - { id: urn:c:leave, type: Command }
   - { id: urn:c:pre, type: Command }
+  - { id: urn:c:self, type: Command }
   - { id: urn:c:nav, type: Command }
   - { id: urn:c:loop, type: Command }
   - { id: urn:c:b1, type: Command }
