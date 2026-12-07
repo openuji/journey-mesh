@@ -32,6 +32,10 @@ Keep fixes from eroding modularity or inflating complexity:
   fields). Derive the set from the defining object (`Object.keys`,
   `Object.hasOwn`, `keyof`/`satisfies`), check it where its owner writes the
   data, and do not enumerate those names in comments either.
+- **Structure over key conventions:** Keep data in the structure of the
+  component that owns it (its segment, proposal or record). Never fold several
+  owners' data into one map under prefixed keys (`<owner>.<key>`) that
+  consumers must split again.
 - **Loose coupling & boundary encapsulation:** Never leak internal wiring types
   (such as `LoadedPlugin` or raw config definitions) onto public exports, and
   avoid forcing callers to reach through nested fields (Law of Demeter). Expose

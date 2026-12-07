@@ -136,6 +136,7 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
     known(journey, ["id", "source", "select", "executor", "resolver", "operations"], label);
     const executor = requiredString(journey.executor, `${label}.executor`);
     const itemId = requiredString(journey.id, `${label}.id`);
+    if (itemId.includes(".")) throw new Error(`Journey item ${itemId} cannot contain ".": operation references separate the item from its alias with it`);
     if (!Object.hasOwn(suite.executors, executor)) throw new Error(`Unknown executor ${executor} for journey ${itemId}`);
     return {
       id: itemId, executor, source: requiredString(journey.source, `${label}.source`), select: requiredString(journey.select, `${label}.select`),

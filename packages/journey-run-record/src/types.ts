@@ -1,5 +1,5 @@
 import type { JourneyObserverOutput } from "@openuji/journey-core";
-import type { JourneyPlan } from "@openuji/journey-execution-model";
+import type { JourneyPlan, JourneySourceReferences } from "@openuji/journey-execution-model";
 import type { JourneyRunError, RunResult } from "@openuji/journey-runner";
 import type { JourneyArtifact, SourceIdentity } from "@openuji/journey-plugin";
 
@@ -11,7 +11,11 @@ export const runRecordVersion = 4;
 /** A file registered during a run. `href` is relative to the run directory. */
 export type EvidenceFile = JourneyArtifact;
 /** One configured journey of a test, the executor that ran it, and the key of its model snapshot. */
-export type JourneySegment = Readonly<{ id: string; journeyId: string; executor: string; view?: string }>;
+export type JourneySegment = Readonly<{
+  id: string; journeyId: string; executor: string; view?: string;
+  /** The model's plan-level provenance for this journey, such as a resolver's evidence. */
+  references?: JourneySourceReferences;
+}>;
 /** A snapshot of the journey model document a test was compiled from, recorded with the run. */
 export type JourneyView = Readonly<{ format: string; document: unknown }>;
 

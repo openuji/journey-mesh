@@ -259,7 +259,7 @@ function requireEffectVerifier(test: TestConfig, plan: JourneyPlan): void {
 export async function prepareTest(test: TestConfig, compiled: CompiledTest, input: PrepareInput): Promise<PreparedTest> {
   const { loaded, plugins, artifacts, discovery } = input;
   const resolvedTimeoutMs = timeoutMs(interpolate(test.timeoutMs, loaded.env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
-  const common = { configPath: loaded.path, env: loaded.env, testId: test.id, aliases: compiled.aliases, mode: modeOf(discovery) };
+  const common = { configPath: loaded.path, env: loaded.env, testId: test.id, segments: compiled.segments, mode: modeOf(discovery) };
   const contextFor: ContextFactory = (operations) => pluginContext({ ...common, operations, artifacts });
 
   const executorRecipes: ExecutorRecipe[] = [];

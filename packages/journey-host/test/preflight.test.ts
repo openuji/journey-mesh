@@ -143,7 +143,7 @@ export const journeyMeshPlugin = {
     assert.equal(second.ok, true, JSON.stringify(second.errors));
     assert.equal(counts.parse, 1);
     assert.equal(counts.create, 2);
-    const expectedTargetId = "check/task/same-operation-id";
+    const expectedTargetId = "task/same-operation-id";
     assert.deepEqual(
       JSON.parse(await readFile(join(firstDir, first.tests[0].files[0].href), "utf8")),
       { runNumber: 1, targetId: expectedTargetId }

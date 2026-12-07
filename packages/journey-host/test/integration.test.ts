@@ -164,6 +164,13 @@ for (const scenario of ["missing executor", "missing modality selector", "missin
   });
 }
 
+test("configuration rejects a journey item ID that contains the alias separator", async () => {
+  const suite = await setup();
+  suite.config.tests.sharing.journeys[1].id = "b.ob";
+  await suite.save();
+  await assert.rejects(validateSuite(suite.path), /Journey item b\.ob cannot contain "\."/);
+});
+
 for (const [scenario, expected] of [
   ["adapters", /`adapters:` was renamed to `executors:`/],
   ["profiles", /`profiles:` was renamed to `modalitySelectors:`/],

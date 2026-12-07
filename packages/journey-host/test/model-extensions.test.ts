@@ -39,8 +39,8 @@ async function suite(t: test.TestContext, { model = {}, resolver, modules = {} }
   return join(directory, "mesh.yaml");
 }
 
-const planOf = async (path: string) => suiteRecipe(await prepareSuite(path)).tests[0].compiled.plan;
-const operations = async (path: string) => (await planOf(path)).operations;
+const compiledOf = async (path: string) => suiteRecipe(await prepareSuite(path)).tests[0].compiled;
+const operations = async (path: string) => (await compiledOf(path)).plan.operations;
 const movements = (items: readonly JourneyPlanOperation[]) => items.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId);
 
 test("a journey item selects an extension's resolver and overrides one policy; every operation records the resolver and its effective policies", async (t) => {
@@ -50,17 +50,18 @@ test("a journey item selects an extension's resolver and overrides one policy; e
     assert.equal(refs(operation).resolver, "test/category-form");
     assert.deepEqual(refs(operation).resolverPolicies, ["revisit=header", "submit=always"]);
   }
-  const plan = await planOf(await suite(t, {}));
+  const { plan, segments } = await compiledOf(await suite(t, {}));
   assert.deepEqual(movements(plan.operations), ["urn:ct:open-category", "urn:t:submit"]);
   assert.ok(plan.operations.every((operation) => refs(operation).resolver === "scenario"));
-  // The resolver's plan-level evidence survives host composition, by journey item.
-  const references = plan.source!.references!;
-  assert.deepEqual([references.testId, references.config], ["site", "mesh.yaml"]);
-  assert.deepEqual(references["site.endpoints"], ["urn:step:submit-category-form: quiescent"]);
-  assert.deepEqual(references["site.notSelected"], [
+  // The resolver's plan-level evidence stays with its journey's segment; the test plan keeps only the host's own.
+  assert.equal(plan.id, "site");
+  assert.equal(plan.source, undefined);
+  const references = segments.get("site")!.references!;
+  assert.deepEqual(references.endpoints, ["urn:step:submit-category-form: quiescent"]);
+  assert.deepEqual(references.notSelected, [
     "urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: urn:state:navigation decided earlier in this Step"
   ]);
-  assert.ok(Array.isArray(references["site.notReached"]));
+  assert.ok(Array.isArray(references.notReached));
 });
 
 test("model extensions: ids are unique and contain no slash; a model without an extension contract takes none", async (t) => {

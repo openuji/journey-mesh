@@ -120,7 +120,8 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
   return {
     views: Object.fromEntries(test.compiled.views),
     segments: [...test.compiled.segments.values()].map((segment) => ({
-      id: segment.id, journeyId: segment.journeyId, executor: segment.executor, ...(test.compiled.views.has(segment.source) ? { view: segment.source } : {})
+      id: segment.id, journeyId: segment.journeyId, executor: segment.executor, ...(test.compiled.views.has(segment.source) ? { view: segment.source } : {}),
+      ...(segment.references ? { references: segment.references } : {})
     }))
   };
 }
