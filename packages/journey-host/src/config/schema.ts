@@ -1,4 +1,4 @@
-import { knownOptions, optionalString, optionsObject, requiredString, stringArray, timeoutMs } from "@openuji/journey-plugin";
+import { knownOptions, optionalString, optionsObject, requiredString, stringArray, timeoutMs, type ResolverSelection } from "@openuji/journey-plugin";
 import { JourneyConfigError } from "./errors.js";
 
 /** A plugin reference. `use` and `options` may contain `${VAR}` and are interpolated only when selected. */
@@ -10,6 +10,9 @@ export type ExecutorConfig = ComponentConfig & Readonly<{
   client?: ComponentConfig; observers: readonly ComponentConfig[]; inputs: Readonly<Record<string, ServiceOutputRef>>;
 }>;
 export type ServiceConfig = ComponentConfig & Readonly<{ dependsOn: readonly string[]; inputs: Readonly<Record<string, ServiceOutputRef>> }>;
+/** A model extension, named by `id` within the model; what it adds is defined by the model's extension contract. */
+export type ModelExtensionConfig = ComponentConfig & Readonly<{ id: string }>;
+export type ModelConfig = ComponentConfig & Readonly<{ extensions: readonly ModelExtensionConfig[] }>;
 function outputRef(value: unknown, label: string): ServiceOutputRef {
   const item = optionsObject(value, label);
   knownOptions(item, ["service", "output"]);
@@ -18,6 +21,8 @@ function outputRef(value: unknown, label: string): ServiceOutputRef {
 export type EnvFileConfig = Readonly<{ path?: string; env?: string; optional?: boolean }>;
 export type JourneyItemConfig = Readonly<{
   id: string; source: string; select: string; executor: string;
+  /** The model's resolver for this item and its named policies; omitted, the model's default. Never a path. */
+  resolver?: ResolverSelection;
   /** Stable names for model operations, e.g. `goal: urn:transition:…`, referenced as `<id>.<name>`. */
   operations: Readonly<Record<string, string>>;
 }>;
@@ -42,7 +47,7 @@ export type SuiteConfig = Readonly<{
   label?: string;
   outputDir?: string;
   envFiles: readonly EnvFileConfig[];
-  model: ComponentConfig;
+  model: ModelConfig;
   executors: Readonly<Record<string, ExecutorConfig>>;
   modalitySelectors: Readonly<Record<string, ComponentConfig>>;
   services: Readonly<Record<string, ServiceConfig>>;
@@ -89,6 +94,30 @@ function component(value: unknown, label: string, extra: readonly string[] = [])
   return { ...raw, use: requiredString(raw.use, `${label}.use`), options: optionsObject(raw.options ?? {}, `${label}.options`) };
 }
 
+function modelComponent(value: unknown): ModelConfig {
+  const model = component(value, "model", ["extensions"]);
+  const ids = new Set<string>();
+  const extensions = list(model.extensions, "model.extensions").map((item, index): ModelExtensionConfig => {
+    const label = `model.extensions[${index}]`;
+    const extension = component(item, label, ["id"]);
+    const id = requiredString(extension.id, `${label}.id`);
+    if (id.includes("/")) throw new Error(`${label}.id ${id} must not contain "/"`);
+    if (ids.has(id)) throw new Error(`Duplicate model extension ${id}`);
+    ids.add(id);
+    return { id, use: extension.use, options: extension.options };
+  });
+  return { use: model.use, options: model.options, extensions };
+}
+
+/** A resolver by name with string policies by slot; the model validates both. */
+function resolverSelection(value: unknown, label: string): ResolverSelection {
+  const raw = optionsObject(value, label);
+  known(raw, ["use", "policies"], label);
+  const use = requiredString(raw.use, `${label}.use`);
+  if (raw.policies === undefined) return { use };
+  return { use, policies: record(raw.policies, `${label}.policies`, (policy, slot) => requiredString(policy, `${label}.policies.${slot}`)) };
+}
+
 function fixtureEnvironment(value: unknown, label: string) {
   const definition = component(value, label, ["inputs", "dependsOn"]);
   const inputs = record(definition.inputs, label + ".inputs", (ref, key) => outputRef(ref, label + ".inputs." + key));
@@ -104,12 +133,13 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
     const label = `tests.${id}.journeys[${index}]`;
     const journey = optionsObject(item, label);
     renamed(journey, { adapter: "executor" }, label);
-    known(journey, ["id", "source", "select", "executor", "operations"], label);
+    known(journey, ["id", "source", "select", "executor", "resolver", "operations"], label);
     const executor = requiredString(journey.executor, `${label}.executor`);
     const itemId = requiredString(journey.id, `${label}.id`);
     if (!Object.hasOwn(suite.executors, executor)) throw new Error(`Unknown executor ${executor} for journey ${itemId}`);
     return {
       id: itemId, executor, source: requiredString(journey.source, `${label}.source`), select: requiredString(journey.select, `${label}.select`),
+      ...(journey.resolver === undefined ? {} : { resolver: resolverSelection(journey.resolver, `${label}.resolver`) }),
       operations: record(journey.operations, `${label}.operations`, (selector, name) => requiredString(selector, `${label}.operations.${name}`))
     };
   });
@@ -200,7 +230,7 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
     catch (error) { throw new JourneyConfigError(error instanceof Error ? error.message : "Invalid test", { testId: id }); }
   });
   return Object.freeze({
-    kind: "suite", ...(target ? { target } : {}), envFiles, model: component(raw.model, "model"), executors, modalitySelectors, services, tests,
+    kind: "suite", ...(target ? { target } : {}), envFiles, model: modelComponent(raw.model), executors, modalitySelectors, services, tests,
     runtimeObservers: list(raw.runtimeObservers, "runtimeObservers").map((entry, index) => component(entry, `runtimeObservers[${index}]`)),
     runtimeObserverTimeoutMs, observerTimeoutMs, cleanupTimeoutMs,
     ...(raw.label !== undefined ? { label: requiredString(raw.label, "label") } : {}),

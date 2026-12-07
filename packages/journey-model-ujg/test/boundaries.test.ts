@@ -34,9 +34,18 @@ test("semantic, planning, lowering and projection layers never import a version'
 });
 
 test("Scenario expansion does not depend on the semantic kernel or its rules", async () => {
-  const source = (await sources("planner")).get("planner/scenario.ts");
-  assert.ok(source, "planner/scenario.ts exists");
+  const source = (await sources("planner")).get("planner/resolvers/scenario/scenario.ts");
+  assert.ok(source, "planner/resolvers/scenario/scenario.ts exists");
   for (const target of imports(source)) assert.ok(!/semantics\/|kernel|rules\//.test(target), `scenario.ts imports ${target}`);
+});
+
+test("the shared planner never imports a concrete resolver, and Scenario resolution lives only under resolvers/scenario", async () => {
+  const planner = await sources("planner");
+  for (const [file, source] of planner) {
+    if (file.startsWith("planner/resolvers/")) continue;
+    for (const target of imports(source)) assert.ok(!target.includes("resolvers/"), `${file} imports ${target}`);
+  }
+  for (const name of ["resolve", "policy", "schedule", "scenario"]) assert.ok(!planner.has(`planner/${name}.ts`), `planner/${name}.ts exists`);
 });
 
 test("model and lowering read no RC4 reference property, as a property access or a string literal", async () => {

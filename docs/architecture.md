@@ -39,6 +39,7 @@ the boundary contract that reporting reads.
 | Role               | Responsibility                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | Model binding      | Turns a journey description (UJG JSON-LD) into a `JourneyPlan`                                           |
+| Model extension    | Supplies resolvers to a model binding through the binding's extension contract                           |
 | Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
 | Modality selector  | Selects the input modality that performs each transition                                                 |
 | Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |

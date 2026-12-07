@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   requireEffectCoverage,
+  type Contract,
   type ExecutorDependencies,
   type ExecutorDiscoveryInput,
   type ExecutorPlugin,
@@ -16,12 +17,12 @@ import {
 } from "@openuji/journey-plugin";
 import { configContext } from "./context.js";
 import { interpolate, type Environment } from "../config/load.js";
-import type { ComponentConfig } from "../config/schema.js";
+import type { ComponentConfig, ModelConfig } from "../config/schema.js";
 
 /** What `create()` returns for each plugin kind. */
 export type ComponentOf<K extends JourneyPluginKind> = Awaited<ReturnType<PluginOfKind<K>["create"]>>;
-/** Kinds whose components are created from settings and a context alone; executors and services also take dependencies. */
-export type ComponentKind = Exclude<JourneyPluginKind, "executor" | "service" | "environment">;
+/** Kinds whose components are created from settings and a context alone; executors, services and models also take dependencies. */
+export type ComponentKind = Exclude<JourneyPluginKind, "executor" | "service" | "environment" | "model">;
 
 /** A component whose options are parsed; `create` builds a fresh instance. */
 export type LoadedPlugin<K extends ComponentKind> = Readonly<{
@@ -40,6 +41,11 @@ export type LoadedExecutor = Readonly<{
   /** The executor's discovery mode, for `journey-mesh discover` only. */
   createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
 }>;
+/** A model with its extensions: `create` builds the extensions, then the model that takes them. */
+export type LoadedModel = Readonly<{
+  plugin: PluginOfKind<"model">;
+  create(runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"model">>;
+}>;
 export type LoadedServicePlugin = Readonly<{
   plugin: ServicePlugin;
   create(dependencies: ServiceDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"service">>;
@@ -53,12 +59,14 @@ export type PluginLoader = Readonly<{
     /** Checked before options are parsed, e.g. client and observer compatibility with an executor. */
     compatible?: (plugin: PluginOfKind<K>) => void
   ): Promise<LoadedPlugin<K>>;
+  /** The model and the extensions it is configured with; each extension must implement the model's extension contract. */
+  loadModel(component: ModelConfig, label: string, context: JourneyPluginContext): Promise<LoadedModel>;
   loadEnvironment(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedEnvironment>;
   loadExecutor(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedExecutor>;
   loadService(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedServicePlugin>;
 }>;
 
-const kinds: readonly JourneyPluginKind[] = ["model", "executor", "client", "executor-observer", "runtime-observer", "modality-selector", "environment", "service"];
+const kinds: readonly JourneyPluginKind[] = ["model", "model-extension", "executor", "client", "executor-observer", "runtime-observer", "modality-selector", "environment", "service"];
 /** Plugin kinds renamed by the client/executor/modality-selector terminology; configurations and plugins are not migrated silently. */
 const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer", "profile": "modality-selector", policy: "modality-selector" };
 const fn = (value: unknown, key: string) => typeof (value as Record<string, unknown> | null)?.[key] === "function";
@@ -79,6 +87,8 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 /** Runtime shape checks at the dynamic-import boundary, so the rest of the host can rely on the types. */
 const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   model: (value) => isObject(value) && fn(value, "compile") && fn(value, "resolveOperation") && optFn(value, "view") && optFn(value, "declareMaterializations"),
+  // What an extension holds is the model's contract; the contract's parse checks it.
+  "model-extension": (value) => value !== undefined && value !== null,
   executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation"),
   client: (value) => isObject(value),
   "executor-observer": (value) => isObject(value) && isObject((value as { observer?: unknown }).observer) && fn(value, "output"),
@@ -91,6 +101,13 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
 function checkedComponent<K extends JourneyPluginKind>(kind: K, creator: string, created: unknown): ComponentOf<K> {
   if (!shapes[kind](created)) throw new Error(`${creator} must create a ${kind}`);
   return created as ComponentOf<K>;
+}
+
+/** An extension's value as its model's contract reads it. */
+function checkedExtension(contract: Contract<unknown>, label: string, value: unknown): unknown {
+  if (!contract.parse) return value;
+  try { return contract.parse(value); }
+  catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : `does not implement ${contract.id}`}`); }
 }
 
 /** Import each referenced module once and check that it exports a plugin. */
@@ -122,6 +139,28 @@ function pluginImporter(configPath: string): (reference: string) => Promise<Jour
   };
 }
 
+/** Extensions whose contract matches the model's, created and checked by that contract when the model is created. */
+async function loadExtensions(
+  load: PluginLoader["load"], model: PluginOfKind<"model">, component: ModelConfig, label: string, context: JourneyPluginContext
+): Promise<(runtimeContext: JourneyPluginContext) => Promise<Readonly<Record<string, unknown>>>> {
+  const contract = model.extensionContract;
+  if (!component.extensions.length) return async () => Object.freeze({});
+  if (!contract) throw new Error(`${label} ${component.use} declares no extension contract; it takes no extensions`);
+  const loaded = await Promise.all(component.extensions.map(async (extension) => {
+    const extensionLabel = `${label}.extensions.${extension.id}`;
+    return { id: extension.id, label: extensionLabel, loaded: await load("model-extension", extension, extensionLabel, context, (plugin) => {
+      if (plugin.extensionContract?.id !== contract.id) {
+        throw new Error(`${extensionLabel} extension contract ${plugin.extensionContract?.id ?? "unspecified"} is incompatible with model extension contract ${contract.id}`);
+      }
+    }) };
+  }));
+  return async (runtimeContext) => {
+    const values: Record<string, unknown> = {};
+    for (const extension of loaded) values[extension.id] = checkedExtension(contract, extension.label, await extension.loaded.create(runtimeContext));
+    return Object.freeze(values);
+  };
+}
+
 /**
  * The single way components are loaded: resolve `use`, import once per module, check the kind,
  * interpolate options, parse them into settings, and create the component on demand.
@@ -144,15 +183,26 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     }
     catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : "invalid options"}`); }
   }
+  async function load<K extends ComponentKind>(kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext, compatible?: (plugin: PluginOfKind<K>) => void): Promise<LoadedPlugin<K>> {
+    const plugin = await resolvePlugin(kind, component.use, label);
+    compatible?.(plugin);
+    const settings = await settingsOf(plugin, component, label, context, []);
+    // Every component kind creates from settings and a context, so the call needs no per-kind branch.
+    const creator: PluginOfKind<ComponentKind> = plugin;
+    return Object.freeze({ plugin, create: async (runtimeContext = context): Promise<ComponentOf<K>> => checkedComponent(kind, label, await creator.create(settings, runtimeContext)) });
+  }
   return Object.freeze<PluginLoader>({
     resolve: resolvePlugin,
-    async load<K extends ComponentKind>(kind: K, component: ComponentConfig, label: string, context: JourneyPluginContext, compatible?: (plugin: PluginOfKind<K>) => void): Promise<LoadedPlugin<K>> {
-      const plugin = await resolvePlugin(kind, component.use, label);
-      compatible?.(plugin);
+    load,
+    async loadModel(component: ModelConfig, label: string, context: JourneyPluginContext): Promise<LoadedModel> {
+      const plugin = await resolvePlugin("model", component.use, label);
+      const extensions = await loadExtensions(load, plugin, component, label, context);
       const settings = await settingsOf(plugin, component, label, context, []);
-      // Every component kind creates from settings and a context, so the call needs no per-kind branch.
-      const creator: PluginOfKind<ComponentKind> = plugin;
-      return Object.freeze({ plugin, create: async (runtimeContext = context): Promise<ComponentOf<K>> => checkedComponent(kind, label, await creator.create(settings, runtimeContext)) });
+      return Object.freeze({
+        plugin,
+        create: async (runtimeContext = context) =>
+          checkedComponent("model", label, await plugin.create(settings, runtimeContext, Object.freeze({ extensions: await extensions(runtimeContext) })))
+      });
     },
     async loadEnvironment(component, label, context, inputNames) {
       const plugin = await resolvePlugin("environment", component.use, label);

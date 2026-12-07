@@ -8,6 +8,7 @@ import type { DiscoveredMaterialization } from "@openuji/journey-plugin";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
+import { followEdges, headerPage } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
 type Document = Json & { "@context": unknown[]; nodes: Json[] };
@@ -48,7 +49,7 @@ test("a found path for an embedded Transition becomes a linked ED materializatio
 
 test("a CompositionTransition takes a path; source-specific ones are kept unless one is replaced exactly", async () => {
   const header = await read("header.yamlld");
-  const open = { executionChoices: [{ step: "urn:step:browse", edge: "urn:ct:open-overview" }] };
+  const open = followEdges(headerPage, ["urn:ct:open-overview"]);
   const overview = declareDiscoveredMaterializations(header, [found({ transitionId: "urn:ct:open-overview", steps: [{ kind: "activation", locatorId: "urn:command:open-overview-locator" }] })]);
   assert.equal(overview.writes[0].outcome, "added");
   assert.deepEqual((await materializationsOf(overview.document, "urn:ct:open-overview", open)).map((item) => [item.id, item.sourceStateId]), [["urn:materialization:ct:open-overview:keyboard", undefined]]);
@@ -59,7 +60,7 @@ test("a CompositionTransition takes a path; source-specific ones are kept unless
   assert.equal(replaced.writes[0].outcome, "replaced");
   const ids = replaced.document.nodes.map((node) => (node as Json).id);
   assert.ok(!ids.includes("urn:material:from-header:tab") && ids.includes("urn:material:from-compact-header:tab"));
-  const choose = { executionChoices: [{ step: "urn:step:browse", edge: "urn:ct:open-category" }] };
+  const choose = followEdges(headerPage, ["urn:ct:open-category"]);
   const [rewritten] = await materializationsOf(replaced.document, "urn:ct:open-category", choose);
   assert.deepEqual([rewritten.id, rewritten.steps.length], ["urn:material:from-header", 3]);
   const removed = category({ status: "at-target", steps: undefined, replaces: "urn:material:from-compact-header" });
@@ -98,7 +99,7 @@ test("the model plugin writes YAML-LD back as YAML-LD, and never writes the file
   const source = join(directory, "continuation.yamlld");
   await copyFile(fileURLToPath(new URL("continuation.yamlld", executable)), source);
   const text = await readFile(source, "utf8");
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never);
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
   const declared = await compiler.declareMaterializations!(source, [found()]);
   assert.equal(declared.writes[0]?.outcome, "added");
   assert.ok(!declared.document!.trimStart().startsWith("{"));

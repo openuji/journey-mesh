@@ -1,14 +1,16 @@
-// The editor's-draft compiler: build the model, let the resolver propose paths, replay them through the kernel with
-// checkpoints and openings, then lower each instruction. Selection follows D1 and D2.
+// The editor's-draft compiler: build the model, let the selected resolver propose paths, replay them through the
+// kernel with checkpoints and openings, then lower each instruction. The Scenario resolver is built in and the
+// default; others come from model extensions or the caller. What a resolver's selection names is its own (D1, D2).
 import { immutableJourneyPlan, type JourneyPlan, type JourneyPlanOperation } from "@openuji/journey-execution-model";
 
-import type { CompileUjgJourneyPlanOptions, ResolvedUjgDocumentGraph } from "./document.js";
+import { unsupported, type CompileUjgJourneyPlanOptions, type ResolvedUjgDocumentGraph } from "./document.js";
 import { lowerStep } from "./lowering/lower.js";
 import { entryOpeningFor } from "./lowering/resolvers/operability.js";
 import { buildUjgModel } from "./model/build.js";
 import type { UjgModel } from "./model/model.js";
 import { replay, type ReplayedInstruction } from "./planner/replay.js";
-import { scenarioResolver } from "./planner/resolve.js";
+import type { Resolver } from "./planner/resolver.js";
+import { scenarioResolver } from "./planner/resolvers/scenario/resolve.js";
 import { whereOf } from "./planner/walk.js";
 import { kernelView } from "./semantics/kernel.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
@@ -18,15 +20,29 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(graph);
-  const resolver = scenarioResolver({ choices: options.executionChoices ?? [] });
+  const { name, resolver } = selectResolver(options);
   const proposals = resolver.resolve({ model, kernel: kernelView(model), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
-  const replayed = replay(model, resolver.name, proposals);
+  const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals);
   const names = proposals.map((proposal) => proposal.name);
   return immutableJourneyPlan({
     id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
     source: { model: "ujg", documentId: model.documentId, references: { specVersion, compilerId, proposals: names, ...replayed.evidence } },
     operations: replayed.instructions.map((item, sequence) => operationFor(model, item, sequence))
   });
+}
+
+/** The selected resolver, by the name it was selected with, with its named policies bound before it resolves anything. */
+function selectResolver(options: CompileUjgJourneyPlanOptions): Readonly<{ name: string; resolver: Resolver }> {
+  const resolvers = options.resolvers ?? {};
+  if (Object.hasOwn(resolvers, "scenario")) unsupported("Resolver scenario is built in; another resolver cannot take its name");
+  const available: Readonly<Record<string, Resolver>> = { scenario: scenarioResolver(), ...resolvers };
+  const use = options.resolver?.use ?? "scenario";
+  if (!Object.hasOwn(available, use)) unsupported(`Unknown resolver ${use}; available: ${Object.keys(available).join(", ")}`);
+  const resolver = available[use];
+  const policies = options.resolver?.policies ?? {};
+  if (!Object.keys(policies).length) return { name: use, resolver };
+  if (!resolver.bind) return unsupported(`Resolver ${use} has no named policies; it accepts none`);
+  return { name: use, resolver: resolver.bind(policies) };
 }
 
 function operationFor(model: UjgModel, item: ReplayedInstruction, sequence: number): JourneyPlanOperation {

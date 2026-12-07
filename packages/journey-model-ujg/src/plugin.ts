@@ -1,8 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stringify } from "yaml";
-import { defineModelPlugin, knownOptions, optionalString, optionsObject, requiredString } from "@openuji/journey-plugin";
+import { defineModelPlugin, knownOptions } from "@openuji/journey-plugin";
+import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph } from "./index.js";
+import type { Resolver } from "./planner/resolver.js";
 import { toJourneyMapDocument } from "./journey-map.js";
 import { readUjgText } from "./text.js";
 
@@ -10,34 +12,22 @@ import { readUjgText } from "./text.js";
 const serializeLike = (source: string, document: unknown) =>
   /^\s*[[{]/.test(source) ? `${JSON.stringify(document, null, 2)}\n` : stringify(document, { lineWidth: 0 });
 
-type ExecutionChoice = Readonly<{ step: string; edge: string; journey?: string }>;
-
-/**
- * Model options. `executionChoices` (editor's-draft documents only) resolve a branch or a scheduling conflict while a
- * Scenario Step is walked: each names the Step IRI, the Graph edge and, where needed, the edge's source Journey.
- */
-type ModelSettings = Readonly<{ executionChoices: readonly ExecutionChoice[] }>;
-
-/** Absent settings, when a host creates the model without parsing options, mean no choices. */
-function parseModelOptions(options: Record<string, unknown>): ModelSettings | undefined {
-  knownOptions(options, ["executionChoices"]);
-  if (options.executionChoices === undefined) return { executionChoices: [] };
-  if (!Array.isArray(options.executionChoices)) throw new Error("executionChoices must be an array");
-  return {
-    executionChoices: options.executionChoices.map((value, index) => {
-      const item = optionsObject(value, `executionChoices[${index}]`);
-      knownOptions(item, ["step", "edge", "journey"]);
-      const journey = optionalString(item.journey, `executionChoices[${index}].journey`);
-      return { step: requiredString(item.step, `executionChoices[${index}].step`), edge: requiredString(item.edge, `executionChoices[${index}].edge`), ...(journey ? { journey } : {}) };
-    })
-  };
+/** The model takes no options: Graph traversal is not configurable (D15); a journey item selects a resolver instead. */
+function parseModelOptions(options: Record<string, unknown>): undefined {
+  knownOptions(options, []);
+  return undefined;
 }
+
+/** The extensions' resolvers, by `<extension id>/<name>`. */
+const extensionResolvers = (extensions: Readonly<Record<string, UjgModelExtension>>): Readonly<Record<string, Resolver>> =>
+  Object.fromEntries(Object.entries(extensions).flatMap(([id, extension]) => Object.entries(extension.resolvers ?? {}).map(([name, resolver]) => [`${id}/${name}`, resolver])));
 
 export const journeyMeshPlugin = defineModelPlugin({
   kind: "model",
+  extensionContract: ujgModelExtension,
   parse: parseModelOptions,
-  create(settings) {
-    const executionChoices = settings?.executionChoices ?? [];
+  create(_settings, _context, { extensions }) {
+    const resolvers = extensionResolvers(extensions);
     // One preparation snapshot: compile and view must not independently refetch imports.
     const graphs = new Map<string, ReturnType<typeof loadUjgDocumentGraph>>();
     const graphFor = (source: string) => {
@@ -46,7 +36,7 @@ export const journeyMeshPlugin = defineModelPlugin({
       return graph;
     };
     return {
-      compile: async (source, journeyId) => compileUjgJourneyPlan(await graphFor(source), { journeyId, ...(executionChoices.length ? { executionChoices } : {}) }),
+      compile: async (source, journeyId, request) => compileUjgJourneyPlan(await graphFor(source), { journeyId, resolvers, ...(request?.resolver ? { resolver: request.resolver } : {}) }),
       resolveOperation(plan, selector) {
         const matches = plan.operations.filter((operation) => (operation.kind === "state" ? operation.state.id : operation.transition.id) === selector);
         if (matches.length !== 1) throw new Error(`Unknown or ambiguous UJG operation selector: ${selector}`);

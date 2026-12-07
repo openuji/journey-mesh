@@ -1,7 +1,7 @@
 // Scenario expansion: the ordered experiences a Scenario declares, each with the Conditions it is intended under.
 // It needs no actors, entries or bindings, and it selects no transitions.
-import { invalid } from "../document.js";
-import type { Id, UjgModel } from "../model/model.js";
+import { invalid } from "../../../document.js";
+import type { Id, UjgModel } from "../../../model/model.js";
 
 export type ExperienceStep = Readonly<{
   /** The selected Scenario's Steps that led here, outermost first, ending with `step`. */

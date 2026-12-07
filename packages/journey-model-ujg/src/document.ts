@@ -1,7 +1,8 @@
 import { immutableSnapshot } from "@openuji/journey-core";
 import type { JourneyPlan } from "@openuji/journey-execution-model";
-import type { DiscoveredMaterialization, MaterializationWrite } from "@openuji/journey-plugin";
+import type { DiscoveredMaterialization, MaterializationWrite, ResolverSelection } from "@openuji/journey-plugin";
 import type { JourneyMapDocument } from "./journey-map.js";
+import type { Resolver } from "./planner/resolver.js";
 
 export type UjgNode = {
   "@id": string;
@@ -33,10 +34,12 @@ export type CompileUjgJourneyPlanOptions = {
   journeyId?: string;
   documentUrl?: URL | string;
   /**
-   * Editor's draft only: test-policy choices that resolve a branch or a scheduling conflict while a Step is walked,
-   * applied in order, each once. A choice that is never offered fails; a choice never introduces a movement.
+   * Editor's draft only: the resolver that proposes the paths, by name, with its named policies. Omitted, the built-in
+   * Scenario resolver with its defaults. A selection names a resolver and its named policies, never a path.
    */
-  executionChoices?: readonly Readonly<{ step: string; edge: string; journey?: string }>[];
+  resolver?: ResolverSelection;
+  /** Editor's draft only: resolvers available by name besides the built-in `scenario`, such as a model extension's. */
+  resolvers?: Readonly<Record<string, Resolver>>;
 };
 export type UjgInput = UjgDocument | ResolvedUjgDocumentGraph | URL | string;
 

@@ -103,7 +103,7 @@ test("the model plugin returns a rewritten local document only when something ch
   const source = join(directory, "journey.ujg.jsonld");
   const text = `${JSON.stringify(withoutMaterialization(), null, 2)}\n`;
   await writeFile(source, text);
-  const compiler = await journeyMeshPlugin.create(undefined as never, {} as never);
+  const compiler = await journeyMeshPlugin.create(undefined as never, {} as never, { extensions: {} });
   const declared = await compiler.declareMaterializations!(source, [found()]);
   assert.equal(declared.writes[0]?.outcome, "added");
   assert.ok(declared.document?.includes("urn:materialization:transition:keyboard"));

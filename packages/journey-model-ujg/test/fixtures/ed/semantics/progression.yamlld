@@ -1,0 +1,48 @@
+# Two co-present children that select each other's entries. From its start, Left shows Right's detail and the detail
+# returns Left to its end: two sequential CompositionTransitions, the second still offered afterwards. From
+# l-current, Left selects the list Right already shows.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:progression
+type: UJGDocument
+nodes:
+  - id: urn:j:site
+    type: Journey
+    defaultEntry: urn:e:site
+    entries:
+      - { id: urn:e:site, type: JourneyEntry, state: urn:s:page }
+    states:
+      - { id: urn:s:page, type: CompositeState, label: Page, subjourneys: [urn:j:left, urn:j:right] }
+  - id: urn:j:left
+    type: Journey
+    defaultEntry: urn:e:left
+    entries:
+      - { id: urn:e:left, type: JourneyEntry, state: urn:s:l0 }
+      - { id: urn:e:left-end, type: JourneyEntry, state: urn:s:l1 }
+      - { id: urn:e:left-current, type: JourneyEntry, state: urn:s:l-current }
+    states:
+      - id: urn:s:l0
+        type: State
+        toEntryTransitions:
+          - { id: urn:ct:show-detail, type: CompositionTransition, toEntry: urn:e:detail, command: urn:c:show-detail }
+      - { id: urn:s:l1, type: State }
+      - id: urn:s:l-current
+        type: State
+        toEntryTransitions:
+          - { id: urn:ct:show-list, type: CompositionTransition, toEntry: urn:e:list, command: urn:c:show-list }
+  - id: urn:j:right
+    type: Journey
+    defaultEntry: urn:e:list
+    entries:
+      - { id: urn:e:list, type: JourneyEntry, state: urn:s:list }
+      - { id: urn:e:detail, type: JourneyEntry, state: urn:s:detail }
+    states:
+      - { id: urn:s:list, type: State }
+      - id: urn:s:detail
+        type: State
+        toEntryTransitions:
+          - { id: urn:ct:done, type: CompositionTransition, toEntry: urn:e:left-end, command: urn:c:done }
+  - { id: urn:c:show-detail, type: Command }
+  - { id: urn:c:show-list, type: Command }
+  - { id: urn:c:done, type: Command }

@@ -5,8 +5,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import type { TransitionPlanOperation } from "@openuji/journey-execution-model";
+import type { ModelCompileRequest } from "@openuji/journey-plugin";
 import { runJourney, type JourneyExecutor, type RunResult } from "@openuji/journey-runner";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
+import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
 
 type Frontend = Readonly<{ entries: Record<string, string[]>; transitions: Record<string, { remove?: string[]; add?: string[] }> }>;
 type Event = { event: "open" | "state" | "transition" | "control-flow"; actor: string; id: string; binding?: string; materialization?: string };
@@ -52,9 +54,9 @@ function selectInputModality(operation: TransitionPlanOperation) {
   return { inputModeId: "keyboard", inputModalityProfile, modality, ...(materialization ? { materialization } : {}) };
 }
 
-async function runFixture(name: string, select: string, frontend: Frontend, modelOptions: Record<string, unknown> = {}) {
-  const compiler = await journeyMeshPlugin.create(await journeyMeshPlugin.parse(modelOptions, {} as never), {} as never);
-  const plan = await compiler.compile(executable(name), select);
+async function runFixture(name: string, select: string, frontend: Frontend, request?: ModelCompileRequest) {
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { test: await websiteExtension.create(undefined, {} as never) } });
+  const plan = await compiler.compile(executable(name), select, request);
   const events: Event[] = [];
   const run = await runJourney({ runId: "run", plan, inputModes: [{ id: "keyboard", selectInputModality }], executor: simulatedFrontend(frontend, events) });
   return { run, events, opened: events.filter((event) => event.event === "open").map((event) => `${event.actor} ${event.binding}`) };
@@ -97,7 +99,7 @@ const header: Frontend = {
   entries: { "site.page": ["urn:state:overview", "urn:state:footer", "urn:state:header"] },
   transitions: { "urn:ct:open-category": { remove: ["urn:state:overview"], add: ["urn:state:category"] } }
 };
-const browse = { executionChoices: [{ step: "urn:step:browse", edge: "urn:ct:open-category" }] };
+const browse: ModelCompileRequest = { resolver: { use: "test/open-category" } };
 
 test("the sticky header opens a category with its own materialization; header and footer stay; no hidden navigation", async () => {
   const { run, events, opened } = await runFixture("header.yamlld", "urn:scenario:browse", header, browse);
@@ -117,4 +119,31 @@ test("a wrong destination or a lost retained header fails the run", async () => 
   const lost = await runFixture("header.yamlld", "urn:scenario:browse", { ...header, transitions: { "urn:ct:open-category": { remove: ["urn:state:overview", "urn:state:header"], add: ["urn:state:category"] } } }, browse);
   assert.deepEqual(outcome(lost.run), ["failed"]);
   assert.equal(lost.events.at(-1)!.id, "urn:state:header");
+});
+
+const website: Frontend = {
+  entries: { "site.website": ["urn:state:overview", "urn:state:navigation"] },
+  transitions: { "urn:ct:open-category": { remove: ["urn:state:overview"], add: ["urn:state:category"] }, "urn:t:submit": { remove: ["urn:state:category"], add: ["urn:state:sent"] } }
+};
+
+test("the website with no configuration: one opening, Open Category from the retained Header, then Submit; the Header at every checkpoint", async () => {
+  const { run, events, opened } = await runFixture("website.yamlld", "urn:scenario:website", website);
+  assert.deepEqual(outcome(run), ["passed"], JSON.stringify(run));
+  assert.deepEqual(opened, ["urn:persona:visitor site.website"]);
+  assert.deepEqual(events.map((event) => `${event.event} ${event.id}`), [
+    "open urn:entry:website", "state urn:state:overview", "state urn:state:navigation",
+    "transition urn:ct:open-category", "state urn:state:category", "state urn:state:navigation",
+    "transition urn:t:submit", "state urn:state:sent", "state urn:state:navigation"
+  ]);
+});
+
+test("the website fails on a wrong destination, a missing Header or a wrong state after Submit", async () => {
+  const failing = async (transitions: Frontend["transitions"]) => {
+    const { run, events } = await runFixture("website.yamlld", "urn:scenario:website", { ...website, transitions: { ...website.transitions, ...transitions } });
+    assert.deepEqual(outcome(run), ["failed"]);
+    return events.at(-1)!.id;
+  };
+  assert.equal(await failing({ "urn:ct:open-category": {} }), "urn:state:category");
+  assert.equal(await failing({ "urn:ct:open-category": { remove: ["urn:state:overview", "urn:state:navigation"], add: ["urn:state:category"] } }), "urn:state:navigation");
+  assert.equal(await failing({ "urn:t:submit": { remove: ["urn:state:category"], add: ["urn:state:overview"] } }), "urn:state:sent");
 });

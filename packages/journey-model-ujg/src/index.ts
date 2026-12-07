@@ -23,7 +23,9 @@ export async function loadUjgDocument(input: URL | string): Promise<UjgDocument>
 
 export async function compileUjgJourneyPlan(input: UjgInput, options: CompileUjgJourneyPlanOptions = {}) {
   const graph = await loadUjgDocumentGraph(input, options);
-  return registry.select(graph.root).compile(graph, options);
+  const compiler = registry.select(graph.root);
+  if (options.resolver && compiler.version !== "ed") unsupported(`Selecting resolver ${options.resolver.use} needs an editor's-draft document; UJG ${compiler.version} has no resolvers`);
+  return compiler.compile(graph, options);
 }
 
 /** Project the same validated import snapshot that supplies compilation. */

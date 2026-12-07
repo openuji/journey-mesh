@@ -65,8 +65,16 @@ export type JourneyService = BindingService | ManagedService;
 /** A snapshot of the model document behind a journey source (e.g. format `journey-map`), recorded with the run. */
 export type JourneyModelView = Readonly<{ format: string; document: unknown }>;
 
+/**
+ * A journey item's resolver: the model's name for the component that proposes its paths, and that component's named
+ * policies by slot. The model validates both; the host forwards them unchanged.
+ */
+export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
+/** What a journey item asks of compilation besides its source and selection. */
+export type ModelCompileRequest = Readonly<{ resolver?: ResolverSelection }>;
+
 export type JourneyModelCompiler = {
-  compile(source: string, selection: string): Promise<JourneyPlan>;
+  compile(source: string, selection: string, request?: ModelCompileRequest): Promise<JourneyPlan>;
   resolveOperation(plan: Pick<JourneyPlan, "id" | "operations">, selector: string): JourneyPlanOperation;
   /** The model document behind `source`, if the model has one, so consumers need no model sources. Read-only; called during preparation. */
   view?(source: string): Promise<JourneyModelView | undefined>;
@@ -116,7 +124,14 @@ export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & { 
 /** Attached to an executor; implements the observation contract that executor publishes. */
 export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & { readonly observationContract: Contract<O> };
 export type RuntimeObserverPlugin<S = unknown> = Plugin<"runtime-observer", S, RuntimeObserver>;
-export type ModelPlugin<S = unknown> = Plugin<"model", S, JourneyModelCompiler>;
+/** A model's extensions by configured id, each implementing the extension contract the model declares. */
+export type ModelDependencies<E = unknown> = Readonly<{ extensions: Readonly<Record<string, E>> }>;
+export type ModelPlugin<S = unknown, E = unknown> = Plugin<"model", S, JourneyModelCompiler, ModelDependencies<E>> & {
+  /** The contract its extensions implement; a model without one takes no extensions. */
+  readonly extensionContract?: Contract<E>;
+};
+/** Adds to a model what the model's extension contract defines, such as resolvers; it implements that contract. */
+export type ModelExtensionPlugin<S = unknown, E = unknown> = Plugin<"model-extension", S, E> & { readonly extensionContract: Contract<E> };
 /**
  * Selects model-defined input modalities and declared materializations for transitions.
  * Selectors must be pure and deterministic; the host constructs fresh instances per input mode assignment.
@@ -131,7 +146,7 @@ export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S
 };
 
 /** What a module exports as `journeyMeshPlugin`. */
-export type JourneyMeshPlugin = ExecutorPlugin | ClientPlugin | ExecutorObserverPlugin | RuntimeObserverPlugin | ModelPlugin | ModalitySelectorPlugin | EnvironmentPlugin | ServicePlugin;
+export type JourneyMeshPlugin = ExecutorPlugin | ClientPlugin | ExecutorObserverPlugin | RuntimeObserverPlugin | ModelPlugin | ModelExtensionPlugin | ModalitySelectorPlugin | EnvironmentPlugin | ServicePlugin;
 export type JourneyPluginKind = JourneyMeshPlugin["kind"];
 export type PluginOfKind<K extends JourneyPluginKind> = Extract<JourneyMeshPlugin, { kind: K }>;
 
@@ -143,7 +158,8 @@ export const defineExecutorPlugin = <S, C = unknown, Observer = unknown, R exten
 export const defineClientPlugin = <S, C>(plugin: ClientPlugin<S, C>) => plugin;
 export const defineExecutorObserverPlugin = <S, O>(plugin: ExecutorObserverPlugin<S, O>) => plugin;
 export const defineRuntimeObserverPlugin = <S>(plugin: RuntimeObserverPlugin<S>) => plugin;
-export const defineModelPlugin = <S>(plugin: ModelPlugin<S>) => plugin;
+export const defineModelPlugin = <S, E = unknown>(plugin: ModelPlugin<S, E>) => plugin;
+export const defineModelExtensionPlugin = <S, E>(plugin: ModelExtensionPlugin<S, E>) => plugin;
 export const defineModalitySelectorPlugin = <S>(plugin: ModalitySelectorPlugin<S>) => plugin;
 export const defineEnvironmentPlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(plugin: Omit<EnvironmentPlugin<S, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>) => plugin;
 export const defineServicePlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(

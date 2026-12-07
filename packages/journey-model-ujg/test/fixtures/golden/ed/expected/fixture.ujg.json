@@ -23,6 +23,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario",
                 "proposal": "urn:scenario",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario",
                 "scenarioPath": [
                   "urn:step"
@@ -192,6 +197,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario",
                 "proposal": "urn:scenario",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario",
                 "scenarioPath": [
                   "urn:step"
@@ -236,6 +246,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario",
                 "proposal": "urn:scenario",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario",
                 "scenarioPath": [
                   "urn:step"
@@ -303,12 +318,14 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step: quiescent"
+            ],
             "notReached": [],
             "notSelected": [],
             "proposals": [
               "urn:scenario"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []
@@ -340,6 +357,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario",
                 "proposal": "urn:scenario",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario",
                 "scenarioPath": [
                   "urn:step"
@@ -509,6 +531,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario",
                 "proposal": "urn:scenario",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario",
                 "scenarioPath": [
                   "urn:step"
@@ -553,6 +580,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario",
                 "proposal": "urn:scenario",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario",
                 "scenarioPath": [
                   "urn:step"
@@ -620,12 +652,14 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step: quiescent"
+            ],
             "notReached": [],
             "notSelected": [],
             "proposals": [
               "urn:scenario"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []

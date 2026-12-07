@@ -19,6 +19,8 @@
     "scenarioPath": "Decision 8 provenance",
     "effectiveConditions": "Decision 8 provenance",
     "proposal": "A1: the name of the resolver proposal that produced the operation",
+    "resolver": "A2: the resolver selected for the journey item, as it was selected",
+    "resolverPolicies": "A2: the selected resolver's effective named policies, as slot=value",
     "occurrenceId": "Decision 8: occurrence identity",
     "checkpoint": "D7: the checkpoint a state observation belongs to"
   },

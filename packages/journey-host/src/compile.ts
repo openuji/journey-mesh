@@ -37,7 +37,7 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
     const source = resolve(dirname(configPath), interpolate(item.source, env, `journey ${item.id}.source`));
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = relative(dirname(configPath), source).split(sep).join("/");
-    const child = await compiler.compile(source, item.select);
+    const child = await compiler.compile(source, item.select, item.resolver ? { resolver: item.resolver } : undefined);
     if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = `${encodeURIComponent(test.id)}/${encodeURIComponent(item.id)}/`;
     for (const [name, selector] of Object.entries(item.operations)) {

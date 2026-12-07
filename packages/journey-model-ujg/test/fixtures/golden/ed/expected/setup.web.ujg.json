@@ -27,6 +27,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -173,6 +178,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -223,6 +233,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -395,6 +410,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -445,6 +465,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -716,6 +741,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -766,6 +796,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -853,6 +888,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -999,6 +1039,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -1049,6 +1094,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -1221,6 +1271,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -1271,6 +1326,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -1542,6 +1602,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -1592,6 +1657,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -1662,12 +1732,15 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:web-setup:alice > urn:step:alice-web-setup: quiescent",
+              "urn:step:web-setup:bob > urn:step:bob-web-setup: quiescent"
+            ],
             "notReached": [],
             "notSelected": [],
             "proposals": [
               "urn:scenario:web-setup"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []
@@ -1703,6 +1776,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -1848,6 +1926,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -1897,6 +1980,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -2068,6 +2156,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -2117,6 +2210,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -2387,6 +2485,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -2436,6 +2539,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:alice-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:alice-web-setup"
@@ -2505,6 +2613,9 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:alice-web-setup: quiescent"
+            ],
             "notReached": [
               "urn:transition:bob-enters-password",
               "urn:transition:bob-enters-username",
@@ -2514,7 +2625,6 @@
             "proposals": [
               "urn:scenario:alice-web-setup"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []
@@ -2550,6 +2660,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -2695,6 +2810,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -2744,6 +2864,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -2915,6 +3040,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -2964,6 +3094,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -3234,6 +3369,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -3283,6 +3423,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:bob-web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:bob-web-setup"
@@ -3352,6 +3497,9 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:bob-web-setup: quiescent"
+            ],
             "notReached": [
               "urn:transition:alice-enters-password",
               "urn:transition:alice-enters-username",
@@ -3361,7 +3509,6 @@
             "proposals": [
               "urn:scenario:bob-web-setup"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []
@@ -3397,6 +3544,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -3543,6 +3695,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -3593,6 +3750,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -3765,6 +3927,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -3815,6 +3982,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -4086,6 +4258,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -4136,6 +4313,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:alice-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:alice-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:alice",
@@ -4223,6 +4405,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -4369,6 +4556,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -4419,6 +4611,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -4591,6 +4788,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -4641,6 +4843,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -4912,6 +5119,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -4962,6 +5174,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-web-setup",
                 "proposal": "urn:scenario:web-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-web-setup",
                 "scenarioPath": [
                   "urn:step:web-setup:bob",
@@ -5032,12 +5249,15 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:web-setup:alice > urn:step:alice-web-setup: quiescent",
+              "urn:step:web-setup:bob > urn:step:bob-web-setup: quiescent"
+            ],
             "notReached": [],
             "notSelected": [],
             "proposals": [
               "urn:scenario:web-setup"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []

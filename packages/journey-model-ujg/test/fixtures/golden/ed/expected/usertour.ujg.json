@@ -34,6 +34,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -231,6 +236,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -281,6 +291,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -457,6 +472,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -507,6 +527,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -712,6 +737,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -762,6 +792,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:admin-login",
                 "proposal": "urn:scenario:admin-login",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:admin-login",
                 "scenarioPath": [
                   "urn:step:admin-login"
@@ -847,6 +882,9 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:admin-login: quiescent"
+            ],
             "notReached": [
               "urn:transition:tour-end",
               "urn:transition:tour-next"
@@ -855,7 +893,6 @@
             "proposals": [
               "urn:scenario:admin-login"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []
@@ -891,6 +928,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:scrolled-tour",
                 "proposal": "urn:scenario:scrolled-tour",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:scrolled-tour",
                 "scenarioPath": [
                   "urn:step:scrolled-tour"
@@ -1124,6 +1166,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:scrolled-tour",
                 "proposal": "urn:scenario:scrolled-tour",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:scrolled-tour",
                 "scenarioPath": [
                   "urn:step:scrolled-tour"
@@ -1174,6 +1221,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:scrolled-tour",
                 "proposal": "urn:scenario:scrolled-tour",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:scrolled-tour",
                 "scenarioPath": [
                   "urn:step:scrolled-tour"
@@ -1407,6 +1459,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:scrolled-tour",
                 "proposal": "urn:scenario:scrolled-tour",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:scrolled-tour",
                 "scenarioPath": [
                   "urn:step:scrolled-tour"
@@ -1457,6 +1514,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:scrolled-tour",
                 "proposal": "urn:scenario:scrolled-tour",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:scrolled-tour",
                 "scenarioPath": [
                   "urn:step:scrolled-tour"
@@ -1542,6 +1604,9 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:scrolled-tour: quiescent"
+            ],
             "notReached": [
               "urn:transition:admin-enters-password",
               "urn:transition:admin-enters-username",
@@ -1551,7 +1616,6 @@
             "proposals": [
               "urn:scenario:scrolled-tour"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []

@@ -10,7 +10,10 @@ export type CandidateRule = "transition" | "exit-continuation" | "composition" |
 export type Candidate = Readonly<{
   rule: CandidateRule;
   edge: Id;
-  /** The Journey occurrence the movement changes. */
+  /**
+   * The Journey occurrence that offers the movement. Its effects may land elsewhere: a CompositionTransition changes a
+   * sibling, and an exit continuation changes the parent of the exited child.
+   */
   source: OccurrenceId;
   sourceVertex: OccurrenceId;
   /** The vertex the movement enters, when it enters one. */

@@ -15,7 +15,7 @@ test("RC4 materializations and imported provenance survive host plan composition
   document.nodes = []; document.imports = ["./nodes.json"];
   await writeFile(join(directory, "root.json"), JSON.stringify(document));
   await writeFile(join(directory, "nodes.json"), JSON.stringify({ ...document, "@id": "urn:imported", nodes, imports: [] }));
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never);
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
   const compiled = await compileTest({
     id: "test", inputModes: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:journey", source: "./root.json", operations: { selectTab: "urn:transition" } }]
   } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {});

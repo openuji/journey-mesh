@@ -40,9 +40,19 @@ export type ResolveInput = Readonly<{
   selection?: string;
 }>;
 
+/** Named policies by slot: a selection, or a resolver's effective values with its defaults applied. */
+export type ResolverPolicies = Readonly<Record<string, string>>;
+
 export interface Resolver {
   readonly name: string;
+  /** The named policies this resolver resolves with; recorded in operation provenance. */
+  readonly policies?: ResolverPolicies;
   resolve(input: ResolveInput): readonly PathProposal[];
+  /**
+   * This resolver with `policies` bound over its defaults, before it resolves anything. It rejects unknown slots and
+   * values. A resolver without it has no policies and accepts none.
+   */
+  bind?(policies: ResolverPolicies): Resolver;
 }
 
 export const sessionId = (session: SessionKey) => `${session.personaId} ${session.touchpointId}`;

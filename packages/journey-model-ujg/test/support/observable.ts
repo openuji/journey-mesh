@@ -37,4 +37,16 @@ export function observable(document: JsonDocument): JsonDocument {
   };
 }
 
+/** Adds one Persona on one Touchpoint that names `journey`, so a semantic fixture can be compiled and replayed. */
+export function withActor(document: JsonDocument, journey: string): JsonDocument {
+  const contexts = document["@context"].includes(context("surface")) ? document["@context"] : [...document["@context"], context("surface")];
+  return {
+    ...document, "@context": contexts,
+    nodes: [...document.nodes, { id: "urn:tp:test", type: "Touchpoint", journeys: [journey] }, { id: "urn:p:tester", type: "Persona", touchpoints: ["urn:tp:test"] }]
+  };
+}
+
+/** The session `withActor` adds. */
+export const tester = Object.freeze({ personaId: "urn:p:tester", touchpointId: "urn:tp:test" });
+
 export const readFixture = async (url: URL) => readUjgText(await readFile(url, "utf8")) as JsonDocument;

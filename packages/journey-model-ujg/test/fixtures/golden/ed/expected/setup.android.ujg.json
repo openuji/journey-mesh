@@ -27,6 +27,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -184,6 +189,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -233,6 +243,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -390,6 +405,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -439,6 +459,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -596,6 +621,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -645,6 +675,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -802,6 +837,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -851,6 +891,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -996,6 +1041,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1045,6 +1095,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1205,6 +1260,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1254,6 +1314,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1414,6 +1479,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1463,6 +1533,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1608,6 +1683,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1657,6 +1737,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1802,6 +1887,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -1851,6 +1941,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2008,6 +2103,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2057,6 +2157,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2136,12 +2241,14 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:bob-android-setup: quiescent"
+            ],
             "notReached": [],
             "notSelected": [],
             "proposals": [
               "urn:scenario:bob-android-setup"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []
@@ -2177,6 +2284,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2334,6 +2446,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2383,6 +2500,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2540,6 +2662,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2589,6 +2716,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2746,6 +2878,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2795,6 +2932,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -2952,6 +3094,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3001,6 +3148,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3146,6 +3298,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3195,6 +3352,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3355,6 +3517,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3404,6 +3571,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3564,6 +3736,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3613,6 +3790,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3758,6 +3940,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3807,6 +3994,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -3952,6 +4144,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -4001,6 +4198,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -4158,6 +4360,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -4207,6 +4414,11 @@
                 "occurrenceId": "o2",
                 "phaseId": "urn:scenario:bob-android-setup",
                 "proposal": "urn:scenario:bob-android-setup",
+                "resolver": "scenario",
+                "resolverPolicies": [
+                  "progression=edge-once",
+                  "scheduling=round-robin"
+                ],
                 "scenarioId": "urn:scenario:bob-android-setup",
                 "scenarioPath": [
                   "urn:step:bob-android-setup"
@@ -4286,12 +4498,14 @@
           "model": "ujg",
           "references": {
             "compilerId": "ujg:ed@f75d49099c53",
+            "endpoints": [
+              "urn:step:bob-android-setup: quiescent"
+            ],
             "notReached": [],
             "notSelected": [],
             "proposals": [
               "urn:scenario:bob-android-setup"
             ],
-            "schedulePolicy": "round-robin/v1",
             "scopeLeft": [],
             "specVersion": "ed",
             "unverifiedRetention": []

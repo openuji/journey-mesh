@@ -1,6 +1,8 @@
 // The core every resolver goes through (A1, D9): replay each proposal from an empty configuration per session, accept
 // only current supported candidates, take required exit continuations at once, observe every current leaf at each
-// stable configuration (D7), and decide the one physical entry opening of each independent arrival (decision 5).
+// stable configuration (D7), and decide the one physical entry opening of each independent arrival (decision 5). An
+// explicit opening establishes or replaces its session's configuration; it resets no application data. Completion
+// and cycle rules belong to resolvers: replay only bounds the work a resolver returns.
 import type { JourneySourceReferences } from "@openuji/journey-execution-model";
 
 import { unsupported } from "../document.js";
@@ -11,7 +13,7 @@ import { currentLeaves, journeyOccurrence, nestedIn, type CompositeOccurrence, t
 import { kernelView, type KernelView } from "../semantics/kernel.js";
 import { checkpoint, resolveMove } from "../semantics/walk.js";
 import { describeOmitted, notReached, scopeLeftBy, unverifiedRetention } from "./evidence.js";
-import { refersTo, sessionId, type PathProposal, type ProposedStep, type SessionKey } from "./resolver.js";
+import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { moveInstruction, type PlannedInstruction } from "./walk.js";
 
 export type ReplayedInstruction = PlannedInstruction & Readonly<{
@@ -23,6 +25,9 @@ export type ReplayedInstruction = PlannedInstruction & Readonly<{
 }>;
 
 export type Replay = Readonly<{ instructions: readonly ReplayedInstruction[]; evidence: JourneySourceReferences }>;
+
+/** The most proposals plus proposed steps one replay accepts. It bounds the work returned, not the time to return it. */
+export const replayLimit = 4096;
 
 type Session = {
   key: SessionKey;
@@ -40,6 +45,8 @@ type Replayer = {
   model: UjgModel;
   kernel: KernelView;
   resolver: string;
+  /** The resolver and its effective policies, on every operation. */
+  stamp: JourneySourceReferences;
   proposal: string;
   sessions: Map<string, Session>;
   instructions: ReplayedInstruction[];
@@ -49,8 +56,12 @@ type Replayer = {
   discovered: Set<Id>;
 };
 
-export function replay(model: UjgModel, resolver: string, proposals: readonly PathProposal[]): Replay {
-  const state: Replayer = { model, kernel: kernelView(model), resolver, proposal: "", sessions: new Map(), instructions: [], checkpoints: 0, scopeLeft: [], unverified: [], discovered: new Set() };
+export function replay(model: UjgModel, resolver: Pick<Resolver, "name" | "policies">, proposals: readonly PathProposal[]): Replay {
+  const steps = proposals.reduce((total, proposal) => total + proposal.steps.length, 0);
+  if (proposals.length + steps > replayLimit) unsupported(`Resolver ${resolver.name}: ${proposals.length} proposals with ${steps} steps exceed the replay limit of ${replayLimit}`);
+  const state: Replayer = {
+    model, kernel: kernelView(model), resolver: resolver.name, stamp: stampOf(resolver), proposal: "", sessions: new Map(), instructions: [], checkpoints: 0, scopeLeft: [], unverified: [], discovered: new Set()
+  };
   for (const proposal of proposals) {
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
@@ -71,8 +82,23 @@ function replayStep(state: Replayer, step: ProposedStep): void {
 
 const reject = (state: Replayer, message: string): never => unsupported(`Resolver ${state.resolver} proposal ${state.proposal}: ${message}`);
 
+function stampOf(resolver: Pick<Resolver, "name" | "policies">): JourneySourceReferences {
+  const policies = Object.entries(resolver.policies ?? {}).map(([slot, value]) => `${slot}=${value}`).sort();
+  return { resolver: resolver.name, ...(policies.length ? { resolverPolicies: policies } : {}) };
+}
+
+/** Triggered exit continuations of every session: until one is taken, nothing else may happen. */
+const pendingContinuations = (state: Replayer) => [...state.sessions.values()]
+  .flatMap((session) => state.kernel.candidates(session.configuration).filter((offer) => offer.required).map((offer) => ({ session, offer })));
+
+function assertNothingPending(state: Replayer, action: string): void {
+  const [pending] = pendingContinuations(state);
+  if (pending) reject(state, `${action} before the required exit continuation ${pending.offer.edge} in ${sessionId(pending.session.key)}`);
+}
+
 function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
   const key = step.open.session;
+  assertNothingPending(state, `opens ${step.open.entry}`);
   const configuration = state.kernel.open(step.open);
   const leaves = currentLeaves(configuration).map((item) => item.id);
   const assigned = leaves.length ? assignmentFor(state.model, configuration, leaves, step.open.entry) : key;
@@ -86,6 +112,7 @@ function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): 
 function arrive(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }>): void {
   const session = state.sessions.get(sessionId(step.arrive.session));
   if (!session) return reject(state, `arrives at ${step.arrive.subject} in ${sessionId(step.arrive.session)}, which was never opened`);
+  assertNothingPending(state, `arrives at ${step.arrive.subject}`);
   if (![...session.configuration.composites.values()].some((item) => item.composite === step.arrive.subject)) reject(state, `arrives at ${step.arrive.subject}, which is not current in ${sessionId(session.key)}`);
   flush(state, session);
   observe(state, session, step.provenance ?? {});
@@ -98,26 +125,23 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   const offered = state.kernel.candidates(before);
   const candidate = offered.find((item) => refersTo(step.move, item));
   if (!candidate?.supported) reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
-  const pending = [...state.sessions.values()].flatMap((item) => state.kernel.candidates(item.configuration).filter((offer) => offer.required).map((offer) => ({ item, offer })));
-  if (pending.length && !pending.some(({ item, offer }) => item === session && candidateKey(offer) === candidateKey(candidate!))) {
+  const pending = pendingContinuations(state);
+  if (pending.length && !pending.some((item) => item.session === session && candidateKey(item.offer) === candidateKey(candidate!))) {
     reject(state, `${step.move.edge} is proposed while the required exit continuation ${pending[0].offer.edge} is not taken`);
   }
   // A required exit continuation follows its exit with no stable configuration between them to observe.
   flush(state, candidate!.required ? session : undefined);
   const after = state.kernel.apply(before, candidate!);
   for (const item of offered) state.discovered.add(item.edge);
-  state.scopeLeft.push(...scopeLeftBy(state.model, before, after, candidate!).map(({ entry }) => `${String(step.provenance?.stepId ?? state.proposal)}: ${describeOmitted(entry)}`));
+  state.scopeLeft.push(...scopeLeftBy(state.model, before, after, candidate!).map((entry) => `${String(step.provenance?.stepId ?? state.proposal)}: ${describeOmitted(entry)}`));
   const planned = moveInstruction(resolveMove(candidate!, before, after));
-  state.instructions.push({ ...planned, session: session.key, references: { ...step.provenance, proposal: state.proposal, occurrenceId: planned.occurrence }, ...opening(session, planned.entry) });
+  state.instructions.push({ ...planned, session: session.key, references: { ...step.provenance, ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence }, ...opening(session, planned.entry) });
   Object.assign(session, { configuration: after, dirty: true, provenance: step.provenance ?? {} });
 }
 
 function finishProposal(state: Replayer): void {
-  for (const session of state.sessions.values()) {
-    const required = state.kernel.candidates(session.configuration).find((item) => item.required);
-    if (required) reject(state, `ends before the required exit continuation ${required.edge} in ${sessionId(session.key)}`);
-    for (const item of state.kernel.candidates(session.configuration)) state.discovered.add(item.edge);
-  }
+  assertNothingPending(state, "ends");
+  for (const session of state.sessions.values()) for (const item of state.kernel.candidates(session.configuration)) state.discovered.add(item.edge);
   flush(state);
 }
 
@@ -131,7 +155,7 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
   for (const item of point.observations) {
     state.instructions.push({
       instruction: { kind: "state", vertex: item.vertex }, occurrence: item.occurrence, entry: item.entry, checkpoint: point.index, session: session.key,
-      references: { ...provenance, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
+      references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
     });
   }
   state.unverified.push(...unverifiedRetention(point));
