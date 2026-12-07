@@ -1,7 +1,10 @@
 # Read by the reporting layer only (journey-mesh test builds report/ after the run; the host ignores it).
 report:
   excludedPhaseIds:
-    - urn:phase:setup
+    - urn:scenario:alice-web-setup
+    - urn:scenario:bob-web-setup
+    - urn:scenario:bob-android-setup
+    - urn:scenario:bob-ios-setup
   interpreters:
     - use: "@openuji/journey-report-axe"
     - use: "@openuji/journey-report-android"
@@ -216,20 +219,20 @@ tests:
     timeoutMs: ${UJG_EXAMPLE_TIMEOUT_MS:-900000}
     journeys:
       - id: alice-setup
-        source: ./ujg/setup.web.ujg.jsonld
-        select: urn:journey:alice-web-setup
+        source: ./ujg/setup.web.ujg.yamlld
+        select: urn:scenario:alice-web-setup
         executor: web
       - id: bob-setup
-        source: ./ujg/setup.web.ujg.jsonld
-        select: urn:journey:bob-web-setup
+        source: ./ujg/setup.web.ujg.yamlld
+        select: urn:scenario:bob-web-setup
         executor: web
       - id: alice-offers
-        source: ./ujg/filesharing.ujg.jsonld
-        select: urn:journey:alice-federated-sharing
+        source: ./ujg/filesharing.ujg.yamlld
+        select: urn:scenario:alice-federated-sharing
         executor: web
       - id: bob-accepts
-        source: ./ujg/filesharing.ujg.jsonld
-        select: urn:journey:bob-remote-share
+        source: ./ujg/filesharing.ujg.yamlld
+        select: urn:scenario:bob-remote-share
         executor: web
     inputModes:
       - id: default
@@ -291,20 +294,20 @@ tests:
         preserveFixtures: ${NEXTCLOUD_PRESERVE_FIXTURES:-false}
     journeys:
       - id: alice-setup
-        source: ./ujg/setup.web.ujg.jsonld
-        select: urn:journey:alice-web-setup
+        source: ./ujg/setup.web.ujg.yamlld
+        select: urn:scenario:alice-web-setup
         executor: web-native
       - id: bob-setup
-        source: ./ujg/setup.android.ujg.jsonld
-        select: urn:journey:bob-android-setup
+        source: ./ujg/setup.android.ujg.yamlld
+        select: urn:scenario:bob-android-setup
         executor: android
       - id: alice-offers
-        source: ./ujg/filesharing.ujg.jsonld
-        select: urn:journey:alice-federated-sharing
+        source: ./ujg/filesharing.ujg.yamlld
+        select: urn:scenario:alice-federated-sharing
         executor: web-native
       - id: bob-accepts
-        source: ./ujg/filesharing.android.ujg.jsonld
-        select: urn:journey:bob-remote-share
+        source: ./ujg/filesharing.android.ujg.yamlld
+        select: urn:scenario:bob-remote-share
         executor: android
     inputModes:
       - id: default-web-touch-android
@@ -344,20 +347,20 @@ tests:
         timeoutMs: 180000
     journeys:
       - id: alice-setup
-        source: ./ujg/setup.web.ujg.jsonld
-        select: urn:journey:alice-web-setup
+        source: ./ujg/setup.web.ujg.yamlld
+        select: urn:scenario:alice-web-setup
         executor: web-ios
       - id: bob-setup
-        source: ./ujg/setup.ios.ujg.jsonld
-        select: urn:journey:bob-ios-setup
+        source: ./ujg/setup.ios.ujg.yamlld
+        select: urn:scenario:bob-ios-setup
         executor: ios
       - id: alice-offers
-        source: ./ujg/filesharing.ujg.jsonld
-        select: urn:journey:alice-federated-sharing
+        source: ./ujg/filesharing.ujg.yamlld
+        select: urn:scenario:alice-federated-sharing
         executor: web-ios
       - id: bob-accepts
-        source: ./ujg/filesharing.ios.ujg.jsonld
-        select: urn:journey:bob-remote-share
+        source: ./ujg/filesharing.ios.ujg.yamlld
+        select: urn:scenario:bob-remote-share
         executor: ios
     inputModes:
       - id: default-web-touch-ios
@@ -420,7 +423,8 @@ executors:
             states: true
             fullPage: true
           excludedPhaseIds:
-            - urn:phase:setup
+            - urn:scenario:alice-web-setup
+            - urn:scenario:bob-web-setup
   web-native:
     use: "@openuji/journey-executor-playwright/plugin"
     options:
@@ -462,7 +466,7 @@ executors:
             states: true
             fullPage: true
           excludedPhaseIds:
-            - urn:phase:setup
+            - urn:scenario:alice-web-setup
   web-ios:
     use: "@openuji/journey-executor-playwright/plugin"
     options:
@@ -506,7 +510,7 @@ executors:
             states: true
             fullPage: true
           excludedPhaseIds:
-            - urn:phase:setup
+            - urn:scenario:alice-web-setup
   android:
     use: "@openuji/journey-executor-appium/plugin"
     inputs:
@@ -547,7 +551,7 @@ executors:
           screenshots: true
           strict: ${ANDROID_A11Y_STRICT:-false}
           excludedPhaseIds:
-            - urn:phase:setup
+            - urn:scenario:bob-android-setup
   ios:
     use: "@openuji/journey-executor-appium/ios/plugin"
     inputs:
@@ -600,7 +604,7 @@ executors:
           screenshots: true
           strict: ${IOS_A11Y_STRICT:-false}
           excludedPhaseIds:
-            - urn:phase:setup
+            - urn:scenario:bob-ios-setup
 modalitySelectors:
   default:
     use: "@openuji/journey-modality-selectors/plugin"

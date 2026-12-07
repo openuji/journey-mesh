@@ -5,10 +5,10 @@ import { compileUjgJourneyPlan } from "@openuji/journey-model-ujg";
 import { validateSuite } from "@openuji/journey-host";
 
 const example = new URL("../", import.meta.url);
-const model = new URL("ujg/usertour.ujg.jsonld", example);
+const model = new URL("ujg/usertour.ujg.yamlld", example);
 
 test("the tour journey observes the footer step, the orphaned step and the dismissed tour, with pointer activations", async () => {
-  const plan = await compileUjgJourneyPlan(model, { journeyId: "urn:journey:scrolled-tour" });
+  const plan = await compileUjgJourneyPlan(model, { journeyId: "urn:scenario:scrolled-tour" });
   assert.deepEqual(plan.operations.map((operation) => operation.kind === "state" ? operation.state.id : operation.kind === "transition" ? operation.transition.id : operation.kind), [
     "urn:state:tour-footer-step", "urn:transition:tour-next", "urn:state:tour-orphaned-step", "urn:transition:tour-end", "urn:state:tour-ended"
   ]);

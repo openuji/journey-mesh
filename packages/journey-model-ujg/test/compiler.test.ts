@@ -3,32 +3,33 @@ import test from "node:test";
 
 import { compileUjgJourneyPlan, toJourneyMapDocument, type UjgDocument } from "../src/index.js";
 import { Registry } from "../../../vendor/journey-path/src/data/parser.js";
+import { edContext } from "./ed-fixtures.js";
 
 const document: UjgDocument & { nodes: NonNullable<UjgDocument["nodes"]> } = {
-  "@context": ["core", "graph", "surface", "phase", "entry-binding", "observability", "l10n"].map((module) => `https://ujg.specs.openuji.org/tr/1.0-rc4/ns/${module}.context.jsonld`),
+  "@context": ["core", "graph", "surface", "scenario", "entry-binding", "observability", "l10n"].map(edContext),
   "@id": "urn:test:document",
   "@type": "UJGDocument",
   nodes: [
-    { "@id": "urn:index", "@type": "JourneyEntryIndex", entryRefs: ["urn:entry"] },
-    { "@id": "urn:composite", "@type": "CompositeState", subjourneyRefs: ["urn:journey"] },
-    { "@id": "urn:journey", "@type": "Journey", defaultEntryRef: "urn:entry", entryRefs: ["urn:entry"], stateRefs: ["urn:state"], transitionRefs: [] },
-    { "@id": "urn:entry", "@type": "JourneyEntry", stateRef: "urn:state" },
-    { "@id": "urn:entry-binding", "@type": "EntryBinding", entryRef: "urn:entry", value: "application.entry" },
+    { "@id": "urn:index", "@type": "JourneyEntryIndex", entries: ["urn:entry"] },
+    { "@id": "urn:composite", "@type": "CompositeState", label: "Composite", subjourneys: ["urn:journey"] },
+    { "@id": "urn:journey", "@type": "Journey", defaultEntry: "urn:entry", entries: ["urn:entry"], states: ["urn:state"], transitions: [] },
+    { "@id": "urn:entry", "@type": "JourneyEntry", state: "urn:state" },
+    { "@id": "urn:entry-binding", "@type": "EntryBinding", entry: "urn:entry", bindingValue: "application.entry" },
     { "@id": "urn:state", "@type": "State", label: "Ready" },
-    { "@id": "urn:surface", "@type": "Surface", graphNodeRef: "urn:state" },
-    { "@id": "urn:touchpoint", "@type": "Touchpoint", journeyRefs: ["urn:journey"] },
-    { "@id": "urn:persona", "@type": "Persona", touchpointRefs: ["urn:touchpoint"] },
+    { "@id": "urn:surface", "@type": "Surface", graphNode: "urn:state" },
+    { "@id": "urn:touchpoint", "@type": "Touchpoint", journeys: ["urn:journey"] },
+    { "@id": "urn:persona", "@type": "Persona", touchpoints: ["urn:touchpoint"] },
     { "@id": "urn:locator", "@type": "AccessibleLocator", role: "main" },
     { "@id": "urn:observation-event:presence", "@type": "ObservationEvent" },
-    { "@id": "urn:observation", "@type": "ObservationBinding", observeSurfaceRef: "urn:surface", observationEventRef: "urn:observation-event:presence", expectedMatchCount: 1, locatorRefs: ["urn:locator"] },
-    { "@id": "urn:phase:setup", "@type": "Phase", order: 0 },
-    { "@id": "urn:step", "@type": "Step", order: 0, compositeStateRef: "urn:composite", phaseRef: "urn:phase:setup" }
+    { "@id": "urn:observation", "@type": "ObservationBinding", observeSurface: "urn:surface", observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:locator"] },
+    { "@id": "urn:phase:setup", "@type": "Scenario" },
+    { "@id": "urn:step", "@type": "Step", scenario: "urn:phase:setup", subject: "urn:composite" }
   ]
 };
 
 test("compiler returns a detached deeply frozen plan with immutable setup metadata", async () => {
   const input = structuredClone(document);
-  const plan = await compileUjgJourneyPlan(input, { journeyId: "urn:journey" });
+  const plan = await compileUjgJourneyPlan(input, { journeyId: "urn:phase:setup" });
 
   assert.deepEqual(input, document);
   assert.equal(plan.operations.length, 1);
@@ -60,18 +61,18 @@ test("CustomLocator extensions remain opaque, detached data for executor interpr
 test("command surfaces supply activation without changing the UJG transition or effect", async () => {
   const input = structuredClone(document);
   const journey = input.nodes.find((node) => node["@id"] === "urn:journey")!;
-  journey.stateRefs = ["urn:state", "urn:done"]; journey.transitionRefs = ["urn:transition"];
-  input["@context"] = [...input["@context"] as string[], "https://ujg.specs.openuji.org/tr/1.0-rc4/ns/effect.context.jsonld"];
+  journey.states = ["urn:state", "urn:done"]; journey.transitions = ["urn:transition"];
+  input["@context"] = [...input["@context"] as string[], edContext("effect")];
   input.nodes.push(
     { "@id": "urn:done", "@type": "State" },
-    { "@id": "urn:done-surface", "@type": "Surface", graphNodeRef: "urn:done" },
-    { "@id": "urn:done-binding", "@type": "ObservationBinding", observeSurfaceRef: "urn:done-surface", observationEventRef: "urn:observation-event:presence", expectedMatchCount: 1, locatorRefs: ["urn:locator"] },
+    { "@id": "urn:done-surface", "@type": "Surface", graphNode: "urn:done" },
+    { "@id": "urn:done-binding", "@type": "ObservationBinding", observeSurface: "urn:done-surface", observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:locator"] },
     { "@id": "urn:command", "@type": "Command" },
-    { "@id": "urn:command-surface", "@type": "Surface", graphNodeRef: "urn:command" },
+    { "@id": "urn:command-surface", "@type": "Surface", graphNode: "urn:command" },
     { "@id": "urn:invoke", "@type": "ObservationEvent" },
-    { "@id": "urn:invoke-binding", "@type": "ObservationBinding", observeSurfaceRef: "urn:command-surface", observationEventRef: "urn:invoke", locatorRefs: ["urn:locator"] },
+    { "@id": "urn:invoke-binding", "@type": "ObservationBinding", observeSurface: "urn:command-surface", observationEvent: "urn:invoke", locators: ["urn:locator"] },
     { "@id": "urn:effect", "@type": "Effect" },
-    { "@id": "urn:transition", "@type": "Transition", from: "urn:state", to: "urn:done", commandRef: "urn:command", effectRef: "urn:effect" }
+    { "@id": "urn:transition", "@type": "Transition", from: "urn:state", to: "urn:done", command: "urn:command", effect: "urn:effect" }
   );
   const plan = await compileUjgJourneyPlan(input);
   assert.deepEqual(plan.operations.map((operation) => operation.kind), ["state", "transition", "state"]);
@@ -89,14 +90,14 @@ test("the journey map is projected from the executed JSON-LD: nested journeys, s
   const { join } = await import("node:path");
   const { journeyMeshPlugin } = await import("../src/plugin.js");
   const directory = await mkdtemp(join(tmpdir(), "ujg-view-"));
-  const source = join(directory, "journey.ujg.jsonld");
+  const source = join(directory, "journey.jsonld");
   await writeFile(source, JSON.stringify(document));
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
   const view = await compiler.view!(source);
   assert.equal(view?.format, "journey-map");
   const map = view?.document as ReturnType<typeof toJourneyMapDocument>;
   assert.deepEqual(Object.keys(map.states), ["urn:composite"]);
-  assert.deepEqual(map.states["urn:composite"], { type: "CompositeState", subjourney: {
+  assert.deepEqual(map.states["urn:composite"], { type: "CompositeState", label: "Composite", subjourney: {
     id: "urn:journey", defaultEntryRef: "urn:entry", entries: { "urn:entry": { stateRef: "urn:state" } },
     states: { "urn:state": { label: "Ready", surface: { id: "urn:surface" } } }
   } });

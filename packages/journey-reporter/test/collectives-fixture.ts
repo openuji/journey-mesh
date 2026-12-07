@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { compileUjgJourneyPlan, toJourneyMapDocument, type UjgDocument } from "@openuji/journey-model-ujg";
+import { compileUjgJourneyPlan, parseUjgDocument, toJourneyMapDocument } from "@openuji/journey-model-ujg";
 import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
 
 /**
@@ -7,8 +7,8 @@ import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
  * Map node metrics are recorded by a `fixture-nodes` observer and passed through by `fixtures/node-interpreter.mjs`.
  */
 export async function collectivesTest(): Promise<TestRecord> {
-  const document: UjgDocument = JSON.parse(await readFile(new URL("./fixtures/collective-own.ujg.jsonld", import.meta.url), "utf8"));
-  const segments = ["login", "sharing"].map((id) => ({ id, journeyId: `urn:journey:collective-own:${id}`, executor: "web", view: "collectives" }));
+  const document = parseUjgDocument(await readFile(new URL("./fixtures/collective-own.ujg.yamlld", import.meta.url), "utf8"));
+  const segments = [["login", "urn:phase:setup"], ["sharing", "urn:phase:sharing"]].map(([id, journeyId]) => ({ id, journeyId, executor: "web", view: "collectives" }));
   const operations: Awaited<ReturnType<typeof compileUjgJourneyPlan>>["operations"][number][] = [];
   for (const segment of segments) {
     const child = await compileUjgJourneyPlan(document, { journeyId: segment.journeyId });

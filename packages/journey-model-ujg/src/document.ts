@@ -1,7 +1,5 @@
 import { immutableSnapshot } from "@openuji/journey-core";
-import type { JourneyPlan } from "@openuji/journey-execution-model";
-import type { DiscoveredMaterialization, MaterializationWrite, ResolverSelection } from "@openuji/journey-plugin";
-import type { JourneyMapDocument } from "./journey-map.js";
+import type { ResolverSelection } from "@openuji/journey-plugin";
 import type { Resolver } from "./planner/resolver.js";
 
 export type UjgNode = {
@@ -30,15 +28,15 @@ export type ResolvedUjgDocumentGraph = Readonly<{
 }>;
 
 export type CompileUjgJourneyPlanOptions = {
-  /** What to compile: a Journey IRI for a 1.0-rc4 document, a Scenario IRI for an editor's-draft document. */
+  /** What the resolver plans from: a Scenario IRI for the built-in Scenario resolver. */
   journeyId?: string;
   documentUrl?: URL | string;
   /**
-   * Editor's draft only: the resolver that proposes the paths, by name, with its named policies. Omitted, the built-in
+   * The resolver that proposes the paths, by name, with its named policies. Omitted, the built-in
    * Scenario resolver with its defaults. A selection names a resolver and its named policies, never a path.
    */
   resolver?: ResolverSelection;
-  /** Editor's draft only: resolvers available by name besides the built-in `scenario`, such as a model extension's. */
+  /** Resolvers available by name besides the built-in `scenario`, such as a model extension's. */
   resolvers?: Readonly<Record<string, Resolver>>;
 };
 export type UjgInput = UjgDocument | ResolvedUjgDocumentGraph | URL | string;
@@ -65,16 +63,5 @@ export function canonicalNode(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Version implementations own interpretation and lowering; the loader owns retrieval only. */
-export type UjgVersionCompiler = Readonly<{
-  version: string;
-  parse(value: unknown): UjgDocument;
-  validate(graph: ResolvedUjgDocumentGraph): void;
-  compile(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions): JourneyPlan;
-  view(graph: ResolvedUjgDocumentGraph): JourneyMapDocument;
-  /** Declare discovery findings in a document of this version; omitted by versions that cannot. */
-  declareMaterializations?(document: unknown, found: readonly DiscoveredMaterialization[]): { document: UjgJsonDocument; writes: MaterializationWrite[] };
-}>;
-
-/** A UJG JSON-LD document as written to disk, edited node by node. */
+/** A UJG document as written to disk, edited node by node. */
 export type UjgJsonDocument = Record<string, unknown> & { nodes: (Record<string, unknown> & { "@id": string })[] };

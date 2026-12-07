@@ -4,7 +4,8 @@ import { readUjgText } from "./text.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { canonicalNode, snapshot, unsupported, UjgCompileError, type UjgNode, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph } from "./document.js";
-import { registry } from "./versions/index.js";
+import { validateEdGraph } from "./versions/ed/validation.js";
+import { parseEdDocument, specVersion } from "./versions/ed/vocabulary.js";
 
 const resolvedGraphs = new WeakSet<object>();
 type RetrievedDocument = { document: UjgDocument; location: URL };
@@ -42,7 +43,7 @@ export async function readDocument(location: URL, cache = new Map<string, Retrie
     source = await response.text();
   }
   const value = readUjgText(source, location);
-  const result = { document: registry.select(value).parse(value), location };
+  const result = { document: parseEdDocument(value), location };
   cache.set(location.href, result);
   return result;
 }
@@ -65,8 +66,7 @@ export async function loadUjgDocumentGraph(input: UjgInput, options: { documentU
 }
 
 async function loadGraph(rootInput: UjgDocument, rootLocation?: string, cached = new Map<string, RetrievedDocument>()): Promise<ResolvedUjgDocumentGraph> {
-  const compiler = registry.select(rootInput);
-  const root = compiler.parse(rootInput);
+  const root = parseEdDocument(rootInput);
   const documents: { document: UjgDocument; location?: string }[] = [];
   const loaded = new Set<string>();
   const pending = [{ document: root, location: rootLocation, chain: [rootLocation ?? root["@id"]] }];
@@ -77,10 +77,7 @@ async function loadGraph(rootInput: UjgDocument, rootLocation?: string, cached =
     if (loaded.has(identity)) continue;
     loaded.add(identity);
     for (const [alias, result] of cached) if (result.location.href === item.location) loaded.add(alias);
-    const document = registry.select(item.document).parse(item.document);
-    if (registry.select(document).version !== compiler.version) {
-      throw new UjgCompileError("unsupported-version", `Import chain ${item.chain.join(" -> ")} uses another specification version`);
-    }
+    const { document } = item;
     documents.push({ document, ...(item.location ? { location: item.location } : {}) });
     for (const ref of [...new Set(document.imports ?? [])].sort()) {
       let location: URL;
@@ -111,10 +108,10 @@ async function loadGraph(rootInput: UjgDocument, rootLocation?: string, cached =
     (nodeSources[node["@id"]] ??= []).push(document["@id"]);
   }
   const graph = snapshot<ResolvedUjgDocumentGraph>({
-    kind: "resolved-ujg-document-graph", specVersion: compiler.version, root, documents,
+    kind: "resolved-ujg-document-graph", specVersion, root, documents,
     nodes: [...nodes.values()].sort((a, b) => a["@id"].localeCompare(b["@id"])), nodeSources
   });
-  compiler.validate(graph);
+  validateEdGraph(graph);
   resolvedGraphs.add(graph);
   return graph;
 }

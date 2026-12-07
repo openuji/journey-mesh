@@ -47,6 +47,16 @@ test("a found path for an embedded Transition becomes a linked ED materializatio
   ]);
 });
 
+test("transition IRIs under urn:transition: name their materialization and steps", async () => {
+  const document = JSON.parse(JSON.stringify(await read("continuation.yamlld")).replaceAll('"urn:t:go"', '"urn:transition:login:submit"')) as Document;
+  const { document: result } = declareDiscoveredMaterializations(document, [found({ transitionId: "urn:transition:login:submit", modalityId: "observability:pointer",
+    steps: [{ kind: "move", moveKindId: "operability:pointAt", locatorId: "urn:c:go-locator" }, { kind: "activation" }] })]);
+  const ids = result.nodes.map((node) => (node as Json).id);
+  assert.ok(ids.includes("urn:materialization:login:submit:pointer"));
+  assert.ok(ids.includes("urn:step:login:submit:pointer:2"));
+  assert.equal((result.nodes.find((node) => (node as Json).id === "urn:materialization:login:submit:pointer") as Json).label, "Point at it and press");
+});
+
 test("a CompositionTransition takes a path; source-specific ones are kept unless one is replaced exactly", async () => {
   const header = await read("header.yamlld");
   const open = followEdges(headerPage, ["urn:ct:open-overview"]);
@@ -105,4 +115,5 @@ test("the model plugin writes YAML-LD back as YAML-LD, and never writes the file
   assert.ok(!declared.document!.trimStart().startsWith("{"));
   assert.ok((readUjgText(declared.document!) as Document).nodes.some((node) => node.id === "urn:materialization:t:go:keyboard"));
   assert.equal(await readFile(source, "utf8"), text, "the caller writes the document");
+  await assert.rejects(compiler.declareMaterializations!("https://example.org/journey.ujg.yamlld", [found()]), /only in a local UJG document/);
 });

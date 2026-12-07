@@ -3,9 +3,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { stringify } from "yaml";
 import { defineModelPlugin, knownOptions } from "@openuji/journey-plugin";
 import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
-import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph } from "./index.js";
+import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, toJourneyMapDocument } from "./index.js";
 import type { Resolver } from "./planner/resolver.js";
-import { toJourneyMapDocument } from "./journey-map.js";
 import { readUjgText } from "./text.js";
 
 /** The rewritten document in its source's format: JSON-LD stays JSON, YAML-LD stays YAML (comments are not kept). */

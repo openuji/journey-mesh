@@ -28,7 +28,7 @@ const withModalities = (ids: string[], materializations = ids.filter((id) => id 
   materializations
 });
 
-test("shipped modality selectors select RC4 modalities and the materialization declared through them", async () => {
+test("shipped modality selectors select UJG modalities and the materialization declared through them", async () => {
   for (const inputMode of [defaultModalitySelector(), keyboardOnlyModalitySelector()]) {
     const select = async (ids: string[]) => inputMode.selectInputModality!(withModalities(ids) as never, { inputMode } as never);
     const text = await select([textEntry]);

@@ -1,7 +1,17 @@
+import { readFileSync } from "node:fs";
+import { parseUjgDocument, type UjgDocument, type UjgNode } from "../src/index.js";
+
 export const edContext = (module: string) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`;
 
 type Json = Record<string, unknown>;
 export type EdFixture = Json & { nodes: Json[] };
+
+const corpusFixtureText = readFileSync(new URL("./fixtures/golden/ed/inputs/fixture.ujg.yamlld", import.meta.url), "utf8");
+
+/** The golden corpus fixture, parsed afresh per call: Scenario `urn:scenario` compiles to a State, a transition and a State. */
+export function corpusFixture(): UjgDocument & { nodes: UjgNode[] } {
+  return parseUjgDocument(corpusFixtureText) as UjgDocument & { nodes: UjgNode[] };
+}
 
 /** A small valid ED document with a composite, a command transition, observation, materialization and a Scenario. */
 export function edFixture(): EdFixture {

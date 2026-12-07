@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-execution-model";
@@ -9,38 +9,12 @@ import { buildUjgModel } from "../src/model/build.js";
 import { lowerStep, type LowerInstruction } from "../src/lowering/lower.js";
 import { expandScenario } from "../src/planner/resolvers/scenario/scenario.js";
 import { readUjgText } from "../src/text.js";
-import { rc4ToEd } from "./support/rc4-to-ed.js";
 
 type Json = Record<string, unknown>;
-const golden = new URL("./fixtures/golden/rc4/", import.meta.url);
 const spec = new URL("./fixtures/ed/spec/", import.meta.url);
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const modelOf = async (document: unknown) => buildUjgModel(await loadUjgDocumentGraph(structuredClone(document) as UjgDocument));
 const specModel = async (name: string) => modelOf(readUjgText(await readFile(new URL(name, spec), "utf8")));
-
-function instructionOf(operation: JourneyPlanOperation): LowerInstruction {
-  if (operation.kind === "state") return { kind: "state", vertex: operation.state.id };
-  if (operation.kind === "transition") return { kind: "transition", transition: operation.transition.id };
-  if (!operation.fromExit) throw new Error(`${operation.id} has no fromExit`);
-  return { kind: "control-flow", transition: operation.transition.id, fromExit: operation.fromExit.id, ...(operation.toEntry ? { toEntry: operation.toEntry.id } : {}) };
-}
-
-test("ED lowering of every RC4 golden operation equals the RC4 operation, from the translated document", async () => {
-  let compared = 0;
-  for (const name of (await readdir(new URL("inputs/", golden))).sort()) {
-    const model = await modelOf(rc4ToEd(JSON.parse(await readFile(new URL(`inputs/${name}`, golden), "utf8")) as Json));
-    const expected = JSON.parse(await readFile(new URL(`expected/${name.replace(/\.jsonld$/, ".json")}`, golden), "utf8")) as { cases: { plan?: JourneyPlan }[] };
-    for (const plan of expected.cases.flatMap((item) => item.plan ? [item.plan] : [])) {
-      for (const operation of plan.operations) {
-        const { graphNodeId: _graphNodeId, ...references } = operation.source?.references ?? {};
-        const lowered = lowerStep(model, instructionOf(operation), { sequence: operation.sequence, actorId: operation.actorId, touchpointId: operation.touchpointId, entry: operation.entry.id, references });
-        assert.deepEqual(json(lowered), operation, `${name} ${operation.id}`);
-        compared += 1;
-      }
-    }
-  }
-  assert.ok(compared > 100, `compared ${compared} operations`);
-});
 
 test("the model resolves composition: entry transitions know the States that offer them", async () => {
   const model = await specModel("graph-example-25.yamlld");

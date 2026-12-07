@@ -4,8 +4,6 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { referenceProperties } from "../src/versions/1.0-rc4/vocabulary.js";
-
 const src = new URL("../src/", import.meta.url);
 
 async function sources(layer: string): Promise<Map<string, string>> {
@@ -46,15 +44,4 @@ test("the shared planner never imports a concrete resolver, and Scenario resolut
     for (const target of imports(source)) assert.ok(!target.includes("resolvers/"), `${file} imports ${target}`);
   }
   for (const name of ["resolve", "policy", "schedule", "scenario"]) assert.ok(!planner.has(`planner/${name}.ts`), `planner/${name}.ts exists`);
-});
-
-test("model and lowering read no RC4 reference property, as a property access or a string literal", async () => {
-  const names = [...referenceProperties].filter((name) => /Refs?$/.test(name));
-  for (const layer of ["model", "lowering"]) {
-    for (const [file, source] of await sources(layer)) {
-      for (const name of names) {
-        assert.ok(!new RegExp(`\\.${name}\\b|["'\`]${name}["'\`]`).test(source), `${file} reads ${name}`);
-      }
-    }
-  }
 });

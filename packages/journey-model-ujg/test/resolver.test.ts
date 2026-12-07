@@ -68,14 +68,12 @@ test("the Scenario resolver is the default: omitted, named, or with its default 
   }
 });
 
-test("an unknown resolver, policy slot or policy value, a resolver named scenario, or a resolver for RC4 is rejected", async () => {
+test("an unknown resolver, policy slot or policy value, or a resolver named scenario is rejected", async () => {
   const path = followEdges(website, ["urn:ct:open-category"]);
   await rejects(compile("website.yamlld", { ...path, resolver: { use: "nope" } }), /^Unknown resolver nope; available: scenario, path$/);
   await rejects(compile("website.yamlld", { resolver: { use: "scenario", policies: { order: "fifo" } } }), /^Resolver scenario has no policy order; its policies are progression, scheduling$/);
   await rejects(compile("website.yamlld", { resolver: { use: "scenario", policies: { scheduling: "fifo" } } }), /^Resolver scenario has no scheduling policy fifo; it supports round-robin$/);
   await rejects(compile("website.yamlld", { resolvers: { scenario: form() } }), /^Resolver scenario is built in; another resolver cannot take its name$/);
-  const rc4 = new URL("./fixtures/golden/rc4/inputs/fixture.ujg.jsonld", import.meta.url);
-  await rejects(compileUjgJourneyPlan(rc4, { resolver: { use: "scenario" } }), /^Selecting resolver scenario needs an editor's-draft document; UJG \S+ has no resolvers$/);
 });
 
 test("a resolver without named policies accepts an empty selection and rejects any policy", async () => {

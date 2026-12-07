@@ -1,7 +1,7 @@
-// Reads an ED JSON-LD document into the flat, compact node form the rest of the binding uses: frozen contexts only,
-// keyword aliases resolved, embedded node objects flattened by identifier and IRIs made absolute. It implements the
-// subset of JSON-LD that UJG ED documents use; anything outside it is unsupported rather than guessed.
-import { canonicalNode, invalid, unsupported, type UjgDocument, type UjgNode } from "../../document.js";
+// Reads an ED JSON-LD document into the flat, compact node form the rest of the binding uses: ED contexts only,
+// keyword aliases resolved, embedded node objects flattened by identifier and node IRIs made absolute. It implements
+// the subset of JSON-LD that UJG ED documents use; anything outside it is unsupported rather than guessed.
+import { canonicalNode, invalid, unsupported, UjgCompileError, type UjgDocument, type UjgNode } from "../../document.js";
 import { classes, contextRoot, modules, prefixes, terms, type EdModule, type Term } from "./terms.js";
 
 export { specCommit, specVersion } from "./terms.js";
@@ -17,6 +17,8 @@ export const standardNodes: readonly UjgNode[] = [
 
 /** The `@context` URL of one ED module. */
 const edContextPattern = /^https:\/\/ujg\.specs\.openuji\.org\/ed\/ns\/([^/?#]+)\.context\.jsonld$/;
+/** A `@context` URL of a frozen release, which this binding no longer reads. */
+const releaseContextPattern = /^https:\/\/ujg\.specs\.openuji\.org\/tr\/([^/?#]+)\/ns\//;
 
 type Context = Readonly<{ modules: ReadonlySet<EdModule>; base?: string; urls: readonly string[] }>;
 type Flat = Map<string, UjgNode>;
@@ -32,7 +34,7 @@ export function parseEdDocument(input: unknown): UjgDocument {
   checkExtensions(source.extensions, id);
   if (source.nodes !== undefined && !Array.isArray(source.nodes)) invalid(`${id}.nodes must be an array`);
   for (const value of source.nodes ?? []) flatten(value, context, nodes);
-  const imports = source.imports === undefined ? undefined : references(source.imports, context, `${id}.imports`);
+  const imports = source.imports === undefined ? undefined : importReferences(source.imports, `${id}.imports`);
   return {
     "@context": [...context.urls], "@id": id, "@type": documentTypes.length === 1 ? documentTypes[0] : documentTypes,
     ...(imports ? { imports: [...imports] } : {}),
@@ -48,7 +50,7 @@ function object(value: unknown, what: string): Record<string, unknown> {
 
 function readContext(value: unknown): Context {
   const entries = typeof value === "string" ? [value] : value;
-  if (!Array.isArray(entries) || !entries.length) invalid("UJG document must declare frozen @context URLs");
+  if (!Array.isArray(entries) || !entries.length) invalid("UJG document must declare its @context URLs");
   const declared = new Set<EdModule>();
   const urls: string[] = [];
   let base: string | undefined;
@@ -66,6 +68,8 @@ const aggregateModules: readonly EdModule[] = ["core", "graph", "surface"];
 
 function contextModules(url: string): readonly EdModule[] {
   if (url === `${contextRoot}context.jsonld`) return aggregateModules;
+  const release = releaseContextPattern.exec(url)?.[1];
+  if (release) throw new UjgCompileError("unsupported-version", `UJG ${release} is no longer supported; migrate to the ED`);
   const name = edContextPattern.exec(url)?.[1];
   if (!name) unsupported(`Unknown ED context ${url}`);
   if (!(modules as readonly string[]).includes(name)) unsupported(`ED module ${name} is not supported by this binding`);
@@ -167,10 +171,14 @@ function reference(term: Term, value: unknown, scope: Scope, where: string): str
   return term.set || Array.isArray(value) ? unique : unique[0];
 }
 
-function references(value: unknown, context: Context, where: string): string[] {
+/**
+ * Imports as written. The loader resolves a relative import against the importing document's source location, which
+ * only it knows; a local `@base` does not move imports.
+ */
+function importReferences(value: unknown, where: string): string[] {
   const list = Array.isArray(value) ? value : [value];
   if (list.some((item) => typeof item !== "string" || !item.length)) invalid(`${where} must contain IRI references`);
-  return [...new Set((list as string[]).map((item) => absolute(item, context, where)))].sort();
+  return [...new Set(list as string[])].sort();
 }
 
 /** JSON-LD merges repeated node objects; this binding accepts a repeat only when it says the same thing. */

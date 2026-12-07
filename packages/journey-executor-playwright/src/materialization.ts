@@ -14,7 +14,7 @@ import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator } from "./loc
 import { noPlaywrightTransientUi, playwrightTransientUiPresent, type PlaywrightTransientUi } from "./transient.js";
 
 /**
- * Performs declared UJG RC4 Operability steps (Operability §7). It never places focus
+ * Performs declared UJG Operability steps. It never places focus
  * programmatically, never chooses among several objects, and never adds a step.
  */
 

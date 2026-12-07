@@ -6,9 +6,9 @@ import test from "node:test";
 import { aliasedOperation, compileTest } from "../src/compile.js";
 import type { TestConfig } from "../src/config/schema.js";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
-import { fixture } from "../../journey-model-ujg/test/fixtures.js";
+import { corpusFixture as fixture } from "../../journey-model-ujg/test/ed-fixtures.js";
 
-test("RC4 materializations and imported provenance survive host plan composition", async (t) => {
+test("materializations and imported provenance survive host plan composition", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "ujg-host-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const document = fixture(), nodes = document.nodes;
@@ -17,13 +17,13 @@ test("RC4 materializations and imported provenance survive host plan composition
   await writeFile(join(directory, "nodes.json"), JSON.stringify({ ...document, "@id": "urn:imported", nodes, imports: [] }));
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
   const compiled = await compileTest({
-    id: "test", inputModes: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:journey", source: "./root.json", operations: { selectTab: "urn:transition" } }]
+    id: "test", inputModes: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:scenario", source: "./root.json", operations: { selectTab: "urn:transition" } }]
   } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {});
   const operation = compiled.plan.operations.find((item) => item.kind === "transition")!;
   assert.equal(operation.kind, "transition");
   assert.equal(operation.segment, "pages");
-  assert.equal(operation.source?.references?.specVersion, "1.0-rc4");
-  assert.equal(compiled.segments.get("pages")?.references?.specVersion, "1.0-rc4");
+  assert.equal(operation.source?.references?.specVersion, "ed");
+  assert.equal(compiled.segments.get("pages")?.references?.specVersion, "ed");
   assert.deepEqual(operation.source?.references?.sourceDocumentIds, ["urn:imported"]);
   assert.equal(operation.materializations?.[0].id, "urn:material");
   assert.equal(operation.id, `pages/${operation.source?.references?.originalOperationId}`);
@@ -44,7 +44,7 @@ test("a keyboard transition without declared steps fails input mode preflight be
     kind: "suite", outputDir: "reports", model: { use: join(packages, "journey-model-ujg/src/plugin.ts") },
     modalitySelectors: { keyboard: { use: join(packages, "journey-modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
     executors: { web: { use: new URL("./fixtures/executor.mjs", import.meta.url).pathname, options: { name: "web", log: "events.jsonl" } } },
-    tests: { pages: { journeys: [{ id: "pages", source: "model.json", select: "urn:journey", executor: "web" }], inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }] } }
+    tests: { pages: { journeys: [{ id: "pages", source: "model.json", select: "urn:scenario", executor: "web" }], inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }] } }
   };
   await writeFile(join(directory, "mesh.yaml"), stringify(config));
   const document = fixture();

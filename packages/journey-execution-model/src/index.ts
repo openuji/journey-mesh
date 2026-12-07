@@ -37,7 +37,7 @@ export type ResolvedAccessibleLocator = LabeledRef & {
 export type ResolvedInputModality = LabeledRef;
 
 export const keyboardInputModalityId = "observability:keyboard" as const;
-/** Producer-defined text entry; RC4 Operability does not model value entry. */
+/** Producer-defined text entry; UJG Operability does not model value entry. */
 export const keyboardTextEntryInputModalityId = "urn:openuji:input-modality:keyboard-text-entry" as const;
 export const pointerInputModalityId = "observability:pointer" as const;
 export const touchInputModalityId = "urn:openuji:input:touch" as const;

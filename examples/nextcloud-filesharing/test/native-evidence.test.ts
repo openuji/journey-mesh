@@ -18,8 +18,8 @@ test("two Android executors publish independent captures and rebuild reports for
   const executor = (udid: string, ids: string[]) => ({
     use: fileURLToPath(new URL("./fixtures/android-executor.mjs", import.meta.url)), options: { udid }, observers: ids.map(observer)
   });
-  const source = fileURLToPath(new URL("../ujg/setup.android.ujg.jsonld", import.meta.url));
-  const journeys = ["first", "second"].map((id) => ({ id, executor: id, source, select: "urn:journey:bob-android-setup" }));
+  const source = fileURLToPath(new URL("../ujg/setup.android.ujg.yamlld", import.meta.url));
+  const journeys = ["first", "second"].map((id) => ({ id, executor: id, source, select: "urn:scenario:bob-android-setup" }));
   const config = {
     kind: "suite", outputDir: "run", model: { use: modulePath("@openuji/journey-model-ujg/plugin") },
     executors: { first: executor("one", ["one-a", "one-b"]), second: executor("two", ["two"]) },

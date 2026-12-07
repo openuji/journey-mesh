@@ -38,7 +38,7 @@ the boundary contract that reporting reads.
 
 | Role               | Responsibility                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
-| Model binding      | Turns a journey description (UJG JSON-LD) into a `JourneyPlan`                                           |
+| Model binding      | Turns a UJG document (YAML-LD or JSON-LD) into a `JourneyPlan`                                           |
 | Model extension    | Supplies resolvers to a model binding through the binding's extension contract                           |
 | Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
 | Modality selector  | Selects the input modality that performs each transition                                                 |
@@ -53,8 +53,6 @@ the boundary contract that reporting reads.
 | Executor observer  | Collects evidence through an executor's observation contract                                             |
 | Runtime observer   | Collects infrastructure diagnostics, and reports live progress, from typed lifecycle topics              |
 | Report interpreter | Turns one observer's recorded evidence into report data                                                  |
-
-## Invariants
 
 ## Invariants
 
@@ -82,6 +80,15 @@ the boundary contract that reporting reads.
 - **Uncertainty:** Unconfirmed disposal prevents success and further use of affected resources.
 - **Reproducibility:** Bound artifact identities remain stable throughout their use.
 - **Manual execution:** Humans and executors use the same fixture preparation.
+
+### Model binding
+
+- **Resolution:** Resolvers propose paths, the Graph permits each movement, and configuration selects a resolver but never a path.
+- **Supported subset:** Binding limitations fail as unsupported and never redefine what the model permits.
+- **Co-presence:** Co-present Journeys imply no order, and composition retains both its source and its destination.
+- **Coverage:** Planned, verified and omitted work stay distinct, and one schedule never stands for all interleavings.
+- **Document edge:** Only the binding's document edge reads UJG documents; every layer beyond it works on the typed model.
+- **Model independence:** The runner executes plans without knowledge of the model that produced them.
 
 ### Records and reporting
 

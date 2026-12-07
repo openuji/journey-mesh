@@ -73,13 +73,27 @@ test("standard individuals written as compact IRIs keep the ids execution plans 
   assert.equal(move.stepMoveKind, "operability:nextItem");
 });
 
-test("contexts: one inline @base only, supported modules only, and no mixing with RC4", async () => {
+test("contexts: one inline @base only, supported modules only", async () => {
   const document = edFixture();
   await unsupportedFeature({ ...document, "@context": [...document["@context"] as string[], { "@vocab": "urn:x" }] }, /Inline contexts other than one @base/);
   await unsupportedFeature({ ...document, "@context": [...document["@context"] as string[], edContext("runtime")] }, /ED module runtime is not supported/);
-  await fails({ ...document, "@context": [...document["@context"] as string[], "https://ujg.specs.openuji.org/tr/1.0-rc4/ns/graph.context.jsonld"] }, "unsupported-version", /Mixed UJG versions/);
-  await unsupportedFeature({ ...document, "@context": ["https://ujg.specs.openuji.org/tr/1.0-rc4/ns/core.context.jsonld", { "@base": "urn:x" }] }, /Inline contexts, aliases, and scoped context overrides are not supported/);
   await invalid(fixture((item) => { item["@context"] = (item["@context"] as string[]).filter((url) => !url.includes("scenario")); }), /class Scenario requires its ED scenario context/);
+});
+
+test("an RC4 context, alone, among ED contexts or beside an inline @base, is no longer supported", async () => {
+  const document = edFixture();
+  const rc4 = (module: string) => `https://ujg.specs.openuji.org/tr/1.0-rc4/ns/${module}.context.jsonld`;
+  for (const contexts of [[rc4("core"), rc4("graph")], [...document["@context"] as string[], rc4("graph")], [rc4("core"), { "@base": "urn:x" }]]) {
+    await fails({ ...document, "@context": contexts }, "unsupported-version", /^unsupported-version: UJG 1\.0-rc4 is no longer supported; migrate to the ED$/);
+  }
+});
+
+test("malformed text, a missing @context and a hand-made resolved graph are rejected", async () => {
+  assert.throws(() => parseUjgDocument("{broken"), (error: unknown) => error instanceof UjgCompileError && error.code === "invalid-document");
+  const { "@context": _context, ...document } = edFixture();
+  await assert.rejects(compileUjgJourneyPlan(document as unknown as UjgDocument), /@context/);
+  const graph = await load(edFixture());
+  await assert.rejects(compileUjgJourneyPlan(structuredClone(graph)), /created by loadUjgDocumentGraph/);
 });
 
 test("node identity: relative IRIs need @base, blank nodes and conflicting repeats are unsupported", async () => {
