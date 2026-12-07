@@ -7,7 +7,7 @@ import { createServer, type ServerResponse } from "node:http";
 import test from "node:test";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, toJourneyMapDocument, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
-import { corpusFixture as fixture, edContext as context } from "./ed-fixtures.js";
+import { edContext as context, minimalFixture as fixture } from "./ed-fixtures.js";
 
 test("nested relative file imports use retrieval locations, including import-only roots and cycles", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "ujg-import-"));

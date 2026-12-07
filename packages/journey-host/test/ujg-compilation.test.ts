@@ -6,7 +6,7 @@ import test from "node:test";
 import { aliasedOperation, compileTest } from "../src/compile.js";
 import type { TestConfig } from "../src/config/schema.js";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
-import { corpusFixture as fixture } from "../../journey-model-ujg/test/ed-fixtures.js";
+import { minimalFixture as fixture } from "../../journey-model-ujg/test/ed-fixtures.js";
 
 test("materializations and imported provenance survive host plan composition", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "ujg-host-"));

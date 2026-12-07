@@ -6,12 +6,18 @@ export const edContext = (module: string) => `https://ujg.specs.openuji.org/ed/n
 type Json = Record<string, unknown>;
 export type EdFixture = Json & { nodes: Json[] };
 
-const corpusFixtureText = readFileSync(new URL("./fixtures/golden/ed/inputs/fixture.ujg.yamlld", import.meta.url), "utf8");
+const minimalFixtureText = readFileSync(new URL("./fixtures/ed/executable/minimal.yamlld", import.meta.url), "utf8");
 
-/** The golden corpus fixture, parsed afresh per call: Scenario `urn:scenario` compiles to a State, a transition and a State. */
-export function corpusFixture(): UjgDocument & { nodes: UjgNode[] } {
-  return parseUjgDocument(corpusFixtureText) as UjgDocument & { nodes: UjgNode[] };
+/**
+ * The smallest compilable document, parsed afresh per call: Scenario `urn:scenario` compiles to a State, a keyboard
+ * materialized transition and a State, in an unowned root CompositeState without an EntryBinding.
+ */
+export function minimalFixture(): UjgDocument & { nodes: UjgNode[] } {
+  return parseUjgDocument(minimalFixtureText) as UjgDocument & { nodes: UjgNode[] };
 }
+
+/** A document of a working composition under `examples/`, such as `nextcloud-filesharing/ujg/filesharing.ujg.yamlld`. */
+export const exampleDocument = (path: string) => new URL(`../../../examples/${path}`, import.meta.url);
 
 /** A small valid ED document with a composite, a command transition, observation, materialization and a Scenario. */
 export function edFixture(): EdFixture {

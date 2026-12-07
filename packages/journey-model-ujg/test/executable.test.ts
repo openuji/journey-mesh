@@ -9,6 +9,7 @@ import { buildUjgModel } from "../src/model/build.js";
 import { replay } from "../src/planner/replay.js";
 import type { PathProposal, SessionKey } from "../src/planner/resolver.js";
 import { readUjgText } from "../src/text.js";
+import { exampleDocument } from "./ed-fixtures.js";
 import { followEdges, headerPage, website } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -48,6 +49,9 @@ test("example 04 used twice arrives by continuation at a new occurrence, with di
   const second = plan.operations.filter((operation) => (refs(operation).scenarioPath as string[])[0] === `${reuse}billing-address`);
   assert.notEqual(refs(second[0]).occurrenceId, refs(plan.operations[0]).occurrenceId);
   assert.deepEqual(refs(second[0]).effectiveConditions, [`${reuse}address-editable`, `${reuse}billing-required`]);
+  assert.ok(plan.operations.every((operation) => refs(operation).scenarioId === `${reuse}address` && refs(operation).phaseId === `${reuse}address`),
+    "the Scenario that directly contains the Step, repeated as phaseId (D3)");
+  assert.ok(plan.operations.every((operation) => refs(operation).proposal === `${reuse}checkout`), "the selected root Scenario names the proposal");
 });
 
 test("a continuation into a non-default bound entry starts there, keeps its binding and opens nothing", async () => {
@@ -57,6 +61,10 @@ test("a continuation into a non-default bound entry starts there, keeps its bind
   assert.ok(wizard.every((operation) => operation.entry.id === "urn:e:step-two" && operation.entryBinding?.id === "urn:e:step-two-entry-binding" && operation.opensEntry === false));
   assert.deepEqual(openings(plan), [0]);
   assert.deepEqual([plan.operations[0].entry.id, plan.operations[0].entryOpening?.entry.id], ["urn:e:home", "urn:e:app"]);
+  const continuation = plan.operations.find((operation) => operation.kind === "control-flow");
+  assert.ok(continuation?.kind === "control-flow");
+  assert.deepEqual([continuation.transition.id, continuation.fromExit?.id, continuation.toEntry?.id], ["urn:t:to-wizard", "urn:x:go", "urn:e:step-two"]);
+  assert.deepEqual([continuation.transition.fromExitRef, continuation.transition.toEntryRef], ["urn:x:go", "urn:e:step-two"]);
 });
 
 test("two actors in one Scenario each enter independently and open once", async () => {
@@ -128,7 +136,7 @@ test("the default Scenario resolver opens a category from the retained Header an
 });
 
 test("an independent entry without an EntryBinding opens nothing and still compiles", async () => {
-  const plan = await compileUjgJourneyPlan(new URL("./fixtures/golden/ed/inputs/fixture.ujg.yamlld", import.meta.url));
+  const plan = await compile("minimal.yamlld");
   assert.ok(plan.operations.length > 0 && plan.operations.every((operation) => operation.opensEntry === false && !operation.entryOpening));
 });
 
@@ -195,7 +203,7 @@ test("permuting nodes, subjourneys and Conditions leaves the plan unchanged", as
     const base = { ...options, documentUrl: relative };
     assert.deepEqual(await compileDocument(shuffle(document), base), await compileDocument(document, base), name);
   }
-  const filesharing = new URL("./fixtures/golden/ed/inputs/filesharing.ujg.yamlld", import.meta.url);
+  const filesharing = exampleDocument("nextcloud-filesharing/ujg/filesharing.ujg.yamlld");
   const document = readUjgText(await readFile(filesharing, "utf8")) as Document;
   assert.deepEqual(await compileDocument(shuffle(document)), await compileDocument(document));
 });
