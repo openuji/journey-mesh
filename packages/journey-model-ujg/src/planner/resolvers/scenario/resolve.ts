@@ -22,12 +22,13 @@ import { roundRobin, type Scheduling } from "./scheduling.js";
  */
 export type WalkPolicies = Readonly<{ progression: Progression; scheduling: Scheduling }>;
 
-/** The named policies of each slot, and the name each slot defaults to. */
-const policyFunctions: Readonly<{ [Slot in keyof WalkPolicies]: Readonly<Record<string, WalkPolicies[Slot]>> }> = {
+/** The named policies of each slot. */
+const policyFunctions = {
   progression: { "occurrence-once": occurrenceOnce },
   scheduling: { "round-robin": roundRobin }
-};
-const defaultPolicies = Object.freeze({ progression: "occurrence-once", scheduling: "round-robin" });
+} as const satisfies { [Slot in keyof WalkPolicies]: Readonly<Record<string, WalkPolicies[Slot]>> };
+/** The name each slot defaults to, typed as a key of that slot's table so it cannot name a missing policy. */
+const defaultPolicies: Readonly<{ [Slot in keyof WalkPolicies]: keyof (typeof policyFunctions)[Slot] }> = Object.freeze({ progression: "occurrence-once", scheduling: "round-robin" });
 
 /** Why the walk of a Step subject stopped: it was left, or it owes nothing more. Neither is joint Graph completion. */
 export type Endpoint = "exit" | "quiescent";

@@ -27,6 +27,11 @@ Keep fixes from eroding modularity or inflating complexity:
   locks or recovery, identify the supported failure that requires them. Use
   explicit bindings and isolated allocations. Repeated lifecycle fixes warrant
   revisiting which component owns the guarantee.
+- **One source for every name:** Never hand-maintain a list that restates names
+  code already defines (an object's keys, a table's entries, another module's
+  fields). Derive the set from the defining object (`Object.keys`,
+  `Object.hasOwn`, `keyof`/`satisfies`), check it where its owner writes the
+  data, and do not enumerate those names in comments either.
 - **Loose coupling & boundary encapsulation:** Never leak internal wiring types
   (such as `LoadedPlugin` or raw config definitions) onto public exports, and
   avoid forcing callers to reach through nested fields (Law of Demeter). Expose

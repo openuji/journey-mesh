@@ -24,9 +24,11 @@ export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: C
   const proposals = resolver.resolve({ model, kernel: kernelView(model), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
   const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals);
   const names = proposals.map((proposal) => proposal.name);
+  const identity = { specVersion, compilerId, proposals: names };
+  for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
   return immutableJourneyPlan({
     id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
-    source: { model: "ujg", documentId: model.documentId, references: { specVersion, compilerId, proposals: names, ...replayed.evidence } },
+    source: { model: "ujg", documentId: model.documentId, references: { ...identity, ...replayed.evidence } },
     operations: replayed.instructions.map((item, sequence) => operationFor(model, item, sequence))
   });
 }

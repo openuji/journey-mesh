@@ -66,7 +66,6 @@ export type PluginLoader = Readonly<{
   loadService(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedServicePlugin>;
 }>;
 
-const kinds: readonly JourneyPluginKind[] = ["model", "model-extension", "executor", "client", "executor-observer", "runtime-observer", "modality-selector", "environment", "service"];
 /** Plugin kinds renamed by the client/executor/modality-selector terminology; configurations and plugins are not migrated silently. */
 const renamedKinds: Readonly<Record<string, JourneyPluginKind>> = { driver: "client", adapter: "executor", observer: "executor-observer", "profile": "modality-selector", policy: "modality-selector" };
 const fn = (value: unknown, key: string) => typeof (value as Record<string, unknown> | null)?.[key] === "function";
@@ -128,7 +127,7 @@ function pluginImporter(configPath: string): (reference: string) => Promise<Jour
         if (plugin && Object.hasOwn(plugin, "automation") && !Object.hasOwn(plugin, "observationContract")) {
           throw new Error(`Plugin ${reference}: property \`automation\` was renamed to \`observationContract\``);
         }
-        if (!plugin || !kinds.includes(plugin.kind) || typeof plugin.parse !== "function" || typeof plugin.create !== "function") {
+        if (!plugin || !Object.hasOwn(shapes, plugin.kind) || typeof plugin.parse !== "function" || typeof plugin.create !== "function") {
           throw new Error(`Plugin ${reference} must export journeyMeshPlugin with a known kind, parse and create`);
         }
         return plugin;

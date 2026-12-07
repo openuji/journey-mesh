@@ -39,7 +39,8 @@ async function suite(t: test.TestContext, { model = {}, resolver, modules = {} }
   return join(directory, "mesh.yaml");
 }
 
-const operations = async (path: string) => suiteRecipe(await prepareSuite(path)).tests[0].compiled.plan.operations;
+const planOf = async (path: string) => suiteRecipe(await prepareSuite(path)).tests[0].compiled.plan;
+const operations = async (path: string) => (await planOf(path)).operations;
 const movements = (items: readonly JourneyPlanOperation[]) => items.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId);
 
 test("a journey item selects an extension's resolver and overrides one policy; every operation records the resolver and its effective policies", async (t) => {
@@ -49,9 +50,17 @@ test("a journey item selects an extension's resolver and overrides one policy; e
     assert.equal(refs(operation).resolver, "test/category-form");
     assert.deepEqual(refs(operation).resolverPolicies, ["revisit=header", "submit=always"]);
   }
-  const unselected = await operations(await suite(t, {}));
-  assert.deepEqual(movements(unselected), ["urn:ct:open-category", "urn:t:submit"]);
-  assert.ok(unselected.every((operation) => refs(operation).resolver === "scenario"));
+  const plan = await planOf(await suite(t, {}));
+  assert.deepEqual(movements(plan.operations), ["urn:ct:open-category", "urn:t:submit"]);
+  assert.ok(plan.operations.every((operation) => refs(operation).resolver === "scenario"));
+  // The resolver's plan-level evidence survives host composition, by journey item.
+  const references = plan.source!.references!;
+  assert.deepEqual([references.testId, references.config], ["site", "mesh.yaml"]);
+  assert.deepEqual(references["site.endpoints"], ["urn:step:submit-category-form: quiescent"]);
+  assert.deepEqual(references["site.notSelected"], [
+    "urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: urn:state:navigation decided earlier in this Step"
+  ]);
+  assert.ok(Array.isArray(references["site.notReached"]));
 });
 
 test("model extensions: ids are unique and contain no slash; a model without an extension contract takes none", async (t) => {

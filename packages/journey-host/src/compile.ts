@@ -1,6 +1,7 @@
 import { immutableSnapshot } from "@openuji/journey-core";
 import { basename, dirname, relative, resolve, sep } from "node:path";
 import { immutableJourneyPlan } from "@openuji/journey-execution-model";
+import type { JourneySourceReferenceValue } from "@openuji/journey-execution-model";
 import type { JourneyModelCompiler, JourneyModelView } from "@openuji/journey-plugin";
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-runner";
 import { interpolate, type Environment } from "./config/load.js";
@@ -27,18 +28,21 @@ export function segmentOf(compiled: CompiledTest, operation: JourneyPlanOperatio
 /**
  * Compile each journey item and concatenate them into one sequential plan. Operation IDs are
  * prefixed with test and item so repeated model operations stay distinct; `segment` records the item.
+ * Each item's plan-level provenance, such as a resolver's evidence, is kept by `<journey item>.<key>`.
  */
 export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment): Promise<CompiledTest> {
   const operations: JourneyPlanOperation[] = [];
   const segments = new Map<string, Segment>();
   const aliases = new Map<string, string>();
   const views = new Map<string, JourneyModelView>();
+  const itemReferences: Record<string, JourneySourceReferenceValue> = {};
   for (const item of test.journeys) {
     const source = resolve(dirname(configPath), interpolate(item.source, env, `journey ${item.id}.source`));
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = relative(dirname(configPath), source).split(sep).join("/");
     const child = await compiler.compile(source, item.select, item.resolver ? { resolver: item.resolver } : undefined);
     if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
+    Object.assign(itemReferences, itemProvenance(item.id, child));
     const prefix = `${encodeURIComponent(test.id)}/${encodeURIComponent(item.id)}/`;
     for (const [name, selector] of Object.entries(item.operations)) {
       const operation = compiler.resolveOperation(child, selector);
@@ -62,11 +66,15 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
   }
   const plan = immutableJourneyPlan<JourneyPlan>({
     id: `journey-test:${encodeURIComponent(test.id)}`,
-    source: { model: "journey-mesh-test", references: { testId: test.id, config: basename(configPath) } },
+    source: { model: "journey-mesh-test", references: { testId: test.id, config: basename(configPath), ...itemReferences } },
     operations
   });
   return Object.freeze({ plan, segments: immutableMap(segments), aliases: immutableMap(aliases), views: immutableMap(views) });
 }
+
+/** A journey item's plan-level provenance, such as a resolver's evidence, by `<journey item>.<key>`. */
+const itemProvenance = (itemId: string, child: JourneyPlan): Record<string, JourneySourceReferenceValue> =>
+  Object.fromEntries(Object.entries(child.source?.references ?? {}).map(([key, value]) => [`${itemId}.${key}`, value]));
 
 /** Expose a read-only facade, not a frozen Map whose .set() still mutates it. */
 function immutableMap<K, V>(source: ReadonlyMap<K, V>): ReadonlyMap<K, V> {

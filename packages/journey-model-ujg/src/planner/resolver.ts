@@ -31,7 +31,8 @@ export type PathProposal = Readonly<{
   steps: readonly ProposedStep[];
   /**
    * Planned policy evidence by key, such as alternatives the resolver left aside. Replay concatenates the lists under
-   * one key over all proposals, in order, so no proposal's evidence replaces another's.
+   * one key over all proposals, in order, so no proposal's evidence replaces another's. A key replay or the compiler
+   * records itself is rejected.
    */
   evidence?: Readonly<Record<string, readonly string[]>>;
 }>;

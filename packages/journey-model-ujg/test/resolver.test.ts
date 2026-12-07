@@ -168,14 +168,23 @@ test("reopening a session opens its entry again from a fresh configuration; chec
   ]);
 });
 
-test("replay keeps every proposal's evidence: the lists under one key are concatenated in proposal order, then replay's own", () => {
+test("replay keeps every proposal's evidence, concatenated by key in proposal order; keys replay or the compiler records are theirs", async () => {
   const category: ProposedStep = { move: { rule: "composition", edge: "urn:ct:open-category", source: websiteOccurrence("urn:journey:header") }, session: visitor };
   const { evidence } = replay(websiteModel, { name: "probe" }, [
     { name: "first", steps: [{ open: website }], evidence: { notSelected: ["first: left aside"] } },
-    { name: "second", steps: [{ open: website }, category], evidence: { notSelected: ["second: left aside"], scopeLeft: ["second: its own"] } }
+    { name: "second", steps: [{ open: website }, category], evidence: { notSelected: ["second: left aside"] } }
   ]);
   assert.deepEqual(evidence.notSelected, ["first: left aside", "second: left aside"]);
-  assert.deepEqual(evidence.scopeLeft, ["second: its own"]);
+  // Replay's own facts: the retained Header after the CompositionTransition is presence, not proven continuity.
+  assert.deepEqual(evidence.scopeLeft, []);
+  assert.match(String(evidence.unverifiedRetention), /^urn:journey:header at urn:state:navigation \(o\d+\) at checkpoint 2: presence does not establish continuity$/);
+  assert.ok(Array.isArray(evidence.notReached));
+  for (const key of ["scopeLeft", "unverifiedRetention", "notReached"]) {
+    throws(() => replay(websiteModel, { name: "probe" }, [{ name: "claims", steps: [{ open: website }], evidence: { [key]: ["mine"] } }]),
+      new RegExp(`^Resolver probe proposal claims: evidence ${key} is replay's own, not a resolver's$`));
+  }
+  const claims: Resolver = { name: "claims", resolve: () => [{ name: "claims", steps: [{ open: website }], evidence: { compilerId: ["mine"] } }] };
+  await rejects(compile("website.yamlld", { resolver: { use: "claims" }, resolvers: { claims } }), /^Resolver claims: evidence compilerId is the compiler's own, not a resolver's$/);
   throws(() => replay(websiteModel, { name: "probe" }, [{ name: "bad", steps: [{ open: website }], evidence: { notSelected: "one" as never } }]),
     /^Resolver probe proposal bad: evidence notSelected must be a list of strings$/);
 });

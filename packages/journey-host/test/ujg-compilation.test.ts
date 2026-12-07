@@ -23,6 +23,7 @@ test("RC4 materializations and imported provenance survive host plan composition
   assert.equal(operation.kind, "transition");
   assert.equal(operation.segment, "pages");
   assert.equal(operation.source?.references?.specVersion, "1.0-rc4");
+  assert.equal(compiled.plan.source?.references?.["pages.specVersion"], "1.0-rc4");
   assert.deepEqual(operation.source?.references?.sourceDocumentIds, ["urn:imported"]);
   assert.equal(operation.materializations?.[0].id, "urn:material");
   assert.equal(compiled.aliases.get("pages.selectTab"), operation.id);
