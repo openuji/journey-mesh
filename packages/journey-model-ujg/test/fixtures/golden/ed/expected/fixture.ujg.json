@@ -25,7 +25,7 @@
                 "proposal": "urn:scenario",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario",
@@ -199,7 +199,7 @@
                 "proposal": "urn:scenario",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario",
@@ -248,7 +248,7 @@
                 "proposal": "urn:scenario",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario",
@@ -359,7 +359,7 @@
                 "proposal": "urn:scenario",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario",
@@ -533,7 +533,7 @@
                 "proposal": "urn:scenario",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario",
@@ -582,7 +582,7 @@
                 "proposal": "urn:scenario",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario",

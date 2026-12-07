@@ -123,7 +123,7 @@ test("the default Scenario resolver opens a category from the retained Header an
   assert.deepEqual(openings(plan), [0]);
   const header = plan.operations.filter((operation) => refs(operation).graphNodeId === "urn:state:navigation").map((operation) => refs(operation).occurrenceId);
   assert.equal(new Set(header).size, 1);
-  assert.deepEqual(plan.source!.references!.notSelected, ["urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: taken earlier in this Step"]);
+  assert.deepEqual(plan.source!.references!.notSelected, ["urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: urn:state:navigation decided earlier in this Step"]);
   assert.deepEqual(plan.source!.references!.endpoints, ["urn:step:submit-category-form: quiescent"]);
 });
 

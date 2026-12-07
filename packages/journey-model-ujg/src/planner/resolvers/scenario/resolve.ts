@@ -12,14 +12,14 @@ import { ancestry, journeyOccurrence, type Configuration, type OccurrenceId } fr
 import { apply, candidates, type OpenRef } from "../../../semantics/kernel.js";
 import { maxDepth } from "../../../semantics/scope.js";
 import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
-import { edgeOnce, type Progression, type TakenMove } from "./progression.js";
+import { occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
 import { expandScenario, type ExperienceStep } from "./scenario.js";
 import { roundRobin, type Scheduling } from "./scheduling.js";
 
-const progressions: Readonly<Record<string, Progression>> = { "edge-once": edgeOnce };
+const progressions: Readonly<Record<string, Progression>> = { "occurrence-once": occurrenceOnce };
 const schedulings: Readonly<Record<string, Scheduling>> = { "round-robin": roundRobin };
 const slots: Readonly<Record<string, Readonly<Record<string, unknown>>>> = { progression: progressions, scheduling: schedulings };
-const defaultPolicies: ResolverPolicies = Object.freeze({ progression: "edge-once", scheduling: "round-robin" });
+const defaultPolicies: ResolverPolicies = Object.freeze({ progression: "occurrence-once", scheduling: "round-robin" });
 
 /** The policy functions a walk runs with, bound once from validated names. */
 export type WalkPolicies = Readonly<{ progression: Progression; scheduling: Scheduling }>;
@@ -31,7 +31,7 @@ export type Walk = Readonly<{
   moves: readonly TakenMove[];
   configuration: Configuration;
   endpoint: Endpoint;
-  /** Offered work the progression left aside at a quiescent end; never counted as covered. */
+  /** Offered work the progression left aside anywhere in the walk, each once; never counted as covered. */
   omitted: readonly string[];
 }>;
 
@@ -104,19 +104,21 @@ function resolveScenario(input: ResolveInput, policies: WalkPolicies): PathPropo
  */
 export function walk(model: UjgModel, start: Configuration, subject: OccurrenceId, policies: WalkPolicies = bindPolicies(defaultPolicies), maxMoves = defaultMaxMoves): Walk {
   const moves: TakenMove[] = [];
+  const omitted = new Set<string>();
   let configuration = start;
   for (;;) {
     const required = requiredMove(model, configuration);
-    if (!required && !isCurrent(configuration, subject)) return finish(moves, configuration, "exit", []);
+    if (!required && !isCurrent(configuration, subject)) return finish(moves, configuration, "exit", omitted);
     const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, subject, policies, moves);
-    if (!next.candidate) return finish(moves, configuration, "quiescent", next.omitted);
+    for (const item of next.omitted) omitted.add(item);
+    if (!next.candidate) return finish(moves, configuration, "quiescent", omitted);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
     moves.push(Object.freeze({ candidate: next.candidate, before: configuration, required: required !== undefined }));
     configuration = apply(model, configuration, next.candidate);
   }
 }
 
-const finish = (moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: readonly string[]): Walk =>
+const finish = (moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk =>
   Object.freeze({ moves: Object.freeze(moves), configuration, endpoint, omitted: Object.freeze([...omitted]) });
 
 function optionalMove(model: UjgModel, configuration: Configuration, subject: OccurrenceId, policies: WalkPolicies, history: readonly TakenMove[]) {

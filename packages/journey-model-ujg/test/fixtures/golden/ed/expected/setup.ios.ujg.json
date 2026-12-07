@@ -29,7 +29,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -194,7 +194,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -248,7 +248,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -413,7 +413,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -467,7 +467,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -632,7 +632,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -686,7 +686,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -836,7 +836,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -890,7 +890,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1040,7 +1040,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1094,7 +1094,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1244,7 +1244,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1298,7 +1298,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1448,7 +1448,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1502,7 +1502,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1652,7 +1652,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1706,7 +1706,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1856,7 +1856,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -1910,7 +1910,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2029,7 +2029,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2194,7 +2194,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2248,7 +2248,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2413,7 +2413,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2467,7 +2467,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2632,7 +2632,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2686,7 +2686,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2836,7 +2836,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -2890,7 +2890,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3040,7 +3040,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3094,7 +3094,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3244,7 +3244,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3298,7 +3298,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3448,7 +3448,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3502,7 +3502,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3652,7 +3652,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3706,7 +3706,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3856,7 +3856,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",
@@ -3910,7 +3910,7 @@
                 "proposal": "urn:scenario:bob-ios-setup",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-ios-setup",

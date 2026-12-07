@@ -31,7 +31,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -363,7 +363,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -422,7 +422,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -761,7 +761,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -820,7 +820,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -1101,7 +1101,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -1160,7 +1160,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -1491,7 +1491,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -1551,7 +1551,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -1687,7 +1687,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -1996,7 +1996,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -2059,7 +2059,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -2111,7 +2111,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -2455,7 +2455,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -2509,7 +2509,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -2657,7 +2657,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -2988,7 +2988,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -3046,7 +3046,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -3384,7 +3384,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -3442,7 +3442,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -3722,7 +3722,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -3780,7 +3780,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -4110,7 +4110,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -4169,7 +4169,7 @@
                 "proposal": "urn:scenario:alice-federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -4334,7 +4334,7 @@
                 "proposal": "urn:scenario:bob-remote-share",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -4642,7 +4642,7 @@
                 "proposal": "urn:scenario:bob-remote-share",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -4704,7 +4704,7 @@
                 "proposal": "urn:scenario:bob-remote-share",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -4755,7 +4755,7 @@
                 "proposal": "urn:scenario:bob-remote-share",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -5098,7 +5098,7 @@
                 "proposal": "urn:scenario:bob-remote-share",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -5151,7 +5151,7 @@
                 "proposal": "urn:scenario:bob-remote-share",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -5302,7 +5302,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -5634,7 +5634,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -5693,7 +5693,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6032,7 +6032,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6091,7 +6091,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6372,7 +6372,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6431,7 +6431,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6762,7 +6762,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6822,7 +6822,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:alice-federated-sharing",
@@ -6958,7 +6958,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -7267,7 +7267,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -7330,7 +7330,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -7382,7 +7382,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -7726,7 +7726,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",
@@ -7780,7 +7780,7 @@
                 "proposal": "urn:scenario:federated-sharing",
                 "resolver": "scenario",
                 "resolverPolicies": [
-                  "progression=edge-once",
+                  "progression=occurrence-once",
                   "scheduling=round-robin"
                 ],
                 "scenarioId": "urn:scenario:bob-remote-share",

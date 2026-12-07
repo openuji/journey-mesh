@@ -1,4 +1,4 @@
-// The built-in Scenario resolver's walk: edge-once progression and round-robin scheduling, with every movement
+// The built-in Scenario resolver's walk: occurrence-once progression and round-robin scheduling, with every movement
 // construct on equal terms. Each schedule is one realization; where the default cannot choose, a custom resolver can.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -7,11 +7,12 @@ import test from "node:test";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
 import type { UjgModel } from "../src/model/model.js";
-import { edgeOnce, type TakenMove } from "../src/planner/resolvers/scenario/progression.js";
+import { occurrenceOnce, type TakenMove } from "../src/planner/resolvers/scenario/progression.js";
 import { walk, type Walk } from "../src/planner/resolvers/scenario/resolve.js";
+import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import type { Candidate } from "../src/semantics/candidates.js";
 import { currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { candidates } from "../src/semantics/kernel.js";
+import { apply, candidates } from "../src/semantics/kernel.js";
 import { activateRoot, replaceVertex } from "../src/semantics/scope.js";
 import { readUjgText } from "../src/text.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
@@ -74,6 +75,16 @@ test("a scope-leaving exit competing with sibling work is an unresolved conflict
   assert.equal(last.kind === "state" && last.state.id, "urn:s:done");
 });
 
+test("a scheduling-dependent conflict: A first progresses to a scope-leaving exit while B still has selected work; B first is a legal order", async () => {
+  const { configuration } = page(model, { "urn:j:a": "urn:e:a-pre" });
+  const offered = candidates(model, configuration);
+  assert.equal(roundRobin(model, configuration, occurrenceOnce(configuration, offered, []).selected, [])?.edge, "urn:t:a-pre");
+  unsupported(() => walkPage({ "urn:j:a": "urn:e:a-pre" }), /Unresolved schedule: urn:t:a-leave at urn:j:a .* and urn:t:b1 at urn:j:b .*; a custom resolver can order them$/);
+  const plan = await compileOrder({ "urn:j:a": "urn:e:a-pre" }, ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
+  assert.deepEqual(await movements(Promise.resolve(plan)), ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
+  assert.deepEqual(plan.source!.references!.scopeLeft, []);
+});
+
 test("a composition replacement competing with the target's own movement is an unresolved conflict; a legal order replays", async () => {
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-nav" }), /Unresolved schedule: urn:ct:to-b2 at urn:j:a .* and urn:t:b1 at urn:j:b/);
   const plan = await compileOrder({ "urn:j:a": "urn:e:a-nav" }, ["urn:t:b1", "urn:ct:to-b2", "urn:t:b-finish"]);
@@ -82,12 +93,27 @@ test("a composition replacement competing with the target's own movement is an u
   assert.deepEqual(last.map((operation) => operation.kind === "state" && operation.state.id).sort(), ["urn:s:a-nav", "urn:s:c0"]);
 });
 
-test("sequential CompositionTransitions progress like any other movement; one still offered afterwards is recorded, not repeated", async () => {
+test("sequential CompositionTransitions progress like any other movement; what decided occurrences still offer is recorded across the whole walk", async () => {
   const result = walkPage({}, progression);
   assert.deepEqual(edges(result), ["urn:ct:show-detail", "urn:ct:done"]);
   assert.deepEqual(leaves(result.configuration), ["urn:s:detail", "urn:s:l1"]);
   assert.equal(result.endpoint, "quiescent");
-  assert.deepEqual(result.omitted, ["urn:ct:done at urn:j:site / urn:j:right: taken earlier in this Step"]);
+  // show-detail is left aside while l0 is current and gone when done replaces l0: it is recorded all the same.
+  assert.deepEqual(result.omitted, [
+    "urn:ct:show-detail at urn:j:site / urn:j:left: urn:s:l0 decided earlier in this Step", "urn:ct:done at urn:j:site / urn:j:right: urn:s:detail decided earlier in this Step"
+  ]);
+});
+
+test("the same CompositionTransition offered by another State is a new decision: each vertex occurrence decides once", () => {
+  const result = walkPage({ "urn:j:left": "urn:e:nav-a" }, progression);
+  assert.deepEqual(edges(result), ["urn:ct:show-help", "urn:ct:help-done", "urn:ct:show-help"]);
+  assert.deepEqual(result.moves.map((move) => move.before.journeys.get(move.candidate.source)!.vertex), ["urn:s:nav-a", "urn:s:help", "urn:s:nav-b"]);
+  assert.equal(result.endpoint, "quiescent");
+  assert.deepEqual(result.omitted, [
+    "urn:ct:show-help at urn:j:site / urn:j:left: urn:s:nav-a decided earlier in this Step",
+    "urn:ct:help-done at urn:j:site / urn:j:right: urn:s:help decided earlier in this Step",
+    "urn:ct:show-help at urn:j:site / urn:j:left: urn:s:nav-b decided earlier in this Step"
+  ]);
 });
 
 test("a CompositionTransition to the already-current entry is taken once and recorded; fresh identities are no new work", () => {
@@ -95,7 +121,7 @@ test("a CompositionTransition to the already-current entry is taken once and rec
   const result = walk(progression, configuration, site);
   assert.deepEqual(edges(result), ["urn:ct:show-list"]);
   assert.deepEqual(occurrence(result.configuration, "urn:j:right"), occurrence(configuration, "urn:j:right"));
-  assert.deepEqual(result.omitted, ["urn:ct:show-list at urn:j:site / urn:j:left: taken earlier in this Step"]);
+  assert.deepEqual(result.omitted, ["urn:ct:show-list at urn:j:site / urn:j:left: urn:s:l-current decided earlier in this Step"]);
 });
 
 test("a child exit without a continuation leaves its siblings progressing; it is no completion of the page", () => {
@@ -119,11 +145,10 @@ test("a walk stays inside its subject, and ends when the subject is left after t
   assert.equal(leaving.configuration.journeys.has(a), false);
 });
 
-test("a loop ends once each of its edges is taken, recording what it leaves; an exhausted budget fails", () => {
-  const looped = walkPage({ "urn:j:a": "urn:e:a-loop" });
-  assert.deepEqual(edges(looped), ["urn:t:loop-there", "urn:t:b1", "urn:t:loop-back"]);
-  assert.equal(looped.endpoint, "quiescent");
-  assert.deepEqual(looped.omitted, ["urn:t:loop-there at urn:j:site / urn:j:a: taken earlier in this Step"]);
+test("a loop is a cycle the default fails, whatever moved in between; a custom resolver's revisit replays; an exhausted budget fails", async () => {
+  unsupported(() => walkPage({ "urn:j:a": "urn:e:a-loop" }), /Cycle: urn:t:loop-there at urn:j:a \(o\d+\) returns to a configuration this Step already had; a custom resolver can revisit intentionally$/);
+  const revisit = ["urn:t:loop-there", "urn:t:loop-back", "urn:t:loop-there", "urn:t:b1"];
+  assert.deepEqual(await movements(compileOrder({ "urn:j:a": "urn:e:a-loop" }, revisit)), revisit);
   unsupported(() => walkPage({}, model, 2), /Walk of urn:j:site exceeds 2 moves$/);
 });
 
@@ -138,17 +163,29 @@ test("nested required continuations are taken in a chain before anything else", 
   unsupported(() => walk(moves, wizard, site), /Unresolved branch at urn:j:header \(o\d+\): urn:ct:help, urn:t:open-menu/);
 });
 
-test("edge-once: occurrences with one untaken candidate each are not a branch; two at one occurrence are, until one is taken", () => {
+test("occurrence-once: undecided occurrences with one candidate each are not a branch, two at one are; a retained decided one owes nothing", () => {
   const { configuration } = page(moves);
   const transitions = candidates(moves, configuration).filter((item) => item.rule === "transition");
-  assert.deepEqual(edgeOnce(configuration, transitions, []).selected.map((item) => item.edge).sort(), ["urn:t:close", "urn:t:finish", "urn:t:open-menu"]);
+  assert.deepEqual(occurrenceOnce(configuration, transitions, []).selected.map((item) => item.edge).sort(), ["urn:t:close", "urn:t:finish", "urn:t:open-menu"]);
   const { configuration: choose } = page(moves, { "urn:j:body": "urn:e:body-choose" });
   const body = candidates(moves, choose).filter((item) => item.source === occurrence(choose, "urn:j:body").id);
-  unsupported(() => edgeOnce(choose, body, []), /Unresolved branch at urn:j:body \(o\d+\): urn:t:choose-a, urn:t:choose-b/);
-  const taken: TakenMove[] = [{ candidate: body.find((item) => item.edge === "urn:t:choose-a")!, before: choose, required: false }];
-  const progress = edgeOnce(choose, body, taken);
-  assert.deepEqual(progress.selected.map((item: Candidate) => item.edge), ["urn:t:choose-b"]);
-  assert.deepEqual(progress.omitted, ["urn:t:choose-a at urn:j:site / urn:j:body: taken earlier in this Step"]);
+  unsupported(() => occurrenceOnce(choose, body, []), /Unresolved branch at urn:j:body \(o\d+\): urn:t:choose-a, urn:t:choose-b/);
+  const start = page(progression).configuration;
+  const showDetail = candidates(progression, start).find((item) => item.edge === "urn:ct:show-detail")!;
+  const after = apply(progression, start, showDetail);
+  const progress = occurrenceOnce(after, candidates(progression, after), [{ candidate: showDetail, before: start, required: false }]);
+  assert.deepEqual(progress.selected.map((item: Candidate) => item.edge), ["urn:ct:done"]);
+  assert.deepEqual(progress.omitted, ["urn:ct:show-detail at urn:j:site / urn:j:left: urn:s:l0 decided earlier in this Step"]);
+});
+
+test("occurrence-once: returning to a configuration with the same decisions is a cycle; fresh identities are no progress", () => {
+  const { configuration: start } = page(model, { "urn:j:a": "urn:e:a-loop" });
+  const take = (configuration: Configuration, edge: string): TakenMove => ({ candidate: candidates(model, configuration).find((item) => item.edge === edge)!, before: configuration, required: false });
+  const there = take(start, "urn:t:loop-there");
+  const back = take(apply(model, start, there.candidate), "urn:t:loop-back");
+  const again = apply(model, back.before, back.candidate);
+  assert.notEqual(occurrence(again, "urn:j:a").vertexOccurrence, occurrence(start, "urn:j:a").vertexOccurrence);
+  unsupported(() => occurrenceOnce(again, candidates(model, again), [there, back]), /Cycle: urn:t:loop-back at urn:j:a \(o\d+\) returns to a configuration this Step already had/);
 });
 
 test("unsupported relevant work blocks or makes a branch; it is never quiescence", () => {
@@ -161,5 +198,5 @@ test("unsupported relevant work blocks or makes a branch; it is never quiescence
   const help = atBody("urn:e:body-help");
   unsupported(() => walk(moves, help.configuration, help.body), /Unresolved branch at urn:j:body \(o\d+\): urn:t:adjacent, urn:t:retry/);
   const adjacency = candidates(moves, help.configuration).filter((item) => item.rule === "adjacent");
-  unsupported(() => edgeOnce(help.configuration, adjacency, []), /Blocked at urn:j:body \(o\d+\): urn:t:adjacent: /);
+  unsupported(() => occurrenceOnce(help.configuration, adjacency, []), /Blocked at urn:j:body \(o\d+\): urn:t:adjacent: /);
 });

@@ -87,7 +87,7 @@ test("planned, not selected and not reached work stay apart, and become string p
   const plan = await compileUjgJourneyPlan(new URL("./fixtures/ed/executable/website.yamlld", import.meta.url));
   const references = plan.source!.references!;
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
-  assert.deepEqual(references.notSelected, ["urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: taken earlier in this Step"]);
+  assert.deepEqual(references.notSelected, ["urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: urn:state:navigation decided earlier in this Step"]);
   assert.deepEqual(references.endpoints, ["urn:step:submit-category-form: quiescent"]);
   assert.deepEqual(references.scopeLeft, []);
   assert.deepEqual(references.notReached, []);

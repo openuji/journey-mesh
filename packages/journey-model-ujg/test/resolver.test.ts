@@ -64,7 +64,7 @@ test("the Scenario resolver is the default: omitted, named, or with its default 
   assert.deepEqual(await compile("website.yamlld", { resolver: { use: "scenario", policies: { scheduling: "round-robin" } } }), omitted);
   for (const operation of omitted.operations) {
     assert.equal(refs(operation).resolver, "scenario");
-    assert.deepEqual(refs(operation).resolverPolicies, ["progression=edge-once", "scheduling=round-robin"]);
+    assert.deepEqual(refs(operation).resolverPolicies, ["progression=occurrence-once", "scheduling=round-robin"]);
   }
 });
 
