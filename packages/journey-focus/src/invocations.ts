@@ -3,6 +3,10 @@
 // takes to one of its own JourneyExits. Each path is the shortest structural witness from the Journey's bound entry.
 // Every alternative is covered or resolution fails; a proposal is planned coverage, not a claim about which guarded
 // outcome the application takes, and no Condition is evaluated.
+//
+// The shortest structural witness is not necessarily the shortest compilable one. Replay and lowering validate each
+// proposal as for any resolver (session assignment of the Journeys it enters, observations, materializations); when they
+// reject a witness the compile fails, and no longer witness is tried. Their validation is not repeated here.
 import { UjgCompileError } from "@openuji/journey-model-ujg";
 import {
   assignmentFor, type ModelView, type PathProposal, type ResolveInput, type Resolver, type ResolverPolicies
@@ -71,7 +75,7 @@ function returnTargets(model: ModelView, journey: string): readonly ReturnTarget
 function missed(start: SessionStart, target: ReturnTarget, result: Extract<PathResult, { blocked: unknown }>): never {
   const outcome = result.truncated.length
     ? `was not found within the search's ${result.truncated.join(" and ")} limit; its reachability is not established`
-    : `is not structurally reachable from ${start.open.entry}`;
+    : `has no supported structural witness from ${start.open.entry}`;
   const blockers = result.blocked.map((item) => `${item.edge} at ${item.source} (${item.kind}: ${item.detail})`).join("; ");
   return unsupported(`the return ${target.invocation} -> ${target.exitEdge} ${outcome}${blockers ? `; blockers: ${blockers}` : ""}`);
 }

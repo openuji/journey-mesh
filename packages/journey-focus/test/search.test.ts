@@ -163,6 +163,16 @@ test("maxDepth counts applied moves: a witness of exactly that length is found, 
   assert.deepEqual(missOf(search(dialogs, app, target, { maxDepth: 2, maxConfigurations: 512 })).truncated, ["depth"]);
 });
 
+test("a depth limit counts only when it keeps out a configuration not yet visited", async () => {
+  const frame = await frameOf(documentOf([
+    flow("urn:j:flow", "urn:e:flow", [state("urn:s:a"), state("urn:s:b")], [move("urn:t:ab", "urn:s:a", "urn:s:b"), move("urn:t:ba", "urn:s:b", "urn:s:a")]),
+    command("urn:c:go")
+  ]));
+  // At depth 1, State b's only move returns to the start's key: the cycle is exhausted, not cut off.
+  assert.deepEqual(search(frame, { entry: "urn:e:flow" }, takes("urn:t:none"), { maxDepth: 1, maxConfigurations: 512 }), { blocked: [], truncated: [] });
+  assert.deepEqual(missOf(search(frame, { entry: "urn:e:flow" }, takes("urn:t:none"), { maxDepth: 0, maxConfigurations: 512 })).truncated, ["depth"]);
+});
+
 test("maxConfigurations bounds distinct visited keys, the start included", () => {
   const target = returns("urn:inv:share", "urn:t:share-close");
   // Keys in breadth-first order: the start, inv:share, t:open-details, then t:share-advanced and t:share-close.

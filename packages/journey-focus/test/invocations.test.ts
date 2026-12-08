@@ -161,9 +161,9 @@ test("focus/invocations fails closed outside its coverage contract", async () =>
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:settings-done").to = "urn:state:settings"; })),
     /urn:inv:settings has no return target: urn:journey:settings has no Transition to one of its own JourneyExits$/);
   await rejects(compile(dialogsWith((_, node) => { delete node("urn:inv:settings").command; })),
-    /the return urn:inv:settings -> urn:t:settings-done is not structurally reachable from urn:entry:app; blockers: urn:inv:settings at urn:journey:app \/ urn:journey:page \(unsupported: .+\)$/);
+    /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app; blockers: urn:inv:settings at urn:journey:app \/ urn:journey:page \(unsupported: .+\)$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:open-details").to = "urn:state:page"; })),
-    /the return urn:inv:settings -> urn:t:settings-done is not structurally reachable from urn:entry:app$/);
+    /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app$/);
   await rejects(compile(dialogsWith((document, node) => {
     (node("urn:journey:app").entries as Json[]).push({ type: "JourneyEntry", id: "urn:entry:app-again", state: "urn:state:app" });
     document.nodes.push({ id: "urn:entry:app-again-binding", type: "EntryBinding", entry: "urn:entry:app-again", bindingValue: "site.again" });

@@ -20,7 +20,7 @@ export type SearchLimit = "depth" | "configurations";
 
 /**
  * A shortest witness, or why none was found. An empty `truncated` means the search exhausted every configuration it
- * could reach; otherwise a limit cut it off, and reachability is not established.
+ * could reach; otherwise a limit kept out at least one configuration not yet visited, and reachability is not established.
  */
 export type PathResult =
   | Readonly<{ found: readonly ProposedStep[] }>
@@ -129,6 +129,14 @@ const expandable = (node: SearchNode) => node.permitted.filter((candidate) => ca
   .sort((left, right) => compareLists(left.order, right.order))
   .map((item) => item.candidate);
 
+/** The limit that keeps a new configuration reached from `node` out of the search, if one does. */
+function limitReached(search: Search, node: SearchNode): SearchLimit | undefined {
+  if (node.depth >= search.limits.maxDepth) return "depth";
+  if (search.visited.size >= search.limits.maxConfigurations) return "configurations";
+  return undefined;
+}
+
+/** Takes one move: its configuration is queued when new and within the limits; a limit counts only for a new one. */
 function expand(search: Search, node: SearchNode, candidate: Candidate): void {
   const applied = applyMove(search.kernel, node.configuration, candidate);
   if (!applied.ok) return block(search, node.configuration, candidate, "unsupported", applied.reason);
@@ -136,10 +144,8 @@ function expand(search: Search, node: SearchNode, candidate: Candidate): void {
   const matched = node.matched || search.isTarget(resolveMove(search.model, candidate, node.configuration, after));
   const key = searchKey(after, matched);
   if (search.visited.has(key)) return;
-  if (search.visited.size >= search.limits.maxConfigurations) {
-    search.truncated.add("configurations");
-    return;
-  }
+  const limit = limitReached(search, node);
+  if (limit) return void search.truncated.add(limit);
   search.visited.add(key);
   search.queue.push({ ...applied.evaluated, matched, depth: node.depth + 1, previous: node, candidate });
 }
@@ -155,7 +161,9 @@ function witness(start: SessionStart, node: SearchNode): readonly ProposedStep[]
 /**
  * The lexicographically smallest of the shortest paths from `start` that take a step satisfying `isTarget` and then end
  * where nothing is pending: required exit continuations are taken and invocations are completed. Moves are the
- * supported ones the kernel permits, anywhere in the opened frame.
+ * supported ones the kernel permits, anywhere in the opened frame. `isTarget` must depend only on what is invariant
+ * under renaming occurrence identities (edges, vertices, Journey paths): the visited key ignores identities, so
+ * configurations that differ only by them are searched once.
  */
 export function findPath(
   input: Readonly<{ model: ModelView; kernel: KernelView }>,
@@ -171,12 +179,7 @@ export function findPath(
     const node = search.queue[index]!;
     if (node.matched && node.pending === undefined) return Object.freeze({ found: witness(start, node) });
     recordBlocked(search, node);
-    const moves = expandable(node);
-    if (node.depth >= limits.maxDepth) {
-      if (moves.length) search.truncated.add("depth");
-      continue;
-    }
-    for (const candidate of moves) expand(search, node, candidate);
+    for (const candidate of expandable(node)) expand(search, node, candidate);
   }
   return Object.freeze({ blocked: Object.freeze([...search.blocked.values()]), truncated: Object.freeze([...search.truncated]) });
 }
