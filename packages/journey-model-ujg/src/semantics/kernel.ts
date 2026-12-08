@@ -81,6 +81,18 @@ function protectSuspended(
 
 const requiredDescription = (candidate: Candidate) => `the required exit continuation ${candidate.edge}`;
 
+/**
+ * The pending required exit continuations, all at one source. Only movement into a JourneyExit exits a Journey, it
+ * exits only its own source, and a pending continuation is taken before any other movement, so continuations never
+ * pend at two sources at once. Pending at several, they would need an order this binding does not define.
+ */
+function pendingRequired(scoped: readonly Candidate[]): readonly Candidate[] {
+  const required = scoped.filter((candidate) => candidate.required);
+  const sources = [...new Set(required.map((candidate) => candidate.source))];
+  if (sources.length > 1) unsupported(`Required exit continuations are pending at several sources (${sources.join(", ")}); they have no defined order`);
+  return required;
+}
+
 /** Authoritative denial map for every offered candidate, preserving precedence: active constraint, then support, then required continuation. */
 function denialsOf(
   offered: readonly Candidate[],
@@ -121,7 +133,7 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
     if (violated) scopeViolations.set(candidateKey(candidate), violated);
     else scoped.push(candidate);
   }
-  const required = scoped.filter((candidate) => candidate.required);
+  const required = pendingRequired(scoped);
   const permitted = Object.freeze(required.length ? required : scoped);
   const denials = denialsOf(offered, scopeViolations, new Set(permitted.map(candidateKey)), required[0]);
   const blocker: CompletionBlocker | undefined = required.length

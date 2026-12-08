@@ -1,6 +1,6 @@
 // A parent Transition `from` a current CompositeState with `fromExit` naming the exit a child has reached. It must be
 // taken before any other movement: it leaves the CompositeState and so ends every sibling with it.
-import { edgeFields, exitContinuations, type Candidate, type MoveRule } from "../candidates.js";
+import { edgeFields, exitContinuations, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
 import { journeyOccurrence } from "../configuration.js";
 import { localFootprint } from "../footprint.js";
 import { enterTarget } from "./transition.js";
@@ -21,9 +21,10 @@ export const exitContinuationRule: MoveRule = {
       for (const childId of composite.children) {
         const child = configuration.journeys.get(childId)!;
         if (child.status !== "exited") continue;
+        // The parent offers it from its current vertex stay, which is this CompositeState occurrence.
         for (const transition of exitContinuations(model, parent.journey, composite.composite, child.vertex)) {
           result.push(support({
-            rule: "exit-continuation", source: parent.id, sourceVertex: composite.id, child: childId, target: transition.to, ...edgeFields(model, transition), required: true
+            rule: "exit-continuation", ...sourceFields(parent), child: childId, target: transition.to, ...edgeFields(model, transition), required: true
           }));
         }
       }

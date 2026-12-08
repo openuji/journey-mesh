@@ -67,6 +67,40 @@ test("nested continuations remove only the scope each one leaves", () => {
   assert.deepEqual(leaves(take(bodyDone, "urn:t:leave-on-done")), ["urn:s:leave"]);
 });
 
+test("required exit continuations pend at one source: the exit that triggers them is taken before any other can happen", () => {
+  const pendingAt = (configuration: Configuration) =>
+    [...new Set(permittedMoves(model, configuration).filter((item) => item.required).map((item) => journeyOccurrence(configuration, item.source).journey))];
+  const wizard = at("urn:e:body-wizard");
+  assert.deepEqual(pendingAt(wizard), []);
+  // urn:j:steps exits: only its continuation in urn:j:body is permitted, so no other Journey can exit meanwhile.
+  const stepped = take(wizard, "urn:t:step-done");
+  assert.deepEqual(pendingAt(stepped), ["urn:j:body"]);
+  assert.deepEqual(permittedMoves(model, stepped).map((item) => item.edge), ["urn:t:wizard-done"]);
+  // Taking it exits urn:j:body and removes the wizard with urn:j:steps: the one pending source moves up to urn:j:site.
+  const bodyDone = take(stepped, "urn:t:wizard-done");
+  assert.deepEqual(pendingAt(bodyDone), ["urn:j:site"]);
+  assert.deepEqual(permittedMoves(model, bodyDone).map((item) => item.edge), ["urn:t:leave-on-done"]);
+  assert.deepEqual(pendingAt(take(bodyDone, "urn:t:leave-on-done")), []);
+
+  // A rule offering required movements at two sources at once fails closed instead of choosing an order.
+  const twoSources: DiscoveryMoveRule = {
+    rule: "state-collection",
+    executable: false,
+    candidates: (_ujg, configuration) => [...configuration.journeys.values()]
+      .filter((item) => item.journey === "urn:j:header" || item.journey === "urn:j:body")
+      .map((item) => ({
+        rule: "state-collection", edge: `urn:t:required-${item.journey}`, source: item.id, sourceVertex: item.vertexOccurrence,
+        conditionSets: [], required: true, supported: false, reason: "test-only required movement"
+      })),
+    footprint: localFootprint
+  };
+  const kernel = createKernel(model, [...defaultRules.filter((item) => item.rule !== "state-collection"), twoSources]);
+  assert.throws(
+    () => kernel.permittedMoves(wizard),
+    (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && /pending at several sources .*; they have no defined order/.test(error.message)
+  );
+});
+
 test("applying a stale, unsupported or deferred candidate fails at the kernel boundary", () => {
   const { configuration } = start();
   const finish = candidates(model, configuration).find((item) => item.edge === "urn:t:finish")!;

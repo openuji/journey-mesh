@@ -58,8 +58,8 @@ export function subjectArrivals<S extends Readonly<{ configuration: Configuratio
 }
 
 /**
- * The permitted candidates a Step's Conditions are judged over: every pending required continuation, which is then all
- * the kernel permits, otherwise the permitted work within the Step subject.
+ * The permitted candidates a Step's Conditions are judged over: the pending required continuations, which are then all
+ * the kernel permits and all at one source, otherwise the permitted work within the Step subject.
  */
 export const stepCandidates = (configuration: Configuration, permitted: readonly Candidate[], subject: OccurrenceId): readonly Candidate[] =>
   permitted.filter((candidate) => candidate.required || withinScope(configuration, candidate.source, subject));

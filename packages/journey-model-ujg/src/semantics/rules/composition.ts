@@ -1,7 +1,7 @@
 // CompositionTransition: from a current State in one child Journey, select a fixed entry of a distinct direct sibling
 // of the same CompositeState occurrence. The source keeps its vertex; only the destination sibling changes.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
-import { edgeFields, entryTransitionInstruction, entryTransitionsAt, type Candidate, type MoveRule } from "../candidates.js";
+import { edgeFields, entryTransitionInstruction, entryTransitionsAt, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
 import { activeJourneys, journeyOccurrence, type Configuration, type JourneyOccurrence } from "../configuration.js";
 import { subtree } from "../footprint.js";
 import { selectVertex } from "../scope.js";
@@ -25,7 +25,7 @@ function unsupportedReason(model: UjgModel, source: JourneyOccurrence, edge: Mod
 function candidateFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): Candidate {
   const sibling = siblingFor(model, configuration, source, edge);
   const draft: Draft = {
-    rule: "composition", source: source.id, sourceVertex: source.vertexOccurrence, target: model.entries.get(edge.toEntry!)!.state,
+    rule: "composition", ...sourceFields(source), target: model.entries.get(edge.toEntry!)!.state,
     ...(sibling ? { targetJourney: sibling.id } : {}), ...edgeFields(model, edge), required: false
   };
   const reason = unsupportedReason(model, source, edge, sibling);

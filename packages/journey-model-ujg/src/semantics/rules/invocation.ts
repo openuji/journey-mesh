@@ -1,7 +1,7 @@
 // InvokingTransition: from a current State, activate the invoked Journey at its selected entry with `invokedFrom` set,
 // suspending the source until the invoked Journey reaches one of its own JourneyExits.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
-import { edgeFields, entryTransitionInstruction, entryTransitionsAt, type Candidate, type MoveRule, type ScopeConstraint } from "../candidates.js";
+import { edgeFields, entryTransitionInstruction, entryTransitionsAt, sourceFields, type Candidate, type MoveRule, type ScopeConstraint } from "../candidates.js";
 import { activeJourneys, ancestry, journeyOccurrence, withJourney, type Configuration, type JourneyOccurrence } from "../configuration.js";
 import { activateRoot } from "../scope.js";
 
@@ -19,7 +19,7 @@ function unsupportedReason(configuration: Configuration, source: JourneyOccurren
 function candidateFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): Candidate {
   const entry = edge.toEntry === undefined ? undefined : model.entries.get(edge.toEntry);
   const draft: Draft = {
-    rule: "invocation", source: source.id, sourceVertex: source.vertexOccurrence, ...(entry ? { target: entry.state } : {}), ...edgeFields(model, edge), required: false
+    rule: "invocation", ...sourceFields(source), ...(entry ? { target: entry.state } : {}), ...edgeFields(model, edge), required: false
   };
   const reason = unsupportedReason(configuration, source, edge);
   return reason === undefined ? { ...draft, supported: true } : { ...draft, supported: false, reason };

@@ -1,6 +1,6 @@
 // Ordinary Transitions from current vertices, and the movement both they and exit continuations perform.
 import type { UjgModel } from "../../model/model.js";
-import { edgeFields, type Candidate, type MoveRule } from "../candidates.js";
+import { edgeFields, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
 import { activeJourneys, journeyOccurrence, type Configuration } from "../configuration.js";
 import { localFootprint } from "../footprint.js";
 import { completeExit, replaceVertex } from "../scope.js";
@@ -26,7 +26,7 @@ export const transitionRule: MoveRule = {
       .map((edge) => model.transitions.get(edge)!)
       .filter((transition) => transition.kind === "transition" && transition.from === occurrence.vertex && transition.fromExit === undefined)
       .map((transition) => support({
-        rule: "transition", source: occurrence.id, sourceVertex: occurrence.vertexOccurrence, target: transition.to, ...edgeFields(model, transition), required: false
+        rule: "transition", ...sourceFields(occurrence), target: transition.to, ...edgeFields(model, transition), required: false
       })));
   },
   footprint: localFootprint,

@@ -94,6 +94,12 @@ export const conditionSetsOf = (model: UjgModel, edge: Id): readonly Id[] =>
       .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
   );
 
+/** The candidate fields the offering Journey occurrence determines: itself and its current vertex stay. */
+export const sourceFields = (occurrence: JourneyOccurrence): Pick<Candidate, "source" | "sourceVertex"> => ({
+  source: occurrence.id,
+  sourceVertex: occurrence.vertexOccurrence
+});
+
 /** The candidate fields a Graph edge determines by itself: its identity, target entry, Command, guard and sets. */
 export const edgeFields = (model: UjgModel, edge: ModelTransition | ModelEntryTransition): Pick<Candidate, "edge" | "toEntry" | "command" | "guard" | "conditionSets"> => ({
   edge: edge.id,
