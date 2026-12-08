@@ -211,11 +211,19 @@ const keyboardCaptureScript = `(slot, getFocused) => {
     const path = typeof event.composedPath === "function" ? event.composedPath() : [];
     return path.length > 0 ? path[0] : event.target;
   };
-  const onKeyDown = (event) => { events.push({ type: "keydown", domTarget: domReceiver(event), focused: getFocused() }); };
-  const onKeyUp = (event) => { events.push({ type: "keyup", domTarget: domReceiver(event), focused: getFocused() }); };
+  const ancestryOf = (node) => {
+    const chain = [];
+    if (!(node instanceof Element)) return chain;
+    for (let cur = node; cur; cur = cur.parentNode ?? (cur instanceof ShadowRoot ? cur.host : null)) {
+      if (cur instanceof Element) chain.push(cur);
+    }
+    return chain;
+  };
+  const onKeyDown = (event) => { events.push({ type: "keydown", domTarget: domReceiver(event), focusedPath: ancestryOf(getFocused()) }); };
+  const onKeyUp = (event) => { events.push({ type: "keyup", domTarget: domReceiver(event), focusedPath: ancestryOf(getFocused()) }); };
   const onClick = (event) => {
     const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
-    events.push({ type: "click", path, focused: getFocused() });
+    events.push({ type: "click", path, focusedPath: ancestryOf(getFocused()) });
   };
   const cleanup = () => {
     window.removeEventListener("keydown", onKeyDown, true);
@@ -226,14 +234,6 @@ const keyboardCaptureScript = `(slot, getFocused) => {
   const read = (candidates) => {
     cleanup();
     const candidateSet = new Set(candidates);
-    const matchNode = (node) => {
-      if (!(node instanceof Element)) return null;
-      const matches = [];
-      for (let cur = node; cur; cur = cur.parentNode ?? (cur instanceof ShadowRoot ? cur.host : null)) {
-        if (cur instanceof Element && candidateSet.has(cur)) matches.push(cur);
-      }
-      return matches.length === 1 ? matches[0] : matches.length > 1 ? "ambiguous" : null;
-    };
     const matchPath = (path) => {
       const matches = [...new Set(path.filter((node) => node instanceof Element && candidateSet.has(node)))];
       return matches.length === 1 ? matches[0] : matches.length > 1 ? "ambiguous" : null;
@@ -245,8 +245,8 @@ const keyboardCaptureScript = `(slot, getFocused) => {
     let sawKeyUp = false;
     for (const event of events) {
       if (event.type === "keydown") {
-        if (!(event.focused instanceof Element)) return { status: "unknown", reason: "no focused element received keyboard activation" };
-        const found = matchNode(event.focused);
+        if (event.focusedPath.length === 0) return { status: "unknown", reason: "no focused element received keyboard activation" };
+        const found = matchPath(event.focusedPath);
         if (found === null) return { status: "unknown", reason: "focused element at keyboard activation did not match the transition's activation control" };
         if (found === "ambiguous") return { status: "unknown", reason: "keyboard activation matched multiple activation controls" };
         if (target && target !== found) return { status: "unknown", reason: "keyboard activation target changed during keydown" };
@@ -257,10 +257,10 @@ const keyboardCaptureScript = `(slot, getFocused) => {
       } else if (event.type === "click") {
         if (!target) return { status: "unknown", reason: "keyboard activation click occurred without a matching keydown" };
         if (matchPath(event.path) !== target) return { status: "unknown", reason: "keyboard activation target changed during click" };
-        if (matchNode(event.focused) !== target) return { status: "unknown", reason: "keyboard activation target changed before click" };
+        if (matchPath(event.focusedPath) !== target) return { status: "unknown", reason: "keyboard activation target changed before click" };
         confirmedClick = true;
       } else if (!confirmedClick) {
-        if (!target || matchNode(event.focused) !== target) return { status: "unknown", reason: "keyboard activation target changed before keyup" };
+        if (!target || matchPath(event.focusedPath) !== target) return { status: "unknown", reason: "keyboard activation target changed before keyup" };
         if (event.domTarget !== domTarget) return { status: "unknown", reason: "keyboard activation DOM event receiver changed before keyup" };
         sawKeyUp = true;
       }

@@ -637,4 +637,51 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
   assert.equal(ptrClickRedirect.ok, false);
   assert.equal(ptrClickRedirect.check?.status, "failed");
   assert.match(ptrClickRedirect.check?.message ?? "", /pointer activation target changed during click/);
+
+  // 9. DOM reparenting INTO the activation control during keydown cannot retrospectively forge evidence.
+  const unlocatedKbPlan = (tabCount: number): JourneyPlan => {
+    const cloned = structuredClone(dialogChecked) as JourneyPlan;
+    const invoke = cloned.operations[1] as TransitionPlanOperation;
+    const [moveStep, actStep] = invoke.materializations![0]!.steps;
+    const moves = Array.from({ length: tabCount }, (_, index) => ({
+      id: `${moveStep!.id}-${index}`, kind: "move" as const, moveKind: moveStep!.moveKind
+    }));
+    (invoke.materializations![0] as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
+    return cloned;
+  };
+  const reparentedIntoControl = await runCheckedBrowser("b1-reparent-into", unlocatedKbPlan(1), `<title>Reparent Into</title>
+<section role="region" aria-label="Share page">
+  <span tabindex="0" id="outsider">Outside</span>
+  <div role="button" tabindex="0" id="share">Share</div>
+</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const outsider = document.getElementById("outsider");
+const share = document.getElementById("share");
+outsider.addEventListener("keydown", (e) => { if (e.key === "Enter") { share.appendChild(outsider); outsider.focus(); } });
+outsider.addEventListener("keyup", (e) => { if (e.key === "Enter") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); share.focus(); });
+</script>`);
+  assert.equal(reparentedIntoControl.result.ok, true, JSON.stringify(reparentedIntoControl.result.errors));
+  assert.equal(reparentedIntoControl.ok, false);
+  assert.equal(reparentedIntoControl.check?.status, "failed");
+  assert.match(reparentedIntoControl.check?.message ?? "", /focused element at keyboard activation did not match/);
+
+  // 10. DOM reparenting a focused descendant OUT OF the activation control during keyup cannot erase event-time evidence.
+  const reparentedOutOfControl = await runCheckedBrowser("b1-reparent-out", unlocatedKbPlan(2), `<title>Reparent Out</title>
+<section role="region" aria-label="Share page">
+  <div role="button" tabindex="0" id="share">Share <span tabindex="0" id="inner">options</span></div>
+  <div id="outside"></div>
+</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const inner = document.getElementById("inner");
+const share = document.getElementById("share");
+const outside = document.getElementById("outside");
+inner.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+inner.addEventListener("keyup", (e) => { if (e.key === "Enter") { outside.appendChild(inner); shareDialog.showModal(); } });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); share.focus(); });
+</script>`);
+  assert.equal(reparentedOutOfControl.result.ok, true, JSON.stringify(reparentedOutOfControl.result.errors));
+  assert.equal(reparentedOutOfControl.ok, true, JSON.stringify(reparentedOutOfControl.check));
 });
