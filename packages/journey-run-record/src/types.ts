@@ -6,7 +6,7 @@ import type { JourneyArtifact, SourceIdentity } from "@openuji/journey-plugin";
 export const runRecordFormat = "journey-mesh/run";
 export const testRecordFormat = "journey-mesh/run/test";
 /** The format version written and accepted today. Readers reject older, newer, or mixed-version records. */
-export const runRecordVersion = 4;
+export const runRecordVersion = 5;
 
 /** A file registered during a run. `href` is relative to the run directory. */
 export type EvidenceFile = JourneyArtifact;
@@ -29,6 +29,8 @@ export type TestRecord = Readonly<{
   segments: readonly JourneySegment[];
   views: Readonly<Record<string, JourneyView>>;
   plan: JourneyPlan;
+  /** Responsible observer output ID for each check in `plan.checks`, resolved at preflight. */
+  checkObservers?: Readonly<Record<string, string>>;
   result: RunResult;
   observers: readonly JourneyObserverOutput[];
   /** Observer outputs that failed or were invalid; their evidence is missing from `observers`. */

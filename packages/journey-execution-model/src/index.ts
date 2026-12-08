@@ -247,9 +247,92 @@ export type JourneyPlanOperation =
   | TransitionPlanOperation
   | ControlFlowPlanOperation;
 
+/**
+ * A generic check declared by a model extension and verified by an executor observer.
+ * Contains only an opaque kind, operation ID references, and provenance — never model nodes.
+ */
+export type PlanCheck = Readonly<{
+  id: string;
+  /** Opaque check kind, owned by the extension that declares it. */
+  kind: string;
+  /** A state operation in the same plan; checked when that state is asserted. */
+  at: string;
+  /** An operation in the same plan whose target the check refers to. */
+  target?: string;
+  label?: string;
+  source?: JourneyOperationSource;
+}>;
+
 export type JourneyPlan = CoreJourneyPlan<JourneyPlanOperation> & {
   readonly source?: JourneyPlanSource;
+  readonly checks?: readonly PlanCheck[];
 };
+
+type OperationIndex = ReadonlyMap<string, Readonly<{ count: number; operation: JourneyPlanOperation }>>;
+
+const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function indexOperations(operations: readonly JourneyPlanOperation[]): OperationIndex {
+  const index = new Map<string, { count: number; operation: JourneyPlanOperation }>();
+  for (const operation of operations) {
+    const existing = index.get(operation.id);
+    if (existing) existing.count++;
+    else index.set(operation.id, { count: 1, operation });
+  }
+  return index;
+}
+
+function lookupOperation(
+  operations: OperationIndex,
+  id: string,
+  role: string,
+  checkId: string
+): JourneyPlanOperation | string {
+  const found = operations.get(id);
+  if (!found) return `Plan check ${checkId} references unknown ${role} operation ${id}`;
+  if (found.count > 1) return `Plan check ${checkId} references ambiguous ${role} operation ${id}`;
+  return found.operation;
+}
+
+function optionalCheckFieldsProblem(raw: Record<string, unknown>, id: string, operations: OperationIndex): string | undefined {
+  if (raw.target !== undefined) {
+    if (!isNonEmptyString(raw.target)) return `Plan check ${id} target must be a nonempty string`;
+    const target = lookupOperation(operations, raw.target, "target", id);
+    if (typeof target === "string") return target;
+  }
+  if (raw.label !== undefined && typeof raw.label !== "string") return `Plan check ${id} label must be a string`;
+  return undefined;
+}
+
+function singleCheckProblem(raw: unknown, index: number, operations: OperationIndex, ids: Set<string>): string | undefined {
+  if (!isPlainObject(raw)) return `Plan checks[${index}] must be an object`;
+  if (!isNonEmptyString(raw.id)) return `Plan checks[${index}].id must be a nonempty string`;
+  if (ids.has(raw.id)) return `Duplicate plan check ${raw.id}`;
+  ids.add(raw.id);
+  if (!isNonEmptyString(raw.kind)) return `Plan check ${raw.id} kind must be a nonempty string`;
+  if (!isNonEmptyString(raw.at)) return `Plan check ${raw.id} at must be a nonempty string`;
+  const at = lookupOperation(operations, raw.at, "state", raw.id);
+  if (typeof at === "string") return at;
+  if (at.kind !== "state") return `Plan check ${raw.id} must attach to a state operation, not ${at.kind} ${raw.at}`;
+  return optionalCheckFieldsProblem(raw, raw.id, operations);
+}
+
+/** Why a plan's `checks` cannot be executed, if any check is structurally malformed or invalid. */
+export function planCheckProblem(plan: Pick<JourneyPlan, "operations" | "checks">): string | undefined {
+  const rawChecks: unknown = plan.checks;
+  if (rawChecks === undefined) return undefined;
+  if (!Array.isArray(rawChecks)) return "Plan checks must be an array";
+  if (!rawChecks.length) return undefined;
+  if (!Array.isArray(plan.operations)) return "Plan operations must be an array";
+  const operations = indexOperations(plan.operations);
+  const ids = new Set<string>();
+  for (let index = 0; index < rawChecks.length; index++) {
+    const problem = singleCheckProblem(rawChecks[index], index, operations, ids);
+    if (problem) return problem;
+  }
+  return undefined;
+}
 
 /** Detach and deeply freeze a compiled plan as strict JSON data before it crosses into execution. */
 export function immutableJourneyPlan<T extends JourneyPlan>(plan: T): T {

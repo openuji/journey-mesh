@@ -1,5 +1,8 @@
 import type { Locator, Page } from "playwright";
 import type { InvocationGuard } from "@openuji/journey-runner";
+import type { PlaywrightTargetFocusStatus } from "../focus.js";
+
+export type { PlaywrightTargetFocusStatus } from "../focus.js";
 
 export type PlaywrightObservationLocator = Readonly<{
   locator(selector: string): PlaywrightObservationLocator;
@@ -82,6 +85,17 @@ export function observationCapabilities(page: Page, locator: Locator, guard: Inv
   });
   pages.set(scopedPage, { raw: page, guard });
   return Object.freeze({ page: scopedPage, locator: wrap(locator) });
+}
+
+/** Scope a read-only target-focus query to one observer invocation so expired observers cannot read retained handles. */
+export function scopedTargetFocus(
+  check: (operationId: string) => Promise<PlaywrightTargetFocusStatus>,
+  guard: InvocationGuard
+): (operationId: string) => Promise<PlaywrightTargetFocusStatus> {
+  return (operationId) => {
+    guard.assertActive("targetFocus");
+    return guard.track(check(operationId));
+  };
 }
 
 /**

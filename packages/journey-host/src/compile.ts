@@ -1,11 +1,10 @@
 import { immutableSnapshot } from "@openuji/journey-core";
 import { dirname, relative, resolve, sep } from "node:path";
-import { immutableJourneyPlan } from "@openuji/journey-execution-model";
-import type { JourneySourceReferences } from "@openuji/journey-execution-model";
-import type { JourneyModelCompiler, JourneyModelView } from "@openuji/journey-plugin";
+import { immutableJourneyPlan, planCheckProblem, type JourneySourceReferences, type PlanCheck } from "@openuji/journey-execution-model";
+import type { JourneyModelCompiler, JourneyModelView, ModelCompileRequest } from "@openuji/journey-plugin";
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-runner";
 import { interpolate, type Environment } from "./config/load.js";
-import type { TestConfig } from "./config/schema.js";
+import type { JourneyItemConfig, TestConfig } from "./config/schema.js";
 
 /** One configured journey item inside a test plan, and the executor that executes it. */
 export type Segment = Readonly<{
@@ -40,6 +39,25 @@ export function aliasedOperation(segments: ReadonlyMap<string, Segment>, referen
   return aliases && Object.hasOwn(aliases, alias) ? aliases[alias] : undefined;
 }
 
+function compileRequest(item: JourneyItemConfig): ModelCompileRequest | undefined {
+  const hasChecks = (item.checks?.length ?? 0) > 0;
+  if (!item.resolver && !hasChecks) return undefined;
+  return { ...(item.resolver ? { resolver: item.resolver } : {}), ...(hasChecks ? { checks: item.checks } : {}) };
+}
+
+function appendPrefixedChecks(checks: PlanCheck[], child: JourneyPlan, itemId: string, prefix: string): void {
+  const problem = planCheckProblem(child);
+  if (problem) throw new Error(`Journey ${itemId}: ${problem}`);
+  for (const check of child.checks ?? []) {
+    checks.push({
+      ...check,
+      id: prefix + check.id,
+      at: prefix + check.at,
+      ...(check.target === undefined ? {} : { target: prefix + check.target })
+    });
+  }
+}
+
 /**
  * Compile each journey item and concatenate them into one sequential plan, identified by the test. Operation IDs are
  * prefixed with the item so repeated model operations stay distinct; `segment` records the item. The plan has no
@@ -47,15 +65,17 @@ export function aliasedOperation(segments: ReadonlyMap<string, Segment>, referen
  */
 export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment): Promise<CompiledTest> {
   const operations: JourneyPlanOperation[] = [];
+  const checks: PlanCheck[] = [];
   const segments = new Map<string, Segment>();
   const views = new Map<string, JourneyModelView>();
   for (const item of test.journeys) {
     const source = resolve(dirname(configPath), interpolate(item.source, env, `journey ${item.id}.source`));
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = relative(dirname(configPath), source).split(sep).join("/");
-    const child = await compiler.compile(source, item.select, item.resolver ? { resolver: item.resolver } : undefined);
+    const child = await compiler.compile(source, item.select, compileRequest(item));
     if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = `${encodeURIComponent(item.id)}/`;
+    appendPrefixedChecks(checks, child, item.id, prefix);
     const aliases = Object.fromEntries(Object.entries(item.operations).map(([name, selector]) => {
       const operation = compiler.resolveOperation(child, selector);
       if (!child.operations.includes(operation)) throw new Error("Model selector returned an operation outside its plan");
@@ -77,7 +97,7 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
       });
     }
   }
-  const plan = immutableJourneyPlan<JourneyPlan>({ id: test.id, operations });
+  const plan = immutableJourneyPlan<JourneyPlan>({ id: test.id, operations, ...(checks.length ? { checks } : {}) });
   return Object.freeze({ plan, segments: immutableMap(segments), views: immutableMap(views) });
 }
 

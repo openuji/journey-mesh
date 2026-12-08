@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { buildReport, compareRuns } from "@openuji/journey-reporter";
-import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
 import { loadUjgDocument, toJourneyMapDocument } from "@openuji/journey-model-ujg";
 import { fixtureConfig, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
@@ -30,7 +30,7 @@ function savedTest(side: string, id: string, index: number, failAt?: number): Te
   const outcome = (index: number) => failAt === undefined || index < failAt ? { kind: "passed" as const } : { kind: "failed" as const, error: { name: "Error", message: "Share permissions did not open" } };
   const emptySummary = { violations: 0, incomplete: 0, passes: 0, inapplicable: 0 };
   return {
-    format: testRecordFormat, version: 4, ok: failAt === undefined, id, plan: { id: "plan", operations: [login, ...operations] }, observerErrors: [],
+    format: testRecordFormat, version: runRecordVersion, ok: failAt === undefined, id, plan: { id: "plan", operations: [login, ...operations] }, observerErrors: [],
     segments: [
       { id: "login", journeyId: setupScenario, executor: "web", view: "setup" },
       { id: "alice", journeyId: "urn:scenario:alice-federated-sharing", executor: "web", view: "nc34" }

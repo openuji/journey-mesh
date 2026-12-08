@@ -29,6 +29,11 @@ export type LoadedPlugin<K extends ComponentKind> = Readonly<{
   plugin: PluginOfKind<K>;
   create(runtimeContext?: JourneyPluginContext): Promise<ComponentOf<K>>;
 }>;
+/** An executor observer whose options are parsed, with the plan check kinds it claims to verify. */
+export type LoadedExecutorObserver = LoadedPlugin<"executor-observer"> & Readonly<{
+  label: string;
+  verifiedChecks: ReadonlySet<string>;
+}>;
 export type LoadedEnvironment = Readonly<{
   plugin: PluginOfKind<"environment">;
   create(dependencies: ServiceDependencies, context: JourneyPluginContext): Promise<ComponentOf<"environment">>;
@@ -59,6 +64,10 @@ export type PluginLoader = Readonly<{
     /** Checked before options are parsed, e.g. client and observer compatibility with an executor. */
     compatible?: (plugin: PluginOfKind<K>) => void
   ): Promise<LoadedPlugin<K>>;
+  loadExecutorObserver(
+    component: ComponentConfig, label: string, context: JourneyPluginContext,
+    compatible?: (plugin: PluginOfKind<"executor-observer">) => void
+  ): Promise<LoadedExecutorObserver>;
   /** The model and the extensions it is configured with; each extension must implement the model's extension contract. */
   loadModel(component: ModelConfig, label: string, context: JourneyPluginContext): Promise<LoadedModel>;
   loadEnvironment(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedEnvironment>;
@@ -193,6 +202,16 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
   return Object.freeze<PluginLoader>({
     resolve: resolvePlugin,
     load,
+    async loadExecutorObserver(component, label, context, compatible): Promise<LoadedExecutorObserver> {
+      const plugin = await resolvePlugin("executor-observer", component.use, label);
+      compatible?.(plugin);
+      const settings = await settingsOf(plugin, component, label, context, []);
+      const verifiedChecks = parseVerifiedChecks(plugin.verifiedChecks?.(settings) ?? [], label);
+      return Object.freeze({
+        plugin, label, verifiedChecks,
+        create: async (runtimeContext = context) => checkedComponent("executor-observer", label, await plugin.create(settings, runtimeContext))
+      });
+    },
     async loadModel(component: ModelConfig, label: string, context: JourneyPluginContext): Promise<LoadedModel> {
       const plugin = await resolvePlugin("model", component.use, label);
       const extensions = await loadExtensions(load, plugin, component, label, context);
@@ -233,4 +252,16 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
       });
     }
   });
+}
+
+function parseVerifiedChecks(claimed: Iterable<string>, label: string): ReadonlySet<string> {
+  if (!claimed || typeof (claimed as { [Symbol.iterator]?: unknown })[Symbol.iterator] !== "function") {
+    throw new Error(`${label}: verifiedChecks must return an iterable of check kinds`);
+  }
+  const kinds = new Set<string>();
+  for (const kind of claimed) {
+    if (typeof kind !== "string" || !kind.trim()) throw new Error(`${label}: verifiedChecks must yield nonempty check kinds`);
+    kinds.add(kind);
+  }
+  return kinds;
 }

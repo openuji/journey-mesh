@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { writeRunRecord } from "@openuji/journey-run-record/node";
 import { buildReport, parseReportConfig, type TestModel } from "@openuji/journey-reporter";
 import type { AxeAuditReport, AxeObserverOutput, AxeResults, LinkedAxeFact } from "@openuji/journey-observer-axe/evidence";
@@ -50,7 +50,7 @@ async function recordedRun(directory: string, inputModes: readonly string[], sta
     }
   }
   const output: AxeObserverOutput = { id: "axe-path", kind: "axe", measurements: [], errors: [], evidence: { reportId: "axe-path", createdAt: "now", wcagTags: ["wcag2a"], journal } };
-  const test: TestRecord = { format: testRecordFormat, version: 4, id: "axe", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [], files,
+  const test: TestRecord = { format: testRecordFormat, version: runRecordVersion, id: "axe", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [], files,
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: inputModes.map((id) => ({ kind: "applicable", inputMode: { id } })),
       executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, outcome: { kind: "passed" } })),
       evidence: { executions: inputModes.map((id) => ({ executionId: id, inputModeId: id, operations: operations.map((operation, index) => ({ operationId: operation.id, operationKind: "state",

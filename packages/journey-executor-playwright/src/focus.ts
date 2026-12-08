@@ -85,6 +85,27 @@ const activeDescendantId = (): string | null => {
   return (element.getRootNode() as Document | ShadowRoot).getElementById(descendantId) ? descendantId : null;
 };
 
+export type PlaywrightTargetFocusStatus =
+  | Readonly<{ status: "focused" }>
+  | Readonly<{ status: "not-focused"; focused: string }>
+  | Readonly<{ status: "unknown"; reason: string }>;
+
+/**
+ * Self-contained page function: whether `candidate` is `container` or a descendant of `container`,
+ * crossing shadow roots. Used with `focusedObject` so target-focus checks share one focus definition.
+ */
+export const elementContainsNode = ([container, candidate]: readonly [Element, Element | null]): boolean => {
+  for (let node: Node | null = candidate; node; node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)) {
+    if (node === container) return true;
+  }
+  return false;
+};
+
+/** Describe the currently focused object on a `Page` or `PlaywrightObservationPage`, reusing `focusedObject` and `describeElement`. */
+export async function describeFocusedObject(page: Pick<Page, "evaluate">): Promise<string> {
+  return await page.evaluate(`((get, describe) => describe(get()) ?? "the document (no object has focus)")(${focusedObject}, ${describeElement})`);
+}
+
 export const describeElement = (element: Element | null): string | undefined => {
   if (!element) return undefined;
   const role = element.getAttribute("role") ?? element.tagName.toLowerCase();

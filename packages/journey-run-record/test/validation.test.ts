@@ -3,13 +3,13 @@ import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sanitizeSuiteRun, testRecordFormat, type SuiteRun, type TestRecord } from "../src/index.js";
+import { runRecordVersion, sanitizeSuiteRun, testRecordFormat, type SuiteRun, type TestRecord } from "../src/index.js";
 import { publishRun, readRunRecord, writeRunRecord } from "../src/node.js";
 
 function validTest(id = "task"): TestRecord {
   return {
     format: testRecordFormat,
-    version: 4,
+    version: runRecordVersion,
     id,
     ok: true,
     segments: [],
@@ -149,4 +149,105 @@ test("a test ID selected or recorded twice is refused, on write and on read", as
   await assert.rejects(readRunRecord(dir), /run\.json selects test task more than once/);
   await writeFile(runPath, JSON.stringify({ ...runJson, ok: false, tests: [...runJson.tests, ...runJson.tests] }));
   await assert.rejects(readRunRecord(dir), /run\.json records test task more than once/);
+});
+
+test("plan check verdicts enforce responsible observer, uniqueness, known references, and writer/reader agreement", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "run-record-checks-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const stateOp = {
+    id: "state-after", sequence: 0, kind: "state" as const, actorId: "a", touchpointId: "web",
+    entry: { id: "entry", stateId: "s" }, state: { id: "s" }, surface: { id: "surf" },
+    target: { expectedMatchCount: 1, bindings: [], observation: { stateId: "s", surfaceId: "surf", expectedMatchCount: 1, bindings: [] } }
+  };
+  const check = { id: "check-1", kind: "urn:check:focus", at: "state-after" };
+  const checked = (overrides: Partial<TestRecord> = {}): TestRecord => ({
+    ...validTest(),
+    plan: { id: "plan-1", operations: [stateOp], checks: [check] },
+    checkObservers: { "check-1": "obs-1" },
+    observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] }],
+    ...overrides
+  });
+
+  // 1. Passing check round-trips cleanly.
+  await writeRunRecord(dir, validSuiteRun([checked()]));
+  assert.equal((await readRunRecord(dir)).ok, true);
+
+  // 2. Missing result blocks pass (writer rejects claiming ok: true, reader rejects tampering).
+  const missingResult = checked({ observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [] }] });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([missingResult])), /contradicts testPassed/);
+  await writeRunRecord(dir, validSuiteRun([{ ...missingResult, ok: false }]));
+  assert.equal((await readRunRecord(dir)).ok, false);
+  const testPath = join(dir, "tests/task/run.json");
+  const runPath = join(dir, "run.json");
+  await writeFile(testPath, JSON.stringify({ ...missingResult, ok: true }));
+  await writeFile(runPath, JSON.stringify({ ...JSON.parse(await readFile(runPath, "utf8")), ok: true, tests: [{ id: "task", ok: true, href: "tests/task/run.json" }] }));
+  await assert.rejects(readRunRecord(dir), /contradicts testPassed/);
+
+  // 3. Failed result blocks pass.
+  const failedCheck = checked({ observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "failed", message: "focus on body" }] }] });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([failedCheck])), /contradicts testPassed/);
+
+  // 4. Duplicate results for same check & execution block pass.
+  const dupResult = checked({
+    observers: [{
+      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
+      checks: [
+        { checkId: "check-1", executionId: "exec-1", status: "passed" },
+        { checkId: "check-1", executionId: "exec-1", status: "passed" }
+      ]
+    }]
+  });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([dupResult])), /contradicts testPassed/);
+
+  // 5. Unauthorized observer result blocks pass EVEN WHEN the responsible observer also passed (F3).
+  const unauthorized = checked({
+    observers: [
+      { id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] },
+      { id: "obs-2", kind: "other", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] }
+    ]
+  });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([unauthorized])), /contradicts testPassed/);
+  await writeRunRecord(dir, validSuiteRun([{ ...unauthorized, ok: false }]));
+  const unauthorizedRead = await readRunRecord(dir);
+  assert.equal(unauthorizedRead.ok, false);
+
+  // 6. Unknown check (including on a plan with no checks) and unknown execution block pass.
+  const unknownOnEmptyPlan: TestRecord = {
+    ...validTest(),
+    observers: [{ id: "obs-1", kind: "custom", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "rogue", executionId: "exec-1", status: "passed" }] }]
+  };
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([unknownOnEmptyPlan])), /contradicts testPassed/);
+  const unknownExecution = checked({
+    observers: [{
+      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
+      checks: [
+        { checkId: "check-1", executionId: "exec-1", status: "passed" },
+        { checkId: "check-1", executionId: "unknown-exec", status: "passed" }
+      ]
+    }]
+  });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([unknownExecution])), /contradicts testPassed/);
+
+  // 7. Duplicate observer IDs and missing responsible observer output are rejected.
+  const dupObservers = checked({
+    observers: [
+      { id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] },
+      { id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [] }
+    ]
+  });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([dupObservers])), /records observer obs-1 more than once/);
+  const missingResponsible = checked({ checkObservers: undefined });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([missingResponsible])), /contradicts testPassed/);
+  const responsibleMissingOutput = checked({ observers: [] });
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([responsibleMissingOutput])), /contradicts testPassed/);
+
+  // 8. Prototype-key check IDs ("constructor", "toString") use own-property lookups safely.
+  const protoCheck = { id: "toString", kind: "urn:check:focus", at: "state-after" };
+  const protoUnassigned: TestRecord = {
+    ...validTest(),
+    plan: { id: "plan-1", operations: [stateOp], checks: [protoCheck] },
+    checkObservers: {},
+    observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "toString", executionId: "exec-1", status: "passed" }] }]
+  };
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([protoUnassigned])), /contradicts testPassed/);
 });

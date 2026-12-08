@@ -26,7 +26,7 @@ flowchart LR
 
 | Layer       | Packages                                                                                                                                                                                                          | Knows about                                       |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-modality-selectors`, `-model-*`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
+| Execution   | `journey-core`, `-execution-model`, `-runner`, `-plugin`, `-run-record`, `-modality-selectors`, `-model-*`, `-focus`, `-host`, `-platform-*`, `-vendor-*`, `-executor-*`, `-toolkit-*`, `-service-*`, `-observer-*`, `-environment-*` | Plans, executions, evidence. Never reports.       |
 | Reporting   | `journey-reporter`, `journey-report-*`                                                                                                                                                                            | Run records and evidence formats. Never runtimes. |
 | Rendering   | `apps/*`                                                                                                                                                                                                          | The report model. Never run records.              |
 | Composition | `journey-cli`, `apps/*`, `examples/*`                                                                                                                                                                             | Both sides; they wire them together.              |
@@ -39,7 +39,7 @@ the boundary contract that reporting reads.
 | Role               | Responsibility                                                                                           |
 | ------------------ | -------------------------------------------------------------------------------------------------------- |
 | Model binding      | Turns a UJG document (YAML-LD or JSON-LD) into a `JourneyPlan`                                           |
-| Model extension    | Supplies resolvers to a model binding through the binding's extension contract                           |
+| Model extension    | Supplies resolvers and check providers to a model binding through the binding's extension contract       |
 | Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
 | Modality selector  | Selects the input modality that performs each transition                                                 |
 | Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |
@@ -50,7 +50,7 @@ the boundary contract that reporting reads.
 | Service            | Resolves a binding or acquires infrastructure for the current invocation                                     |
 | Environment        | Sets up a test's fixtures and verifies modeled effects                                                   |
 | Journey observer   | Observes the runner's run and execution lifecycle                                                        |
-| Executor observer  | Collects evidence through an executor's observation contract                                             |
+| Executor observer  | Collects evidence and verifies declared checks through an executor's observation contract                |
 | Runtime observer   | Collects infrastructure diagnostics, and reports live progress, from typed lifecycle topics              |
 | Report interpreter | Turns one observer's recorded evidence into report data                                                  |
 

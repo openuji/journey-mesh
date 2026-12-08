@@ -3,7 +3,7 @@ import test from "node:test";
 import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { openRunRecord, serviceFilesPrefix, testFailures, testPassed, testRecordFormat, testRecordHref, validateHref, type SuiteRun, type TestRecord } from "../src/index.js";
+import { openRunRecord, planCheckFailures, runRecordVersion, serviceFilesPrefix, testFailures, testPassed, testRecordFormat, testRecordHref, validateHref, type SuiteRun, type TestRecord } from "../src/index.js";
 import { fileEvidenceStore, publishAtomically, publishRun, readRunRecord, runReader, writeRunRecord } from "../src/node.js";
 
 const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-")).then((dir) => {
@@ -11,7 +11,7 @@ const temporary = (t?: test.TestContext) => mkdtemp(join(tmpdir(), "run-record-"
   return dir;
 });
 function record(id: string, overrides: Partial<TestRecord> = {}): TestRecord {
-  return { format: testRecordFormat, version: 4, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
+  return { format: testRecordFormat, version: runRecordVersion, id, ok: true, segments: [], views: {}, plan: { id: "plan", operations: [] }, observers: [], observerErrors: [], files: [],
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [],
       executions: [{ executionId: "execution", inputModeId: "default", outcome: { kind: "passed" } }], evidence: { executions: [] } }, ...overrides };
 }
@@ -81,15 +81,15 @@ test("readers reject other formats and unsupported or mixed run-record versions"
   await writeFile(join(directory, "run.json"), JSON.stringify({ format: "journey-mesh/report", version: 1 }));
   await assert.rejects(openRunRecord(runReader(directory)), /Expected a Journey Mesh run record/);
 
-  for (const version of [1, 2, 3, 5, undefined]) {
+  for (const version of [1, 2, 3, 4, 6, undefined]) {
     const dir = await temporary(t);
     const payload: Record<string, unknown> = { format: "journey-mesh/run", tests: [] };
     if (version !== undefined) payload.version = version;
     await writeFile(join(dir, "run.json"), JSON.stringify(payload));
-    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 4/);
+    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 5/);
   }
 
-  for (const testVersion of [1, 2, 3, 5, undefined]) {
+  for (const testVersion of [1, 2, 3, 4, 6, undefined]) {
     const dir = await temporary(t);
     await writeRunRecord(dir, run([record("mixed")]));
     const testPath = join(dir, testRecordHref("mixed"));
@@ -97,7 +97,7 @@ test("readers reject other formats and unsupported or mixed run-record versions"
     if (testVersion === undefined) delete savedTest.version;
     else savedTest.version = testVersion;
     await writeFile(testPath, JSON.stringify(savedTest));
-    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 4\)/);
+    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 5\)/);
   }
 });
 

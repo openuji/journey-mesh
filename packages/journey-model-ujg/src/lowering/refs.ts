@@ -33,6 +33,11 @@ export function operationId(documentId: Id, sequence: number, graphNodeId: Id): 
   return `${documentId}:operation:${String(sequence).padStart(3, "0")}:${safeIdSegment(graphNodeId)}`;
 }
 
+/** A stable plan check id: document, zero-padded sequence and the last segment of the check kind. */
+export function checkId(documentId: Id, sequence: number, kind: string): string {
+  return `${documentId}:check:${String(sequence).padStart(3, "0")}:${safeIdSegment(kind)}`;
+}
+
 export function safeIdSegment(value: string): string {
   return value.split(":").at(-1)?.replace(/[^a-zA-Z0-9_-]/g, "-") ?? "operation";
 }

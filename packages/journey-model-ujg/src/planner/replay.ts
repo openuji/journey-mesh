@@ -13,8 +13,11 @@ import { journeyOccurrence, nestedIn, type CompositeOccurrence, type Configurati
 import { createKernel, type SemanticKernel } from "../semantics/kernel.js";
 import { checkpoint, resolveMove } from "../semantics/walk.js";
 import { describeOmitted, notReached, scopeLeftBy, unverifiedRetention } from "./evidence.js";
+import type { ReplayedMove } from "./checks.js";
 import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { moveInstruction, type PlannedInstruction } from "./walk.js";
+
+export type { ReplayedMove } from "./checks.js";
 
 export type ReplayedInstruction = PlannedInstruction & Readonly<{
   session: SessionKey;
@@ -24,18 +27,28 @@ export type ReplayedInstruction = PlannedInstruction & Readonly<{
   entryOpening?: Id;
 }>;
 
-export type Replay = Readonly<{ instructions: readonly ReplayedInstruction[]; evidence: JourneySourceReferences }>;
+export type Replay = Readonly<{
+  instructions: readonly ReplayedInstruction[];
+  moves: readonly ReplayedMove[];
+  evidence: JourneySourceReferences;
+}>;
 
 /** The most proposals plus proposed steps one replay accepts. It bounds the work returned, not the time to return it. */
 export const replayLimit = 4096;
 
+type MutableReplayedMove = { -readonly [K in keyof ReplayedMove]: ReplayedMove[K] };
+
 type Session = {
   key: SessionKey;
+  /** Monotonic identity of this opened session configuration, incremented on every `open`. */
+  instance: number;
   configuration: Configuration;
   /** The configuration at the last checkpoint. */
   observed?: Configuration;
   /** Moved since the last checkpoint. */
   dirty: boolean;
+  /** Indices into `Replayer.moves` waiting for this session's next checkpoint. */
+  pendingMoves: number[];
   provenance: JourneySourceReferences;
   /** The opening the session's next operation performs, set by an independent arrival. */
   opening?: Readonly<{ entry?: Id }>;
@@ -47,9 +60,12 @@ type Replayer = {
   resolver: string;
   /** The resolver and its effective policies, on every operation. */
   stamp: JourneySourceReferences;
+  proposalIndex: number;
   proposal: string;
+  nextSessionInstance: number;
   sessions: Map<string, Session>;
   instructions: ReplayedInstruction[];
+  moves: MutableReplayedMove[];
   checkpoints: number;
   scopeLeft: string[];
   unverified: string[];
@@ -65,15 +81,18 @@ export function replay(
   const steps = proposals.reduce((total, proposal) => total + proposal.steps.length, 0);
   if (proposals.length + steps > replayLimit) unsupported(`Resolver ${resolver.name}: ${proposals.length} proposals with ${steps} steps exceed the replay limit of ${replayLimit}`);
   const state: Replayer = {
-    model, kernel, resolver: resolver.name, stamp: stampOf(resolver), proposal: "", sessions: new Map(), instructions: [], checkpoints: 0, scopeLeft: [], unverified: [], discovered: new Set()
+    model, kernel, resolver: resolver.name, stamp: stampOf(resolver), proposalIndex: 0, proposal: "", nextSessionInstance: 0,
+    sessions: new Map(), instructions: [], moves: [], checkpoints: 0, scopeLeft: [], unverified: [], discovered: new Set()
   };
-  for (const proposal of proposals) {
+  for (const [index, proposal] of proposals.entries()) {
+    state.proposalIndex = index;
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
     finishProposal(state);
   }
   const own = { scopeLeft: state.scopeLeft, unverifiedRetention: state.unverified, notReached: notReached(model, state.discovered) };
-  return Object.freeze({ instructions: Object.freeze(state.instructions), evidence: { ...resolverEvidence(state, proposals, own), ...own } });
+  const moves = Object.freeze(state.moves.map((item) => Object.freeze({ ...item })));
+  return Object.freeze({ instructions: Object.freeze(state.instructions), moves, evidence: { ...resolverEvidence(state, proposals, own), ...own } });
 }
 
 /**
@@ -128,7 +147,10 @@ function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): 
   const assigned = leaves.length ? assignmentFor(state.model, configuration, leaves, step.open.entry) : key;
   if (sessionId(assigned) !== sessionId(key)) reject(state, `opens ${step.open.entry} for ${sessionId(key)}, but it is assigned to ${sessionId(assigned)}`);
   flush(state);
-  const session: Session = { key, configuration, dirty: false, provenance: step.provenance ?? {}, opening: { entry: frameOpening(state.model, configuration) } };
+  const session: Session = {
+    key, instance: ++state.nextSessionInstance, configuration, dirty: false, pendingMoves: [],
+    provenance: step.provenance ?? {}, opening: { entry: frameOpening(state.model, configuration) }
+  };
   state.sessions.set(sessionId(key), session);
   observe(state, session, session.provenance);
 }
@@ -177,7 +199,16 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   for (const item of offered) state.discovered.add(item.edge);
   state.scopeLeft.push(...scopeLeftBy(before, after, candidate, offered).map((entry) => `${String(step.provenance?.stepId ?? state.proposal)}: ${describeOmitted(entry)}`));
   const planned = moveInstruction(state.kernel, resolved);
-  state.instructions.push({ ...planned, session: session.key, references: { ...step.provenance, ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence }, ...opening(session, planned.entry) });
+  const instructionIndex = state.instructions.length;
+  const references: JourneySourceReferences = { ...step.provenance, ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence };
+  state.instructions.push({ ...planned, session: session.key, references, ...opening(session, planned.entry) });
+  session.pendingMoves.push(state.moves.length);
+  state.moves.push({
+    ref: `m${state.moves.length}`, proposalIndex: state.proposalIndex, proposal: state.proposal,
+    sessionInstance: session.instance, session: session.key, edge: candidate.edge, source: candidate.source,
+    sourceVertex: candidate.sourceVertex, entry: planned.entry, instructionIndex, references,
+    ...(resolved.invocationReturn ? { invocationReturn: resolved.invocationReturn } : {})
+  });
   Object.assign(session, { configuration: after, dirty: true, provenance: step.provenance ?? {} });
 }
 
@@ -200,6 +231,11 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
       references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
     });
   }
+  if (point.observations.length) {
+    const atInstruction = state.instructions.length - 1;
+    for (const moveIndex of session.pendingMoves) state.moves[moveIndex]!.atInstruction = atInstruction;
+  }
+  session.pendingMoves.length = 0;
   state.unverified.push(...unverifiedRetention(point));
   Object.assign(session, { observed: session.configuration, dirty: false });
 }

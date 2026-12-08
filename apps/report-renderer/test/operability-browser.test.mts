@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { operabilityObserver } from "@openuji/journey-observer-operability";
 import { buildReport, parseReportConfig } from "@openuji/journey-reporter";
-import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
 import { suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
@@ -68,7 +68,7 @@ function recordedTest(): TestRecord {
     ] }] }
   };
   return {
-    format: testRecordFormat, version: 4, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
+    format: testRecordFormat, version: runRecordVersion, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
     result, observers: [observer.output(result as never)], observerErrors: [], files: []
   };
 }

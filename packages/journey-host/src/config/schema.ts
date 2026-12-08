@@ -23,6 +23,8 @@ export type JourneyItemConfig = Readonly<{
   id: string; source: string; select: string; executor: string;
   /** The model's resolver for this item and its named policies; omitted, the model's default. Never a path. */
   resolver?: ResolverSelection;
+  /** Check providers by `<extension id>/<name>` to run against this item's resolved path. */
+  checks?: readonly string[];
   /** Stable names for model operations, e.g. `goal: urn:transition:…`, referenced as `<id>.<name>`. */
   operations: Readonly<Record<string, string>>;
 }>;
@@ -118,6 +120,16 @@ function resolverSelection(value: unknown, label: string): ResolverSelection {
   return { use, policies: record(raw.policies, `${label}.policies`, (policy, slot) => requiredString(policy, `${label}.policies.${slot}`)) };
 }
 
+function parseChecks(value: unknown, label: string): readonly string[] {
+  const items = stringArray(value, label);
+  const seen = new Set<string>();
+  for (const name of items) {
+    if (seen.has(name)) throw new Error(`Duplicate check ${name} in ${label}`);
+    seen.add(name);
+  }
+  return items;
+}
+
 function fixtureEnvironment(value: unknown, label: string) {
   const definition = component(value, label, ["inputs", "dependsOn"]);
   const inputs = record(definition.inputs, label + ".inputs", (ref, key) => outputRef(ref, label + ".inputs." + key));
@@ -133,7 +145,7 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
     const label = `tests.${id}.journeys[${index}]`;
     const journey = optionsObject(item, label);
     renamed(journey, { adapter: "executor" }, label);
-    known(journey, ["id", "source", "select", "executor", "resolver", "operations"], label);
+    known(journey, ["id", "source", "select", "executor", "resolver", "checks", "operations"], label);
     const executor = requiredString(journey.executor, `${label}.executor`);
     const itemId = requiredString(journey.id, `${label}.id`);
     if (itemId.includes(".")) throw new Error(`Journey item ${itemId} cannot contain ".": operation references separate the item from its alias with it`);
@@ -141,6 +153,7 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
     return {
       id: itemId, executor, source: requiredString(journey.source, `${label}.source`), select: requiredString(journey.select, `${label}.select`),
       ...(journey.resolver === undefined ? {} : { resolver: resolverSelection(journey.resolver, `${label}.resolver`) }),
+      ...(journey.checks === undefined ? {} : { checks: parseChecks(journey.checks, `${label}.checks`) }),
       operations: record(journey.operations, `${label}.operations`, (selector, name) => requiredString(selector, `${label}.operations.${name}`))
     };
   });

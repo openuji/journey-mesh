@@ -1,4 +1,4 @@
-import type { Locator, Page } from "playwright";
+import type { ElementHandle, JSHandle, Locator, Page } from "playwright";
 import {
   keyboardInputModalityId,
   keyboardTextEntryInputModalityId,
@@ -12,6 +12,13 @@ import { describeElement, focusedObject, PlaywrightFocus } from "./focus.js";
 import type { PlaywrightKeyboard } from "./keyboard.js";
 import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator } from "./locators.js";
 import { noPlaywrightTransientUi, playwrightTransientUiPresent, type PlaywrightTransientUi } from "./transient.js";
+
+let activationCaptureSequence = 0;
+
+/** What actually received a check-target transition's activation, or why element identity is unknown. */
+export type PlaywrightActivatedTarget =
+  | Readonly<{ kind: "element"; handle: JSHandle<Element> }>
+  | Readonly<{ kind: "unknown"; reason: string }>;
 
 /**
  * Performs declared UJG Operability steps. It never places focus
@@ -49,6 +56,10 @@ export type PlaywrightStepPerformerOptions = Readonly<{
   record: PlaywrightCommandRecorder;
   timeoutMs: number;
   signal?: AbortSignal;
+  /** Transition activation-binding locator, used when capturing actual element identity for a check target. */
+  activationLocator?: Locator;
+  /** Set only for operations targeted by a plan check: receives the actual activated element or why it is unknown. */
+  onActivated?: (target: PlaywrightActivatedTarget) => Promise<void> | void;
 }>;
 
 /** Whether this executor performs transitions through the modality. */
@@ -119,6 +130,7 @@ export class PlaywrightStepPerformer {
         `${where}: text entry types at the focused object, which must match the transition's ObservationBinding; declare focus moves that reach the field`,
         async () => await this.focus.focusMatches(field, "dom") ? "ok" : `focus is at ${await this.focus.describeFocus("dom")}`
       );
+      await this.options.onActivated?.({ kind: "unknown", reason: "the target operation was performed by text entry" });
       gesture("type");
       await this.options.page.keyboard.type(text);
     });
@@ -175,7 +187,12 @@ export class PlaywrightStepPerformer {
     }
     const key = await this.focus.keyFor(this.options.keyboard.activation, "activation", where);
     gesture(key);
-    await this.options.page.keyboard.press(key);
+    await this.dispatchWithCapture(
+      step,
+      (slot) => installKeyboardCapture(this.options.page, slot),
+      (slot, candidates) => readKeyboardCapture(this.options.page, slot, candidates),
+      () => this.options.page.keyboard.press(key)
+    );
   }
 
   private async pointAt(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
@@ -203,8 +220,15 @@ export class PlaywrightStepPerformer {
       await this.poll(`${where} (ActivationStep): the pointer must be at ${step.locator.id}`, async () => await this.pointerMatches(target) ? "ok" : `pointer is at ${await this.describePointer()}`);
     }
     gesture("pointer-press");
-    await this.options.page.mouse.down();
-    await this.options.page.mouse.up();
+    await this.dispatchWithCapture(
+      step,
+      (slot) => installPointerCapture(this.options.page, slot),
+      (slot, candidates) => readPointerCapture(this.options.page, slot, candidates),
+      async () => {
+        await this.options.page.mouse.down();
+        await this.options.page.mouse.up();
+      }
+    );
   }
 
   private async shortcut(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
@@ -219,8 +243,34 @@ export class PlaywrightStepPerformer {
       keys ??= (await target.getAttribute("aria-keyshortcuts", { timeout: this.options.timeoutMs }))?.trim().split(/\s+/)[0] || undefined;
     }
     if (!keys) throw new Error(`${where} (ShortcutStep): ${step.locator?.id ?? "the step"} exposes no aria-keyshortcuts and the step has no ${playwrightShortcutExtension} extension`);
+    await this.options.onActivated?.({ kind: "unknown", reason: "the target operation was performed by a shortcut" });
     gesture(keys);
     await this.options.page.keyboard.press(keys);
+  }
+
+  private async dispatchWithCapture(
+    step: ResolvedMaterializationStep,
+    install: (slot: string) => Promise<void>,
+    read: (slot: string, candidates: readonly ElementHandle[]) => Promise<PlaywrightActivatedTarget>,
+    dispatch: () => Promise<void>
+  ): Promise<void> {
+    if (!this.options.onActivated) {
+      await dispatch();
+      return;
+    }
+    const candidateLocator = step.locator ? await toPlaywrightLocator(this.options.page, step.locator) : this.options.activationLocator;
+    const candidates = candidateLocator ? await candidateLocator.elementHandles() : [];
+    const slot = `__journeyMeshActivation_${++activationCaptureSequence}`;
+    let cleaned = false;
+    try {
+      await install(slot);
+      await dispatch();
+      cleaned = true;
+      await this.options.onActivated(await read(slot, candidates));
+    } finally {
+      if (!cleaned) await cleanupCaptureSlot(this.options.page, slot);
+      await disposeHandles(candidates);
+    }
   }
 
   /**
@@ -272,4 +322,88 @@ function shortcutHint(step: ResolvedMaterializationStep, where: string): string 
   const keys = hint && typeof hint === "object" && !Array.isArray(hint) ? (hint as Record<string, unknown>).keys : undefined;
   if (typeof keys !== "string" || !keys.trim()) throw new Error(`${where}: ${playwrightShortcutExtension} must be an object with a nonempty keys string`);
   return keys;
+}
+
+type RawCaptureResult = { status: "element"; element: Element } | { status: "unknown"; reason: string };
+
+async function installKeyboardCapture(page: Page, slot: string): Promise<void> {
+  await page.evaluate(`((slot, getFocused) => {
+    const entry = { fired: false, target: null, cleanup() { window.removeEventListener("keydown", onKeyDown, true); delete window[slot]; } };
+    function onKeyDown() { entry.fired = true; entry.target = getFocused(); }
+    window.addEventListener("keydown", onKeyDown, { capture: true, once: true });
+    window[slot] = entry;
+  })(${JSON.stringify(slot)}, ${focusedObject})`);
+}
+
+async function installPointerCapture(page: Page, slot: string): Promise<void> {
+  await page.evaluate(`((slot) => {
+    const entry = { fired: false, path: [], cleanup() { window.removeEventListener("mousedown", onMouseDown, true); delete window[slot]; } };
+    function onMouseDown(event) { entry.fired = true; entry.path = typeof event.composedPath === "function" ? event.composedPath() : [event.target]; }
+    window.addEventListener("mousedown", onMouseDown, { capture: true, once: true });
+    window[slot] = entry;
+  })(${JSON.stringify(slot)})`);
+}
+
+async function readKeyboardCapture(page: Page, slot: string, candidates: readonly ElementHandle[]): Promise<PlaywrightActivatedTarget> {
+  try {
+    const outcome = await page.evaluateHandle(({ slot, candidates }): RawCaptureResult => {
+      const bag = window as unknown as Record<string, { fired: boolean; target: Element | null; cleanup(): void }>;
+      const record = bag[slot];
+      if (!record) return { status: "unknown", reason: "no keyboard activation capture was found" };
+      record.cleanup();
+      if (!record.fired) return { status: "unknown", reason: "no keyboard activation event reached the document" };
+      if (!(record.target instanceof Element)) return { status: "unknown", reason: "no focused element received keyboard activation" };
+      const matches: Element[] = [];
+      for (let node: Node | null = record.target; node; node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)) {
+        if ((candidates as Node[]).includes(node) && node instanceof Element) matches.push(node);
+      }
+      if (matches.length === 0) return { status: "unknown", reason: "focused element at keyboard activation did not match the transition's activation control" };
+      if (matches.length > 1) return { status: "unknown", reason: "keyboard activation matched multiple activation controls" };
+      return { status: "element", element: matches[0]! };
+    }, { slot, candidates });
+    return await extractCaptureResult(outcome);
+  } catch {
+    return { kind: "unknown", reason: "the execution context was destroyed during activation" };
+  }
+}
+
+async function readPointerCapture(page: Page, slot: string, candidates: readonly ElementHandle[]): Promise<PlaywrightActivatedTarget> {
+  try {
+    const outcome = await page.evaluateHandle(({ slot, candidates }): RawCaptureResult => {
+      const bag = window as unknown as Record<string, { fired: boolean; path: EventTarget[]; cleanup(): void }>;
+      const record = bag[slot];
+      if (!record) return { status: "unknown", reason: "no pointer activation capture was found" };
+      record.cleanup();
+      if (!record.fired) return { status: "unknown", reason: "no pointer activation event reached the document" };
+      const matches = [...new Set(record.path.filter((node): node is Element => node instanceof Element && (candidates as Node[]).includes(node)))];
+      if (matches.length === 0) return { status: "unknown", reason: "pointer activation did not hit the transition's activation control" };
+      if (matches.length > 1) return { status: "unknown", reason: "pointer activation matched multiple activation controls" };
+      return { status: "element", element: matches[0]! };
+    }, { slot, candidates });
+    return await extractCaptureResult(outcome);
+  } catch {
+    return { kind: "unknown", reason: "the execution context was destroyed during activation" };
+  }
+}
+
+async function extractCaptureResult(outcome: JSHandle<RawCaptureResult>): Promise<PlaywrightActivatedTarget> {
+  try {
+    const unknownReason = await outcome.evaluate((value) => value.status === "element" ? null : value.reason);
+    if (unknownReason !== null) return { kind: "unknown", reason: unknownReason };
+    const handle = await outcome.getProperty("element") as JSHandle<Element>;
+    return { kind: "element", handle };
+  } finally {
+    await outcome.dispose().catch(() => {});
+  }
+}
+
+async function cleanupCaptureSlot(page: Page, slot: string): Promise<void> {
+  if (page.isClosed()) return;
+  await page.evaluate((name) => {
+    (window as unknown as Record<string, { cleanup?(): void }>)[name]?.cleanup?.();
+  }, slot).catch(() => {});
+}
+
+async function disposeHandles(handles: readonly ElementHandle[]): Promise<void> {
+  await Promise.all(handles.map((handle) => handle.dispose().catch(() => {})));
 }

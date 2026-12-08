@@ -11,7 +11,7 @@ import type {
   PlaywrightOperationObservation
 } from "./contracts.js";
 
-import { observationCapabilities } from "./capabilities.js";
+import { observationCapabilities, scopedTargetFocus } from "./capabilities.js";
 import type { Page, Locator } from "playwright";
 
 /** Delivers one execution's Playwright observations under the run's observer policy. */
@@ -61,9 +61,13 @@ function scopedObservation(
   guard: InvocationGuard
 ): PlaywrightOperationObservation {
   if ("page" in observation) {
+    const targetFocus = "targetFocus" in observation && observation.targetFocus
+      ? { targetFocus: scopedTargetFocus(observation.targetFocus, guard) }
+      : {};
     return Object.freeze({
       ...observation,
       ...observationCapabilities(observation.page, observation.locator, guard),
+      ...targetFocus,
       signal: guard.signal
     });
   }

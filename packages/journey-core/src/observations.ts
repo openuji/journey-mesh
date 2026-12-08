@@ -18,6 +18,14 @@ export type JourneyMeasurement = Readonly<{
   reason?: string;
 }>;
 
+/** One observer's verification outcome for one plan check in one execution. */
+export type JourneyCheckResult = Readonly<{
+  checkId: string;
+  executionId: string;
+  status: "passed" | "failed";
+  message?: string;
+}>;
+
 export type JourneyObserverOutput = Readonly<{
   id: string;
   kind: string;
@@ -25,6 +33,8 @@ export type JourneyObserverOutput = Readonly<{
   /** Provider-owned, serializable evidence; interpreted by consumers that know `kind`. */
   evidence: unknown;
   errors: readonly Readonly<{ name: string; message: string }>[];
+  /** Results for plan checks this observer is responsible for, one per check per execution that ran `at`. */
+  checks?: readonly JourneyCheckResult[];
 }>;
 
 /**

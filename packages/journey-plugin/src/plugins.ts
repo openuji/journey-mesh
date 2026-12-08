@@ -71,7 +71,10 @@ export type JourneyModelView = Readonly<{ format: string; document: unknown }>;
  */
 export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
 /** What a journey item asks of compilation besides its source and selection. */
-export type ModelCompileRequest = Readonly<{ resolver?: ResolverSelection }>;
+export type ModelCompileRequest = Readonly<{
+  resolver?: ResolverSelection;
+  checks?: readonly string[];
+}>;
 
 export type JourneyModelCompiler = {
   compile(source: string, selection: string, request?: ModelCompileRequest): Promise<JourneyPlan>;
@@ -122,7 +125,11 @@ export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedIn
 };
 export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & { readonly clientContract: Contract<C> };
 /** Attached to an executor; implements the observation contract that executor publishes. */
-export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & { readonly observationContract: Contract<O> };
+export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & {
+  readonly observationContract: Contract<O>;
+  /** Plan check kinds this observer verifies for the parsed settings. Omitted means none (fail closed). */
+  verifiedChecks?(settings: S): Iterable<string>;
+};
 export type RuntimeObserverPlugin<S = unknown> = Plugin<"runtime-observer", S, RuntimeObserver>;
 /** A model's extensions by configured id, each implementing the extension contract the model declares. */
 export type ModelDependencies<E = unknown> = Readonly<{ extensions: Readonly<Record<string, E>> }>;
@@ -130,7 +137,7 @@ export type ModelPlugin<S = unknown, E = unknown> = Plugin<"model", S, JourneyMo
   /** The contract its extensions implement; a model without one takes no extensions. */
   readonly extensionContract?: Contract<E>;
 };
-/** Adds to a model what the model's extension contract defines, such as resolvers; it implements that contract. */
+/** Adds to a model what the model's extension contract defines, such as resolvers and check providers; it implements that contract. */
 export type ModelExtensionPlugin<S = unknown, E = unknown> = Plugin<"model-extension", S, E> & { readonly extensionContract: Contract<E> };
 /**
  * Selects model-defined input modalities and declared materializations for transitions.

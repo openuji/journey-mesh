@@ -1,12 +1,16 @@
 // The model-extension contract of this binding (D13): what a host-loaded `model-extension` plugin adds to the UJG
-// model, and the resolver interface its resolvers implement. A resolver only proposes; the core replays every path.
+// model, and the resolver and check-provider interfaces its components implement. A resolver only proposes; a check
+// provider only declares checks; the core replays every path and validates every reference.
 import { contract } from "@openuji/journey-plugin";
 
+import type { CheckProvider } from "./planner/checks.js";
 import type { Resolver } from "./planner/resolver.js";
 
 export type UjgModelExtension = Readonly<{
   /** Resolvers by name; a journey item selects one as `<extension id>/<name>`. */
   resolvers?: Readonly<Record<string, Resolver>>;
+  /** Check providers by name; a journey item selects them as `<extension id>/<name>`. */
+  checks?: Readonly<Record<string, CheckProvider>>;
 }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -19,12 +23,30 @@ function parseResolver(name: string, value: unknown): Resolver {
   return value as unknown as Resolver;
 }
 
+function parseCheckProvider(name: string, value: unknown): CheckProvider {
+  if (!name || name.includes("/")) throw new Error(`Check provider name ${JSON.stringify(name)} must be nonempty and contain no "/"`);
+  if (!isObject(value) || typeof value.checks !== "function") {
+    throw new Error(`Check provider ${name} must have a checks function`);
+  }
+  return value as unknown as CheckProvider;
+}
+
+function parseRecord<T>(value: unknown, kind: string, parseItem: (name: string, item: unknown) => T): Readonly<Record<string, T>> {
+  if (!isObject(value)) throw new Error(`A UJG model extension's ${kind} must be an object`);
+  return Object.freeze(Object.fromEntries(Object.entries(value).map(([name, item]) => [name, parseItem(name, item)])));
+}
+
+const extensionKeys = { resolvers: true, checks: true } satisfies Record<keyof UjgModelExtension, true>;
+
 function parseExtension(value: unknown): UjgModelExtension {
   if (!isObject(value)) throw new Error("A UJG model extension must be an object");
-  for (const key of Object.keys(value)) if (key !== "resolvers") throw new Error(`A UJG model extension has no ${key}; it may declare resolvers`);
-  if (value.resolvers === undefined) return Object.freeze({});
-  if (!isObject(value.resolvers)) throw new Error("A UJG model extension's resolvers must be an object");
-  return Object.freeze({ resolvers: Object.freeze(Object.fromEntries(Object.entries(value.resolvers).map(([name, resolver]) => [name, parseResolver(name, resolver)]))) });
+  for (const key of Object.keys(value)) {
+    if (!Object.hasOwn(extensionKeys, key)) throw new Error(`A UJG model extension has no ${key}; it may declare resolvers or checks`);
+  }
+  return Object.freeze({
+    ...(value.resolvers === undefined ? {} : { resolvers: parseRecord(value.resolvers, "resolvers", parseResolver) }),
+    ...(value.checks === undefined ? {} : { checks: parseRecord(value.checks, "checks", parseCheckProvider) })
+  });
 }
 
 export const ujgModelExtension = contract<UjgModelExtension>("@openuji/ujg-model-extension/v1", parseExtension);
@@ -32,4 +54,6 @@ export const ujgModelExtension = contract<UjgModelExtension>("@openuji/ujg-model
 export type {
   CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
 } from "./planner/resolver.js";
+export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
+export type { InvocationReturn } from "./semantics/walk.js";
 export { candidateRef } from "./planner/resolver.js";

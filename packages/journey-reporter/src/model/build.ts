@@ -1,5 +1,5 @@
 import type { JourneyPlanOperation } from "@openuji/journey-execution-model";
-import { testDirectory, type EvidenceFile, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { planCheckFailures, testDirectory, type EvidenceFile, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { selectJourneyMaps } from "../journey-maps.js";
 import type { NodeSummary } from "../interpreter.js";
 import {
@@ -103,7 +103,7 @@ export function buildTestModel(input: Readonly<{
     format: testModelFormat, version: 1, id: test.id, ok: test.ok,
     failures: [
       ...test.result.errors.map((item) => ({ ...error(item), source: "execution" as const })),
-      ...[...test.observerErrors, ...test.observers.flatMap((output) => output.errors)].map((item) => ({ ...error(item), source: "observer" as const }))
+      ...[...test.observerErrors, ...test.observers.flatMap((output) => output.errors), ...planCheckFailures(test)].map((item) => ({ ...error(item), source: "observer" as const }))
     ],
     excludedPhaseIds: [...input.excludedPhaseIds],
     views: input.views,

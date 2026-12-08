@@ -6,7 +6,7 @@ import type {
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-runner";
-import type { PlaywrightObservationLocator, PlaywrightObservationPage } from "./capabilities.js";
+import type { PlaywrightObservationLocator, PlaywrightObservationPage, PlaywrightTargetFocusStatus } from "./capabilities.js";
 
 export type PlaywrightObserverExecutionStartedInput = {
   readonly execution: JourneyExecutionDescriptor;
@@ -20,6 +20,8 @@ export type PlaywrightOperationObservation =
       readonly page: PlaywrightObservationPage;
       readonly locator: PlaywrightObservationLocator;
       readonly expectedMatchCount: number;
+      /** Read-only check whether the focused object is (or is inside) the element that actually performed `operationId`. */
+      readonly targetFocus?: (operationId: string) => Promise<PlaywrightTargetFocusStatus>;
       /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
       readonly signal?: AbortSignal;
     }
