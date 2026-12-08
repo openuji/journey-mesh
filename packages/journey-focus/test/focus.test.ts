@@ -94,48 +94,25 @@ test("focusRestoreCheckProvider fails closed on an unmatched invocation return (
     entryTransitions: new Map([["urn:inv:open-share", { id: "urn:inv:open-share", kind: "invoking", label: "Open" }]]),
     transitions: new Map([["urn:t:close", { id: "urn:t:close", label: "Close" }]])
   } as unknown as ModelView;
+  const invokeMove = (overrides: Partial<ResolvedPathView["moves"][number]> = {}): ResolvedPathView["moves"][number] => ({
+    ref: "m0", proposalIndex: 0, proposal: "p", sessionInstance: 1, session,
+    edge: "urn:inv:open-share", source: "o2", sourceVertex: "o3", entry: "urn:entry:page", references: {}, ...overrides
+  });
+  const closeMove = (overrides: Partial<ResolvedPathView["moves"][number]> = {}): ResolvedPathView["moves"][number] => ({
+    ref: "m1", proposalIndex: 0, proposal: "p", sessionInstance: 1, session,
+    edge: "urn:t:close", source: "o4", sourceVertex: "o5", entry: "urn:entry:dialog",
+    invocationReturn: { edge: "urn:inv:open-share", source: "o3", exit: "urn:exit:closed" }, references: {}, ...overrides
+  });
 
-  // Missing invoking move altogether.
-  const missingInvoke: ResolvedPathView = {
-    moves: [{
-      ref: "m0", proposalIndex: 0, proposal: "p", sessionInstance: 1, session,
-      edge: "urn:t:close", source: "o4", sourceVertex: "o5", entry: "urn:entry:dialog",
-      invocationReturn: { edge: "urn:inv:open-share", source: "o3", exit: "urn:exit:closed" }, references: {}
-    }]
-  };
-  assert.throws(() => focusRestoreCheckProvider.checks(missingInvoke, fakeModel), /has no matching invoking move/);
-
-  // Invoking move occurred in an earlier sessionInstance (before an independent reopen): must not cross-pair.
-  const acrossReopen: ResolvedPathView = {
-    moves: [
-      {
-        ref: "m0", proposalIndex: 0, proposal: "p", sessionInstance: 1, session,
-        edge: "urn:inv:open-share", source: "o2", sourceVertex: "o3", entry: "urn:entry:page", references: {}
-      },
-      {
-        ref: "m1", proposalIndex: 0, proposal: "p", sessionInstance: 2, session,
-        edge: "urn:t:close", source: "o4", sourceVertex: "o5", entry: "urn:entry:dialog",
-        invocationReturn: { edge: "urn:inv:open-share", source: "o3", exit: "urn:exit:closed" }, references: {}
-      }
-    ]
-  };
-  assert.throws(() => focusRestoreCheckProvider.checks(acrossReopen, fakeModel), /has no matching invoking move/);
-
-  // Invoking move occurred in an earlier proposalIndex with the same proposal name: must not cross-pair.
-  const acrossProposals: ResolvedPathView = {
-    moves: [
-      {
-        ref: "m0", proposalIndex: 0, proposal: "same", sessionInstance: 1, session,
-        edge: "urn:inv:open-share", source: "o2", sourceVertex: "o3", entry: "urn:entry:page", references: {}
-      },
-      {
-        ref: "m1", proposalIndex: 1, proposal: "same", sessionInstance: 1, session,
-        edge: "urn:t:close", source: "o4", sourceVertex: "o5", entry: "urn:entry:dialog",
-        invocationReturn: { edge: "urn:inv:open-share", source: "o3", exit: "urn:exit:closed" }, references: {}
-      }
-    ]
-  };
-  assert.throws(() => focusRestoreCheckProvider.checks(acrossProposals, fakeModel), /has no matching invoking move/);
+  const missingInvoke: ResolvedPathView = { moves: [closeMove({ ref: "m0" })] };
+  const unmatchedCases: readonly Readonly<{ name: string; path: ResolvedPathView }>[] = [
+    { name: "missing invoking move", path: missingInvoke },
+    { name: "invoking move in earlier sessionInstance", path: { moves: [invokeMove(), closeMove({ sessionInstance: 2 })] } },
+    { name: "invoking move in earlier proposalIndex with same name", path: { moves: [invokeMove({ proposal: "same" }), closeMove({ proposalIndex: 1, proposal: "same" })] } }
+  ];
+  for (const scenario of unmatchedCases) {
+    assert.throws(() => focusRestoreCheckProvider.checks(scenario.path, fakeModel), /has no matching invoking move/, scenario.name);
+  }
 
   // Compilation wraps a fail-closed provider failure as UjgCompileError naming the provider.
   const graph = await loadUjgDocumentGraph(dialogUrl);
@@ -190,33 +167,25 @@ test("focusRestoreObserver verifies explicit transition targets exclusively via 
   const passed = await runCheck(validPlan, async () => ({ status: "focused" }));
   assert.deepEqual(passed.checks, [{ checkId: "c1", executionId: "exec-1", status: "passed" }]);
 
-  // Focus elsewhere fails with diagnostic.
-  const elsewhere = await runCheck(validPlan, async () => ({ status: "not-focused", focused: 'button "Other"' }));
-  assert.equal(elsewhere.checks![0]!.status, "failed");
-  assert.match(elsewhere.checks![0]!.message!, /button "Other"/);
-
-  // Unknown identity (shortcut, detached, destroyed context) fails with reason.
-  const unknown = await runCheck(validPlan, async () => ({ status: "unknown", reason: "performed by a shortcut" }));
-  assert.equal(unknown.checks![0]!.status, "failed");
-  assert.match(unknown.checks![0]!.message!, /performed by a shortcut/);
-
-  // Missing targetFocus capability fails closed.
-  const noCapability = await runCheck(validPlan, undefined);
-  assert.equal(noCapability.checks![0]!.status, "failed");
-  assert.match(noCapability.checks![0]!.message!, /does not provide targetFocus/);
-
-  // Unresolvable / non-transition targets fail closed (F2).
-  const omittedTarget = await runCheck({ id: "p", operations: [txOp, stateOp], checks: [{ id: "c1", kind: focusRestoreCheckKind, at: "op-state" }] }, async () => ({ status: "focused" }));
-  assert.equal(omittedTarget.checks![0]!.status, "failed");
-  assert.match(omittedTarget.checks![0]!.message!, /explicit target transition/);
-
-  const stateTarget = await runCheck({ id: "p", operations: [txOp, stateOp], checks: [{ id: "c1", kind: focusRestoreCheckKind, at: "op-state", target: "op-state" }] }, async () => ({ status: "focused" }));
-  assert.equal(stateTarget.checks![0]!.status, "failed");
-  assert.match(stateTarget.checks![0]!.message!, /must be a transition operation, not state/);
-
-  const missingTarget = await runCheck({ id: "p", operations: [txOp, stateOp], checks: [{ id: "c1", kind: focusRestoreCheckKind, at: "op-state", target: "missing" }] }, async () => ({ status: "focused" }));
-  assert.equal(missingTarget.checks![0]!.status, "failed");
-  assert.match(missingTarget.checks![0]!.message!, /was not found in the plan/);
+  // Focus elsewhere, unknown identity, missing targetFocus capability, and invalid/unresolvable targets (F2) fail closed.
+  const failedCases: readonly Readonly<{
+    name: string;
+    plan?: JourneyPlan;
+    targetFocus?: (opId: string) => Promise<PlaywrightTargetFocusStatus>;
+    expected: RegExp;
+  }>[] = [
+    { name: "focus elsewhere", targetFocus: async () => ({ status: "not-focused", focused: 'button "Other"' }), expected: /button "Other"/ },
+    { name: "unknown identity", targetFocus: async () => ({ status: "unknown", reason: "performed by a shortcut" }), expected: /performed by a shortcut/ },
+    { name: "missing targetFocus capability", targetFocus: undefined, expected: /does not provide targetFocus/ },
+    { name: "omitted target (F2)", plan: { id: "p", operations: [txOp, stateOp], checks: [{ id: "c1", kind: focusRestoreCheckKind, at: "op-state" }] }, targetFocus: async () => ({ status: "focused" }), expected: /explicit target transition/ },
+    { name: "non-transition state target (F2)", plan: { id: "p", operations: [txOp, stateOp], checks: [{ id: "c1", kind: focusRestoreCheckKind, at: "op-state", target: "op-state" }] }, targetFocus: async () => ({ status: "focused" }), expected: /must be a transition operation, not state/ },
+    { name: "missing target operation (F2)", plan: { id: "p", operations: [txOp, stateOp], checks: [{ id: "c1", kind: focusRestoreCheckKind, at: "op-state", target: "missing" }] }, targetFocus: async () => ({ status: "focused" }), expected: /was not found in the plan/ }
+  ];
+  for (const scenario of failedCases) {
+    const out = await runCheck(scenario.plan ?? validPlan, scenario.targetFocus);
+    assert.equal(out.checks![0]!.status, "failed", `${scenario.name}: expected failed status`);
+    assert.match(out.checks![0]!.message!, scenario.expected, `${scenario.name}: unexpected message`);
+  }
 
   // Plugin declarations match contract.
   const ext = await extensionPlugin.create(undefined, {} as never);

@@ -1,14 +1,17 @@
+import type { JourneyCheckResult } from "@openuji/journey-core";
 import { planCheckProblem, type JourneyPlan, type PlanCheck } from "@openuji/journey-execution-model";
 import { runResultPassed, type JourneyRunError } from "@openuji/journey-runner";
 import type { RunRecord, TestRecord } from "./types.js";
 
 type Verdict = Pick<TestRecord, "plan" | "result" | "observers" | "observerErrors" | "checkObservers">;
+type IndexedCheckResults = Map<string, JourneyCheckResult | "duplicate">;
 
 const planCheckError = (message: string): JourneyRunError => Object.freeze({ name: "PlanCheckError", message });
 const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+const resultKey = (checkId: string, executionId: string) => JSON.stringify([checkId, executionId]);
 
-function validCheckResult(raw: unknown): boolean {
+function validCheckResult(raw: unknown): raw is JourneyCheckResult {
   if (!isPlainObject(raw)) return false;
   return isNonEmptyString(raw.checkId) && isNonEmptyString(raw.executionId)
     && (raw.status === "passed" || raw.status === "failed")
@@ -20,61 +23,42 @@ function planProblem(plan: unknown): string | undefined {
   return planCheckProblem(plan as Pick<JourneyPlan, "operations" | "checks">);
 }
 
-function checkObserversProblem(raw: unknown, plan: Pick<JourneyPlan, "checks">): string | undefined {
-  if (raw === undefined) return undefined;
-  if (!isPlainObject(raw)) return "checkObservers must be a plain object";
-  const known = new Set((plan.checks ?? []).map((check) => check.id));
+/** Validates `checkObservers` once for both structural record checks and verdict evaluation. */
+function inspectCheckObservers(
+  raw: unknown,
+  knownChecks: ReadonlySet<string>
+): Readonly<{ problems: readonly string[]; byCheck: ReadonlyMap<string, string> }> {
+  if (raw === undefined) return { problems: [], byCheck: new Map() };
+  if (!isPlainObject(raw)) return { problems: ["checkObservers must be a plain object"], byCheck: new Map() };
+  const problems: string[] = [];
+  const byCheck = new Map<string, string>();
   for (const [checkId, observerId] of Object.entries(raw)) {
-    if (!known.has(checkId)) return `assigns observer for unknown plan check ${checkId}`;
-    if (!isNonEmptyString(observerId)) return `has invalid responsible observer for plan check ${checkId}`;
+    if (!knownChecks.has(checkId)) problems.push(`assigns observer for unknown plan check ${checkId}`);
+    else if (!isNonEmptyString(observerId)) problems.push(`has invalid responsible observer for plan check ${checkId}`);
+    else byCheck.set(checkId, observerId);
   }
-  return undefined;
+  return { problems, byCheck };
 }
 
-function observerChecksProblem(observerId: string, checks: unknown): string | undefined {
-  if (checks === undefined) return undefined;
-  if (!Array.isArray(checks)) return `observer ${observerId} checks must be an array`;
-  if (!checks.every(validCheckResult)) return `observer ${observerId} contains an invalid check result`;
-  return undefined;
-}
-
-function observersProblem(raw: unknown): string | undefined {
+function observerStructureProblem(raw: unknown): string | undefined {
   if (!Array.isArray(raw)) return "observers must be an array";
   for (const entry of raw) {
     if (!isPlainObject(entry) || !isNonEmptyString(entry.id) || !Array.isArray(entry.errors)) {
       return "observers must contain valid observer outputs";
     }
-    const problem = observerChecksProblem(entry.id, entry.checks);
-    if (problem) return problem;
+    if (entry.checks === undefined) continue;
+    if (!Array.isArray(entry.checks)) return `observer ${entry.id} checks must be an array`;
+    if (!entry.checks.every(validCheckResult)) return `observer ${entry.id} contains an invalid check result`;
   }
   return undefined;
 }
 
-function checkResultViolation(
-  observerId: string,
-  result: unknown,
-  seen: Set<string>,
-  knownChecks: ReadonlySet<string>,
-  knownExecutions: ReadonlySet<string>,
-  responsibleByCheck: ReadonlyMap<string, string>
-): string | undefined {
-  if (!validCheckResult(result)) return `Observer ${observerId} reported an invalid check result`;
-  const item = result as { checkId: string; executionId: string };
-  const pair = JSON.stringify([item.checkId, item.executionId]);
-  if (seen.has(pair)) return `Observer ${observerId} reported duplicate result for plan check ${item.checkId} in execution ${item.executionId}`;
-  seen.add(pair);
-  if (!knownChecks.has(item.checkId)) return `Observer ${observerId} reported unknown plan check ${item.checkId}`;
-  if (!knownExecutions.has(item.executionId)) return `Observer ${observerId} reported plan check ${item.checkId} for unknown execution ${item.executionId}`;
-  const owner = responsibleByCheck.get(item.checkId);
-  if (owner !== observerId) return `Observer ${observerId} reported plan check ${item.checkId}, which belongs to ${owner ?? "no responsible observer"}`;
-  return undefined;
-}
-
-function collectObserverCheckErrors(
+function collectOneObserverChecks(
   observer: Verdict["observers"][number],
   knownChecks: ReadonlySet<string>,
   knownExecutions: ReadonlySet<string>,
   responsibleByCheck: ReadonlyMap<string, string>,
+  results: IndexedCheckResults,
   errors: JourneyRunError[]
 ): void {
   const rawChecks: unknown = observer.checks;
@@ -83,33 +67,47 @@ function collectObserverCheckErrors(
     errors.push(planCheckError(`Observer ${observer.id} checks must be an array`));
     return;
   }
-  const seen = new Set<string>();
-  for (const result of rawChecks) {
-    const problem = checkResultViolation(observer.id, result, seen, knownChecks, knownExecutions, responsibleByCheck);
-    if (problem) errors.push(planCheckError(problem));
+  for (const item of rawChecks) {
+    if (!validCheckResult(item)) {
+      errors.push(planCheckError(`Observer ${observer.id} reported an invalid check result`));
+      continue;
+    }
+    const key = resultKey(item.checkId, item.executionId);
+    if (results.has(key)) {
+      results.set(key, "duplicate");
+      errors.push(planCheckError(`Observer ${observer.id} reported duplicate result for plan check ${item.checkId} in execution ${item.executionId}`));
+      continue;
+    }
+    results.set(key, item);
+    const owner = responsibleByCheck.get(item.checkId);
+    if (!knownChecks.has(item.checkId)) errors.push(planCheckError(`Observer ${observer.id} reported unknown plan check ${item.checkId}`));
+    else if (!knownExecutions.has(item.executionId)) errors.push(planCheckError(`Observer ${observer.id} reported plan check ${item.checkId} for unknown execution ${item.executionId}`));
+    else if (owner !== observer.id) errors.push(planCheckError(`Observer ${observer.id} reported plan check ${item.checkId}, which belongs to ${owner ?? "no responsible observer"}`));
   }
 }
 
-function observerCheckViolations(
+function collectObserverChecks(
   observers: Verdict["observers"],
   knownChecks: ReadonlySet<string>,
   knownExecutions: ReadonlySet<string>,
   responsibleByCheck: ReadonlyMap<string, string>
-): JourneyRunError[] {
+): Readonly<{ errors: JourneyRunError[]; byObserver: ReadonlyMap<string, IndexedCheckResults> }> {
   const errors: JourneyRunError[] = [];
-  const seenObservers = new Set<string>();
+  const byObserver = new Map<string, IndexedCheckResults>();
   for (const observer of observers) {
-    if (seenObservers.has(observer.id)) errors.push(planCheckError(`Duplicate observer output ${observer.id}`));
-    seenObservers.add(observer.id);
-    collectObserverCheckErrors(observer, knownChecks, knownExecutions, responsibleByCheck, errors);
+    const existing = byObserver.get(observer.id);
+    if (existing) errors.push(planCheckError(`Duplicate observer output ${observer.id}`));
+    const results = existing ?? new Map<string, JourneyCheckResult | "duplicate">();
+    if (!existing) byObserver.set(observer.id, results);
+    collectOneObserverChecks(observer, knownChecks, knownExecutions, responsibleByCheck, results, errors);
   }
-  return errors;
+  return { errors, byObserver };
 }
 
 function requiredCheckFailures(
   planChecks: readonly PlanCheck[],
   responsibleByCheck: ReadonlyMap<string, string>,
-  observersById: ReadonlyMap<string, Verdict["observers"][number]>,
+  byObserver: ReadonlyMap<string, IndexedCheckResults>,
   passedExecutions: readonly string[]
 ): JourneyRunError[] {
   const errors: JourneyRunError[] = [];
@@ -119,35 +117,19 @@ function requiredCheckFailures(
       errors.push(planCheckError(`Plan check ${check.id} (${check.kind}) has no responsible observer recorded`));
       continue;
     }
-    const observer = observersById.get(responsibleId);
-    if (!observer) {
+    const results = byObserver.get(responsibleId);
+    if (!results) {
       errors.push(planCheckError(`Plan check ${check.id} (${check.kind}) responsible observer ${responsibleId} produced no output`));
       continue;
     }
     for (const executionId of passedExecutions) {
-      const checks = Array.isArray(observer.checks) ? observer.checks : [];
-      const matches = checks.filter((item) => validCheckResult(item) && item.checkId === check.id && item.executionId === executionId);
-      if (matches.length === 0) {
+      const match = results.get(resultKey(check.id, executionId));
+      if (!match) {
         errors.push(planCheckError(`Plan check ${check.id} (${check.kind}) produced no result from observer ${responsibleId} for execution ${executionId}`));
-      } else if (matches.length === 1 && matches[0]!.status !== "passed") {
-        const detail = matches[0]!.message ? `: ${matches[0]!.message}` : "";
+      } else if (match !== "duplicate" && match.status !== "passed") {
+        const detail = match.message ? `: ${match.message}` : "";
         errors.push(planCheckError(`Plan check ${check.id} (${check.kind}) failed in execution ${executionId}${detail}`));
       }
-    }
-  }
-  return errors;
-}
-
-function checkObserverAssignmentErrors(
-  responsibleByCheck: ReadonlyMap<string, string>,
-  knownChecks: ReadonlySet<string>
-): JourneyRunError[] {
-  const errors: JourneyRunError[] = [];
-  for (const [checkId, observerId] of responsibleByCheck) {
-    if (!knownChecks.has(checkId)) {
-      errors.push(planCheckError(`Responsible observer ${String(observerId)} is assigned to unknown plan check ${checkId}`));
-    } else if (typeof observerId !== "string" || !observerId.trim()) {
-      errors.push(planCheckError(`Plan check ${checkId} has invalid responsible observer`));
     }
   }
   return errors;
@@ -164,19 +146,12 @@ export function planCheckFailures(test: Verdict): readonly JourneyRunError[] {
   const planChecks = test.plan.checks ?? [];
   const knownChecks = new Set(planChecks.map((check) => check.id));
   const knownExecutions = new Set(test.result.executions.map((execution) => execution.executionId));
-  const rawCheckObservers: unknown = test.checkObservers;
-  const invalidCheckObservers = rawCheckObservers !== undefined && !isPlainObject(rawCheckObservers);
-  const responsibleByCheck = isPlainObject(rawCheckObservers)
-    ? new Map(Object.entries(rawCheckObservers) as [string, string][])
-    : new Map<string, string>();
-  const violations = [
-    ...(invalidCheckObservers ? [planCheckError("checkObservers must be a plain object")] : checkObserverAssignmentErrors(responsibleByCheck, knownChecks)),
-    ...observerCheckViolations(test.observers, knownChecks, knownExecutions, responsibleByCheck)
-  ];
+  const { problems: assignmentProblems, byCheck: responsibleByCheck } = inspectCheckObservers(test.checkObservers, knownChecks);
+  const { errors: observerErrors, byObserver } = collectObserverChecks(test.observers, knownChecks, knownExecutions, responsibleByCheck);
+  const violations = [...assignmentProblems.map(planCheckError), ...observerErrors];
   if (!planChecks.length) return violations;
-  const observersById = new Map(test.observers.map((output) => [output.id, output]));
   const passedExecutions = test.result.executions.filter((execution) => execution.outcome.kind === "passed").map((execution) => execution.executionId);
-  return [...violations, ...requiredCheckFailures(planChecks, responsibleByCheck, observersById, passedExecutions)];
+  return [...violations, ...requiredCheckFailures(planChecks, responsibleByCheck, byObserver, passedExecutions)];
 }
 
 /** Every failure that makes a test fail: execution errors, unconfirmed disposal, invalid observer outputs, observer findings, and plan check failures. */
@@ -219,9 +194,10 @@ type TestVerdict = Verdict & Pick<TestRecord, "id" | "ok">;
 
 /** Throws unless a test record's structure and stored verdicts are valid and consistent. Both writer and reader call it. */
 export function checkTestVerdict(test: TestVerdict): void {
-  const structureProblem = planProblem(test.plan)
-    ?? checkObserversProblem(test.checkObservers, test.plan)
-    ?? observersProblem(test.observers);
+  const invalidPlan = planProblem(test.plan);
+  const structureProblem = invalidPlan
+    ?? inspectCheckObservers(test.checkObservers, new Set((test.plan.checks ?? []).map((check) => check.id))).problems[0]
+    ?? observerStructureProblem(test.observers);
   if (structureProblem) throw new Error(`Test record ${test.id}: ${structureProblem}`);
   rejectRepeated(test.observers.map((output) => output.id), `Test record ${test.id} records observer`);
   if (test.result.ok !== runResultPassed(test.result)) {

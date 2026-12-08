@@ -59,8 +59,8 @@ export type CollectObserverOutputsOptions = Readonly<{
   timeoutMs?: number;
   /** The run's quarantine: an abandoned observer's output is read only once its abandoned calls settle. */
   quarantine?: ObserverQuarantine;
-  /** Assigned plan check IDs per observer index; when provided, observers may report only their assigned checks. */
-  assignedChecks?: ReadonlyMap<number, ReadonlySet<string>>;
+  /** Responsible observer assignment per check ID; when provided, observers may report only checks assigned to their index. */
+  checkObservers?: ReadonlyMap<string, Readonly<{ index: number }>>;
 }>;
 
 function validateMeasurement(metric: JourneyObserverOutput["measurements"][number], keys: Set<string>, result: RunResult): void {
@@ -73,17 +73,8 @@ function validateMeasurement(metric: JourneyObserverOutput["measurements"][numbe
   if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function nonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.trim().length > 0;
-}
-
-function isCheckStatus(value: unknown): value is JourneyCheckResult["status"] {
-  return value === "passed" || value === "failed";
-}
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const nonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 function parseCheckResult(raw: unknown, outputId: string): JourneyCheckResult {
   if (!isRecord(raw)) throw new Error(`Observer ${outputId} returned invalid check result`);
@@ -91,49 +82,43 @@ function parseCheckResult(raw: unknown, outputId: string): JourneyCheckResult {
   if (!nonEmptyString(checkId) || !nonEmptyString(executionId)) {
     throw new Error(`Observer ${outputId} check result must have nonempty checkId and executionId`);
   }
-  if (!isCheckStatus(status)) throw new Error(`Observer ${outputId} check ${checkId} has invalid status`);
+  if (status !== "passed" && status !== "failed") throw new Error(`Observer ${outputId} check ${checkId} has invalid status`);
   if (message !== undefined && typeof message !== "string") {
     throw new Error(`Observer ${outputId} check ${checkId} message must be a string`);
   }
   return message === undefined ? { checkId, executionId, status } : { checkId, executionId, status, message };
 }
 
-function validateCheckResult(
-  raw: unknown,
-  outputId: string,
-  keys: Set<string>,
-  executions: ReadonlySet<string>,
-  allowedChecks: ReadonlySet<string> | undefined
-): JourneyCheckResult {
-  const item = parseCheckResult(raw, outputId);
-  if (!executions.has(item.executionId)) throw new Error(`Check ${item.checkId} does not match any execution`);
-  if (allowedChecks !== undefined && !allowedChecks.has(item.checkId)) {
-    throw new Error(`Observer ${outputId} reported check ${item.checkId}, which is not assigned to it`);
-  }
-  const key = JSON.stringify([item.checkId, item.executionId]);
-  if (keys.has(key)) throw new Error(`Duplicate check result ${item.checkId} for execution ${item.executionId}`);
-  keys.add(key);
-  return item;
-}
-
 function validateCheckResults(
   rawChecks: unknown,
   outputId: string,
-  result: RunResult,
-  allowedChecks: ReadonlySet<string> | undefined
+  observerIndex: number,
+  executions: ReadonlySet<string>,
+  checkObservers: CollectObserverOutputsOptions["checkObservers"]
 ): readonly JourneyCheckResult[] | undefined {
   if (rawChecks === undefined) return undefined;
   if (!Array.isArray(rawChecks)) throw new Error(`Observer ${outputId} checks must be an array`);
-  const executions = new Set(result.executions.map((execution) => execution.executionId));
   const keys = new Set<string>();
-  return rawChecks.map((item) => validateCheckResult(item, outputId, keys, executions, allowedChecks));
+  return rawChecks.map((raw) => {
+    const item = parseCheckResult(raw, outputId);
+    if (!executions.has(item.executionId)) throw new Error(`Check ${item.checkId} does not match any execution`);
+    if (checkObservers && checkObservers.get(item.checkId)?.index !== observerIndex) {
+      throw new Error(`Observer ${outputId} reported check ${item.checkId}, which is not assigned to it`);
+    }
+    const key = JSON.stringify([item.checkId, item.executionId]);
+    if (keys.has(key)) throw new Error(`Duplicate check result ${item.checkId} for execution ${item.executionId}`);
+    keys.add(key);
+    return item;
+  });
 }
 
 function validateObserverOutput(
   output: JourneyObserverOutput,
   seenIds: ReadonlySet<string>,
   result: RunResult,
-  allowedChecks?: ReadonlySet<string>
+  observerIndex: number,
+  executions: ReadonlySet<string>,
+  checkObservers?: CollectObserverOutputsOptions["checkObservers"]
 ): JourneyObserverOutput {
   if (!output || typeof output.id !== "string" || !output.id.trim() || typeof output.kind !== "string" || !Array.isArray(output.measurements) || !Array.isArray(output.errors)) {
     throw new Error("Invalid observer output");
@@ -141,7 +126,7 @@ function validateObserverOutput(
   if (seenIds.has(output.id)) throw new Error(`Duplicate observer output ${output.id}`);
   const keys = new Set<string>();
   for (const metric of output.measurements) validateMeasurement(metric, keys, result);
-  const checks = validateCheckResults(output.checks, output.id, result, allowedChecks);
+  const checks = validateCheckResults(output.checks, output.id, observerIndex, executions, checkObservers);
   return immutableSnapshot({
     id: output.id, kind: output.kind, measurements: output.measurements, evidence: output.evidence, errors: output.errors,
     ...(checks !== undefined ? { checks } : {})
@@ -158,6 +143,7 @@ async function collectObserverOutputsWithIds(
   const seenIds = new Set<string>();
   const errors: JourneyRunError[] = [];
   const outputIds = new Map<number, string>();
+  const executions = new Set(result.executions.map((execution) => execution.executionId));
   const quarantine = options.quarantine;
   for (const [index, component] of observers.entries()) {
     const abandoned = quarantine?.has(component.observer);
@@ -168,8 +154,7 @@ async function collectObserverOutputsWithIds(
         signal?.throwIfAborted();
         return component.output({ result });
       }, { label, timeoutMs });
-      const allowedChecks = options.assignedChecks ? (options.assignedChecks.get(index) ?? new Set<string>()) : undefined;
-      const validated = validateObserverOutput(raw, seenIds, result, allowedChecks);
+      const validated = validateObserverOutput(raw, seenIds, result, index, executions, options.checkObservers);
       seenIds.add(validated.id);
       outputIds.set(index, validated.id);
       outputs.push(validated);
@@ -207,16 +192,6 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
 
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
 type LateCompensationHandler = (failure: LateCompensationFailure) => void;
-
-function assignedChecksByObserver(test: AssembledTest): ReadonlyMap<number, ReadonlySet<string>> {
-  const byObserver = new Map<number, Set<string>>();
-  for (const [checkId, assignment] of test.checkObservers) {
-    const set = byObserver.get(assignment.index) ?? new Set<string>();
-    set.add(checkId);
-    byObserver.set(assignment.index, set);
-  }
-  return byObserver;
-}
 
 function resolveRecordedCheckObservers(
   test: AssembledTest,
@@ -260,9 +235,8 @@ async function executeTest(
     observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
     observerQuarantine: quarantine, onLateCompensationError
   });
-  const assignedChecks = assignedChecksByObserver(test);
   const { outputs, errors, outputIds } = await collectObserverOutputsWithIds(test.observers, result, {
-    timeoutMs: deadlines.observerTimeoutMs, quarantine, assignedChecks
+    timeoutMs: deadlines.observerTimeoutMs, quarantine, checkObservers: test.checkObservers
   });
   const { checkObservers, missingErrors } = resolveRecordedCheckObservers(test, outputIds);
   const verdict = {

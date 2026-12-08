@@ -20,6 +20,14 @@ const websiteFixture = join(packages, "journey-model-ujg/test/fixtures/ed/execut
 const serviceFixture = fileURLToPath(new URL("./fixtures/service.mjs", import.meta.url));
 const modalityPlugin = join(packages, "journey-modality-selectors/src/plugin.ts");
 
+const suiteConfig = (overrides: Record<string, unknown>) => stringify({
+  kind: "suite",
+  outputDir: "results",
+  model: { use: ujgModel, extensions: [{ id: "focus", use: focusExtension }] },
+  modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+  ...overrides
+});
+
 async function writeCheckModules(directory: string) {
   const runnerEntry = import.meta.resolve("@openuji/journey-runner");
   const executorPath = join(directory, "check-executor.mjs");
@@ -101,10 +109,7 @@ test("multi-journey composition prefixes check IDs, at, and target; items withou
   t.after(() => rm(dir, { recursive: true, force: true }));
   const { executorPath, observerPath } = await writeCheckModules(dir);
   const configPath = join(dir, "mesh.yaml");
-  await writeFile(configPath, stringify({
-    kind: "suite", outputDir: "results",
-    model: { use: ujgModel, extensions: [{ id: "focus", use: focusExtension }] },
-    modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+  await writeFile(configPath, suiteConfig({
     executors: {
       web: {
         use: executorPath,
@@ -148,11 +153,8 @@ test("unclaimed or doubly claimed check kinds fail preflight before any service 
   const { executorPath, observerPath } = await writeCheckModules(dir);
   const writeConfig = async (executors: Record<string, unknown>, extraChecks?: unknown) => {
     const path = join(dir, "mesh.yaml");
-    await writeFile(path, stringify({
-      kind: "suite", outputDir: "results",
-      model: { use: ujgModel, extensions: [{ id: "focus", use: focusExtension }] },
+    await writeFile(path, suiteConfig({
       services: { stack: { use: serviceFixture, options: { name: "stack", log: "events.jsonl" } } },
-      modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
       executors,
       tests: {
         dialog: {
@@ -202,10 +204,8 @@ test("host run verdicts enforce passing checks across input modes, reject unauth
   const runCase = async (name: string, observers: readonly Record<string, unknown>[], inputModes = [{ id: "kb", journeys: { pages: "keyboard" } }]) => {
     const configPath = join(dir, `${name}.yaml`);
     const outputDir = join(dir, `out-${name}`);
-    await writeFile(configPath, stringify({
-      kind: "suite", outputDir,
-      model: { use: ujgModel, extensions: [{ id: "focus", use: focusExtension }] },
-      modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+    await writeFile(configPath, suiteConfig({
+      outputDir,
       executors: { web: { use: executorPath, observers } },
       tests: {
         dialog: {
@@ -260,10 +260,7 @@ test("discovery mode omits checks from discovery execution without claiming veri
   t.after(() => rm(dir, { recursive: true, force: true }));
   const { executorPath } = await writeCheckModules(dir);
   const configPath = join(dir, "mesh.yaml");
-  await writeFile(configPath, stringify({
-    kind: "suite", outputDir: "results",
-    model: { use: ujgModel, extensions: [{ id: "focus", use: focusExtension }] },
-    modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+  await writeFile(configPath, suiteConfig({
     // Executor has NO observers: normal preflight fails, discovery succeeds (without checks on the discovery plan).
     executors: { web: { use: executorPath, observers: [] } },
     tests: {
@@ -283,10 +280,7 @@ test("discovery mode omits checks from discovery execution without claiming veri
 
   // Unknown check provider name is still rejected in discovery mode at compile time.
   const badPath = join(dir, "bad.yaml");
-  await writeFile(badPath, stringify({
-    kind: "suite", outputDir: "results",
-    model: { use: ujgModel, extensions: [{ id: "focus", use: focusExtension }] },
-    modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+  await writeFile(badPath, suiteConfig({
     executors: { web: { use: executorPath, observers: [] } },
     tests: {
       dialog: {

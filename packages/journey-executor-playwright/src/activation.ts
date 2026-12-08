@@ -21,8 +21,12 @@ type RecordedCheckTarget =
   | Readonly<{ kind: "unknown"; reason: string }>;
 
 type CaptureMode = "keyboard" | "pointer";
-type CaptureReadOutcome = Readonly<{ target: PlaywrightActivatedTarget; cleaned: boolean }>;
 type RawCaptureResult = { status: "element"; element: Element } | { status: "unknown"; reason: string };
+
+const nonElementCommandReasons: Readonly<Record<"shortcut" | "text-entry", string>> = {
+  shortcut: "the target operation was performed by a shortcut",
+  "text-entry": "the target operation was performed by text entry"
+};
 
 export type ObserveActivationCommandInput = Readonly<{
   operationId: string;
@@ -60,14 +64,9 @@ export class PlaywrightActivationTracker {
       await action();
       return;
     }
-    if (input.command.command === "shortcut") {
+    if (input.command.command !== "activate") {
       await action();
-      await this.recordTarget(input.operationId, input.page, { kind: "unknown", reason: "the target operation was performed by a shortcut" });
-      return;
-    }
-    if (input.command.command === "text-entry") {
-      await action();
-      await this.recordTarget(input.operationId, input.page, { kind: "unknown", reason: "the target operation was performed by text entry" });
+      await this.recordTarget(input.operationId, input.page, { kind: "unknown", reason: nonElementCommandReasons[input.command.command] });
       return;
     }
     const mode: CaptureMode = input.modalityId === pointerInputModalityId ? "pointer" : "keyboard";
@@ -93,7 +92,14 @@ export class PlaywrightActivationTracker {
       return await verifyRetainedHandleFocus(page, recorded.handle);
     } catch (error) {
       if (this.input.signal?.aborted) throw error;
-      return focusReadFailure(error);
+      return {
+        status: "unknown",
+        reason: failureReason(
+          error,
+          "the execution context of the element that performed the target operation was destroyed",
+          "failed to verify focus on the target element"
+        )
+      };
     }
   }
 
@@ -149,32 +155,33 @@ async function withActivationCapture(
   signal: AbortSignal | undefined,
   action: () => Promise<void>
 ): Promise<PlaywrightActivatedTarget> {
+  const slot = `__journeyMeshActivation_${++activationCaptureSequence}`;
   let candidates: ElementHandle[] = [];
-  let slot: string | undefined;
-  let pageCleaned = false;
+  let activeSlot = false;
   let setupFailure: PlaywrightActivatedTarget | undefined;
   try {
     try {
       candidates = await candidateLocator.elementHandles();
-      slot = `__journeyMeshActivation_${++activationCaptureSequence}`;
+      activeSlot = true;
       await installCapture(page, mode, slot);
     } catch (error) {
       if (signal?.aborted) throw error;
-      setupFailure = unknownCaptureFailure(error);
+      setupFailure = captureFailure(error);
     }
     await action();
-    if (setupFailure || !slot) return setupFailure ?? { kind: "unknown", reason: "activation capture did not initialize" };
-    const captured = await readCapture(page, mode, slot, candidates, signal);
-    pageCleaned = captured.cleaned;
-    return captured.target;
+    if (setupFailure) return setupFailure;
+    try {
+      const target = await readCapture(page, mode, slot, candidates);
+      activeSlot = false;
+      return target;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return captureFailure(error);
+    }
   } finally {
-    if (slot && !pageCleaned) await cleanupCaptureSlot(page, slot);
+    if (activeSlot) await cleanupCaptureSlot(page, slot);
     await disposeHandles(candidates);
   }
-}
-
-function installCapture(page: Page, mode: CaptureMode, slot: string): Promise<void> {
-  return mode === "pointer" ? installPointerCapture(page, slot) : installKeyboardCapture(page, slot);
 }
 
 /**
@@ -186,31 +193,32 @@ async function readCapture(
   page: Page,
   mode: CaptureMode,
   slot: string,
-  candidates: readonly ElementHandle[],
-  signal: AbortSignal | undefined
-): Promise<CaptureReadOutcome> {
+  candidates: readonly ElementHandle[]
+): Promise<PlaywrightActivatedTarget> {
+  const outcome = await page.evaluateHandle(
+    ({ slot, candidates, mode }): RawCaptureResult => {
+      const bag = window as unknown as Record<string, { read(list: Node[]): RawCaptureResult }>;
+      const record = bag[slot];
+      return record ? record.read(candidates as Node[]) : { status: "unknown", reason: `no ${mode} activation capture was found` };
+    },
+    { slot, candidates, mode }
+  );
   try {
-    const outcome = await page.evaluateHandle(
-      ({ slot, candidates, mode }): RawCaptureResult => {
-        const bag = window as unknown as Record<string, { read(list: Node[]): RawCaptureResult }>;
-        const record = bag[slot];
-        return record ? record.read(candidates as Node[]) : { status: "unknown", reason: `no ${mode} activation capture was found` };
-      },
-      { slot, candidates, mode }
-    );
-    return { target: await extractCaptureResult(outcome), cleaned: true };
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return { target: unknownCaptureFailure(error), cleaned: false };
+    const unknownReason = await outcome.evaluate((value) => value.status === "element" ? null : value.reason);
+    if (unknownReason !== null) return { kind: "unknown", reason: unknownReason };
+    return { kind: "element", handle: await outcome.getProperty("element") as JSHandle<Element> };
+  } finally {
+    await outcome.dispose().catch(() => {});
   }
 }
 
-const keyboardCaptureScript = `(slot, getFocused) => {
+/**
+ * Shared page-side capture shell: installs and removes listeners, snapshots event paths (plus
+ * event-time focused-element ancestry for keyboard), and matches paths against candidate controls.
+ */
+const captureSlotScript = `(slot, mode, getFocused, verify) => {
   const events = [];
-  const domReceiver = (event) => {
-    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
-    return path.length > 0 ? path[0] : event.target;
-  };
+  const eventPath = (event) => typeof event.composedPath === "function" ? event.composedPath() : [event.target];
   const ancestryOf = (node) => {
     const chain = [];
     if (!(node instanceof Element)) return chain;
@@ -219,75 +227,16 @@ const keyboardCaptureScript = `(slot, getFocused) => {
     }
     return chain;
   };
-  const onKeyDown = (event) => { events.push({ type: "keydown", domTarget: domReceiver(event), focusedPath: ancestryOf(getFocused()) }); };
-  const onKeyUp = (event) => { events.push({ type: "keyup", domTarget: domReceiver(event), focusedPath: ancestryOf(getFocused()) }); };
-  const onClick = (event) => {
-    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
-    events.push({ type: "click", path, focusedPath: ancestryOf(getFocused()) });
-  };
-  const cleanup = () => {
-    window.removeEventListener("keydown", onKeyDown, true);
-    window.removeEventListener("keyup", onKeyUp, true);
-    window.removeEventListener("click", onClick, true);
-    delete window[slot];
-  };
-  const read = (candidates) => {
-    cleanup();
-    const candidateSet = new Set(candidates);
-    const matchPath = (path) => {
-      const matches = [...new Set(path.filter((node) => node instanceof Element && candidateSet.has(node)))];
-      return matches.length === 1 ? matches[0] : matches.length > 1 ? "ambiguous" : null;
-    };
-    let target;
-    let domTarget;
-    let hasDomTarget = false;
-    let confirmedClick = false;
-    let sawKeyUp = false;
-    for (const event of events) {
-      if (event.type === "keydown") {
-        if (event.focusedPath.length === 0) return { status: "unknown", reason: "no focused element received keyboard activation" };
-        const found = matchPath(event.focusedPath);
-        if (found === null) return { status: "unknown", reason: "focused element at keyboard activation did not match the transition's activation control" };
-        if (found === "ambiguous") return { status: "unknown", reason: "keyboard activation matched multiple activation controls" };
-        if (target && target !== found) return { status: "unknown", reason: "keyboard activation target changed during keydown" };
-        if (hasDomTarget && domTarget !== event.domTarget) return { status: "unknown", reason: "keyboard activation DOM event receiver changed during keydown" };
-        target = found;
-        domTarget = event.domTarget;
-        hasDomTarget = true;
-      } else if (event.type === "click") {
-        if (!target) return { status: "unknown", reason: "keyboard activation click occurred without a matching keydown" };
-        if (matchPath(event.path) !== target) return { status: "unknown", reason: "keyboard activation target changed during click" };
-        if (matchPath(event.focusedPath) !== target) return { status: "unknown", reason: "keyboard activation target changed before click" };
-        confirmedClick = true;
-      } else if (!confirmedClick) {
-        if (!target || matchPath(event.focusedPath) !== target) return { status: "unknown", reason: "keyboard activation target changed before keyup" };
-        if (event.domTarget !== domTarget) return { status: "unknown", reason: "keyboard activation DOM event receiver changed before keyup" };
-        sawKeyUp = true;
-      }
-    }
-    if (!target) return { status: "unknown", reason: "no keyboard activation event reached the document" };
-    if (!confirmedClick && !sawKeyUp) return { status: "unknown", reason: "keyboard activation did not complete on the activation control" };
-    return { status: "element", element: target };
-  };
-  window.addEventListener("keydown", onKeyDown, true);
-  window.addEventListener("keyup", onKeyUp, true);
-  window.addEventListener("click", onClick, true);
-  window[slot] = { cleanup, read };
-}`;
-
-const pointerCaptureScript = `(slot) => {
-  const events = [];
+  const types = mode === "pointer" ? ["mousedown", "mouseup", "click"] : ["keydown", "keyup", "click"];
   const record = (type) => (event) => {
-    const path = typeof event.composedPath === "function" ? event.composedPath() : [event.target];
-    events.push({ type, path });
+    const path = eventPath(event);
+    events.push(mode === "pointer"
+      ? { type, path }
+      : { type, path, domTarget: path[0] ?? event.target, focusedPath: ancestryOf(getFocused()) });
   };
-  const onDown = record("mousedown");
-  const onUp = record("mouseup");
-  const onClick = record("click");
+  const listeners = types.map((type) => [type, record(type)]);
   const cleanup = () => {
-    window.removeEventListener("mousedown", onDown, true);
-    window.removeEventListener("mouseup", onUp, true);
-    window.removeEventListener("click", onClick, true);
+    for (const [type, listener] of listeners) window.removeEventListener(type, listener, true);
     delete window[slot];
   };
   const read = (candidates) => {
@@ -297,75 +246,85 @@ const pointerCaptureScript = `(slot) => {
       const matches = [...new Set(path.filter((node) => node instanceof Element && candidateSet.has(node)))];
       return matches.length === 1 ? matches[0] : matches.length > 1 ? "ambiguous" : null;
     };
-    let target;
-    let sawUp = false;
-    for (const event of events) {
-      const found = matchPath(event.path);
-      if (event.type === "mousedown") {
-        if (found === null) return { status: "unknown", reason: "pointer activation did not hit the transition's activation control" };
-        if (found === "ambiguous") return { status: "unknown", reason: "pointer activation matched multiple activation controls" };
-        if (target && target !== found) return { status: "unknown", reason: "pointer activation target changed during mousedown" };
-        target = found;
-      } else if (!target || found !== target) {
-        return { status: "unknown", reason: event.type === "mouseup" ? "pointer activation target changed between mousedown and mouseup" : "pointer activation target changed during click" };
-      } else if (event.type === "mouseup") {
-        sawUp = true;
-      }
-    }
-    if (!target) return { status: "unknown", reason: "no pointer activation event reached the document" };
-    if (!sawUp) return { status: "unknown", reason: "pointer release did not reach the document" };
-    return { status: "element", element: target };
+    return verify(events, matchPath);
   };
-  window.addEventListener("mousedown", onDown, true);
-  window.addEventListener("mouseup", onUp, true);
-  window.addEventListener("click", onClick, true);
+  for (const [type, listener] of listeners) window.addEventListener(type, listener, true);
   window[slot] = { cleanup, read };
 }`;
 
 /**
- * Install keyboard activation capture (`keydown`, `keyup`, `click`). Actual DOM event receivers
- * (`domTarget` / `path`) remain distinct from accessibility-focused objects (`focused`) so
+ * Keyboard verification policy (`keydown`, `keyup`, `click`). Keeps actual DOM event receivers
+ * (`domTarget` / `path`) distinct from accessibility-focused ancestry (`focusedPath`) so
  * `aria-activedescendant` controls verify cleanly without conflating the two.
  */
-async function installKeyboardCapture(page: Page, slot: string): Promise<void> {
-  await page.evaluate(`(${keyboardCaptureScript})(${JSON.stringify(slot)}, ${focusedObject})`);
-}
-
-/** Install pointer activation capture (`mousedown`, `mouseup`, `click`). */
-async function installPointerCapture(page: Page, slot: string): Promise<void> {
-  await page.evaluate(`(${pointerCaptureScript})(${JSON.stringify(slot)})`);
-}
-
-async function extractCaptureResult(outcome: JSHandle<RawCaptureResult>): Promise<PlaywrightActivatedTarget> {
-  try {
-    const unknownReason = await outcome.evaluate((value) => value.status === "element" ? null : value.reason);
-    if (unknownReason !== null) return { kind: "unknown", reason: unknownReason };
-    const handle = await outcome.getProperty("element") as JSHandle<Element>;
-    return { kind: "element", handle };
-  } finally {
-    await outcome.dispose().catch(() => {});
+const verifyKeyboardEvents = `(events, matchPath) => {
+  let target;
+  let domTarget;
+  let hasDomTarget = false;
+  let confirmedClick = false;
+  let sawKeyUp = false;
+  for (const event of events) {
+    if (event.type === "keydown") {
+      if (event.focusedPath.length === 0) return { status: "unknown", reason: "no focused element received keyboard activation" };
+      const found = matchPath(event.focusedPath);
+      if (found === null) return { status: "unknown", reason: "focused element at keyboard activation did not match the transition's activation control" };
+      if (found === "ambiguous") return { status: "unknown", reason: "keyboard activation matched multiple activation controls" };
+      if (target && target !== found) return { status: "unknown", reason: "keyboard activation target changed during keydown" };
+      if (hasDomTarget && domTarget !== event.domTarget) return { status: "unknown", reason: "keyboard activation DOM event receiver changed during keydown" };
+      target = found;
+      domTarget = event.domTarget;
+      hasDomTarget = true;
+    } else if (event.type === "click") {
+      if (!target) return { status: "unknown", reason: "keyboard activation click occurred without a matching keydown" };
+      if (matchPath(event.path) !== target) return { status: "unknown", reason: "keyboard activation target changed during click" };
+      if (matchPath(event.focusedPath) !== target) return { status: "unknown", reason: "keyboard activation target changed before click" };
+      confirmedClick = true;
+    } else if (!confirmedClick) {
+      if (!target || matchPath(event.focusedPath) !== target) return { status: "unknown", reason: "keyboard activation target changed before keyup" };
+      if (event.domTarget !== domTarget) return { status: "unknown", reason: "keyboard activation DOM event receiver changed before keyup" };
+      sawKeyUp = true;
+    }
   }
-}
+  if (!target) return { status: "unknown", reason: "no keyboard activation event reached the document" };
+  if (!confirmedClick && !sawKeyUp) return { status: "unknown", reason: "keyboard activation did not complete on the activation control" };
+  return { status: "element", element: target };
+}`;
 
-function isContextDestroyedError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return contextDestroyedPattern.test(message);
-}
-
-function unknownCaptureFailure(error: unknown): PlaywrightActivatedTarget {
-  if (isContextDestroyedError(error)) {
-    return { kind: "unknown", reason: "the execution context was destroyed during activation" };
+/** Pointer verification policy (`mousedown`, `mouseup`, `click`). */
+const verifyPointerEvents = `(events, matchPath) => {
+  let target;
+  let sawUp = false;
+  for (const event of events) {
+    const found = matchPath(event.path);
+    if (event.type === "mousedown") {
+      if (found === null) return { status: "unknown", reason: "pointer activation did not hit the transition's activation control" };
+      if (found === "ambiguous") return { status: "unknown", reason: "pointer activation matched multiple activation controls" };
+      if (target && target !== found) return { status: "unknown", reason: "pointer activation target changed during mousedown" };
+      target = found;
+    } else if (!target || found !== target) {
+      return { status: "unknown", reason: event.type === "mouseup" ? "pointer activation target changed between mousedown and mouseup" : "pointer activation target changed during click" };
+    } else if (event.type === "mouseup") {
+      sawUp = true;
+    }
   }
-  const message = error instanceof Error ? error.message : String(error);
-  return { kind: "unknown", reason: `failed to read activation target: ${message}` };
+  if (!target) return { status: "unknown", reason: "no pointer activation event reached the document" };
+  if (!sawUp) return { status: "unknown", reason: "pointer release did not reach the document" };
+  return { status: "element", element: target };
+}`;
+
+async function installCapture(page: Page, mode: CaptureMode, slot: string): Promise<void> {
+  const verify = mode === "pointer" ? verifyPointerEvents : verifyKeyboardEvents;
+  const getFocused = mode === "pointer" ? "null" : String(focusedObject);
+  await page.evaluate(`(${captureSlotScript})(${JSON.stringify(slot)}, ${JSON.stringify(mode)}, ${getFocused}, ${verify})`);
 }
 
-function focusReadFailure(error: unknown): PlaywrightTargetFocusStatus {
-  if (isContextDestroyedError(error)) {
-    return { status: "unknown", reason: "the execution context of the element that performed the target operation was destroyed" };
-  }
+function failureReason(error: unknown, destroyedReason: string, fallbackPrefix: string): string {
   const message = error instanceof Error ? error.message : String(error);
-  return { status: "unknown", reason: `failed to verify focus on the target element: ${message}` };
+  return contextDestroyedPattern.test(message) ? destroyedReason : `${fallbackPrefix}: ${message}`;
+}
+
+function captureFailure(error: unknown): PlaywrightActivatedTarget {
+  return { kind: "unknown", reason: failureReason(error, "the execution context was destroyed during activation", "failed to read activation target") };
 }
 
 async function cleanupCaptureSlot(page: Page, slot: string): Promise<void> {

@@ -271,17 +271,15 @@ function resolveCheckObservers(
   const checks = compiled.plan.checks ?? [];
   if (!checks.length) return assignments;
   const operations = new Map(compiled.plan.operations.map((op) => [op.id, op]));
-  const offsets = new Map<string, number>();
+  const observersByExecutor = new Map<string, readonly { index: number; observer: LoadedExecutorObserver }[]>();
   let offset = 0;
-  for (const recipe of recipes) { offsets.set(recipe.name, offset); offset += recipe.observers.length; }
-  const recipeByName = new Map(recipes.map((recipe) => [recipe.name, recipe]));
+  for (const recipe of recipes) {
+    observersByExecutor.set(recipe.name, recipe.observers.map((observer, index) => ({ index: offset + index, observer })));
+    offset += recipe.observers.length;
+  }
   for (const check of checks) {
     const executorName = segmentOf(compiled, operations.get(check.at)!).executor;
-    const recipe = recipeByName.get(executorName)!;
-    const base = offsets.get(executorName)!;
-    const matches = recipe.observers
-      .map((observer, index) => ({ index: base + index, observer }))
-      .filter(({ observer }) => observer.verifiedChecks.has(check.kind));
+    const matches = observersByExecutor.get(executorName)!.filter(({ observer }) => observer.verifiedChecks.has(check.kind));
     if (matches.length === 0) {
       throw new Error(`tests.${test.id}: no observer on executor ${executorName} verifies plan check ${check.id} (${check.kind})`);
     }

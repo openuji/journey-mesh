@@ -160,11 +160,15 @@ test("plan check verdicts enforce responsible observer, uniqueness, known refere
     target: { expectedMatchCount: 1, bindings: [], observation: { stateId: "s", surfaceId: "surf", expectedMatchCount: 1, bindings: [] } }
   };
   const check = { id: "check-1", kind: "urn:check:focus", at: "state-after" };
+  const passCheck = { checkId: "check-1", executionId: "exec-1", status: "passed" as const };
+  const focusObserver = (checks: unknown, id = "obs-1", kind = "focus"): TestRecord["observers"][number] => ({
+    id, kind, measurements: [], evidence: {}, errors: [], checks: checks as TestRecord["observers"][number]["checks"]
+  });
   const checked = (overrides: Partial<TestRecord> = {}): TestRecord => ({
     ...validTest(),
     plan: { id: "plan-1", operations: [stateOp], checks: [check] },
     checkObservers: { "check-1": "obs-1" },
-    observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] }],
+    observers: [focusObserver([passCheck])],
     ...overrides
   });
 
@@ -173,7 +177,7 @@ test("plan check verdicts enforce responsible observer, uniqueness, known refere
   assert.equal((await readRunRecord(dir)).ok, true);
 
   // 2. Missing result blocks pass (writer rejects claiming ok: true, reader rejects tampering).
-  const missingResult = checked({ observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [] }] });
+  const missingResult = checked({ observers: [focusObserver([])] });
   await assert.rejects(writeRunRecord(dir, validSuiteRun([missingResult])), /contradicts testPassed/);
   await writeRunRecord(dir, validSuiteRun([{ ...missingResult, ok: false }]));
   assert.equal((await readRunRecord(dir)).ok, false);
@@ -183,114 +187,71 @@ test("plan check verdicts enforce responsible observer, uniqueness, known refere
   await writeFile(runPath, JSON.stringify({ ...JSON.parse(await readFile(runPath, "utf8")), ok: true, tests: [{ id: "task", ok: true, href: "tests/task/run.json" }] }));
   await assert.rejects(readRunRecord(dir), /contradicts testPassed/);
 
-  // 3. Failed result blocks pass.
-  const failedCheck = checked({ observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "failed", message: "focus on body" }] }] });
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([failedCheck])), /contradicts testPassed/);
-
-  // 4. Duplicate results for same check & execution block pass.
-  const dupResult = checked({
-    observers: [{
-      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
-      checks: [
-        { checkId: "check-1", executionId: "exec-1", status: "passed" },
-        { checkId: "check-1", executionId: "exec-1", status: "passed" }
-      ]
-    }]
-  });
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([dupResult])), /contradicts testPassed/);
-
-  // 5. Unauthorized observer result blocks pass EVEN WHEN the responsible observer also passed (F3).
-  const unauthorized = checked({
-    observers: [
-      { id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] },
-      { id: "obs-2", kind: "other", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] }
-    ]
-  });
+  // 3. Unauthorized observer result blocks pass EVEN WHEN the responsible observer also passed (F3).
+  const unauthorized = checked({ observers: [focusObserver([passCheck]), focusObserver([passCheck], "obs-2", "other")] });
   await assert.rejects(writeRunRecord(dir, validSuiteRun([unauthorized])), /contradicts testPassed/);
   await writeRunRecord(dir, validSuiteRun([{ ...unauthorized, ok: false }]));
-  const unauthorizedRead = await readRunRecord(dir);
-  assert.equal(unauthorizedRead.ok, false);
+  assert.equal((await readRunRecord(dir)).ok, false);
 
-  // 6. Unknown check (including on a plan with no checks) and unknown execution block pass.
-  const unknownOnEmptyPlan: TestRecord = {
-    ...validTest(),
-    observers: [{ id: "obs-1", kind: "custom", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "rogue", executionId: "exec-1", status: "passed" }] }]
-  };
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([unknownOnEmptyPlan])), /contradicts testPassed/);
-  const unknownExecution = checked({
-    observers: [{
-      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
-      checks: [
-        { checkId: "check-1", executionId: "exec-1", status: "passed" },
-        { checkId: "check-1", executionId: "unknown-exec", status: "passed" }
-      ]
-    }]
-  });
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([unknownExecution])), /contradicts testPassed/);
+  // 4. Failed, duplicate, unknown, unassigned, missing-output, and prototype-key check violations block pass.
+  const rejectedVerdicts: readonly Readonly<{ name: string; record: TestRecord; pattern: RegExp }>[] = [
+    { name: "failed check result", record: checked({ observers: [focusObserver([{ ...passCheck, status: "failed", message: "focus on body" }])] }), pattern: /contradicts testPassed/ },
+    { name: "duplicate check results", record: checked({ observers: [focusObserver([passCheck, passCheck])] }), pattern: /contradicts testPassed/ },
+    { name: "unknown check on empty plan", record: { ...validTest(), observers: [focusObserver([{ checkId: "rogue", executionId: "exec-1", status: "passed" }], "obs-1", "custom")] }, pattern: /contradicts testPassed/ },
+    { name: "unknown execution ID", record: checked({ observers: [focusObserver([passCheck, { checkId: "check-1", executionId: "unknown-exec", status: "passed" }])] }), pattern: /contradicts testPassed/ },
+    { name: "duplicate observer IDs", record: checked({ observers: [focusObserver([passCheck]), focusObserver([])] }), pattern: /records observer obs-1 more than once/ },
+    { name: "missing responsible observer assignment", record: checked({ checkObservers: undefined }), pattern: /contradicts testPassed/ },
+    { name: "responsible observer produced no output", record: checked({ observers: [] }), pattern: /contradicts testPassed/ },
+    {
+      name: "prototype-key check ID unassigned",
+      record: {
+        ...validTest(),
+        plan: { id: "plan-1", operations: [stateOp], checks: [{ id: "toString", kind: "urn:check:focus", at: "state-after" }] },
+        checkObservers: {},
+        observers: [focusObserver([{ checkId: "toString", executionId: "exec-1", status: "passed" }])]
+      },
+      pattern: /contradicts testPassed/
+    }
+  ];
+  for (const scenario of rejectedVerdicts) {
+    await assert.rejects(writeRunRecord(dir, validSuiteRun([scenario.record])), scenario.pattern, scenario.name);
+  }
 
-  // 7. Duplicate observer IDs and missing responsible observer output are rejected.
-  const dupObservers = checked({
-    observers: [
-      { id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed" }] },
-      { id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [] }
-    ]
-  });
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([dupObservers])), /records observer obs-1 more than once/);
-  const missingResponsible = checked({ checkObservers: undefined });
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([missingResponsible])), /contradicts testPassed/);
-  const responsibleMissingOutput = checked({ observers: [] });
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([responsibleMissingOutput])), /contradicts testPassed/);
-
-  // 8. Prototype-key check IDs ("constructor", "toString") use own-property lookups safely.
-  const protoCheck = { id: "toString", kind: "urn:check:focus", at: "state-after" };
-  const protoUnassigned: TestRecord = {
-    ...validTest(),
-    plan: { id: "plan-1", operations: [stateOp], checks: [protoCheck] },
-    checkObservers: {},
-    observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "toString", executionId: "exec-1", status: "passed" }] }]
-  };
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([protoUnassigned])), /contradicts testPassed/);
-
-  // 9. B2: writer and reader enforce identical structural validation on check evidence and checkObservers.
-  const numericMessage = checked({
-    observers: [{
-      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
-      checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed", message: 42 as unknown as string }]
-    }]
-  });
-  assert.equal(testPassed(numericMessage), false);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([numericMessage])), /invalid check result/);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...numericMessage, ok: false }])), /invalid check result/);
-  await assert.rejects(publishRun(join(dir, "pub-bad-msg"), async () => validSuiteRun([numericMessage])), /invalid check result/);
-
-  const nonArrayChecks = checked({
-    observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: "bad" as unknown as [] }]
-  });
-  assert.equal(testPassed(nonArrayChecks), false);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([nonArrayChecks])), /checks must be an array/);
-
-  const badStatus = checked({
-    observers: [{
-      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
-      checks: [{ checkId: "check-1", executionId: "exec-1", status: "maybe" as unknown as "passed" }]
-    }]
-  });
-  assert.equal(testPassed(badStatus), false);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([badStatus])), /invalid check result/);
-
-  const blankCheckId = checked({
-    observers: [{
-      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
-      checks: [{ checkId: "   ", executionId: "exec-1", status: "passed" }]
-    }]
-  });
-  assert.equal(testPassed(blankCheckId), false);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([blankCheckId])), /invalid check result/);
-
-  const arrayCheckObservers = checked({ checkObservers: [] as unknown as Record<string, string> });
-  assert.equal(testPassed(arrayCheckObservers), false);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([arrayCheckObservers])), /checkObservers must be a plain object/);
-  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...arrayCheckObservers, ok: false }])), /checkObservers must be a plain object/);
+  // 5. B2: writer and reader enforce identical structural validation on check evidence and checkObservers.
+  const malformedCases: readonly Readonly<{
+    name: string;
+    record: TestRecord;
+    pattern: RegExp;
+    alsoRejectFalseOk?: boolean;
+    alsoRejectPublish?: boolean;
+  }>[] = [
+    {
+      name: "numeric check message",
+      record: checked({ observers: [focusObserver([{ ...passCheck, message: 42 }])] }),
+      pattern: /invalid check result/,
+      alsoRejectFalseOk: true,
+      alsoRejectPublish: true
+    },
+    { name: "non-array observer checks", record: checked({ observers: [focusObserver("bad")] }), pattern: /checks must be an array/ },
+    { name: "invalid check status", record: checked({ observers: [focusObserver([{ ...passCheck, status: "maybe" }])] }), pattern: /invalid check result/ },
+    { name: "blank checkId", record: checked({ observers: [focusObserver([{ ...passCheck, checkId: "   " }])] }), pattern: /invalid check result/ },
+    {
+      name: "array checkObservers",
+      record: checked({ checkObservers: [] as unknown as Record<string, string> }),
+      pattern: /checkObservers must be a plain object/,
+      alsoRejectFalseOk: true
+    }
+  ];
+  for (const scenario of malformedCases) {
+    assert.equal(testPassed(scenario.record), false, `${scenario.name}: testPassed must be false`);
+    await assert.rejects(writeRunRecord(dir, validSuiteRun([scenario.record])), scenario.pattern, `${scenario.name}: writeRunRecord(ok:true)`);
+    if (scenario.alsoRejectFalseOk) {
+      await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...scenario.record, ok: false }])), scenario.pattern, `${scenario.name}: writeRunRecord(ok:false)`);
+    }
+    if (scenario.alsoRejectPublish) {
+      await assert.rejects(publishRun(join(dir, "pub-bad-msg"), async () => validSuiteRun([scenario.record])), scenario.pattern, `${scenario.name}: publishRun`);
+    }
+  }
 
   // Tampered check result on disk (numeric message) is also rejected on read with the same structural check.
   await writeRunRecord(dir, validSuiteRun([checked()]));

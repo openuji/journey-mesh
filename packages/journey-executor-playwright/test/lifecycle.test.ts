@@ -422,22 +422,49 @@ test("trusted Playwright audit owns temporary instrumentation through timeout an
   assert.equal(instrumented, false);
 });
 
-test("targetFocus capability is revoked after observation ends, taints on timeout, and retained target handles dispose on teardown", async () => {
-  let retainedTargetFocus: ((operationId: string) => Promise<unknown>) | undefined;
-  let disposedHandles = 0;
-  let evaluateCalls = 0;
-  let stallTargetEvaluate: (() => void) | undefined;
-  let stallNext = false;
+function checkedTransitionFixture(planId: string) {
+  const modality = { id: "observability:keyboard" };
+  const input = { id: "input", modalities: [modality] };
+  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
+    ...operation, id: "tx-open", sequence: 0, kind: "transition",
+    transition: { id: "urn:inv:open", from: "state", to: "state" },
+    from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
+    activation: {
+      transitionId: "urn:inv:open", eventId: "activate",
+      from: { id: "state", type: "State" }, to: { id: "state", type: "State" },
+      surfaceId: "surface", requiredInputModalityProfiles: [input], bindings: [...operation.target.bindings]
+    },
+    materializations: [{ id: "mat-open", transitionId: "urn:inv:open", modality, steps: [{ id: "act", kind: "activation" }] }]
+  };
+  const afterState = { ...operation, id: "state-after", sequence: 1 };
+  const checkedPlan: JourneyPlan = {
+    id: planId,
+    operations: [transition, afterState],
+    checks: [{ id: "check-1", kind: "urn:check:focus", at: "state-after", target: "tx-open" }]
+  };
+  const inputModes = [{
+    id: "kb",
+    selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] })
+  }];
+  return { transition, afterState, checkedPlan, inputModes };
+}
+
+function createMockActivationBrowser(hooks: {
+  pressError?: Error;
+  readError?: Error;
+  handleEvaluateError?: Error;
+  stallNext?: () => boolean;
+  onStall?: (release: () => void) => void;
+} = {}) {
+  const stats = { disposedHandles: 0, evaluateCalls: 0, candidateDisposals: 0, cleanedSlots: [] as string[] };
   const mockElement = {
     async evaluate(fn: (el: { isConnected: boolean }) => unknown) {
-      evaluateCalls++;
-      if (stallNext) {
-        stallNext = false;
-        await new Promise<void>((resolve) => { stallTargetEvaluate = resolve; });
-      }
+      stats.evaluateCalls++;
+      if (hooks.handleEvaluateError) throw hooks.handleEvaluateError;
+      if (hooks.stallNext?.()) await new Promise<void>((resolve) => { hooks.onStall?.(resolve); });
       return fn({ isConnected: true });
     },
-    async dispose() { disposedHandles++; }
+    async dispose() { stats.disposedHandles++; }
   };
   const outcomeHandle = {
     async evaluate() { return null; },
@@ -448,46 +475,46 @@ test("targetFocus capability is revoked after observation ends, taints on timeou
     async count() { return 1; },
     first() { return { async waitFor() {} }; },
     and() { return this; },
-    async elementHandles() { return [{ async dispose() {} }]; }
+    async elementHandles() { return [{ async dispose() { stats.candidateDisposals++; } }]; }
   };
   const page = {
     isClosed() { return false; },
     getByRole() { return locator; },
     locator() { return locator; },
-    keyboard: { async press() {} },
+    keyboard: { async press() { if (hooks.pressError) throw hooks.pressError; } },
     async goto() {},
     async close() {},
-    async evaluate(fn: unknown) {
+    async evaluate(fn: unknown, arg?: unknown) {
       if (typeof fn === "function" && fn.name === "activeDescendantId") return null;
+      if (typeof arg === "string" && arg.startsWith("__journeyMeshActivation_")) stats.cleanedSlots.push(arg);
       return true;
     },
     async evaluateHandle(fn: unknown) {
       if (typeof fn === "function" && fn.name === "focusedObject") {
         return { async evaluate() { return true; }, async dispose() {} };
       }
+      if (hooks.readError) throw hooks.readError;
       return outcomeHandle;
     }
   };
   const browser = { async newContext() { return { async newPage() { return page; }, async close() {} }; } };
-  const modality = { id: "observability:keyboard" };
-  const input = { id: "input", modalities: [modality] };
-  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
-    ...operation, id: "tx-open", sequence: 0, kind: "transition",
-    transition: { id: "urn:inv:open", from: "state", to: "state" },
-    from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
-    activation: { transitionId: "urn:inv:open", eventId: "activate", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [input], bindings: [...operation.target.bindings] },
-    materializations: [{ id: "mat-open", transitionId: "urn:inv:open", modality, steps: [{ id: "act", kind: "activation" }] }]
-  };
-  const afterState = { ...operation, id: "state-after", sequence: 1 };
-  const checkedPlan: JourneyPlan = {
-    id: "checked-plan",
-    operations: [transition, afterState],
-    checks: [{ id: "check-1", kind: "urn:check:focus", at: "state-after", target: "tx-open" }]
-  };
+  return { browser, stats };
+}
+
+test("targetFocus capability is revoked after observation ends, taints on timeout, and retained target handles dispose on teardown", async () => {
+  const { transition, afterState, checkedPlan, inputModes } = checkedTransitionFixture("checked-plan");
+  let retainedTargetFocus: ((operationId: string) => Promise<unknown>) | undefined;
+  let stallTargetEvaluate: (() => void) | undefined;
+  let stallNext = false;
+  const { browser, stats } = createMockActivationBrowser({
+    stallNext: () => { if (!stallNext) return false; stallNext = false; return true; },
+    onStall: (release) => { stallTargetEvaluate = release; }
+  });
+
   let observedStatus: unknown;
   const result = await runJourney({
     plan: checkedPlan,
-    inputModes: [{ id: "kb", selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] }) }],
+    inputModes,
     executor: playwrightExecutor({
       client,
       browser: browser as never,
@@ -503,29 +530,29 @@ test("targetFocus capability is revoked after observation ends, taints on timeou
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   assert.deepEqual(observedStatus, { status: "focused" });
-  assert.equal(disposedHandles, 1, "retained check target handle must be disposed on session teardown");
-  const readsBefore = evaluateCalls;
+  assert.equal(stats.disposedHandles, 1, "retained check target handle must be disposed on session teardown");
+  const readsBefore = stats.evaluateCalls;
   assert.throws(() => retainedTargetFocus!("tx-open"), { name: "ObservationRevokedError" });
-  assert.equal(evaluateCalls, readsBefore, "expired targetFocus capability must not touch retained handles");
+  assert.equal(stats.evaluateCalls, readsBefore, "expired targetFocus capability must not touch retained handles");
 
   // Operations without check targets must not allocate or dispose check-target handles.
-  disposedHandles = 0;
+  stats.disposedHandles = 0;
   const uncheckedResult = await runJourney({
     plan: { id: "unchecked-plan", operations: [transition, afterState] },
-    inputModes: [{ id: "kb", selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] }) }],
+    inputModes,
     executor: playwrightExecutor({ client, browser: browser as never })
   });
   assert.equal(uncheckedResult.ok, true, JSON.stringify(uncheckedResult.errors));
-  assert.equal(disposedHandles, 0);
+  assert.equal(stats.disposedHandles, 0);
 
   // A hanging targetFocus call taints the session on observer timeout and still disposes retained handles.
-  disposedHandles = 0;
+  stats.disposedHandles = 0;
   stallNext = true;
   let laterRan = false;
   const taintedResult = await runJourney({
     plan: { ...checkedPlan, operations: [transition, afterState, { ...afterState, id: "state-later", sequence: 2 }] },
     observerTimeoutMs: 20,
-    inputModes: [{ id: "kb", selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] }) }],
+    inputModes,
     executor: playwrightExecutor({
       client,
       browser: browser as never,
@@ -548,78 +575,18 @@ test("targetFocus capability is revoked after observation ends, taints on timeou
   assert.equal(taintedResult.ok, false);
   assert.equal(laterRan, false, "subsequent operations must not run after an in-flight targetFocus timeout");
   assert.ok(taintedResult.errors.some((error) => error.name === "ObserverSessionIntegrityError"));
-  assert.equal(disposedHandles, 1, "retained check target handle must still dispose after timeout taint");
+  assert.equal(stats.disposedHandles, 1, "retained check target handle must still dispose after timeout taint");
 });
 
 test("activation capture cleans up on read failure, preserves input-dispatch errors, and classifies non-context errors accurately (M2)", async () => {
-  const modality = { id: "observability:keyboard" };
-  const input = { id: "input", modalities: [modality] };
-  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
-    ...operation, id: "tx-open", sequence: 0, kind: "transition",
-    transition: { id: "urn:inv:open", from: "state", to: "state" },
-    from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
-    activation: { transitionId: "urn:inv:open", eventId: "activate", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [input], bindings: [...operation.target.bindings] },
-    materializations: [{ id: "mat-open", transitionId: "urn:inv:open", modality, steps: [{ id: "act", kind: "activation" }] }]
-  };
-  const afterState = { ...operation, id: "state-after", sequence: 1 };
-  const checkedPlan: JourneyPlan = {
-    id: "checked-m2",
-    operations: [transition, afterState],
-    checks: [{ id: "check-1", kind: "urn:check:focus", at: "state-after", target: "tx-open" }]
-  };
+  const { checkedPlan, inputModes } = checkedTransitionFixture("checked-m2");
 
-  async function runScenario(scenario: {
-    pressError?: Error;
-    readError?: Error;
-    handleEvaluateError?: Error;
-  }) {
-    const cleanedSlots: string[] = [];
-    let candidateDisposals = 0;
-    const mockElement = {
-      async evaluate(fn: (el: { isConnected: boolean }) => unknown) {
-        if (scenario.handleEvaluateError) throw scenario.handleEvaluateError;
-        return fn({ isConnected: true });
-      },
-      async dispose() {}
-    };
-    const outcomeHandle = {
-      async evaluate() { return null; },
-      async getProperty() { return mockElement; },
-      async dispose() {}
-    };
-    const locator = {
-      async count() { return 1; },
-      first() { return { async waitFor() {} }; },
-      and() { return this; },
-      async elementHandles() { return [{ async dispose() { candidateDisposals++; } }]; }
-    };
-    const page = {
-      isClosed() { return false; },
-      getByRole() { return locator; },
-      locator() { return locator; },
-      keyboard: {
-        async press() { if (scenario.pressError) throw scenario.pressError; }
-      },
-      async goto() {},
-      async close() {},
-      async evaluate(fn: unknown, arg?: unknown) {
-        if (typeof fn === "function" && fn.name === "activeDescendantId") return null;
-        if (typeof arg === "string" && arg.startsWith("__journeyMeshActivation_")) cleanedSlots.push(arg);
-        return true;
-      },
-      async evaluateHandle(fn: unknown) {
-        if (typeof fn === "function" && fn.name === "focusedObject") {
-          return { async evaluate() { return true; }, async dispose() {} };
-        }
-        if (scenario.readError) throw scenario.readError;
-        return outcomeHandle;
-      }
-    };
-    const browser = { async newContext() { return { async newPage() { return page; }, async close() {} }; } };
+  async function runScenario(scenario: { pressError?: Error; readError?: Error; handleEvaluateError?: Error }) {
+    const { browser, stats } = createMockActivationBrowser(scenario);
     let status: unknown;
     const result = await runJourney({
       plan: checkedPlan,
-      inputModes: [{ id: "kb", selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] }) }],
+      inputModes,
       executor: playwrightExecutor({
         client,
         browser: browser as never,
@@ -631,7 +598,7 @@ test("activation capture cleans up on read failure, preserves input-dispatch err
         }]
       })
     });
-    return { result, status: status as { status: string; reason?: string } | undefined, cleanedSlots, candidateDisposals };
+    return { result, status: status as { status: string; reason?: string } | undefined, ...stats };
   }
 
   // 1. Non-context read failure runs cleanup in finally and reports actual error rather than context destruction.
