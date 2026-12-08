@@ -59,12 +59,15 @@ Keep fixes from eroding modularity or inflating complexity:
   not artificially split a cohesive resource lifecycle just to satisfy a
   line-count threshold. Avoid `try/catch` for ordinary validation control flow
   (explicit `try/catch` at filesystem, transaction, and cleanup boundaries is
-  fine), extract factories when wiring repeats, and never take shortcuts that
-  weaken invariants (e.g., treating shallow `Object.isFrozen` as deep
-  immutability).
+  fine), and never take shortcuts that weaken invariants (e.g., treating
+  shallow `Object.isFrozen` as deep immutability).
+- **Reuse before copying:** Before writing a helper, search the package for one
+  that already does the job. When a new construct parallels an existing one (a
+  rule, mode, parser or test), share what they have in common instead of
+  copying the nearest sibling.
 - **Mandatory diff audit:** Before finishing a change, inspect `git diff` from
-  the perspective of cyclomatic complexity, expressivity, composability, and
-  loose coupling. Refactor any violation before running the final verification
+  the perspective of duplication (including with code outside the diff),
+  cyclomatic complexity, expressivity, composability, and loose coupling. Refactor any violation before running the final verification
   gate. Only add or raise a `scripts/complexity-baseline.json` entry with an
   explicit architectural justification in its `reason` field, never merely to
   silence lint.
