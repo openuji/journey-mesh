@@ -1,6 +1,6 @@
 import type { Instruction } from "../instruction.js";
-import type { Id, UjgModel } from "../model/model.js";
-import { journeyOccurrence, type Configuration, type OccurrenceId } from "./configuration.js";
+import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
+import { journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
@@ -93,6 +93,27 @@ export const conditionSetsOf = (model: UjgModel, edge: Id): readonly Id[] =>
       .map((set) => set.id)
       .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
   );
+
+/** The candidate fields a Graph edge determines by itself: its identity, target entry, Command, guard and sets. */
+export const edgeFields = (model: UjgModel, edge: ModelTransition | ModelEntryTransition): Pick<Candidate, "edge" | "toEntry" | "command" | "guard" | "conditionSets"> => ({
+  edge: edge.id,
+  ...(edge.toEntry ? { toEntry: edge.toEntry } : {}),
+  ...(edge.command ? { command: edge.command } : {}),
+  ...(edge.condition ? { guard: edge.condition } : {}),
+  conditionSets: conditionSetsOf(model, edge.id)
+});
+
+/** The EntryTransitions of one kind that the current State of `occurrence` offers. */
+export function entryTransitionsAt(model: UjgModel, occurrence: JourneyOccurrence, kind: ModelEntryTransition["kind"]): readonly ModelEntryTransition[] {
+  const vertex = model.vertices.get(occurrence.vertex);
+  if (vertex?.kind !== "state") return [];
+  return vertex.toEntryTransitions.map((id) => model.entryTransitions.get(id)!).filter((item) => item.kind === kind);
+}
+
+/** The Transitions of `journey` that continue from its CompositeState `composite` once a child reaches `exit`. */
+export const exitContinuations = (model: UjgModel, journey: Id, composite: Id, exit: Id): readonly ModelTransition[] =>
+  model.journeys.get(journey)!.transitions.map((id) => model.transitions.get(id)!)
+    .filter((edge) => edge.kind === "transition" && edge.from === composite && edge.fromExit === exit);
 
 const occurrenceOrder = (id: OccurrenceId) => Number(id.slice(1));
 

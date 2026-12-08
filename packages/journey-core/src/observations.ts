@@ -26,6 +26,25 @@ export type JourneyCheckResult = Readonly<{
   message?: string;
 }>;
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const nonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
+
+/**
+ * The first structural problem of an untrusted check result, phrased to follow "Observer <id> ", or undefined when it
+ * is a `JourneyCheckResult`. Which observer may report which check is for the caller to decide.
+ */
+export function checkResultProblem(raw: unknown): string | undefined {
+  if (!isRecord(raw)) return "returned invalid check result";
+  const { checkId, executionId, status, message } = raw;
+  if (!nonEmptyString(checkId) || !nonEmptyString(executionId)) return "check result must have nonempty checkId and executionId";
+  if (status !== "passed" && status !== "failed") return `check ${checkId} has invalid status`;
+  if (message !== undefined && typeof message !== "string") return `check ${checkId} message must be a string`;
+  return undefined;
+}
+
+/** The identity of a check result: one per plan check per execution. */
+export const checkResultKey = (checkId: string, executionId: string): string => JSON.stringify([checkId, executionId]);
+
 export type JourneyObserverOutput = Readonly<{
   id: string;
   kind: string;

@@ -1,17 +1,11 @@
 // InvokingTransition: from a current State, activate the invoked Journey at its selected entry with `invokedFrom` set,
 // suspending the source until the invoked Journey reaches one of its own JourneyExits.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
-import { conditionSetsOf, entryTransitionInstruction, type Candidate, type MoveRule, type ScopeConstraint } from "../candidates.js";
-import { ancestry, journeyOccurrence, withJourney, type Configuration, type JourneyOccurrence } from "../configuration.js";
+import { edgeFields, entryTransitionInstruction, entryTransitionsAt, type Candidate, type MoveRule, type ScopeConstraint } from "../candidates.js";
+import { activeJourneys, ancestry, journeyOccurrence, withJourney, type Configuration, type JourneyOccurrence } from "../configuration.js";
 import { activateRoot } from "../scope.js";
 
 type Draft = Omit<Candidate, "supported" | "reason">;
-
-function invocationsAt(model: UjgModel, occurrence: JourneyOccurrence): ModelEntryTransition[] {
-  const vertex = model.vertices.get(occurrence.vertex);
-  if (vertex?.kind !== "state") return [];
-  return vertex.toEntryTransitions.map((id) => model.entryTransitions.get(id)!).filter((item) => item.kind === "invoking");
-}
 
 function unsupportedReason(configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): string | undefined {
   const active = ancestry(configuration, source.id).find((item) => item.invokedFrom !== undefined);
@@ -25,10 +19,7 @@ function unsupportedReason(configuration: Configuration, source: JourneyOccurren
 function candidateFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): Candidate {
   const entry = edge.toEntry === undefined ? undefined : model.entries.get(edge.toEntry);
   const draft: Draft = {
-    rule: "invocation", edge: edge.id, source: source.id, sourceVertex: source.vertexOccurrence,
-    ...(edge.toEntry ? { toEntry: edge.toEntry } : {}), ...(entry ? { target: entry.state } : {}),
-    ...(edge.command ? { command: edge.command } : {}), ...(edge.condition ? { guard: edge.condition } : {}),
-    conditionSets: conditionSetsOf(model, edge.id), required: false
+    rule: "invocation", source: source.id, sourceVertex: source.vertexOccurrence, ...(entry ? { target: entry.state } : {}), ...edgeFields(model, edge), required: false
   };
   const reason = unsupportedReason(configuration, source, edge);
   return reason === undefined ? { ...draft, supported: true } : { ...draft, supported: false, reason };
@@ -38,8 +29,8 @@ export const invocationRule: MoveRule = {
   rule: "invocation",
   executable: true,
   candidates(model, configuration) {
-    return [...configuration.journeys.values()].filter((item) => item.status === "active")
-      .flatMap((source) => invocationsAt(model, source).map((edge) => candidateFor(model, configuration, source, edge)));
+    return activeJourneys(configuration)
+      .flatMap((source) => entryTransitionsAt(model, source, "invoking").map((edge) => candidateFor(model, configuration, source, edge)));
   },
   footprint(_model, _configuration, candidate) {
     return { reads: new Set([candidate.source]), writes: new Set([candidate.source]) };

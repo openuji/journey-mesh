@@ -7,7 +7,7 @@ import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, toJourneyMapDocument } from "./index.js";
 import type { Id } from "./model/model.js";
 import type { CheckProvider } from "./planner/checks.js";
-import { isAbsoluteIri, mergeConditionAssumptions, type ConditionAssumptions } from "./planner/conditions.js";
+import { isAbsoluteIri, mergeConditionAssumptions, parseConditionMap, parseStepPath, type ConditionAssumptions } from "./planner/conditions.js";
 import type { Resolver } from "./planner/resolver.js";
 import { readUjgText } from "./text.js";
 
@@ -27,33 +27,12 @@ const modelOptionKeys = Object.keys({ conditionAssumptions: true } satisfies Rec
 const assumptionEntryKeys = Object.keys({
   test: true, segment: true, select: true, stepPath: true, conditions: true
 } satisfies Record<keyof ConditionAssumptionEntry, true>);
-const compareCodeUnit = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0);
+/** Option errors are configuration errors, not compile errors. */
+const optionError = (message: string): never => { throw new Error(message); };
 
 /** The rewritten document in its source's format: JSON-LD stays JSON, YAML-LD stays YAML (comments are not kept). */
 const serializeLike = (source: string, document: unknown) =>
   /^\s*[[{]/.test(source) ? `${JSON.stringify(document, null, 2)}\n` : stringify(document, { lineWidth: 0 });
-
-function parseStepPathOption(raw: unknown, label: string): readonly Id[] {
-  if (!Array.isArray(raw) || !raw.length) throw new Error(`${label} must be a nonempty array of absolute Step IRIs`);
-  for (const item of raw) {
-    if (!isAbsoluteIri(item)) throw new Error(`${label}: Step ${JSON.stringify(item)} must be an absolute IRI`);
-  }
-  return raw as readonly Id[];
-}
-
-function parseConditionsOption(raw: unknown, label: string): Readonly<Record<Id, boolean>> {
-  const object = optionsObject(raw, label);
-  const keys = Object.keys(object);
-  if (!keys.length) throw new Error(`${label} must not be empty`);
-  const entries: Array<readonly [Id, boolean]> = [];
-  for (const key of keys) {
-    if (!isAbsoluteIri(key)) throw new Error(`${label}: Condition ${JSON.stringify(key)} must be an absolute IRI`);
-    const value = object[key];
-    if (typeof value !== "boolean") throw new Error(`${label}.${key} must be a strict boolean`);
-    entries.push([key, value]);
-  }
-  return Object.fromEntries(entries.sort(([left], [right]) => compareCodeUnit(left, right)));
-}
 
 function parseAssumptionEntry(raw: unknown, index: number): ConditionAssumptionEntry {
   const label = `conditionAssumptions[${index}]`;
@@ -65,8 +44,8 @@ function parseAssumptionEntry(raw: unknown, index: number): ConditionAssumptionE
   if (test === undefined && select === undefined) throw new Error(`${label} must specify at least test or select`);
   if (segment !== undefined && test === undefined) throw new Error(`${label}.segment requires ${label}.test`);
   if (select !== undefined && !isAbsoluteIri(select)) throw new Error(`${label}.select must be an absolute IRI`);
-  const stepPath = entry.stepPath === undefined ? undefined : parseStepPathOption(entry.stepPath, `${label}.stepPath`);
-  const conditions = parseConditionsOption(entry.conditions, `${label}.conditions`);
+  const stepPath = entry.stepPath === undefined ? undefined : parseStepPath(entry.stepPath, `${label}.stepPath`, optionError);
+  const conditions = parseConditionMap(entry.conditions, `${label}.conditions`, optionError);
   return {
     ...(test === undefined ? {} : { test }),
     ...(segment === undefined ? {} : { segment }),

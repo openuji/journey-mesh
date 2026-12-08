@@ -2,7 +2,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
 import { ServiceUsage, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
-import { immutableSnapshot, type JourneyCheckResult, type JourneyObserverOutput } from "@openuji/journey-core";
+import { checkResultKey, checkResultProblem, immutableSnapshot, type JourneyCheckResult, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, sanitizeSuiteRun, serviceFilesPrefix, suitePassed, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
@@ -73,19 +73,10 @@ function validateMeasurement(metric: JourneyObserverOutput["measurements"][numbe
   if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-const nonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
-
 function parseCheckResult(raw: unknown, outputId: string): JourneyCheckResult {
-  if (!isRecord(raw)) throw new Error(`Observer ${outputId} returned invalid check result`);
-  const { checkId, executionId, status, message } = raw;
-  if (!nonEmptyString(checkId) || !nonEmptyString(executionId)) {
-    throw new Error(`Observer ${outputId} check result must have nonempty checkId and executionId`);
-  }
-  if (status !== "passed" && status !== "failed") throw new Error(`Observer ${outputId} check ${checkId} has invalid status`);
-  if (message !== undefined && typeof message !== "string") {
-    throw new Error(`Observer ${outputId} check ${checkId} message must be a string`);
-  }
+  const problem = checkResultProblem(raw);
+  if (problem !== undefined) throw new Error(`Observer ${outputId} ${problem}`);
+  const { checkId, executionId, status, message } = raw as JourneyCheckResult;
   return message === undefined ? { checkId, executionId, status } : { checkId, executionId, status, message };
 }
 
@@ -105,7 +96,7 @@ function validateCheckResults(
     if (checkObservers && checkObservers.get(item.checkId)?.index !== observerIndex) {
       throw new Error(`Observer ${outputId} reported check ${item.checkId}, which is not assigned to it`);
     }
-    const key = JSON.stringify([item.checkId, item.executionId]);
+    const key = checkResultKey(item.checkId, item.executionId);
     if (keys.has(key)) throw new Error(`Duplicate check result ${item.checkId} for execution ${item.executionId}`);
     keys.add(key);
     return item;

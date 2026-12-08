@@ -1,6 +1,7 @@
 // Structural footprint primitives: which Journey occurrences a movement relies on and directly changes or removes,
 // plus downstream scope closure through triggered parent exit continuations. Topology only; says nothing about effects.
 import type { Id, UjgModel } from "../model/model.js";
+import { exitContinuations } from "./candidates.js";
 import { journeyOccurrence, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
 export type Footprint = Readonly<{ reads: ReadonlySet<OccurrenceId>; writes: ReadonlySet<OccurrenceId> }>;
@@ -29,9 +30,7 @@ function continuedScope(model: UjgModel, configuration: Configuration, exited: J
     const scope = configuration.composites.get(child.parentScope)!;
     if (scope.parentJourney === undefined) continue;
     const parent = journeyOccurrence(configuration, scope.parentJourney);
-    const matches = model.journeys.get(parent.journey)!.transitions
-      .map((id) => model.transitions.get(id)!)
-      .filter((edge) => edge.kind === "transition" && edge.from === scope.composite && edge.fromExit === reached);
+    const matches = exitContinuations(model, parent.journey, scope.composite, reached);
     if (!matches.length) continue;
     if (hops + 1 > maxHops) { maxHops = hops + 1; outermost = parent; }
     for (const edge of matches) {

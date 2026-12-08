@@ -83,11 +83,17 @@ export function ancestry(configuration: Configuration, id: OccurrenceId): readon
 export const withinScope = (configuration: Configuration, occurrence: OccurrenceId, scope: OccurrenceId): boolean =>
   ancestry(configuration, occurrence).some((item) => item.id === scope || item.parentScope === scope);
 
+/** Journey occurrences that are current, not exited. */
+export const activeJourneys = (configuration: Configuration): readonly JourneyOccurrence[] =>
+  [...configuration.journeys.values()].filter((item) => item.status === "active");
+
+/** Every current occurrence of the CompositeState `composite`. */
+export const compositeOccurrences = (configuration: Configuration, composite: Id): readonly CompositeOccurrence[] =>
+  [...configuration.composites.values()].filter((item) => item.composite === composite);
+
 /** Active Journey occurrences whose current vertex is not a CompositeState and not in `suspended`. */
 export function currentLeaves(configuration: Configuration, suspended: ReadonlySet<OccurrenceId>): readonly JourneyOccurrence[] {
-  return [...configuration.journeys.values()].filter(
-    (item) => item.status === "active" && !suspended.has(item.vertexOccurrence) && !configuration.composites.has(item.vertexOccurrence)
-  );
+  return activeJourneys(configuration).filter((item) => !suspended.has(item.vertexOccurrence) && !configuration.composites.has(item.vertexOccurrence));
 }
 
 /** Every Journey and CompositeState occurrence inside a vertex occurrence, the vertex excluded. */

@@ -1,4 +1,4 @@
-import type { JourneyCheckResult } from "@openuji/journey-core";
+import { checkResultKey, checkResultProblem, type JourneyCheckResult } from "@openuji/journey-core";
 import { planCheckProblem, type JourneyPlan, type PlanCheck } from "@openuji/journey-execution-model";
 import { runResultPassed, type JourneyRunError } from "@openuji/journey-runner";
 import type { RunRecord, TestRecord } from "./types.js";
@@ -9,14 +9,7 @@ type IndexedCheckResults = Map<string, JourneyCheckResult | "duplicate">;
 const planCheckError = (message: string): JourneyRunError => Object.freeze({ name: "PlanCheckError", message });
 const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
-const resultKey = (checkId: string, executionId: string) => JSON.stringify([checkId, executionId]);
-
-function validCheckResult(raw: unknown): raw is JourneyCheckResult {
-  if (!isPlainObject(raw)) return false;
-  return isNonEmptyString(raw.checkId) && isNonEmptyString(raw.executionId)
-    && (raw.status === "passed" || raw.status === "failed")
-    && (raw.message === undefined || typeof raw.message === "string");
-}
+const validCheckResult = (raw: unknown): raw is JourneyCheckResult => checkResultProblem(raw) === undefined;
 
 function planProblem(plan: unknown): string | undefined {
   if (!isPlainObject(plan) || !Array.isArray(plan.operations)) return "invalid plan";
@@ -72,7 +65,7 @@ function collectOneObserverChecks(
       errors.push(planCheckError(`Observer ${observer.id} reported an invalid check result`));
       continue;
     }
-    const key = resultKey(item.checkId, item.executionId);
+    const key = checkResultKey(item.checkId, item.executionId);
     if (results.has(key)) {
       results.set(key, "duplicate");
       errors.push(planCheckError(`Observer ${observer.id} reported duplicate result for plan check ${item.checkId} in execution ${item.executionId}`));
@@ -123,7 +116,7 @@ function requiredCheckFailures(
       continue;
     }
     for (const executionId of passedExecutions) {
-      const match = results.get(resultKey(check.id, executionId));
+      const match = results.get(checkResultKey(check.id, executionId));
       if (!match) {
         errors.push(planCheckError(`Plan check ${check.id} (${check.kind}) produced no result from observer ${responsibleId} for execution ${executionId}`));
       } else if (match !== "duplicate" && match.status !== "passed") {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-execution-model";
 
-import { scenarioAuthority } from "../src/compile.js";
+import { scenarioAuthority } from "../src/planner/authority.js";
 import { candidateRef, type CheckProvider, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type SessionKey } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type ConditionAssumptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
@@ -23,6 +23,7 @@ import { candidateKey, conditionSetsOf, type Candidate } from "../src/semantics/
 import { emptyConfiguration } from "../src/semantics/configuration.js";
 import { createKernel, kernelView, permittedMoves } from "../src/semantics/kernel.js";
 import { activateRoot } from "../src/semantics/scope.js";
+import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
 import { focusRestoreCheckProvider } from "../../journey-focus/src/provider.js";
 import { edgePath, followEdges } from "./support/resolvers.js";
@@ -310,7 +311,7 @@ test("unsupported expected member never falls back to an excluded sibling, and r
         conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false, [`${multiBase}route-alt`]: true }
       }
     }),
-    unsupported(/Unresolved exit continuation at .*#app: .*#cont-alt, .*#cont-ok/)
+    unsupported(/ambiguous eligible required exit continuation: .*#cont-alt, .*#cont-ok/)
   );
   assert.ok(app);
 });
@@ -1215,7 +1216,7 @@ test("P2 regression: scopeLeftBy distinguishes unevaluated outside-scope candida
   const kernel = createKernel(model);
   const before = kernel.open({ entry: `${multiBase}app-entry` });
   const navMove = kernel.permittedMoves(before).find((item) => item.edge === `${multiBase}ct-open-editor`)!;
-  const after = kernel.apply(before, navMove);
+  const moved = resolveMove(model, navMove, before, kernel.apply(before, navMove));
   const offered = kernel.candidates(before);
   const permitted = kernel.permittedMoves(before);
   const draftAuto = offered.find((item) => item.edge === `${multiBase}draft-auto`)!;
@@ -1223,7 +1224,7 @@ test("P2 regression: scopeLeftBy distinguishes unevaluated outside-scope candida
   // 1. Permitted candidate outside evaluated eligibility collection -> structural status ("available"), NEVER "conflicted".
   const unevaluated = evaluateEligibility([], { intended: [], assumptions: {} });
   const permittedKeys = new Set(permitted.map(candidateKey));
-  const leftUnevaluated = scopeLeftBy(before, after, navMove, offered, {
+  const leftUnevaluated = scopeLeftBy(moved, offered, {
     permittedKeys,
     eligibility: unevaluated
   });
@@ -1237,7 +1238,7 @@ test("P2 regression: scopeLeftBy distinguishes unevaluated outside-scope candida
     assumptions: { [`${multiBase}auto-save`]: false }
   });
   assert.equal(conflictedEval.conflicted.length, 1);
-  const leftConflicted = scopeLeftBy(before, after, navMove, offered, {
+  const leftConflicted = scopeLeftBy(moved, offered, {
     permittedKeys,
     eligibility: conflictedEval
   });
@@ -1290,4 +1291,39 @@ test("P2 regression: Scenario replay rejects Condition conflicts anywhere in the
   // Extension resolver proposing #draft-auto on the same Graph without Scenario authority replays cleanly.
   const extPlan = await compileDoc(doc, followEdges(openRef, [`${multiBase}draft-auto`]));
   assert.deepEqual(movesOf(extPlan), [`${multiBase}draft-auto`]);
+});
+
+test("the resolver and Scenario replay reject an ambiguous required continuation with the same diagnostic", async () => {
+  const doc = await readExecutable("conditional-multichild.yamlld");
+  doc.nodes = doc.nodes.filter((node) => node.id !== "#cont-set");
+  const assumptions: ConditionAssumptions = {
+    conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false, [`${multiBase}route-alt`]: true }
+  };
+  const ambiguous = /ambiguous eligible required exit continuation: .*#cont-alt, .*#cont-ok/;
+  await assert.rejects(compileDoc(doc, { conditionAssumptions: assumptions }), unsupported(ambiguous));
+
+  // A handcrafted proposal taking #cont-ok after #main reaches #main-done meets the same rule in replay.
+  const model = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
+  const kernel = createKernel(model);
+  const session: SessionKey = { personaId: `${multiBase}editor-user`, touchpointId: `${multiBase}web` };
+  const openRef = { entry: `${multiBase}app-entry`, session };
+  const stepProv = {
+    scenarioId: `${multiBase}edit-and-save`, phaseId: `${multiBase}edit-and-save`,
+    scenarioPath: [`${multiBase}workspace-step`], stepId: `${multiBase}workspace-step`,
+    effectiveConditions: [`${multiBase}route-ok`, `${multiBase}save-ok`, `${multiBase}want-editor`]
+  };
+  let configuration = kernel.open(openRef);
+  const moves: ProposedStep[] = [];
+  for (const edge of ["ct-open-editor", "finish-ok", "cont-ok"]) {
+    const candidate = kernel.permittedMoves(configuration).find((item) => item.edge === `${multiBase}${edge}`)!;
+    moves.push({ move: candidateRef(candidate), session, provenance: stepProv });
+    configuration = kernel.apply(configuration, candidate);
+  }
+  assert.throws(
+    () => replay(model, { name: "scenario" }, [{
+      name: `${multiBase}edit-and-save`,
+      steps: [{ open: openRef, provenance: stepProv }, ...moves]
+    }], kernel, scenarioAuthority(model, `${multiBase}edit-and-save`, assumptions)),
+    unsupported(ambiguous)
+  );
 });

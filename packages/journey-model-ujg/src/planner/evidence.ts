@@ -4,8 +4,8 @@
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import { journeyOccurrence, type Configuration } from "../semantics/configuration.js";
-import type { Checkpoint } from "../semantics/walk.js";
-import type { EligibilityResult, ExcludedCandidate } from "./conditions.js";
+import type { Checkpoint, ResolvedMove } from "../semantics/walk.js";
+import { eligibilityOf, type EligibilityResult, type ExcludedCandidate } from "./conditions.js";
 
 /** Discovered work whose Journey occurrence a movement removed. */
 export type OmittedWork = Readonly<{
@@ -29,37 +29,29 @@ const withSupport = (label: string, candidate: Candidate) =>
   candidate.supported ? label : `${label}; unsupported: ${candidate.reason}`;
 
 function classifiedStatus(candidate: Candidate, classification: ScopeClassification): string {
-  const key = candidateKey(candidate);
-  if (!classification.permittedKeys.has(key)) return withSupport("deferred", candidate);
-  const excluded = classification.eligibility.excluded.find((item) => candidateKey(item.candidate) === key);
-  if (excluded) return withSupport(`excluded: ${excluded.reason}`, candidate);
-  const unresolved = classification.eligibility.unresolved.find((item) => candidateKey(item.candidate) === key);
-  if (unresolved) return withSupport(`unresolved: ${unresolved.reason}`, candidate);
-  const eligible = classification.eligibility.eligible.find((item) => candidateKey(item.candidate) === key);
-  if (eligible) {
-    if (candidate.guard === undefined) return structuralStatus(candidate);
-    return withSupport(`eligible (${eligible.basis})`, candidate);
+  if (!classification.permittedKeys.has(candidateKey(candidate))) return withSupport("deferred", candidate);
+  const classified = eligibilityOf(classification.eligibility, candidate);
+  switch (classified?.status) {
+    case "excluded":
+    case "unresolved":
+      return withSupport(`${classified.status}: ${classified.reason}`, candidate);
+    case "eligible":
+      return candidate.guard === undefined ? structuralStatus(candidate) : withSupport(`eligible (${classified.basis})`, candidate);
+    case "conflicted":
+      return withSupport("conflicted", candidate);
+    default:
+      return structuralStatus(candidate);
   }
-  if (classification.eligibility.conflicted.some((item) => candidateKey(item) === key)) {
-    return withSupport("conflicted", candidate);
-  }
-  return structuralStatus(candidate);
 }
 
 /** Discovered work of the Journey occurrences a movement removed, captured before their removal. */
-export function scopeLeftBy(
-  before: Configuration,
-  after: Configuration,
-  cause: Candidate,
-  offered: readonly Candidate[],
-  classification?: ScopeClassification
-): OmittedWork[] {
-  const removed = new Set([...before.journeys.keys()].filter((id) => !after.journeys.has(id)));
-  return offered.filter((item) => item.source !== cause.source && removed.has(item.source)).map((item) => ({
+export function scopeLeftBy(move: ResolvedMove, offered: readonly Candidate[], classification?: ScopeClassification): OmittedWork[] {
+  const removed = new Set(move.removed);
+  return offered.filter((item) => item.source !== move.candidate.source && removed.has(item.source)).map((item) => ({
     edge: item.edge,
     source: item.source,
-    journey: journeyOccurrence(before, item.source).journey,
-    cause: cause.edge,
+    journey: journeyOccurrence(move.before, item.source).journey,
+    cause: move.candidate.edge,
     reason: `its scope was left (${classification ? classifiedStatus(item, classification) : structuralStatus(item)})`
   }));
 }

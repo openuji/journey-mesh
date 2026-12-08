@@ -10,12 +10,12 @@ import type { Id, UjgModel } from "../../../model/model.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../../../model/scenario.js";
 import { assignmentFor } from "../../../semantics/assignment.js";
 import { candidateKey, compareCandidates, type Candidate } from "../../../semantics/candidates.js";
-import { journeyOccurrence, journeyPath, withinScope, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
+import { compositeOccurrences, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
 import { kernelView, type KernelView, type OpenRef } from "../../../semantics/kernel.js";
 import { maxDepth } from "../../../semantics/scope.js";
 import { conditionContextFor, emptyConditionContext, evaluateEligibility, type ConditionContext } from "../../conditions.js";
-import type { ScenarioReplayAuthority } from "../../replay.js";
 import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
+import { stepCandidates, stepProvenance, subjectArrivals, type ScenarioAuthority } from "../../authority.js";
 import { occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
 import { roundRobin, type FootprintReader, type Scheduling } from "./scheduling.js";
 
@@ -59,7 +59,7 @@ export function validateScenarioPolicies(selection: ResolverPolicies): void {
 }
 
 /** The Scenario resolver with `selection` over its default policies; an unknown slot or name fails before anything resolves. */
-export function scenarioResolver(selection: ResolverPolicies = {}, authority?: ScenarioReplayAuthority): Resolver {
+export function scenarioResolver(selection: ResolverPolicies = {}, authority?: ScenarioAuthority): Resolver {
   validateScenarioPolicies(selection);
   const policies = Object.freeze({ ...defaultPolicies, ...selection });
   const bound: WalkPolicies = { progression: policyFunctions.progression[policies.progression], scheduling: policyFunctions.scheduling[policies.scheduling] };
@@ -71,7 +71,7 @@ export function scenarioResolver(selection: ResolverPolicies = {}, authority?: S
   });
 }
 
-function resolveScenario(input: ResolveInput, policies: WalkPolicies, authority?: ScenarioReplayAuthority): PathProposal {
+function resolveScenario(input: ResolveInput, policies: WalkPolicies, authority?: ScenarioAuthority): PathProposal {
   const { model } = input;
   const scenario = authority ? authority.scenario : selectScenario(model, input.selection);
   const expanded = authority ? authority.steps : expandScenario(model, scenario);
@@ -113,10 +113,10 @@ export function walk(
   const states = new Set<string>();
   let configuration = start;
   for (;;) {
-    const permitted = kernel.permittedMoves(configuration);
-    const required = selectRequired(configuration, permitted, context);
+    const candidates = stepCandidates(configuration, kernel.permittedMoves(configuration), subject);
+    const required = selectRequired(configuration, candidates, context);
     if (!required && !isCurrent(configuration, subject)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
-    const next = required ? { candidate: required, omitted: [] } : optionalMove(configuration, subject, permitted, policies, moves, states, kernel, context);
+    const next = required ? { candidate: required, omitted: [] } : optionalMove(configuration, candidates, policies, moves, states, kernel, context);
     for (const item of next.omitted) omitted.add(item);
     if (!next.candidate) return finishIfComplete(kernel, moves, configuration, "quiescent", omitted);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
@@ -168,11 +168,10 @@ function selectScheduled(
   return canonical;
 }
 
-/** The policies' next move from a resolution state the walk has not met before. */
+/** The policies' next move among the Step's candidates, from a resolution state the walk has not met before. */
 function optionalMove(
   configuration: Configuration,
-  subject: OccurrenceId,
-  permitted: readonly Candidate[],
+  candidates: readonly Candidate[],
   policies: WalkPolicies,
   history: readonly TakenMove[],
   states: Set<string>,
@@ -185,8 +184,7 @@ function optionalMove(
     unsupported(`Cycle: ${last.candidate.edge} at ${journeyOccurrence(last.before, last.candidate.source).journey} (${last.candidate.source}) returns to a resolution state this Step already had; a custom resolver can revisit intentionally`);
   }
   states.add(state);
-  const offered = permitted.filter((candidate) => withinScope(configuration, candidate.source, subject));
-  const evaluated = evaluateEligibility(offered, context);
+  const evaluated = evaluateEligibility(candidates, context);
   if (evaluated.diagnostics.length) unsupported(evaluated.diagnostics[0]!.message);
   const eligibleByKey = new Map(evaluated.eligible.map((item) => [candidateKey(item.candidate), item.candidate]));
   const unresolvedReasons = new Map(evaluated.unresolved.map((item) => [candidateKey(item.candidate), item.reason]));
@@ -210,16 +208,13 @@ function resolutionState(configuration: Configuration, history: readonly TakenMo
 }
 
 /** An already-triggered exit continuation is taken before any other work; eligibility and ambiguity fail closed. */
-function selectRequired(configuration: Configuration, permitted: readonly Candidate[], context: ConditionContext): Candidate | undefined {
-  const required = permitted.filter((candidate) => candidate.required);
+function selectRequired(configuration: Configuration, candidates: readonly Candidate[], context: ConditionContext): Candidate | undefined {
+  const required = candidates.filter((candidate) => candidate.required);
   if (!required.length) return undefined;
-  const source = required[0]!.source;
-  const atSource = required.filter((candidate) => candidate.source === source);
-  const evaluated = evaluateEligibility(atSource, context);
+  const evaluated = evaluateEligibility(required, context);
   if (evaluated.diagnostics.length) unsupported(evaluated.diagnostics[0]!.message);
-  const journey = journeyOccurrence(configuration, source).journey;
-  if (!evaluated.eligible.length) unsupported(`No eligible required exit continuation at ${journey}: ${atSource.map((item) => item.edge).join(", ")}`);
-  if (evaluated.eligible.length > 1) unsupported(`Unresolved exit continuation at ${journey}: ${evaluated.eligible.map((item) => item.candidate.edge).join(", ")}`);
+  const journey = journeyOccurrence(configuration, required[0]!.source).journey;
+  if (!evaluated.eligible.length) unsupported(`No eligible required exit continuation at ${journey}: ${required.map((item) => item.edge).join(", ")}`);
   const chosen = evaluated.eligible[0]!.candidate;
   if (!chosen.supported) unsupported(`Required ${chosen.edge} at ${journey} (${chosen.source}) is not supported: ${chosen.reason}`);
   return chosen;
@@ -231,19 +226,9 @@ const isCurrent = (configuration: Configuration, subject: OccurrenceId) =>
 const subjectName = (configuration: Configuration, subject: OccurrenceId) =>
   configuration.composites.get(subject)?.composite ?? journeyOccurrence(configuration, subject).journey;
 
-/**
- * Decision 8 provenance. `phaseId` repeats `scenarioId` (D3) for consumers that still read it. Known limitation:
- * excluding a Scenario by `phaseId` excludes only the Steps it directly contains, not Steps of Scenarios it references.
- */
-const stepProvenance = (step: ExperienceStep): JourneySourceReferences => ({
-  scenarioId: step.scenario, phaseId: step.scenario, scenarioPath: step.scenarioPath, stepId: step.step, effectiveConditions: step.effectiveConditions
-});
-
 function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
   const where = step.scenarioPath.join(" > ");
-  const current = [...sessions.values()].flatMap((session) => [...session.configuration.composites.values()]
-    .filter((composite) => composite.composite === step.subject).map((composite) => ({ session, occurrence: composite.id })));
-  const fresh = current.filter((item) => !item.session.experienced.has(item.occurrence));
+  const { current, fresh } = subjectArrivals(sessions.values(), step.subject, (session) => session.experienced);
   if (fresh.length > 1) unsupported(`${where}: ${step.subject} is current in several places; arrival is ambiguous`);
   if (fresh.length === 1) {
     const { session, occurrence } = fresh[0]!;
@@ -256,7 +241,7 @@ function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, ste
 function independentArrival(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
   const open = rootFor(input.model, step.subject);
   const configuration = input.kernel.open(open);
-  const subjects = [...configuration.composites.values()].filter((composite) => composite.composite === step.subject);
+  const subjects = compositeOccurrences(configuration, step.subject);
   if (subjects.length !== 1) unsupported(`${step.scenarioPath.join(" > ")}: opening ${open.entry} makes ${step.subject} current ${subjects.length} times`);
   const assignment = assignmentFor(input.model, configuration, subjects[0]!.children, step.subject);
   const key: SessionKey = { personaId: assignment.personaId, touchpointId: assignment.touchpointId };

@@ -1,10 +1,7 @@
 // Compile-side focus-restore check provider (UJG-aware, platform-independent).
 // Pairs every invocation return with its invoking move in the same proposal and session instance, failing closed if unmatched.
-import type { CheckProvider, ModelView, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView, SessionKey } from "@openuji/journey-model-ujg/extension";
+import type { CheckProvider, ModelView, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "@openuji/journey-model-ujg/extension";
 import { focusRestoreCheckKind } from "./kind.js";
-
-const sameSession = (left: SessionKey, right: SessionKey): boolean =>
-  left.personaId === right.personaId && left.touchpointId === right.touchpointId;
 
 function isMatchingInvocation(
   candidate: ResolvedPathMove,
@@ -16,7 +13,6 @@ function isMatchingInvocation(
   return !matched.has(candidate.ref)
     && candidate.proposalIndex === returnMove.proposalIndex
     && candidate.sessionInstance === returnMove.sessionInstance
-    && sameSession(candidate.session, returnMove.session)
     && candidate.edge === returned.edge
     && candidate.sourceVertex === returned.source
     && model.entryTransitions.get(candidate.edge)?.kind === "invoking";

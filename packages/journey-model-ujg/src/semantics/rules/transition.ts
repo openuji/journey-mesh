@@ -1,7 +1,7 @@
 // Ordinary Transitions from current vertices, and the movement both they and exit continuations perform.
 import type { UjgModel } from "../../model/model.js";
-import { conditionSetsOf, type Candidate, type MoveRule } from "../candidates.js";
-import { journeyOccurrence, type Configuration } from "../configuration.js";
+import { edgeFields, type Candidate, type MoveRule } from "../candidates.js";
+import { activeJourneys, journeyOccurrence, type Configuration } from "../configuration.js";
 import { localFootprint } from "../footprint.js";
 import { completeExit, replaceVertex } from "../scope.js";
 
@@ -22,20 +22,12 @@ export const transitionRule: MoveRule = {
   rule: "transition",
   executable: true,
   candidates(model, configuration) {
-    const result: Candidate[] = [];
-    for (const occurrence of configuration.journeys.values()) {
-      if (occurrence.status !== "active") continue;
-      for (const edge of model.journeys.get(occurrence.journey)!.transitions) {
-        const transition = model.transitions.get(edge)!;
-        if (transition.kind !== "transition" || transition.from !== occurrence.vertex || transition.fromExit !== undefined) continue;
-        result.push(support({
-          rule: "transition", edge, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence, target: transition.to,
-          ...(transition.toEntry ? { toEntry: transition.toEntry } : {}), ...(transition.command ? { command: transition.command } : {}),
-          ...(transition.condition ? { guard: transition.condition } : {}), conditionSets: conditionSetsOf(model, edge), required: false
-        }));
-      }
-    }
-    return result;
+    return activeJourneys(configuration).flatMap((occurrence) => model.journeys.get(occurrence.journey)!.transitions
+      .map((edge) => model.transitions.get(edge)!)
+      .filter((transition) => transition.kind === "transition" && transition.from === occurrence.vertex && transition.fromExit === undefined)
+      .map((transition) => support({
+        rule: "transition", source: occurrence.id, sourceVertex: occurrence.vertexOccurrence, target: transition.to, ...edgeFields(model, transition), required: false
+      })));
   },
   footprint: localFootprint,
   apply: (model, configuration, candidate) => {

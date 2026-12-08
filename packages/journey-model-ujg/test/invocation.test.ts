@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-execution-model";
 
-import { scenarioAuthority } from "../src/compile.js";
+import { scenarioAuthority } from "../src/planner/authority.js";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
 import { replay } from "../src/planner/replay.js";
@@ -76,13 +76,13 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
   // Full compile + replay of executable dialog fixture.
   const proposals = scenarioResolver().resolve({ model: dialogModel, kernel: kernelView(dialogModel) });
   const replayed = replay(dialogModel, { name: "scenario" }, proposals, undefined, scenarioAuthority(dialogModel));
-  const closeInstruction = replayed.instructions.find((item) => item.instruction.kind === "transition" && item.instruction.transition === "urn:t:close")!;
+  const closeMove = replayed.moves.find((item) => item.edge === "urn:t:close")!;
   const initialPage = replayed.instructions[0]!;
   assert.equal(initialPage.instruction.kind, "state");
-  assert.ok(closeInstruction.invocationReturn);
-  assert.equal(closeInstruction.invocationReturn.edge, "urn:inv:open-share");
-  assert.equal(closeInstruction.invocationReturn.exit, "urn:exit:dialog-closed");
-  assert.notEqual(closeInstruction.invocationReturn.source, initialPage.occurrence, "records source vertex occurrence, distinct from Journey occurrence");
+  assert.ok(closeMove.invocationReturn);
+  assert.equal(closeMove.invocationReturn.edge, "urn:inv:open-share");
+  assert.equal(closeMove.invocationReturn.exit, "urn:exit:dialog-closed");
+  assert.notEqual(closeMove.invocationReturn.source, initialPage.occurrence, "records source vertex occurrence, distinct from Journey occurrence");
 
   const plan: JourneyPlan = await compileUjgJourneyPlan(dialogUrl);
   assert.deepEqual(plan.operations.map((operation) => `${operation.kind} ${refs(operation).graphNodeId}`), [

@@ -53,7 +53,7 @@ export type UnresolvedCandidate = Readonly<{
 }>;
 
 export type EligibilityDiagnostic = Readonly<{
-  kind: "intended-false-conflict" | "multiple-intended" | "competing-positive" | "all-false-required-set" | "unresolved-required";
+  kind: "intended-false-conflict" | "multiple-intended" | "competing-positive" | "all-false-required-set" | "unresolved-required" | "ambiguous-required";
   source?: OccurrenceId;
   sourceVertex?: OccurrenceId;
   setId?: Id;
@@ -68,6 +68,12 @@ export type EligibilityResult = Readonly<{
   conflicted: readonly Candidate[];
   diagnostics: readonly EligibilityDiagnostic[];
 }>;
+
+/** How one evaluated candidate was classified. */
+export type CandidateEligibility =
+  | Readonly<{ status: "eligible"; basis: EligibilityBasis }>
+  | Readonly<{ status: "excluded" | "unresolved"; reason: string }>
+  | Readonly<{ status: "conflicted" }>;
 
 export type MatchedAssumptionEntry = Readonly<{
   stepPath?: readonly Id[];
@@ -111,19 +117,37 @@ function sortRecord<T>(entries: Iterable<readonly [string, T]>): Readonly<Record
   return Object.fromEntries([...entries].sort(([left], [right]) => compareCodeUnit(left, right)));
 }
 
-function parseConditionEntries(raw: unknown, label: string, model?: UjgModel): Map<Id, boolean> {
-  if (!isPlainObject(raw)) unsupported(`${label} must be an object`);
+/** Reports an invalid premise; the plugin's configuration edge passes one that throws a plain `Error`. */
+export type ParseFailure = (message: string) => never;
+
+/** A nonempty map of absolute Condition IRIs to strict booleans, sorted by IRI. Says nothing about the model. */
+export function parseConditionMap(raw: unknown, label: string, fail: ParseFailure = unsupported): Readonly<Record<Id, boolean>> {
+  if (!isPlainObject(raw)) fail(`${label} must be an object`);
   const keys = Object.keys(raw);
-  if (!keys.length) unsupported(`${label} must not be empty`);
-  const parsed = new Map<Id, boolean>();
+  if (!keys.length) fail(`${label} must not be empty`);
   for (const key of keys) {
-    if (!isAbsoluteIri(key)) unsupported(`${label}: Condition ${JSON.stringify(key)} must be an absolute IRI`);
-    if (model && !model.conditions.has(key)) unsupported(`${label}: unknown Condition ${key}`);
-    const value = raw[key];
-    if (typeof value !== "boolean") unsupported(`${label}.${key} must be a strict boolean`);
-    parsed.set(key, value);
+    if (!isAbsoluteIri(key)) fail(`${label}: Condition ${JSON.stringify(key)} must be an absolute IRI`);
+    if (typeof raw[key] !== "boolean") fail(`${label}.${key} must be a strict boolean`);
   }
-  return parsed;
+  return sortRecord(Object.entries(raw as Record<Id, boolean>));
+}
+
+/** A nonempty expanded Step path of absolute Step IRIs. Says nothing about the selected Scenario. */
+export function parseStepPath(raw: unknown, label: string, fail: ParseFailure = unsupported): readonly Id[] {
+  if (!Array.isArray(raw) || !raw.length) fail(`${label} must be a nonempty array of absolute Step IRIs`);
+  for (const item of raw as unknown[]) {
+    if (!isAbsoluteIri(item)) fail(`${label}: Step ${JSON.stringify(item)} must be an absolute IRI`);
+  }
+  return raw as readonly Id[];
+}
+
+/** Parsed premises whose every Condition the model declares. */
+function knownConditions(model: UjgModel, raw: unknown, label: string): Map<Id, boolean> {
+  const parsed = parseConditionMap(raw, label);
+  for (const id of Object.keys(parsed)) {
+    if (!model.conditions.has(id)) unsupported(`${label}: unknown Condition ${id}`);
+  }
+  return new Map(Object.entries(parsed));
 }
 
 function mergeConditionMap(target: Map<Id, boolean>, additions: ReadonlyMap<Id, boolean>, label: string): void {
@@ -135,12 +159,12 @@ function mergeConditionMap(target: Map<Id, boolean>, additions: ReadonlyMap<Id, 
   }
 }
 
-/** Merge matched plugin assumption entries without override; case-wide contradictions fail immediately. */
+/** Merge matched plugin assumption entries, already parsed by the plugin, without override; case-wide contradictions fail immediately. */
 export function mergeConditionAssumptions(entries: readonly MatchedAssumptionEntry[]): ConditionAssumptions {
   const caseWide = new Map<Id, boolean>();
   const steps: StepConditionAssumption[] = [];
   for (const entry of entries) {
-    const map = parseConditionEntries(entry.conditions, "conditionAssumptions.conditions");
+    const map = new Map(Object.entries(entry.conditions));
     if (entry.stepPath === undefined) mergeConditionMap(caseWide, map, "conditionAssumptions");
     else steps.push({ stepPath: entry.stepPath, conditions: sortRecord(map) });
   }
@@ -148,14 +172,6 @@ export function mergeConditionAssumptions(entries: readonly MatchedAssumptionEnt
     ...(caseWide.size ? { conditions: sortRecord(caseWide) } : {}),
     ...(steps.length ? { steps } : {})
   };
-}
-
-function parseStepPath(raw: unknown, label: string): readonly Id[] {
-  if (!Array.isArray(raw) || !raw.length) unsupported(`${label} must be a nonempty array of absolute Step IRIs`);
-  for (const item of raw) {
-    if (!isAbsoluteIri(item)) unsupported(`${label}: Step ${JSON.stringify(item)} must be an absolute IRI`);
-  }
-  return raw as readonly Id[];
 }
 
 function normalizeStepAssumption(
@@ -174,7 +190,7 @@ function normalizeStepAssumption(
   if (!expandedPaths.has(pathKey)) {
     unsupported(`${label}.stepPath (${stepPath.join(" > ")}) is not an expanded Step of the selected Scenario`);
   }
-  const parsed = parseConditionEntries(raw.conditions, `${label}.conditions`, model);
+  const parsed = knownConditions(model, raw.conditions, `${label}.conditions`);
   for (const [id, value] of parsed) {
     if (caseWide.has(id) && caseWide.get(id) !== value) {
       unsupported(`Conflicting assumptions for Condition ${id} on ${stepPath.join(" > ")}: case-wide ${String(caseWide.get(id))} vs Step ${String(value)}`);
@@ -198,7 +214,7 @@ export function normalizeConditionAssumptions(
   }
   const caseWide = raw.conditions === undefined
     ? new Map<Id, boolean>()
-    : parseConditionEntries(raw.conditions, "conditionAssumptions.conditions", model);
+    : knownConditions(model, raw.conditions, "conditionAssumptions.conditions");
   const expandedPaths = new Set(steps.map((step) => scenarioPathKey(step.scenarioPath)));
   const stepMaps = new Map<string, Map<Id, boolean>>();
   if (raw.steps !== undefined) {
@@ -399,6 +415,21 @@ function classifySingle(
   }
 }
 
+/** Several eligible required continuations at one source: none of them can be taken. */
+function ambiguousRequired(eligible: readonly EligibleCandidate[]): EligibilityDiagnostic[] {
+  const bySource = new Map<OccurrenceId, Candidate[]>();
+  for (const { candidate } of eligible) {
+    if (candidate.required) bySource.set(candidate.source, [...bySource.get(candidate.source) ?? [], candidate]);
+  }
+  return [...bySource.values()].filter((group) => group.length > 1).map((group) => {
+    const edges = group.map((item) => item.edge);
+    return Object.freeze({
+      kind: "ambiguous-required", source: group[0]!.source, sourceVertex: group[0]!.sourceVertex, edges,
+      message: `ambiguous eligible required exit continuation: ${edges.join(", ")}`
+    });
+  });
+}
+
 /**
  * Pure Scenario eligibility classifier over structurally permitted candidates (whole source-vertex groups).
  * Independent of `candidate.supported` and `candidate.rule`.
@@ -437,6 +468,7 @@ export function evaluateEligibility(permitted: readonly Candidate[], context: Co
   for (const candidate of permitted) {
     classifySingle(candidate, polarities.get(candidateKey(candidate))!, tainted, statuses, out);
   }
+  out.diagnostics.push(...ambiguousRequired(out.eligible));
   return Object.freeze({
     eligible: Object.freeze(out.eligible),
     excluded: Object.freeze(out.excluded),
@@ -444,4 +476,17 @@ export function evaluateEligibility(permitted: readonly Candidate[], context: Co
     conflicted: Object.freeze(out.conflicted),
     diagnostics: Object.freeze(out.diagnostics)
   });
+}
+
+/** The class one candidate fell in, or undefined when it was not evaluated; the classes never share a candidate. */
+export function eligibilityOf(result: EligibilityResult, candidate: Candidate): CandidateEligibility | undefined {
+  const key = candidateKey(candidate);
+  const matches = (item: Candidate) => candidateKey(item) === key;
+  const eligible = result.eligible.find((item) => matches(item.candidate));
+  if (eligible) return { status: "eligible", basis: eligible.basis };
+  const excluded = result.excluded.find((item) => matches(item.candidate));
+  if (excluded) return { status: "excluded", reason: excluded.reason };
+  const unresolved = result.unresolved.find((item) => matches(item.candidate));
+  if (unresolved) return { status: "unresolved", reason: unresolved.reason };
+  return result.conflicted.some(matches) ? { status: "conflicted" } : undefined;
 }

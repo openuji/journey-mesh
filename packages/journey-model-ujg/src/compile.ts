@@ -9,30 +9,17 @@ import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/operability.js";
 import { buildUjgModel } from "./model/build.js";
 import type { UjgModel } from "./model/model.js";
-import { expandScenario, selectScenario } from "./model/scenario.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
-import { normalizeConditionAssumptions, type ConditionAssumptions } from "./planner/conditions.js";
-import { replay, type ReplayedInstruction, type ScenarioReplayAuthority } from "./planner/replay.js";
+import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { Resolver } from "./planner/resolver.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
+import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
 import { asKernelView, createKernel } from "./semantics/kernel.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
 
 /** Identifies this binding of the pinned editor's draft. */
 export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
-
-/** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */
-export function scenarioAuthority(
-  model: UjgModel,
-  selection?: string,
-  conditionAssumptions?: ConditionAssumptions
-): ScenarioReplayAuthority {
-  const scenario = selectScenario(model, selection);
-  const steps = expandScenario(model, scenario);
-  const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
-  return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });
-}
 
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(graph);
@@ -55,7 +42,7 @@ export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: C
   });
 }
 
-type SelectedResolver = Readonly<{ name: string; resolver: Resolver; authority?: ScenarioReplayAuthority }>;
+type SelectedResolver = Readonly<{ name: string; resolver: Resolver; authority?: ScenarioAuthority }>;
 
 /** The selected resolver, by the name it was selected with, with its named policies and Scenario authority bound. */
 function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {

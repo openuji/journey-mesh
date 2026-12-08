@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { scenarioAuthority } from "../src/compile.js";
+import { scenarioAuthority } from "../src/planner/authority.js";
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/model/build.js";

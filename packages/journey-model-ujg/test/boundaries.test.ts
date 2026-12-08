@@ -58,7 +58,7 @@ test("extension and resolver contracts never expose Scenario expansion or Condit
   assert.ok(resolverSource && kernelSource);
   for (const [name, source] of [["extension.ts", extensionSource], ["planner/resolver.ts", resolverSource], ["semantics/kernel.ts", kernelSource]] as const) {
     for (const target of imports(source)) {
-      assert.ok(!/conditions\.js|scenario\.js/.test(target), `${name} imports ${target}`);
+      assert.ok(!/conditions\.js|scenario\.js|authority\.js/.test(target), `${name} imports ${target}`);
     }
   }
 });
