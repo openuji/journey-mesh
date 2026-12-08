@@ -40,6 +40,11 @@ Keep fixes from eroding modularity or inflating complexity:
   (such as `LoadedPlugin` or raw config definitions) onto public exports, and
   avoid forcing callers to reach through nested fields (Law of Demeter). Expose
   cohesive domain operations on the boundary instead.
+- **No single-caller pass-throughs in shared modules:** Do not add a
+  construct-specific export or parameter to a shared module when the shared
+  module does not interpret it and the caller can compose existing generic
+  primitives instead. Keep shared exports construct-neutral and justified by
+  shared lifecycle or invariant enforcement.
 - **Scoped resource lifecycles:** Any resource with setup/teardown (temp
   workspaces, locks, sessions) should expose a scoped `withX` / `publishX`
   wrapper so callers do not write manual `try/finally` cleanup.

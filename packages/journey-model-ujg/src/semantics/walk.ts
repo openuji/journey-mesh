@@ -4,6 +4,9 @@ import type { Id } from "../model/model.js";
 import type { Candidate } from "./candidates.js";
 import { currentLeaves, journeyPath, type Configuration, type OccurrenceId } from "./configuration.js";
 
+/** Recorded when a movement exits an invoked Journey and returns to its suspended source stay. */
+export type InvocationReturn = Readonly<{ edge: Id; source: OccurrenceId; exit: Id }>;
+
 export type ResolvedMove = Readonly<{
   candidate: Candidate;
   before: Configuration;
@@ -14,16 +17,23 @@ export type ResolvedMove = Readonly<{
   entered: readonly OccurrenceId[];
   /** Journey occurrences that kept their vertex occurrence. */
   retained: readonly OccurrenceId[];
+  /** Present when this movement returned from an invocation to its suspended source. */
+  invocationReturn?: InvocationReturn;
 }>;
 
 export function resolveMove(candidate: Candidate, before: Configuration, after: Configuration): ResolvedMove {
   const kept = (id: OccurrenceId) => before.journeys.get(id)?.vertexOccurrence === after.journeys.get(id)!.vertexOccurrence;
   const present = [...after.journeys.keys()];
+  const source = before.journeys.get(candidate.source);
+  const returned = source?.invokedFrom && !after.journeys.has(source.id) && candidate.target !== undefined
+    ? Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit: candidate.target })
+    : undefined;
   return Object.freeze({
     candidate, before, after,
     removed: [...before.journeys.keys()].filter((id) => !after.journeys.has(id)),
     entered: present.filter((id) => !kept(id)),
-    retained: present.filter(kept)
+    retained: present.filter(kept),
+    ...(returned ? { invocationReturn: returned } : {})
   });
 }
 

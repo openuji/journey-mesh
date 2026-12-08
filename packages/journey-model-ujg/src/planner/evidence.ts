@@ -22,7 +22,7 @@ const status = (candidate: Candidate) => candidate.supported ? "available" : `un
 /** Discovered work of the Journey occurrences a movement removed, captured before their removal. */
 export function scopeLeftBy(model: UjgModel, before: Configuration, after: Configuration, cause: Candidate): OmittedWork[] {
   const removed = new Set([...before.journeys.keys()].filter((id) => !after.journeys.has(id)));
-  return candidates(model, before).filter((item) => removed.has(item.source)).map((item) => ({
+  return candidates(model, before).filter((item) => item.source !== cause.source && removed.has(item.source)).map((item) => ({
     edge: item.edge, source: item.source, journey: journeyOccurrence(before, item.source).journey, cause: cause.edge, reason: `its scope was left (${status(item)})`
   }));
 }

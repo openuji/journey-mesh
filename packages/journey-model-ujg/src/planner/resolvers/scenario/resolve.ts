@@ -8,7 +8,7 @@ import { unsupported } from "../../../document.js";
 import type { Id, UjgModel } from "../../../model/model.js";
 import { assignmentFor } from "../../../semantics/assignment.js";
 import type { Candidate } from "../../../semantics/candidates.js";
-import { ancestry, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
+import { activeConstraint, journeyOccurrence, journeyPath, withinScope, type ActiveConstraint, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
 import { apply, candidates, type OpenRef } from "../../../semantics/kernel.js";
 import { maxDepth } from "../../../semantics/scope.js";
 import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
@@ -104,11 +104,12 @@ export function walk(model: UjgModel, start: Configuration, subject: OccurrenceI
   const states = new Set<string>();
   let configuration = start;
   for (;;) {
-    const required = requiredMove(model, configuration);
-    if (!required && !isCurrent(configuration, subject)) return finish(moves, configuration, "exit", omitted);
-    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, subject, policies, moves, states);
+    const constraint = activeConstraint(configuration);
+    const required = requiredMove(model, configuration, constraint?.scope);
+    if (!required && !isCurrent(configuration, subject)) return finishIfUnconstrained(moves, configuration, "exit", omitted, constraint);
+    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, constraint?.scope ?? subject, policies, moves, states);
     for (const item of next.omitted) omitted.add(item);
-    if (!next.candidate) return finish(moves, configuration, "quiescent", omitted);
+    if (!next.candidate) return finishIfUnconstrained(moves, configuration, "quiescent", omitted, constraint);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
     moves.push(Object.freeze({ candidate: next.candidate, before: configuration, required: required !== undefined }));
     configuration = apply(model, configuration, next.candidate);
@@ -118,15 +119,21 @@ export function walk(model: UjgModel, start: Configuration, subject: OccurrenceI
 const finish = (moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk =>
   Object.freeze({ moves: Object.freeze(moves), configuration, endpoint, omitted: Object.freeze([...omitted]) });
 
+function finishIfUnconstrained(moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>, constraint: ActiveConstraint | undefined): Walk {
+  if (constraint) unsupported(`Step ends with unfinished ${constraint.description}`);
+  return finish(moves, configuration, endpoint, omitted);
+}
+
 /** The policies' next move from a resolution state the walk has not met before. */
-function optionalMove(model: UjgModel, configuration: Configuration, subject: OccurrenceId, policies: WalkPolicies, history: readonly TakenMove[], states: Set<string>) {
+function optionalMove(model: UjgModel, configuration: Configuration, scope: OccurrenceId, policies: WalkPolicies, history: readonly TakenMove[], states: Set<string>) {
   const state = resolutionState(configuration, history);
   if (states.has(state)) {
     const last = history.at(-1)!;
     unsupported(`Cycle: ${last.candidate.edge} at ${journeyOccurrence(last.before, last.candidate.source).journey} (${last.candidate.source}) returns to a resolution state this Step already had; a custom resolver can revisit intentionally`);
   }
   states.add(state);
-  const progress = policies.progression(configuration, inScope(configuration, candidates(model, configuration), subject), history);
+  const offered = candidates(model, configuration).filter((candidate) => withinScope(configuration, candidate.source, scope));
+  const progress = policies.progression(configuration, offered, history);
   return { candidate: policies.scheduling(model, configuration, progress.selected, history), omitted: progress.omitted };
 }
 
@@ -144,18 +151,14 @@ function resolutionState(configuration: Configuration, history: readonly TakenMo
 }
 
 /** An already-triggered exit continuation is taken before any other work; several at one source are unresolved. */
-function requiredMove(model: UjgModel, configuration: Configuration): Candidate | undefined {
-  const required = candidates(model, configuration).filter((candidate) => candidate.required);
+function requiredMove(model: UjgModel, configuration: Configuration, scope?: OccurrenceId): Candidate | undefined {
+  const required = candidates(model, configuration).filter((candidate) => candidate.required && (scope === undefined || withinScope(configuration, candidate.source, scope)));
   if (!required.length) return undefined;
   const atSource = required.filter((candidate) => candidate.source === required[0].source);
   if (atSource.length > 1) unsupported(`Unresolved exit continuation at ${journeyOccurrence(configuration, required[0].source).journey}: ${atSource.map((item) => item.edge).join(", ")}`);
   if (!atSource[0].supported) unsupported(`Required ${atSource[0].edge} at ${journeyOccurrence(configuration, atSource[0].source).journey} (${atSource[0].source}) is not supported: ${atSource[0].reason}`);
   return atSource[0];
 }
-
-/** A subject is a Journey occurrence or a CompositeState occurrence; work inside it is in scope. */
-const inScope = (configuration: Configuration, offered: readonly Candidate[], subject: OccurrenceId) =>
-  offered.filter((candidate) => ancestry(configuration, candidate.source).some((item) => item.id === subject || item.parentScope === subject));
 
 const isCurrent = (configuration: Configuration, subject: OccurrenceId) =>
   configuration.composites.has(subject) || configuration.journeys.get(subject)?.status === "active";

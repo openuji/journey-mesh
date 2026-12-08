@@ -14,7 +14,7 @@ type Keys = Readonly<{ id: string; type: string }>;
 
 const suffixes: Readonly<Record<string, string>> = { [keyboardInputModalityId]: "keyboard", [pointerInputModalityId]: "pointer", [keyboardTextEntryInputModalityId]: "text-entry" };
 const labels: Readonly<Record<string, string>> = { keyboard: "Keyboard path", pointer: "Point at it and press", "text-entry": "Focus moves to the field" };
-const transitionTypes = ["Transition", "CompositionTransition"];
+const transitionTypes = ["Transition", "CompositionTransition", "InvokingTransition"];
 
 const types = (node: UjgNode): unknown[] => [node["@type"]].flat();
 const slug = (value: string) => value.replace(/[^A-Za-z0-9._:-]+/g, "-");

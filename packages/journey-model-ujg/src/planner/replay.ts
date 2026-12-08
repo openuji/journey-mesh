@@ -8,8 +8,8 @@ import type { JourneySourceReferences } from "@openuji/journey-execution-model";
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { assignmentFor } from "../semantics/assignment.js";
-import { candidateKey } from "../semantics/candidates.js";
-import { currentLeaves, journeyOccurrence, nestedIn, type CompositeOccurrence, type Configuration } from "../semantics/configuration.js";
+import { candidateKey, type Candidate } from "../semantics/candidates.js";
+import { activeConstraint, currentLeaves, journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration } from "../semantics/configuration.js";
 import { kernelView, type KernelView } from "../semantics/kernel.js";
 import { checkpoint, resolveMove } from "../semantics/walk.js";
 import { describeOmitted, notReached, scopeLeftBy, unverifiedRetention } from "./evidence.js";
@@ -105,9 +105,17 @@ function stampOf(resolver: Pick<Resolver, "name" | "policies">): JourneySourceRe
 const pendingContinuations = (state: Replayer) => [...state.sessions.values()]
   .flatMap((session) => state.kernel.candidates(session.configuration).filter((offer) => offer.required).map((offer) => ({ session, offer })));
 
+/** Active semantic constraints of every session: until one completes, nothing outside its scope may happen. */
+const activeConstraints = (state: Replayer) => [...state.sessions.values()].flatMap((session) => {
+  const constraint = activeConstraint(session.configuration);
+  return constraint ? [{ session, constraint }] : [];
+});
+
 function assertNothingPending(state: Replayer, action: string): void {
   const [pending] = pendingContinuations(state);
   if (pending) reject(state, `${action} before the required exit continuation ${pending.offer.edge} in ${sessionId(pending.session.key)}`);
+  const [constrained] = activeConstraints(state);
+  if (constrained) reject(state, `${action} while ${constrained.constraint.description} is active in ${sessionId(constrained.session.key)}`);
 }
 
 function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
@@ -132,23 +140,41 @@ function arrive(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }
   observe(state, session, step.provenance ?? {});
 }
 
+function assertMoveAllowed(state: Replayer, session: Session, step: Extract<ProposedStep, { move: unknown }>, candidate: Candidate | undefined): Candidate {
+  if (!candidate) reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
+  const [constrained] = activeConstraints(state);
+  if (constrained && (constrained.session !== session || !withinScope(session.configuration, candidate!.source, constrained.constraint.scope))) {
+    reject(state, `${step.move.edge} at ${step.move.source} is proposed while ${constrained.constraint.description} is active`);
+  }
+  if (!candidate!.supported) reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
+  const pending = pendingContinuations(state);
+  if (pending.length && !pending.some((item) => item.session === session && candidateKey(item.offer) === candidateKey(candidate!))) {
+    reject(state, `${step.move.edge} is proposed while the required exit continuation ${pending[0].offer.edge} is not taken`);
+  }
+  return candidate!;
+}
+
+function assertSessionAssignment(state: Replayer, session: Session, configuration: Configuration, edge: Id): void {
+  const active = [...configuration.journeys.values()].filter((item) => item.status === "active").map((item) => item.id);
+  if (!active.length) return;
+  const assigned = assignmentFor(state.model, configuration, active, edge);
+  if (sessionId(assigned) !== sessionId(session.key)) reject(state, `moves ${edge} for ${sessionId(session.key)}, but it is assigned to ${sessionId(assigned)}`);
+}
+
 function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): void {
   const session = state.sessions.get(sessionId(step.session));
   if (!session) return reject(state, `moves in ${sessionId(step.session)}, which was never opened`);
   const before = session.configuration;
   const offered = state.kernel.candidates(before);
-  const candidate = offered.find((item) => refersTo(step.move, item));
-  if (!candidate?.supported) reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
-  const pending = pendingContinuations(state);
-  if (pending.length && !pending.some((item) => item.session === session && candidateKey(item.offer) === candidateKey(candidate!))) {
-    reject(state, `${step.move.edge} is proposed while the required exit continuation ${pending[0].offer.edge} is not taken`);
-  }
+  const candidate = assertMoveAllowed(state, session, step, offered.find((item) => refersTo(step.move, item)));
   // A required exit continuation follows its exit with no stable configuration between them to observe.
-  flush(state, candidate!.required ? session : undefined);
-  const after = state.kernel.apply(before, candidate!);
+  flush(state, candidate.required ? session : undefined);
+  const after = state.kernel.apply(before, candidate);
+  const resolved = resolveMove(candidate, before, after);
+  if (resolved.entered.length) assertSessionAssignment(state, session, after, candidate.edge);
   for (const item of offered) state.discovered.add(item.edge);
-  state.scopeLeft.push(...scopeLeftBy(state.model, before, after, candidate!).map((entry) => `${String(step.provenance?.stepId ?? state.proposal)}: ${describeOmitted(entry)}`));
-  const planned = moveInstruction(resolveMove(candidate!, before, after));
+  state.scopeLeft.push(...scopeLeftBy(state.model, before, after, candidate).map((entry) => `${String(step.provenance?.stepId ?? state.proposal)}: ${describeOmitted(entry)}`));
+  const planned = moveInstruction(resolved);
   state.instructions.push({ ...planned, session: session.key, references: { ...step.provenance, ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence }, ...opening(session, planned.entry) });
   Object.assign(session, { configuration: after, dirty: true, provenance: step.provenance ?? {} });
 }

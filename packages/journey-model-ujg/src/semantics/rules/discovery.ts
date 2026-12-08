@@ -2,19 +2,25 @@
 // mistakes an unsupported movement for the absence of one.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
 import { conditionSetsOf, type Candidate, type MoveRule } from "../candidates.js";
-import type { Configuration, JourneyOccurrence } from "../configuration.js";
+import { activeConstraint, canMove, withinScope, type Configuration, type JourneyOccurrence } from "../configuration.js";
 
-const active = (configuration: Configuration) => [...configuration.journeys.values()].filter((item) => item.status === "active");
+const active = (configuration: Configuration) => [...configuration.journeys.values()].filter((item) => canMove(configuration, item));
 
-/** OutgoingTransitions and InvokingTransitions from a current State. */
+/** OutgoingTransitions from a current State. */
 export const entryTransitionRule: MoveRule = {
   rule: "entry-transition",
   candidates(model, configuration) {
-    return active(configuration).flatMap((occurrence) => entryTransitionsAt(model, occurrence).filter((item) => item.kind !== "composition").map((item): Candidate => ({
-      rule: "entry-transition", edge: item.id, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence,
-      ...(item.toEntry ? { toEntry: item.toEntry } : {}), ...(item.command ? { command: item.command } : {}), ...(item.condition ? { guard: item.condition } : {}),
-      conditionSets: conditionSetsOf(model, item.id), required: false, supported: false, reason: `${item.kind === "outgoing" ? "Outgoing" : "Invoking"}Transition execution is not implemented`
-    })));
+    const constraint = activeConstraint(configuration);
+    return active(configuration).flatMap((occurrence) => entryTransitionsAt(model, occurrence).filter((item) => item.kind === "outgoing").map((item): Candidate => {
+      const reason = constraint && withinScope(configuration, occurrence.id, constraint.scope)
+        ? `leaving ${constraint.description} via OutgoingTransition ${item.id} at ${occurrence.id} is not supported`
+        : "OutgoingTransition execution is not implemented";
+      return {
+        rule: "entry-transition", edge: item.id, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence,
+        ...(item.toEntry ? { toEntry: item.toEntry } : {}), ...(item.command ? { command: item.command } : {}), ...(item.condition ? { guard: item.condition } : {}),
+        conditionSets: conditionSetsOf(model, item.id), required: false, supported: false, reason
+      };
+    }));
   }
 };
 

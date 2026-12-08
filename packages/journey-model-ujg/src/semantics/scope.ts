@@ -127,6 +127,11 @@ export function exitJourney(configuration: Configuration, id: OccurrenceId, exit
   return withJourney(allocated, { ...occurrence, vertex: exit, vertexOccurrence, status: "exited" });
 }
 
+/** Completes a Journey reaching one of its own exits: an invoked Journey returns to its source; others become exited. */
+export function completeExit(configuration: Configuration, id: OccurrenceId, exit: Id): Configuration {
+  return journeyOccurrence(configuration, id).invokedFrom ? removeJourney(configuration, id) : exitJourney(configuration, id, exit);
+}
+
 /** The CompositeStates enclosing an occurrence, outermost first, for recursion detection. */
 function scopePath(configuration: Configuration, occurrence: JourneyOccurrence): Id[] {
   const path: Id[] = [];

@@ -147,3 +147,32 @@ test("the website fails on a wrong destination, a missing Header or a wrong stat
   assert.equal(await failing({ "urn:ct:open-category": { remove: ["urn:state:overview", "urn:state:navigation"], add: ["urn:state:category"] } }), "urn:state:navigation");
   assert.equal(await failing({ "urn:t:submit": { remove: ["urn:state:category"], add: ["urn:state:overview"] } }), "urn:state:sent");
 });
+
+const dialog: Frontend = {
+  entries: { "site.dialog-page": ["urn:state:page"] },
+  transitions: {
+    "urn:inv:open-share": { remove: ["urn:state:page"], add: ["urn:state:dialog"] },
+    "urn:t:close": { remove: ["urn:state:dialog"], add: ["urn:state:page"] }
+  }
+};
+
+test("invocation path: opens page entry once, invokes Share dialog without opening bound dialog entry, closes and observes page again", async () => {
+  const { run, events, opened } = await runFixture("dialog.yamlld", "urn:scenario:share", dialog);
+  assert.deepEqual(outcome(run), ["passed"], JSON.stringify(run));
+  assert.deepEqual(opened, ["urn:persona:visitor site.dialog-page"]);
+  assert.deepEqual(events.map((event) => `${event.event} ${event.id}`), [
+    "open urn:entry:app", "state urn:state:page",
+    "transition urn:inv:open-share", "state urn:state:dialog",
+    "transition urn:t:close", "state urn:state:page"
+  ]);
+  assert.equal(events.find((event) => event.event === "transition" && event.id === "urn:inv:open-share")!.materialization, "urn:material:open-share");
+});
+
+test("invocation path fails if the dialog never opens or if the page is not observable after closing", async () => {
+  const missingDialog = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:inv:open-share": {} } });
+  assert.deepEqual(outcome(missingDialog.run), ["failed"]);
+  assert.equal(missingDialog.events.at(-1)!.id, "urn:state:dialog");
+  const missingPageAfterClose = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:t:close": { remove: ["urn:state:dialog"] } } });
+  assert.deepEqual(outcome(missingPageAfterClose.run), ["failed"]);
+  assert.equal(missingPageAfterClose.events.at(-1)!.id, "urn:state:page");
+});

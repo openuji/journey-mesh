@@ -7,4 +7,6 @@ export type Instruction =
   | Readonly<{ kind: "transition"; transition: Id }>
   /** A CompositionTransition performed from `source`, one of the States that list it. */
   | Readonly<{ kind: "composition"; transition: Id; source: Id }>
+  /** An InvokingTransition performed from `source`, one of the States that list it. */
+  | Readonly<{ kind: "invocation"; transition: Id; source: Id }>
   | Readonly<{ kind: "control-flow"; transition: Id; fromExit: Id; toEntry?: Id }>;

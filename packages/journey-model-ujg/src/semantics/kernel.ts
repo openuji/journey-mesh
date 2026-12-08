@@ -7,10 +7,11 @@ import { emptyConfiguration, type Configuration } from "./configuration.js";
 import { compositionRule } from "./rules/composition.js";
 import { adjacencyRule, entryTransitionRule, stateCollectionRule } from "./rules/discovery.js";
 import { exitContinuationRule } from "./rules/exit-continuation.js";
+import { invocationRule } from "./rules/invocation.js";
 import { transitionRule } from "./rules/transition.js";
 import { activateComposite, activateRoot } from "./scope.js";
 
-const rules: readonly MoveRule[] = [transitionRule, exitContinuationRule, compositionRule, entryTransitionRule, adjacencyRule, stateCollectionRule];
+const rules: readonly MoveRule[] = [transitionRule, exitContinuationRule, compositionRule, invocationRule, entryTransitionRule, adjacencyRule, stateCollectionRule];
 
 /** Every structural candidate of the active configuration, supported or not, in a stable order. */
 export function candidates(model: UjgModel, configuration: Configuration): readonly Candidate[] {

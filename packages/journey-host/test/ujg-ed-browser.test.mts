@@ -24,12 +24,14 @@ let browser: Browser;
 let directory: string;
 let header: JourneyPlan;
 let website: JourneyPlan;
+let dialog: JourneyPlan;
 before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.JOURNEY_MESH_CHROMIUM ? { executablePath: process.env.JOURNEY_MESH_CHROMIUM } : {}) });
   directory = await mkdtemp(join(tmpdir(), "ujg-ed-browser-"));
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { test: await websiteExtension.create(undefined, {} as never) } });
   header = await compiler.compile(fixture("header.yamlld"), "urn:scenario:browse", { resolver: { use: "test/open-category" } });
   website = await compiler.compile(fixture("website.yamlld"), "urn:scenario:website");
+  dialog = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share");
 });
 after(async () => {
   await browser?.close();
@@ -51,6 +53,14 @@ const websitePage = (onSubmit: string) => `<title>Website</title>
 <script>
 document.getElementById("open").addEventListener("click", () => { overview.hidden = true; category.hidden = false; });
 document.getElementById("submit").addEventListener("click", () => { ${onSubmit} });
+</script>`;
+
+const dialogPage = (onOpen: string, onClose: string) => `<title>Share page</title>
+<section role="region" aria-label="Share page" id="page"><button id="share">Share</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><p>Share this page</p><button id="close">Close</button></dialog>
+<script>
+document.getElementById("share").addEventListener("click", () => { ${onOpen} });
+document.getElementById("close").addEventListener("click", () => { ${onClose} });
 </script>`;
 
 function selectInputModality(operation: TransitionPlanOperation) {
@@ -108,4 +118,24 @@ test("a website whose form does not send fails at the state after Submit", async
   const { result } = await run("website-unsent", website, websitePage(""));
   assert.equal(result.ok, false);
   assert.equal(failedAt(result), "urn:state:sent");
+});
+
+test("a modal dialog invocation opens once, observes the dialog without observing the suspended page, closes and observes the page again", async () => {
+  const nodes = dialog.operations.map((operation) => operation.source?.references?.graphNodeId);
+  const invokeAt = nodes.indexOf("urn:inv:open-share");
+  const closeAt = nodes.indexOf("urn:t:close");
+  assert.ok(invokeAt > 0 && closeAt > invokeAt);
+  assert.ok(!nodes.slice(invokeAt + 1, closeAt).includes("urn:state:page"), "suspended source must not be observed while invocation runs");
+  const { result, opened } = await run("dialog-ok", dialog, dialogPage("shareDialog.showModal();", "shareDialog.close();"));
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.dialog-page"]);
+});
+
+test("a broken modal dialog fails explicitly at the missing dialog or missing post-close page state", async () => {
+  const unopened = await run("dialog-unopened", dialog, dialogPage("", "shareDialog.close();"));
+  assert.equal(unopened.result.ok, false);
+  assert.equal(failedAt(unopened.result), "urn:state:dialog");
+  const brokenClose = await run("dialog-broken-close", dialog, dialogPage("shareDialog.showModal();", "shareDialog.close(); page.hidden = true;"));
+  assert.equal(brokenClose.result.ok, false);
+  assert.equal(failedAt(brokenClose.result), "urn:state:page");
 });

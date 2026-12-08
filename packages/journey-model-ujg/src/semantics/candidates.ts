@@ -1,7 +1,7 @@
 import type { Id, UjgModel } from "../model/model.js";
 import type { Configuration, OccurrenceId } from "./configuration.js";
 
-export type CandidateRule = "transition" | "exit-continuation" | "composition" | "entry-transition" | "adjacent" | "state-collection";
+export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
 
 /**
  * A movement the Graph offers in the current configuration. A candidate is structural: it says nothing about whether
