@@ -6,7 +6,6 @@ import { localFootprint } from "../footprint.js";
 import { completeExit, replaceVertex } from "../scope.js";
 
 function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate {
-  if (candidate.guard !== undefined) return { ...candidate, supported: false, reason: "guarded movement selection needs Condition resolution" };
   if (candidate.command === undefined) return { ...candidate, supported: false, reason: "a movement without a Command needs an execution instruction that does not exist yet" };
   return { ...candidate, supported: true };
 }

@@ -84,6 +84,7 @@ the boundary contract that reporting reads.
 ### Model binding
 
 - **Resolution:** Resolvers propose paths, the Graph permits each movement, and configuration selects a resolver but never a path.
+- **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose paths over the structural Graph without consuming Scenario circumstances or asserting guard truth.
 - **Supported subset:** Binding limitations fail as unsupported and never redefine what the model permits.
 - **Co-presence:** Co-present Journeys imply no order, and composition retains both its source and its destination.
 - **Coverage:** Planned, verified and omitted work stay distinct, and one schedule never stands for all interleavings.

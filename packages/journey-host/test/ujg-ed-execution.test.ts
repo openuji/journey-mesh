@@ -2,12 +2,18 @@
 // simulates a frontend: each entry binding shows a set of States, each transition changes it, and an assertion fails
 // on a State that is not shown.
 import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { stringify } from "yaml";
 import type { TransitionPlanOperation } from "@openuji/journey-execution-model";
 import type { ModelCompileRequest } from "@openuji/journey-plugin";
 import { runJourney, type JourneyExecutor, type RunResult } from "@openuji/journey-runner";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
+import { suiteRecipe } from "../src/execute.js";
+import { prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
 
 type Frontend = Readonly<{ entries: Record<string, string[]>; transitions: Record<string, { remove?: string[]; add?: string[] }> }>;
@@ -175,4 +181,326 @@ test("invocation path fails if the dialog never opens or if the page is not obse
   const missingPageAfterClose = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:t:close": { remove: ["urn:state:dialog"] } } });
   assert.deepEqual(outcome(missingPageAfterClose.run), ["failed"]);
   assert.equal(missingPageAfterClose.events.at(-1)!.id, "urn:state:page");
+});
+
+const loginBase = "https://example.com/ujg/scenario/login#";
+const reuseBase = "https://example.com/ujg/scenario/reuse#";
+const packages = fileURLToPath(new URL("../../", import.meta.url));
+const ujgModelPlugin = join(packages, "journey-model-ujg/src/plugin.ts");
+const modalityPlugin = join(packages, "journey-modality-selectors/src/plugin.ts");
+const focusExtension = join(packages, "journey-focus/src/extension.ts");
+const executorFixture = fileURLToPath(new URL("./fixtures/executor.mjs", import.meta.url));
+
+test("example-05 runs both successful and expected-failure login over the same Submit Command; opposite outcomes fail", async () => {
+  const submitSuccess: Frontend = {
+    entries: { "login.page": [`${loginBase}credentials`] },
+    transitions: {
+      [`${loginBase}accept-credentials`]: { remove: [`${loginBase}credentials`], add: [`${loginBase}authenticated`] },
+      [`${loginBase}reject-credentials`]: { remove: [`${loginBase}credentials`], add: [`${loginBase}authenticated`] }
+    }
+  };
+  const submitFailure: Frontend = {
+    entries: { "login.page": [`${loginBase}credentials`] },
+    transitions: {
+      [`${loginBase}accept-credentials`]: { remove: [`${loginBase}credentials`], add: [`${loginBase}login-error`] },
+      [`${loginBase}reject-credentials`]: { remove: [`${loginBase}credentials`], add: [`${loginBase}login-error`] }
+    }
+  };
+
+  const okSuccess = await runFixture("example-05.yamlld", `${loginBase}successful-login`, submitSuccess);
+  assert.deepEqual(outcome(okSuccess.run), ["passed"]);
+  const failSuccess = await runFixture("example-05.yamlld", `${loginBase}successful-login`, submitFailure);
+  assert.deepEqual(outcome(failSuccess.run), ["failed"]);
+  assert.equal(failSuccess.events.at(-1)!.id, `${loginBase}authenticated`);
+
+  const okFailure = await runFixture("example-05.yamlld", `${loginBase}failed-login`, submitFailure);
+  assert.deepEqual(outcome(okFailure.run), ["passed"]);
+  const failFailure = await runFixture("example-05.yamlld", `${loginBase}failed-login`, submitSuccess);
+  assert.deepEqual(outcome(failFailure.run), ["failed"]);
+  assert.equal(failFailure.events.at(-1)!.id, `${loginBase}login-error`);
+});
+
+test("host prepareSuite/validateSuite isolate case and segment assumptions for the same Scenario and reject invalid/conflicting/extension matches", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "host-ujg-cond-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const reuseDoc = executable("example-04-conditional.yamlld");
+  const shippingPath = [`${reuseBase}shipping-address`, `${reuseBase}enter-address`];
+  const billingPath = [`${reuseBase}billing-address`, `${reuseBase}enter-address`];
+  const writeSuite = async (name: string, modelOptions: Record<string, unknown>, tests: Record<string, unknown>, extraModel: Record<string, unknown> = {}) => {
+    const configPath = join(dir, `${name}.yaml`);
+    await writeFile(configPath, stringify({
+      kind: "suite",
+      outputDir: join(dir, `out-${name}`),
+      model: { use: ujgModelPlugin, options: modelOptions, ...extraModel },
+      modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+      executors: { web: { use: executorFixture, options: { name: "web", log: "events.jsonl" } } },
+      tests
+    }));
+    return configPath;
+  };
+
+  const suitePath = await writeSuite("isolated", {
+    conditionAssumptions: [
+      { test: "express-case", segment: "checkout", select: `${reuseBase}checkout`, stepPath: shippingPath, conditions: { [`${reuseBase}express`]: true } },
+      { test: "express-case", segment: "checkout", select: `${reuseBase}checkout`, stepPath: billingPath, conditions: { [`${reuseBase}standard`]: true } },
+      { test: "standard-case", segment: "seg-a", select: `${reuseBase}checkout`, conditions: { [`${reuseBase}standard`]: true } },
+      { test: "standard-case", segment: "seg-b", select: `${reuseBase}checkout`, conditions: { [`${reuseBase}express`]: true } },
+      // Conjunctive selector mismatch (wrong select) must not match standard-case/seg-a.
+      { test: "standard-case", segment: "seg-a", select: `${reuseBase}address`, conditions: { [`${reuseBase}standard`]: false } }
+    ]
+  }, {
+    "express-case": {
+      journeys: [{ id: "checkout", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" }],
+      inputModes: [{ id: "kb", journeys: { checkout: "keyboard" } }]
+    },
+    "standard-case": {
+      journeys: [
+        { id: "seg-a", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" },
+        { id: "seg-b", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" }
+      ],
+      inputModes: [{ id: "kb", journeys: { "seg-a": "keyboard", "seg-b": "keyboard" } }]
+    }
+  });
+
+  const validated = await validateSuite(suitePath);
+  assert.deepEqual(validated.tests, ["express-case", "standard-case"]);
+
+  // Subset run compiles only express-case without failing on unmatched entries.
+  const subset = suiteRecipe(await prepareSuite(suitePath, { test: "express-case" }));
+  const expressMoves = subset.tests[0]!.compiled.plan.operations
+    .filter((op) => op.kind === "transition")
+    .map((op) => op.transition.id);
+  assert.deepEqual(expressMoves, [
+    `${reuseBase}choose-express`, `${reuseBase}save-express-shipping`,
+    `${reuseBase}choose-standard`, `${reuseBase}save-standard-billing`
+  ]);
+
+  // Segment isolation within one test compiling the same Scenario twice.
+  const full = suiteRecipe(await prepareSuite(suitePath));
+  const standardPlan = full.tests.find((item) => item.id === "standard-case")!.compiled.plan;
+  const segAMoves = standardPlan.operations
+    .filter((op): op is TransitionPlanOperation => op.segment === "seg-a" && op.kind === "transition")
+    .map((op) => op.transition.id);
+  const segBMoves = standardPlan.operations
+    .filter((op): op is TransitionPlanOperation => op.segment === "seg-b" && op.kind === "transition")
+    .map((op) => op.transition.id);
+  assert.ok(segAMoves.includes(`${reuseBase}choose-standard`) && !segAMoves.includes(`${reuseBase}choose-express`));
+  assert.ok(segBMoves.includes(`${reuseBase}choose-express`) && !segBMoves.includes(`${reuseBase}choose-standard`));
+
+  // Preflight rejects unknown options and conflicting matched premises.
+  const badOption = await writeSuite("bad-opt", { executionChoices: [] }, {
+    one: { journeys: [{ id: "c", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" }], inputModes: [{ id: "kb", journeys: { c: "keyboard" } }] }
+  });
+  await assert.rejects(validateSuite(badOption), /Unknown option executionChoices/);
+
+  const conflictSuite = await writeSuite("conflict", {
+    conditionAssumptions: [
+      { test: "one", conditions: { [`${reuseBase}express`]: true } },
+      { test: "one", segment: "c", conditions: { [`${reuseBase}express`]: false } }
+    ]
+  }, {
+    one: { journeys: [{ id: "c", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" }], inputModes: [{ id: "kb", journeys: { c: "keyboard" } }] }
+  });
+  await assert.rejects(validateSuite(conflictSuite), /conflicting boolean assumptions/);
+
+  // Existing mock model plugin ignores optional testId/segment in ModelCompileRequest.
+  const mockModelPath = fileURLToPath(new URL("./fixtures/model.mjs", import.meta.url));
+  const mockData = join(dir, "mock-model.json");
+  await writeFile(mockData, JSON.stringify({ journeys: ["j1"] }));
+  const mockConfig = join(dir, "mock.yaml");
+  await writeFile(mockConfig, stringify({
+    kind: "suite",
+    outputDir: join(dir, "out-mock"),
+    model: { use: mockModelPath },
+    modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+    executors: { web: { use: executorFixture, options: { name: "web", log: "events.jsonl" } } },
+    tests: { t: { journeys: [{ id: "seg", source: mockData, select: "j1", executor: "web" }], inputModes: [{ id: "kb", journeys: { seg: "keyboard" } }] } }
+  }));
+  assert.deepEqual((await validateSuite(mockConfig)).tests, ["t"]);
+});
+
+test("composed Scenario setup + structural extension item share application state without context transfer, separate opposite outcomes from focus checks, and enforce missing check verdicts", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "host-ujg-composed-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const ujgExtEntry = import.meta.resolve("@openuji/journey-model-ujg/extension");
+  const pluginEntry = import.meta.resolve("@openuji/journey-plugin");
+  const runnerEntry = import.meta.resolve("@openuji/journey-runner");
+  const guardedDialogSource = join(dir, "guarded-dialog.yamlld");
+  const dialogYaml = await (await import("node:fs/promises")).readFile(executable("dialog.yamlld"), "utf8");
+  const guardedDialogDoc = (await import("../../journey-model-ujg/src/text.js")).readUjgText(dialogYaml) as Record<string, unknown> & { nodes: Record<string, unknown>[] };
+  guardedDialogDoc["@context"] = [...(guardedDialogDoc["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
+  const dialogJourney = guardedDialogDoc.nodes.find((n) => n.id === "urn:journey:dialog")!;
+  (dialogJourney.exits as Record<string, unknown>[]).push({ id: "urn:exit:cancelled", type: "JourneyExit" });
+  dialogJourney.transitions = [
+    { id: "urn:t:close", type: "Transition", from: "urn:state:dialog", to: "urn:exit:dialog-closed", command: "urn:command:close", condition: "urn:cond:confirm" },
+    { id: "urn:t:cancel", type: "Transition", from: "urn:state:dialog", to: "urn:exit:cancelled", command: "urn:command:close", condition: "urn:cond:cancel" }
+  ];
+  guardedDialogDoc.nodes.push(
+    { id: "urn:cond:confirm", type: "Condition" },
+    { id: "urn:cond:cancel", type: "Condition" },
+    { id: "urn:set:dlg", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:close", "urn:t:cancel"] }
+  );
+  await writeFile(guardedDialogSource, stringify(guardedDialogDoc));
+
+  // Minimal structural extension choosing the guarded close route without any Condition assumptions.
+  const extPlugin = join(dir, "guarded-ext.mjs");
+  await writeFile(extPlugin, `
+import { defineModelExtensionPlugin, noOptions } from ${JSON.stringify(pluginEntry)};
+import { candidateRef, ujgModelExtension } from ${JSON.stringify(ujgExtEntry)};
+export const journeyMeshPlugin = defineModelExtensionPlugin({
+  kind: "model-extension",
+  extensionContract: ujgModelExtension,
+  parse: noOptions,
+  create: () => ({
+    resolvers: {
+      "guarded-return": Object.freeze({
+        name: "guarded-return",
+        resolve({ kernel }) {
+          const session = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
+          const open = { entry: "urn:entry:app", session };
+          let cfg = kernel.open(open);
+          const inv = kernel.permittedMoves(cfg).find((c) => c.edge === "urn:inv:open-share");
+          cfg = kernel.apply(cfg, inv);
+          const close = kernel.permittedMoves(cfg).find((c) => c.edge === "urn:t:close");
+          return [{ name: "guarded-return", steps: [{ open }, { move: candidateRef(inv), session }, { move: candidateRef(close), session }] }];
+        }
+      })
+    }
+  })
+});
+`);
+
+  // Stateful simulated executor: tracks shared session state across composed items and dispatches check observers.
+  const execPlugin = join(dir, "stateful-exec.mjs");
+  await writeFile(execPlugin, `
+import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
+export const journeyMeshPlugin = {
+  kind: "executor",
+  observationContract: { id: "sim-check" },
+  parse(options) { return options; },
+  create(settings, _context, { observers }) {
+    return {
+      name: "stateful-sim",
+      createSession({ context }) {
+        let loggedIn = false;
+        let visible = new Set();
+        return {
+          start() {}, close() {},
+          openEntry(operation) {
+            const binding = (operation.entryOpening ?? { entryBinding: operation.entryBinding }).entryBinding.value;
+            if (binding === "login.page") visible = new Set(["${loginBase}credentials"]);
+            if (binding === "site.dialog-page") visible = loggedIn ? new Set(["urn:state:page"]) : new Set();
+          },
+          async assertState(operation) {
+            if (!visible.has(operation.state.id)) throw new Error("State " + operation.state.id + " not shown (loggedIn=" + loggedIn + ")");
+            await dispatchObservers(observers, (obs) => obs.observeOperation?.({
+              execution: { runId: context.runId, executionId: context.executionId, inputMode: context.inputMode, plan: context.plan }, operation
+            }), { ...context.observerDispatch, hook: "observeOperation:state-asserted" });
+          },
+          performTransition(operation) {
+            if (operation.transition.id === "${loginBase}accept-credentials") {
+              loggedIn = true;
+              visible = settings.wrongLoginOutcome ? new Set(["${loginBase}login-error"]) : new Set(["${loginBase}authenticated"]);
+            } else if (operation.transition.id === "urn:inv:open-share") {
+              visible = new Set(["urn:state:dialog"]);
+            } else if (operation.transition.id === "urn:t:close") {
+              visible = settings.wrongCloseOutcome ? new Set(["urn:state:other-page"]) : new Set(["urn:state:page"]);
+            }
+          },
+          recordControlFlow() {}
+        };
+      }
+    };
+  }
+};
+`);
+
+  const obsPlugin = join(dir, "sim-obs.mjs");
+  await writeFile(obsPlugin, `
+export const journeyMeshPlugin = {
+  kind: "executor-observer",
+  observationContract: { id: "sim-check" },
+  parse(options) { return options; },
+  verifiedChecks() { return ["urn:openuji:check:focus-restore"]; },
+  create(settings) {
+    const results = [];
+    return {
+      observer: {
+        name: "sim-focus-obs",
+        observeOperation({ execution, operation }) {
+          if (settings.omit) return;
+          for (const check of execution.plan.checks ?? []) {
+            if (check.at === operation.id) results.push({ checkId: check.id, executionId: execution.executionId, status: "passed" });
+          }
+        }
+      },
+      output: () => ({ id: "sim-focus-obs", kind: "sim-check", measurements: [], evidence: {}, errors: [], checks: results })
+    };
+  }
+};
+`);
+
+  const makeSuite = async (name: string, options: { execOpts?: Record<string, unknown>; obsOpts?: Record<string, unknown>; assumptions?: unknown[] }) => {
+    const path = join(dir, `${name}.yaml`);
+    await writeFile(path, stringify({
+      kind: "suite",
+      outputDir: join(dir, `out-${name}`),
+      model: {
+        use: ujgModelPlugin,
+        options: options.assumptions ? { conditionAssumptions: options.assumptions } : {},
+        extensions: [{ id: "focus", use: focusExtension }, { id: "ext", use: extPlugin }]
+      },
+      modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+      executors: {
+        web: {
+          use: execPlugin,
+          options: options.execOpts ?? {},
+          observers: [{ use: obsPlugin, options: options.obsOpts ?? {} }]
+        }
+      },
+      tests: {
+        composed: {
+          journeys: [
+            { id: "login", source: executable("example-05.yamlld"), select: `${loginBase}successful-login`, executor: "web" },
+            { id: "inspect", source: guardedDialogSource, select: "urn:journey:app", resolver: { use: "ext/guarded-return" }, checks: ["focus/restore"], executor: "web" }
+          ],
+          inputModes: [{ id: "kb", journeys: { login: "keyboard", inspect: "keyboard" } }]
+        }
+      }
+    }));
+    return path;
+  };
+
+  // 1. Scoped assumption on Item 1 (login) only -> Item 1 sets loggedIn=true, Item 2 runs without assumptions and passes check.
+  const okRun = await runSuite(await makeSuite("composed-ok", {
+    assumptions: [{ test: "composed", segment: "login", conditions: { [`${loginBase}valid-credentials`]: true } }]
+  }));
+  assert.equal(okRun.ok, true, JSON.stringify(okRun.tests[0]));
+
+  // 2. Unscoped assumption matching extension Item 2 fails preflight clearly.
+  await assert.rejects(
+    validateSuite(await makeSuite("composed-bad-match", {
+      assumptions: [{ test: "composed", conditions: { [`${loginBase}valid-credentials`]: true } }]
+    })),
+    /Condition assumptions matched journey item inspect using non-Scenario resolver ext\/guarded-return/
+  );
+
+  // 3. Opposite guarded outcome on Item 2 fails as expected observation failure, NOT a focus-restore check failure.
+  const wrongOutcome = await runSuite(await makeSuite("composed-wrong-outcome", {
+    execOpts: { wrongCloseOutcome: true },
+    assumptions: [{ test: "composed", segment: "login", conditions: { [`${loginBase}valid-credentials`]: true } }]
+  }));
+  assert.equal(wrongOutcome.ok, false);
+  assert.equal(wrongOutcome.tests[0]!.result.ok, false, "opposite guarded outcome fails path observation");
+  assert.deepEqual(wrongOutcome.tests[0]!.observers[0]!.checks, [], "no focus check verdict emitted when return state was never observed");
+
+  // 4. Missing check result blocks a passing verdict even when all path observations pass.
+  const missingCheck = await runSuite(await makeSuite("composed-missing-check", {
+    obsOpts: { omit: true },
+    assumptions: [{ test: "composed", segment: "login", conditions: { [`${loginBase}valid-credentials`]: true } }]
+  }));
+  assert.equal(missingCheck.tests[0]!.result.ok, true, "all observations passed");
+  assert.equal(missingCheck.ok, false, "missing applicable check result must block a passing verdict");
 });

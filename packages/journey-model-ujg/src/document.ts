@@ -1,6 +1,7 @@
 import { immutableSnapshot } from "@openuji/journey-core";
 import type { ResolverSelection } from "@openuji/journey-plugin";
 import type { CheckProvider } from "./planner/checks.js";
+import type { ConditionAssumptions } from "./planner/conditions.js";
 import type { Resolver } from "./planner/resolver.js";
 
 export type UjgNode = {
@@ -43,6 +44,8 @@ export type CompileUjgJourneyPlanOptions = {
   checks?: readonly string[];
   /** Check providers available by name, such as a model extension's. */
   checkProviders?: Readonly<Record<string, CheckProvider>>;
+  /** Optional Scenario-scoped boolean premises supplementing intended Conditions (Scenario resolver only). */
+  conditionAssumptions?: ConditionAssumptions;
 };
 export type UjgInput = UjgDocument | ResolvedUjgDocumentGraph | URL | string;
 

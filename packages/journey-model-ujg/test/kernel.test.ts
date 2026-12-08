@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { scenarioAuthority } from "../src/compile.js";
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/model/build.js";
@@ -154,7 +155,7 @@ test("architectural extensibility: a test-only MoveRule inherits central movemen
 
   // 2. Unchanged Scenario resolver and unchanged replay resolve and validate the new rule end to end.
   const proposals = scenarioResolver().resolve({ model: extended, kernel: view, selection: "urn:scenario:adj" });
-  const replayed = replay(extended, { name: "scenario" }, proposals, customKernel);
+  const replayed = replay(extended, { name: "scenario" }, proposals, customKernel, scenarioAuthority(extended, "urn:scenario:adj"));
   const moveEdges = replayed.instructions
     .filter((item) => item.instruction.kind !== "state")
     .map((item) => item.instruction.kind === "state" ? "" : item.instruction.transition);
@@ -264,7 +265,7 @@ test("architectural extensibility: a test-only MoveRule reusing an existing inst
 
   const outKernel = createKernel(modelWithOut, [...defaultRules.filter((item) => item.rule !== "entry-transition"), testOutgoingRule]);
   const proposals = scenarioResolver().resolve({ model: modelWithOut, kernel: asKernelView(outKernel), selection: "urn:scenario:out" });
-  const replayed = replay(modelWithOut, { name: "scenario" }, proposals, outKernel);
+  const replayed = replay(modelWithOut, { name: "scenario" }, proposals, outKernel, scenarioAuthority(modelWithOut, "urn:scenario:out"));
 
   const lowered = replayed.instructions.map((item, sequence) => lowerStep(modelWithOut, item.instruction, {
     sequence, actorId: item.session.personaId, touchpointId: item.session.touchpointId, entry: item.entry, references: item.references

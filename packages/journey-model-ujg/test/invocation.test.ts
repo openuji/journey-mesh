@@ -6,6 +6,7 @@ import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-execution-model";
 
+import { scenarioAuthority } from "../src/compile.js";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
 import { replay } from "../src/planner/replay.js";
@@ -74,7 +75,7 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
 
   // Full compile + replay of executable dialog fixture.
   const proposals = scenarioResolver().resolve({ model: dialogModel, kernel: kernelView(dialogModel) });
-  const replayed = replay(dialogModel, { name: "scenario" }, proposals);
+  const replayed = replay(dialogModel, { name: "scenario" }, proposals, undefined, scenarioAuthority(dialogModel));
   const closeInstruction = replayed.instructions.find((item) => item.instruction.kind === "transition" && item.instruction.transition === "urn:t:close")!;
   const initialPage = replayed.instructions[0]!;
   assert.equal(initialPage.instruction.kind, "state");

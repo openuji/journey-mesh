@@ -6,7 +6,6 @@ import { localFootprint } from "../footprint.js";
 import { enterTarget } from "./transition.js";
 
 function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate {
-  if (candidate.guard !== undefined) return { ...candidate, supported: false, reason: "guarded exit continuation needs Condition resolution" };
   if (candidate.command !== undefined) return { ...candidate, supported: false, reason: "an exit continuation with a Command is not supported" };
   return { ...candidate, supported: true };
 }

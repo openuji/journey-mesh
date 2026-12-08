@@ -24,7 +24,6 @@ function siblingFor(model: UjgModel, configuration: Configuration, source: Journ
 function unsupportedReason(model: UjgModel, source: JourneyOccurrence, edge: ModelEntryTransition, sibling: JourneyOccurrence | undefined): string | undefined {
   if (!sibling) return `${model.entries.get(edge.toEntry!)!.journey} is not a direct sibling of ${source.journey} in its CompositeState`;
   if (sibling.status !== "active") return `the target sibling ${sibling.journey} is not active`;
-  if (edge.condition !== undefined) return "guarded movement selection needs Condition resolution";
   if (edge.command === undefined) return "a CompositionTransition without a Command needs an execution instruction that does not exist yet";
   return undefined;
 }

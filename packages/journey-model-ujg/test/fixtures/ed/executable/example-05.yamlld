@@ -1,0 +1,236 @@
+# Executable form of spec Scenario example 05: accepted and rejected credentials share one #submit-credentials
+# Command over the same Graph, differentiated by Step.conditions, Condition and ConditionalTransitionSet.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - "@base": https://example.com/ujg/scenario/login
+id: ""
+type: UJGDocument
+nodes:
+  - id: "#account"
+    type: Journey
+    defaultEntry: "#account-entry"
+    entries:
+      - id: "#account-entry"
+        type: JourneyEntry
+        state: "#login"
+    states:
+      - id: "#login"
+        type: CompositeState
+        label: Login
+        subjourneys:
+          - id: "#login-journey"
+            type: Journey
+            defaultEntry: "#login-entry"
+            entries:
+              - id: "#login-entry"
+                type: JourneyEntry
+                state: "#credentials"
+            states:
+              - id: "#credentials"
+                type: State
+                label: Enter credentials
+              - id: "#authenticated"
+                type: State
+                label: Logged in
+              - id: "#login-error"
+                type: State
+                label: Invalid credentials
+            transitions:
+              - id: "#accept-credentials"
+                type: Transition
+                label: Accept credentials
+                from: "#credentials"
+                to: "#authenticated"
+                command: "#submit-credentials"
+                condition: "#valid-credentials"
+              - id: "#reject-credentials"
+                type: Transition
+                label: Reject credentials
+                from: "#credentials"
+                to: "#login-error"
+                command: "#submit-credentials"
+                condition: "#invalid-credentials"
+  - id: "#submit-credentials"
+    type: Command
+    label: Sign in
+  - id: "#valid-credentials"
+    type: Condition
+    label: Credentials are valid
+  - id: "#invalid-credentials"
+    type: Condition
+    label: Credentials are invalid
+  - id: "#login-result"
+    type: ConditionalTransitionSet
+    label: Login outcome
+    conditionTransitions:
+      - "#accept-credentials"
+      - "#reject-credentials"
+  - id: "#successful-login"
+    type: Scenario
+  - id: "#successful-login-step"
+    type: Step
+    scenario: "#successful-login"
+    subject: "#login"
+    conditions:
+      - "#valid-credentials"
+  - id: "#failed-login"
+    type: Scenario
+  - id: "#failed-login-step"
+    type: Step
+    scenario: "#failed-login"
+    subject: "#login"
+    conditions:
+      - "#invalid-credentials"
+  - id: "#web"
+    type: Touchpoint
+    journeys:
+      - "#account"
+  - id: "#user"
+    type: Persona
+    touchpoints:
+      - "#web"
+  - id: "#account-entry-binding"
+    type: EntryBinding
+    entry: "#account-entry"
+    bindingValue: login.page
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: "#credentials-surface"
+    type: Surface
+    graphNode: "#credentials"
+  - id: "#credentials-binding"
+    type: ObservationBinding
+    observeSurface: "#credentials-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#credentials-locator"
+  - id: "#credentials-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#credentials-name"
+  - id: "#credentials-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#credentials-name-en"
+    type: Message
+    messageMeta: "#credentials-name"
+    locale: urn:locale:en
+    messageValue: Enter credentials
+  - id: "#authenticated-surface"
+    type: Surface
+    graphNode: "#authenticated"
+  - id: "#authenticated-binding"
+    type: ObservationBinding
+    observeSurface: "#authenticated-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#authenticated-locator"
+  - id: "#authenticated-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#authenticated-name"
+  - id: "#authenticated-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#authenticated-name-en"
+    type: Message
+    messageMeta: "#authenticated-name"
+    locale: urn:locale:en
+    messageValue: Logged in
+  - id: "#login-error-surface"
+    type: Surface
+    graphNode: "#login-error"
+  - id: "#login-error-binding"
+    type: ObservationBinding
+    observeSurface: "#login-error-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#login-error-locator"
+  - id: "#login-error-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#login-error-name"
+  - id: "#login-error-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#login-error-name-en"
+    type: Message
+    messageMeta: "#login-error-name"
+    locale: urn:locale:en
+    messageValue: Invalid credentials
+  - id: "#submit-credentials-surface"
+    type: Surface
+    graphNode: "#submit-credentials"
+  - id: "#submit-credentials-binding"
+    type: ObservationBinding
+    observeSurface: "#submit-credentials-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - "#submit-credentials-locator"
+  - id: "#submit-credentials-locator"
+    type: AccessibleLocator
+    role: button
+    accessibleName: "#submit-credentials-name"
+  - id: "#submit-credentials-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#submit-credentials-name-en"
+    type: Message
+    messageMeta: "#submit-credentials-name"
+    locale: urn:locale:en
+    messageValue: Sign in
+  - id: "#mat-accept-credentials"
+    type: TransitionMaterialization
+    materializationTransition: "#accept-credentials"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - "#mat-accept-move"
+      - "#mat-accept-activate"
+  - id: "#mat-accept-move"
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: "#submit-credentials-locator"
+  - id: "#mat-accept-activate"
+    type: ActivationStep
+    previousStep: "#mat-accept-move"
+    stepLocator: "#submit-credentials-locator"
+  - id: "#mat-reject-credentials"
+    type: TransitionMaterialization
+    materializationTransition: "#reject-credentials"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - "#mat-reject-move"
+      - "#mat-reject-activate"
+  - id: "#mat-reject-move"
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: "#submit-credentials-locator"
+  - id: "#mat-reject-activate"
+    type: ActivationStep
+    previousStep: "#mat-reject-move"
+    stepLocator: "#submit-credentials-locator"

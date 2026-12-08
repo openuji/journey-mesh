@@ -39,10 +39,14 @@ export function aliasedOperation(segments: ReadonlyMap<string, Segment>, referen
   return aliases && Object.hasOwn(aliases, alias) ? aliases[alias] : undefined;
 }
 
-function compileRequest(item: JourneyItemConfig): ModelCompileRequest | undefined {
+function compileRequest(testId: string, item: JourneyItemConfig): ModelCompileRequest {
   const hasChecks = (item.checks?.length ?? 0) > 0;
-  if (!item.resolver && !hasChecks) return undefined;
-  return { ...(item.resolver ? { resolver: item.resolver } : {}), ...(hasChecks ? { checks: item.checks } : {}) };
+  return {
+    testId,
+    segment: item.id,
+    ...(item.resolver ? { resolver: item.resolver } : {}),
+    ...(hasChecks ? { checks: item.checks } : {})
+  };
 }
 
 function appendPrefixedChecks(checks: PlanCheck[], child: JourneyPlan, itemId: string, prefix: string): void {
@@ -72,7 +76,7 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
     const source = resolve(dirname(configPath), interpolate(item.source, env, `journey ${item.id}.source`));
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = relative(dirname(configPath), source).split(sep).join("/");
-    const child = await compiler.compile(source, item.select, compileRequest(item));
+    const child = await compiler.compile(source, item.select, compileRequest(test.id, item));
     if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = `${encodeURIComponent(item.id)}/`;
     appendPrefixedChecks(checks, child, item.id, prefix);

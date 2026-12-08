@@ -1,23 +1,35 @@
 // The core every resolver goes through (A1, D9): replay each proposal from an empty configuration per session, accept
 // only current supported candidates, take required exit continuations at once, observe every current leaf at each
-// stable configuration (D7), and decide the one physical entry opening of each independent arrival (decision 5). An
-// explicit opening establishes or replaces its session's configuration; it resets no application data. Completion
-// and cycle rules belong to resolvers: replay only bounds the work a resolver returns.
+// stable configuration (D7), and decide the one physical entry opening of each independent arrival (decision 5).
+// Scenario-specific Step authority, Condition eligibility and conditional coverage run only when the compiler supplies
+// explicit Scenario authority; non-Scenario resolvers replay strictly over structural Graph semantics (D19).
 import type { JourneySourceReferences } from "@openuji/journey-execution-model";
 
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
+import type { ScenarioStep } from "../model/scenario.js";
 import { assignmentFor } from "../semantics/assignment.js";
-import type { Candidate } from "../semantics/candidates.js";
-import { journeyOccurrence, nestedIn, type CompositeOccurrence, type Configuration } from "../semantics/configuration.js";
+import { candidateKey, type Candidate } from "../semantics/candidates.js";
+import { journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
 import { createKernel, type SemanticKernel } from "../semantics/kernel.js";
 import { checkpoint, resolveMove } from "../semantics/walk.js";
-import { describeOmitted, notReached, scopeLeftBy, unverifiedRetention } from "./evidence.js";
 import type { ReplayedMove } from "./checks.js";
+import {
+  conditionContextFor, evaluateEligibility, formatPremises,
+  type ConditionContext, type EligibilityBasis, type EligibilityResult, type NormalizedConditionAssumptions
+} from "./conditions.js";
+import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
 import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { moveInstruction, type PlannedInstruction } from "./walk.js";
 
 export type { ReplayedMove } from "./checks.js";
+
+/** Compiler-supplied Scenario authority for built-in Scenario replay; never derived from proposal names. */
+export type ScenarioReplayAuthority = Readonly<{
+  scenario: Id;
+  steps: readonly ScenarioStep[];
+  assumptions?: NormalizedConditionAssumptions;
+}>;
 
 export type ReplayedInstruction = PlannedInstruction & Readonly<{
   session: SessionKey;
@@ -36,7 +48,22 @@ export type Replay = Readonly<{
 /** The most proposals plus proposed steps one replay accepts. It bounds the work returned, not the time to return it. */
 export const replayLimit = 4096;
 
+/** Replay-owned plan evidence keys; rejected from resolver proposals even when omitted from emitted output. */
+const replayEvidenceKeys = { scopeLeft: true, conditionExcluded: true, unverifiedRetention: true, notReached: true } as const;
+/** Replay-derived Condition provenance keys; never accepted from any resolver's step provenance. */
+const derivedConditionKeys = { conditionPremises: true, guardCondition: true, conditionSets: true, eligibilityBasis: true } as const;
+/** Scenario Step authority keys; owned by Scenario replay and forbidden on non-Scenario proposals. */
+const scenarioProvenanceKeys = { scenarioId: true, phaseId: true, scenarioPath: true, stepId: true, effectiveConditions: true } as const;
+
 type MutableReplayedMove = { -readonly [K in keyof ReplayedMove]: ReplayedMove[K] };
+
+type SessionScenarioState = {
+  step: ScenarioStep;
+  subjectOccurrence: OccurrenceId;
+  context: ConditionContext;
+  provenance: JourneySourceReferences;
+  experienced: Set<OccurrenceId>;
+};
 
 type Session = {
   key: SessionKey;
@@ -52,6 +79,8 @@ type Session = {
   provenance: JourneySourceReferences;
   /** The opening the session's next operation performs, set by an independent arrival. */
   opening?: Readonly<{ entry?: Id }>;
+  /** Bound Scenario Step authority for this session; absent for non-Scenario resolvers. */
+  scenario?: SessionScenarioState;
 };
 
 type Replayer = {
@@ -60,6 +89,8 @@ type Replayer = {
   resolver: string;
   /** The resolver and its effective policies, on every operation. */
   stamp: JourneySourceReferences;
+  scenario?: ScenarioReplayAuthority;
+  nextStepIndex: number;
   proposalIndex: number;
   proposal: string;
   nextSessionInstance: number;
@@ -68,6 +99,8 @@ type Replayer = {
   moves: MutableReplayedMove[];
   checkpoints: number;
   scopeLeft: string[];
+  conditionExcluded: string[];
+  seenExclusions: Set<string>;
   unverified: string[];
   discovered: Set<Id>;
 };
@@ -76,35 +109,50 @@ export function replay(
   model: UjgModel,
   resolver: Pick<Resolver, "name" | "policies">,
   proposals: readonly PathProposal[],
-  kernel: SemanticKernel = createKernel(model)
+  kernel: SemanticKernel = createKernel(model),
+  scenario?: ScenarioReplayAuthority
 ): Replay {
   const steps = proposals.reduce((total, proposal) => total + proposal.steps.length, 0);
   if (proposals.length + steps > replayLimit) unsupported(`Resolver ${resolver.name}: ${proposals.length} proposals with ${steps} steps exceed the replay limit of ${replayLimit}`);
   const state: Replayer = {
-    model, kernel, resolver: resolver.name, stamp: stampOf(resolver), proposalIndex: 0, proposal: "", nextSessionInstance: 0,
-    sessions: new Map(), instructions: [], moves: [], checkpoints: 0, scopeLeft: [], unverified: [], discovered: new Set()
+    model, kernel, resolver: resolver.name, stamp: stampOf(resolver), scenario, nextStepIndex: 0,
+    proposalIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], moves: [],
+    checkpoints: 0, scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverified: [], discovered: new Set()
   };
+  if (scenario) assertScenarioProposalShape(state, proposals, scenario);
   for (const [index, proposal] of proposals.entries()) {
     state.proposalIndex = index;
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
     finishProposal(state);
   }
-  const own = { scopeLeft: state.scopeLeft, unverifiedRetention: state.unverified, notReached: notReached(model, state.discovered) };
+  const own = {
+    scopeLeft: state.scopeLeft,
+    ...(state.conditionExcluded.length ? { conditionExcluded: state.conditionExcluded } : {}),
+    unverifiedRetention: state.unverified,
+    notReached: notReached(model, state.discovered)
+  };
   const moves = Object.freeze(state.moves.map((item) => Object.freeze({ ...item })));
-  return Object.freeze({ instructions: Object.freeze(state.instructions), moves, evidence: { ...resolverEvidence(state, proposals, own), ...own } });
+  return Object.freeze({ instructions: Object.freeze(state.instructions), moves, evidence: { ...resolverEvidence(state, proposals), ...own } });
+}
+
+function assertScenarioProposalShape(state: Replayer, proposals: readonly PathProposal[], scenario: ScenarioReplayAuthority): void {
+  if (proposals.length !== 1) unsupported(`Resolver ${state.resolver}: Scenario replay expects 1 proposal, got ${proposals.length}`);
+  if (proposals[0]!.name !== scenario.scenario) {
+    unsupported(`Resolver ${state.resolver} proposal ${proposals[0]!.name}: proposal name does not match selected Scenario ${scenario.scenario}`);
+  }
 }
 
 /**
  * The proposals' evidence, the lists under one key concatenated in proposal order. Evidence belongs to its producer:
  * a resolver's explains its decisions and never takes a key of what replay derives itself.
  */
-function resolverEvidence(state: Replayer, proposals: readonly PathProposal[], own: object): Record<string, string[]> {
+function resolverEvidence(state: Replayer, proposals: readonly PathProposal[]): Record<string, string[]> {
   const evidence: Record<string, string[]> = {};
   for (const proposal of proposals) {
     state.proposal = proposal.name;
     for (const [key, items] of Object.entries(proposal.evidence ?? {})) {
-      if (Object.hasOwn(own, key)) reject(state, `evidence ${key} is replay's own, not a resolver's`);
+      if (Object.hasOwn(replayEvidenceKeys, key)) reject(state, `evidence ${key} is replay's own, not a resolver's`);
       if (!Array.isArray(items) || !items.every((item) => typeof item === "string")) reject(state, `evidence ${key} must be a list of strings`);
       evidence[key] = [...evidence[key] ?? [], ...items];
     }
@@ -125,6 +173,70 @@ function stampOf(resolver: Pick<Resolver, "name" | "policies">): JourneySourceRe
   return { resolver: resolver.name, ...(policies.length ? { resolverPolicies: policies } : {}) };
 }
 
+function sameStringList(actual: unknown, expected: readonly string[]): boolean {
+  return Array.isArray(actual) && actual.length === expected.length && actual.every((item, index) => item === expected[index]);
+}
+
+function assertNoDerivedKeys(state: Replayer, provenance: JourneySourceReferences | undefined): void {
+  if (!provenance) return;
+  for (const key of Object.keys(provenance)) {
+    if (Object.hasOwn(derivedConditionKeys, key)) reject(state, `provenance ${key} is replay-derived, not a resolver's`);
+  }
+}
+
+function assertExtensionProvenance(state: Replayer, provenance: JourneySourceReferences | undefined): void {
+  assertNoDerivedKeys(state, provenance);
+  if (!provenance) return;
+  for (const key of Object.keys(provenance)) {
+    if (Object.hasOwn(scenarioProvenanceKeys, key)) reject(state, `provenance ${key} requires Scenario authority`);
+  }
+}
+
+function matchesScenarioField(key: keyof typeof scenarioProvenanceKeys, value: unknown, expected: ScenarioStep): boolean {
+  if (key === "scenarioPath") return sameStringList(value, expected.scenarioPath);
+  if (key === "effectiveConditions") return sameStringList(value, expected.effectiveConditions);
+  if (key === "stepId") return value === expected.step;
+  return value === expected.scenario;
+}
+
+function assertScenarioArrivalProvenance(state: Replayer, provenance: JourneySourceReferences | undefined, expected: ScenarioStep): void {
+  assertNoDerivedKeys(state, provenance);
+  if (!provenance) reject(state, `missing Scenario provenance for ${expected.scenarioPath.join(" > ")}`);
+  for (const key of Object.keys(scenarioProvenanceKeys) as Array<keyof typeof scenarioProvenanceKeys>) {
+    if (!Object.hasOwn(provenance!, key) || !matchesScenarioField(key, provenance![key], expected)) {
+      reject(state, `Scenario provenance ${key} does not match expected Step ${expected.scenarioPath.join(" > ")}`);
+    }
+  }
+}
+
+function assertScenarioMoveProvenance(state: Replayer, provenance: JourneySourceReferences | undefined, active: ScenarioStep): void {
+  assertNoDerivedKeys(state, provenance);
+  if (!provenance) return;
+  for (const key of Object.keys(scenarioProvenanceKeys) as Array<keyof typeof scenarioProvenanceKeys>) {
+    if (Object.hasOwn(provenance, key) && !matchesScenarioField(key, provenance[key], active)) {
+      reject(state, `move cannot change Scenario Step authority (${key} does not match ${active.scenarioPath.join(" > ")})`);
+    }
+  }
+}
+
+function authoritativeStepProvenance(step: ScenarioStep, context: ConditionContext): JourneySourceReferences {
+  const premises = formatPremises(context.assumptions);
+  return Object.freeze({
+    scenarioId: step.scenario,
+    phaseId: step.scenario,
+    scenarioPath: step.scenarioPath,
+    stepId: step.step,
+    effectiveConditions: step.effectiveConditions,
+    ...(premises.length ? { conditionPremises: premises } : {})
+  });
+}
+
+function nextExpectedStep(state: Replayer, action: string): ScenarioStep {
+  const expected = state.scenario!.steps[state.nextStepIndex];
+  if (!expected) reject(state, `${action} after all expanded Scenario Steps were already visited`);
+  return expected;
+}
+
 /** Open sessions with an unfinished kernel blocker (a required continuation or an active scope constraint). */
 const sessionBlockers = (state: Replayer) => [...state.sessions.values()].flatMap((session) => {
   const blocker = state.kernel.completionBlocker(session.configuration);
@@ -139,13 +251,82 @@ function assertNothingPending(state: Replayer, action: string): void {
   if (constrained) reject(state, `${action} while ${constrained.blocker.description} is active in ${sessionId(constrained.session.key)}`);
 }
 
+function recordDiscovered(state: Replayer, configuration: Configuration): void {
+  for (const item of state.kernel.candidates(configuration)) state.discovered.add(item.edge);
+}
+
+function recordExclusions(
+  state: Replayer,
+  session: Session,
+  configuration: Configuration,
+  active: SessionScenarioState,
+  eligibility: EligibilityResult
+): void {
+  const where = active.step.scenarioPath.join(" > ");
+  for (const entry of eligibility.excluded) {
+    const dedup = JSON.stringify([state.proposalIndex, session.instance, candidateKey(entry.candidate), active.step.scenarioPath]);
+    if (state.seenExclusions.has(dedup)) continue;
+    state.seenExclusions.add(dedup);
+    state.conditionExcluded.push(describeConditionExcluded(where, configuration, entry));
+  }
+}
+
+function harvestScopedExclusions(
+  state: Replayer,
+  session: Session,
+  active: SessionScenarioState,
+  excludeScope?: OccurrenceId
+): void {
+  const permitted = state.kernel.permittedMoves(session.configuration);
+  const scoped = permitted.filter((item) =>
+    withinScope(session.configuration, item.source, active.subjectOccurrence)
+    && (excludeScope === undefined || !withinScope(session.configuration, item.source, excludeScope))
+  );
+  if (!scoped.length) return;
+  recordExclusions(state, session, session.configuration, active, evaluateEligibility(scoped, active.context));
+}
+
+function openScenario(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
+  const expected = nextExpectedStep(state, `opens ${step.open.entry}`);
+  assertScenarioArrivalProvenance(state, step.provenance, expected);
+  const key = step.open.session;
+  if (state.sessions.has(sessionId(key))) {
+    reject(state, `opens ${step.open.entry} for ${sessionId(key)}, which is already open; Scenario arrival cannot reopen a session`);
+  }
+  assertNothingPending(state, `opens ${step.open.entry}`);
+  const configuration = state.kernel.open(step.open);
+  assertOpenAssignment(state, configuration, step.open.entry, key);
+  const matches = [...configuration.composites.values()].filter((item) => item.composite === expected.subject);
+  if (matches.length !== 1) reject(state, `opens ${step.open.entry}, making ${expected.subject} current ${matches.length} times`);
+  const subjectOccurrence = matches[0]!.id;
+  const context = conditionContextFor(expected, state.scenario!.assumptions);
+  const provenance = authoritativeStepProvenance(expected, context);
+  flush(state);
+  const scenario: SessionScenarioState = { step: expected, subjectOccurrence, context, provenance, experienced: new Set([subjectOccurrence]) };
+  const session: Session = {
+    key, instance: ++state.nextSessionInstance, configuration, dirty: false, pendingMoves: [],
+    provenance, opening: { entry: frameOpening(state.model, configuration) }, scenario
+  };
+  state.sessions.set(sessionId(key), session);
+  state.nextStepIndex++;
+  observe(state, session, provenance);
+}
+
+function assertOpenAssignment(state: Replayer, configuration: Configuration, entry: Id, key: SessionKey): void {
+  const leaves = state.kernel.observableLeaves(configuration).map((item) => item.id);
+  const assigned = leaves.length ? assignmentFor(state.model, configuration, leaves, entry) : key;
+  if (sessionId(assigned) !== sessionId(key)) reject(state, `opens ${entry} for ${sessionId(key)}, but it is assigned to ${sessionId(assigned)}`);
+}
+
 function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
+  if (state.scenario) return openScenario(state, step);
+  assertExtensionProvenance(state, step.provenance);
   const key = step.open.session;
   assertNothingPending(state, `opens ${step.open.entry}`);
   const configuration = state.kernel.open(step.open);
-  const leaves = state.kernel.observableLeaves(configuration).map((item) => item.id);
-  const assigned = leaves.length ? assignmentFor(state.model, configuration, leaves, step.open.entry) : key;
-  if (sessionId(assigned) !== sessionId(key)) reject(state, `opens ${step.open.entry} for ${sessionId(key)}, but it is assigned to ${sessionId(assigned)}`);
+  assertOpenAssignment(state, configuration, step.open.entry, key);
+  const previous = state.sessions.get(sessionId(key));
+  if (previous) recordDiscovered(state, previous.configuration);
   flush(state);
   const session: Session = {
     key, instance: ++state.nextSessionInstance, configuration, dirty: false, pendingMoves: [],
@@ -155,7 +336,45 @@ function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): 
   observe(state, session, session.provenance);
 }
 
+function resolveFreshScenarioSubject(state: Replayer, session: Session, expected: ScenarioStep): OccurrenceId {
+  const matches = [...state.sessions.values()].flatMap((candidate) =>
+    [...candidate.configuration.composites.values()]
+      .filter((composite) => composite.composite === expected.subject)
+      .map((composite) => ({ session: candidate, occurrence: composite.id }))
+  );
+  const fresh = matches.filter((item) => !item.session.scenario?.experienced.has(item.occurrence));
+  if (fresh.length > 1) reject(state, `arrives at ${expected.subject}, which is current in several places`);
+  if (!fresh.length) {
+    if (matches.length) reject(state, `arrives at ${expected.subject}, a retained occurrence already experienced (${matches[0]!.occurrence})`);
+    reject(state, `arrives at ${expected.subject}, which is not current in ${sessionId(session.key)}`);
+  }
+  if (fresh[0]!.session !== session) reject(state, `arrives at ${expected.subject} in ${sessionId(session.key)}, but its fresh occurrence is in ${sessionId(fresh[0]!.session.key)}`);
+  return fresh[0]!.occurrence;
+}
+
+function arriveScenario(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }>): void {
+  const expected = nextExpectedStep(state, `arrives at ${step.arrive.subject}`);
+  if (step.arrive.subject !== expected.subject) reject(state, `arrives at ${step.arrive.subject}, expected ${expected.subject}`);
+  assertScenarioArrivalProvenance(state, step.provenance, expected);
+  const session = state.sessions.get(sessionId(step.arrive.session));
+  if (!session) return reject(state, `arrives at ${step.arrive.subject} in ${sessionId(step.arrive.session)}, which was never opened`);
+  assertNothingPending(state, `arrives at ${step.arrive.subject}`);
+  const incomingOccurrence = resolveFreshScenarioSubject(state, session, expected);
+  const context = conditionContextFor(expected, state.scenario!.assumptions);
+  const provenance = authoritativeStepProvenance(expected, context);
+  flush(state, session);
+  if (session.scenario) harvestScopedExclusions(state, session, session.scenario, incomingOccurrence);
+  const experienced = session.scenario?.experienced ?? new Set<OccurrenceId>();
+  experienced.add(incomingOccurrence);
+  session.scenario = { step: expected, subjectOccurrence: incomingOccurrence, context, provenance, experienced };
+  session.provenance = provenance;
+  state.nextStepIndex++;
+  observe(state, session, provenance);
+}
+
 function arrive(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }>): void {
+  if (state.scenario) return arriveScenario(state, step);
+  assertExtensionProvenance(state, step.provenance);
   const session = state.sessions.get(sessionId(step.arrive.session));
   if (!session) return reject(state, `arrives at ${step.arrive.subject} in ${sessionId(step.arrive.session)}, which was never opened`);
   assertNothingPending(state, `arrives at ${step.arrive.subject}`);
@@ -164,18 +383,45 @@ function arrive(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }
   observe(state, session, step.provenance ?? {});
 }
 
-function assertMoveAllowed(state: Replayer, session: Session, step: Extract<ProposedStep, { move: unknown }>, candidate: Candidate | undefined): Candidate {
+function assertStructuralPermission(
+  state: Replayer,
+  session: Session,
+  step: Extract<ProposedStep, { move: unknown }>,
+  candidate: Candidate | undefined
+): Readonly<{ candidate: Candidate; unsupportedReason?: string }> {
   if (!candidate) reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
   const others = sessionBlockers(state).filter((item) => item.session !== session);
   const otherConstraint = others.find((item) => item.blocker.kind === "constraint");
   if (otherConstraint) reject(state, `${step.move.edge} at ${step.move.source} is proposed while ${otherConstraint.blocker.description} is active`);
   const denial = state.kernel.denialFor(session.configuration, candidate!);
   if (denial?.kind === "constraint") reject(state, `${step.move.edge} at ${step.move.source} is proposed while ${denial.description} is active`);
-  if (denial?.kind === "unsupported" || denial?.kind === "not-offered") reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
+  if (denial?.kind === "not-offered") reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
   const otherRequired = others.find((item) => item.blocker.kind === "required");
   if (otherRequired) reject(state, `${step.move.edge} is proposed while ${otherRequired.blocker.description} is not taken`);
   if (denial?.kind === "required") reject(state, `${step.move.edge} is proposed while ${denial.description} is not taken`);
-  return candidate!;
+  return { candidate: candidate!, ...(denial?.kind === "unsupported" ? { unsupportedReason: denial.reason } : {}) };
+}
+
+function assertScenarioMoveEligibility(
+  state: Replayer,
+  permitted: readonly Candidate[],
+  candidate: Candidate,
+  context: ConditionContext
+): EligibilityBasis {
+  const group = permitted.filter((item) => item.sourceVertex === candidate.sourceVertex || (candidate.required && item.source === candidate.source));
+  const evaluated = evaluateEligibility(group, context);
+  if (evaluated.diagnostics.length) reject(state, evaluated.diagnostics[0]!.message);
+  if (candidate.required && evaluated.eligible.length > 1) {
+    reject(state, `ambiguous eligible required exit continuation: ${evaluated.eligible.map((item) => item.candidate.edge).join(", ")}`);
+  }
+  const key = candidateKey(candidate);
+  const found = evaluated.eligible.find((item) => candidateKey(item.candidate) === key);
+  if (found) return found.basis;
+  const excluded = evaluated.excluded.find((item) => candidateKey(item.candidate) === key);
+  if (excluded) reject(state, `${candidate.edge} is excluded under Scenario Conditions (${excluded.reason})`);
+  const unresolved = evaluated.unresolved.find((item) => candidateKey(item.candidate) === key);
+  if (unresolved) reject(state, `${candidate.edge} has an unresolved guard (${unresolved.reason})`);
+  return reject(state, `${candidate.edge} is not eligible under Scenario Conditions`);
 }
 
 function assertSessionAssignment(state: Replayer, session: Session, configuration: Configuration, edge: Id): void {
@@ -185,22 +431,48 @@ function assertSessionAssignment(state: Replayer, session: Session, configuratio
   if (sessionId(assigned) !== sessionId(session.key)) reject(state, `moves ${edge} for ${sessionId(session.key)}, but it is assigned to ${sessionId(assigned)}`);
 }
 
-function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): void {
-  const session = state.sessions.get(sessionId(step.session));
-  if (!session) return reject(state, `moves in ${sessionId(step.session)}, which was never opened`);
-  const before = session.configuration;
-  const offered = state.kernel.candidates(before);
-  const candidate = assertMoveAllowed(state, session, step, offered.find((item) => refersTo(step.move, item)));
-  // A required exit continuation follows its exit with no stable configuration between them to observe.
-  flush(state, candidate.required ? session : undefined);
-  const after = state.kernel.apply(before, candidate);
+function guardProvenance(candidate: Candidate, basis?: EligibilityBasis): JourneySourceReferences {
+  if (candidate.guard === undefined) return {};
+  return {
+    guardCondition: candidate.guard,
+    ...(candidate.conditionSets.length ? { conditionSets: candidate.conditionSets } : {}),
+    ...(basis === undefined ? {} : { eligibilityBasis: basis })
+  };
+}
+
+function prepareScenarioMove(
+  state: Replayer,
+  session: Session,
+  step: Extract<ProposedStep, { move: unknown }>,
+  before: Configuration,
+  candidate: Candidate
+): Readonly<{ active: SessionScenarioState; basis: EligibilityBasis; classification: ScopeClassification }> {
+  const active = session.scenario;
+  if (!active) reject(state, `moves ${step.move.edge} without an authorized active Scenario Step`);
+  assertScenarioMoveProvenance(state, step.provenance, active!.step);
+  const permitted = state.kernel.permittedMoves(before);
+  const basis = assertScenarioMoveEligibility(state, permitted, candidate, active!.context);
+  const relevant = permitted.filter((item) => withinScope(before, item.source, active!.subjectOccurrence) || item.sourceVertex === candidate.sourceVertex);
+  const eligibility = evaluateEligibility(relevant, active!.context);
+  return { active: active!, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
+}
+
+function recordReplayedMove(
+  state: Replayer,
+  session: Session,
+  candidate: Candidate,
+  before: Configuration,
+  after: Configuration,
+  baseProvenance: JourneySourceReferences,
+  basis?: EligibilityBasis
+): void {
   const resolved = resolveMove(state.model, candidate, before, after);
   if (resolved.entered.length) assertSessionAssignment(state, session, after, candidate.edge);
-  for (const item of offered) state.discovered.add(item.edge);
-  state.scopeLeft.push(...scopeLeftBy(before, after, candidate, offered).map((entry) => `${String(step.provenance?.stepId ?? state.proposal)}: ${describeOmitted(entry)}`));
   const planned = moveInstruction(state.kernel, resolved);
   const instructionIndex = state.instructions.length;
-  const references: JourneySourceReferences = { ...step.provenance, ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence };
+  const references: JourneySourceReferences = Object.freeze({
+    ...baseProvenance, ...guardProvenance(candidate, basis), ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence
+  });
   state.instructions.push({ ...planned, session: session.key, references, ...opening(session, planned.entry) });
   session.pendingMoves.push(state.moves.length);
   state.moves.push({
@@ -209,12 +481,41 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
     sourceVertex: candidate.sourceVertex, entry: planned.entry, instructionIndex, references,
     ...(resolved.invocationReturn ? { invocationReturn: resolved.invocationReturn } : {})
   });
-  Object.assign(session, { configuration: after, dirty: true, provenance: step.provenance ?? {} });
+  Object.assign(session, { configuration: after, dirty: true, provenance: baseProvenance });
+}
+
+function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): void {
+  const session = state.sessions.get(sessionId(step.session));
+  if (!session) return reject(state, `moves in ${sessionId(step.session)}, which was never opened`);
+  if (!state.scenario) assertExtensionProvenance(state, step.provenance);
+  const before = session.configuration;
+  const offered = state.kernel.candidates(before);
+  const checked = assertStructuralPermission(state, session, step, offered.find((item) => refersTo(step.move, item)));
+  const scenarioMove = state.scenario ? prepareScenarioMove(state, session, step, before, checked.candidate) : undefined;
+  if (checked.unsupportedReason !== undefined) {
+    reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
+  }
+  const candidate = checked.candidate;
+  // A required exit continuation follows its exit with no stable configuration between them to observe.
+  flush(state, candidate.required ? session : undefined);
+  if (scenarioMove) recordExclusions(state, session, before, scenarioMove.active, scenarioMove.classification.eligibility);
+  const after = state.kernel.apply(before, candidate);
+  for (const item of offered) state.discovered.add(item.edge);
+  const scopePrefix = scenarioMove ? scenarioMove.active.step.step : state.proposal;
+  state.scopeLeft.push(...scopeLeftBy(before, after, candidate, offered, scenarioMove?.classification).map((entry) => `${scopePrefix}: ${describeOmitted(entry)}`));
+  const baseProvenance = scenarioMove ? scenarioMove.active.provenance : (step.provenance ?? {});
+  recordReplayedMove(state, session, candidate, before, after, baseProvenance, scenarioMove?.basis);
 }
 
 function finishProposal(state: Replayer): void {
   assertNothingPending(state, "ends");
-  for (const session of state.sessions.values()) for (const item of state.kernel.candidates(session.configuration)) state.discovered.add(item.edge);
+  if (state.scenario && state.nextStepIndex !== state.scenario.steps.length) {
+    reject(state, `ends after ${state.nextStepIndex} of ${state.scenario.steps.length} expanded Scenario Steps`);
+  }
+  for (const session of state.sessions.values()) {
+    recordDiscovered(state, session.configuration);
+    if (session.scenario) harvestScopedExclusions(state, session, session.scenario);
+  }
   flush(state);
 }
 

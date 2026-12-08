@@ -74,6 +74,10 @@ export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Reco
 export type ModelCompileRequest = Readonly<{
   resolver?: ResolverSelection;
   checks?: readonly string[];
+  /** Configured test identifier when compiled as part of a suite; optional for standalone callers. */
+  testId?: string;
+  /** Configured journey item identifier within the test; optional for standalone callers. */
+  segment?: string;
 }>;
 
 export type JourneyModelCompiler = {

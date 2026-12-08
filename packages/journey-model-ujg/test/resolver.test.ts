@@ -111,16 +111,16 @@ test("custom resolvers take paths the default never does: competing navigation, 
   assert.deepEqual(statesAt(revisit, checkpoints(revisit).at(-1)).sort(), ["urn:state:navigation", "urn:state:sent"]);
 });
 
-test("a custom resolver may move a sibling outside its Step's subject but inside the frame: replay judges the session's configuration", async () => {
+test("a custom resolver may move a sibling outside its target subject but inside the frame: replay judges the session's configuration", async () => {
   const header = websiteOccurrence("urn:journey:header");
-  const provenance = { stepId: "urn:step:content-only", subject: "urn:journey:content" };
+  const provenance = { objectiveId: "urn:objective:content-only", subject: "urn:journey:content" };
   const contentOnly: Resolver = {
     name: "content-only",
     resolve: () => [{ name: "content-only", steps: [{ open: website, provenance }, { move: { rule: "composition", edge: "urn:ct:open-category", source: header }, session: visitor, provenance }] }]
   };
   const plan = await compileUjgJourneyPlan(websiteUrl, { resolver: { use: "content-only" }, resolvers: { "content-only": contentOnly } });
   const [moved] = plan.operations.filter((operation) => operation.kind !== "state");
-  assert.deepEqual([refs(moved).graphNodeId, refs(moved).occurrenceId, refs(moved).stepId], ["urn:ct:open-category", header, "urn:step:content-only"]);
+  assert.deepEqual([refs(moved).graphNodeId, refs(moved).occurrenceId, refs(moved).objectiveId], ["urn:ct:open-category", header, "urn:objective:content-only"]);
   assert.deepEqual(statesAt(plan, checkpoints(plan).at(-1)).sort(), ["urn:state:category", "urn:state:navigation"]);
 });
 

@@ -7,7 +7,7 @@ import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-executi
 import { loadUjgDocumentGraph, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
 import { lowerStep, type LowerInstruction } from "../src/lowering/lower.js";
-import { expandScenario } from "../src/planner/resolvers/scenario/scenario.js";
+import { expandScenario } from "../src/model/scenario.js";
 import { readUjgText } from "../src/text.js";
 
 type Json = Record<string, unknown>;

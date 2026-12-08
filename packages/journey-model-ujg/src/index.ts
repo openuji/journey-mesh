@@ -8,6 +8,7 @@ import { validateEdGraph } from "./versions/ed/validation.js";
 import { parseEdDocument, specVersion } from "./versions/ed/vocabulary.js";
 
 export type { UjgNode, UjgDocument, UjgInput, ResolvedUjgDocumentGraph, CompileUjgJourneyPlanOptions } from "./document.js";
+export type { ConditionAssumptions, StepConditionAssumption } from "./planner/conditions.js";
 export { UjgCompileError } from "./document.js";
 export { loadUjgDocumentGraph } from "./imports.js";
 export { declareEdMaterializations as declareDiscoveredMaterializations } from "./versions/ed/materializations.js";

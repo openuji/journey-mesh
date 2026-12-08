@@ -85,9 +85,14 @@ export function entryTransitionInstruction(_model: UjgModel, configuration: Conf
   };
 }
 
-/** The ConditionalTransitionSets an edge belongs to. */
-export const conditionSetsOf = (model: UjgModel, edge: Id): Id[] =>
-  [...model.conditionSets.values()].filter((set) => set.transitions.includes(edge)).map((set) => set.id);
+/** The ConditionalTransitionSets an edge belongs to, in deterministic code-unit order. */
+export const conditionSetsOf = (model: UjgModel, edge: Id): readonly Id[] =>
+  Object.freeze(
+    [...model.conditionSets.values()]
+      .filter((set) => set.transitions.includes(edge))
+      .map((set) => set.id)
+      .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+  );
 
 const occurrenceOrder = (id: OccurrenceId) => Number(id.slice(1));
 

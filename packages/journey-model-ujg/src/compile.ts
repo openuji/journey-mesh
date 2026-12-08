@@ -9,8 +9,10 @@ import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/operability.js";
 import { buildUjgModel } from "./model/build.js";
 import type { UjgModel } from "./model/model.js";
+import { expandScenarioSteps, selectScenario } from "./model/scenario.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
-import { replay, type ReplayedInstruction } from "./planner/replay.js";
+import { normalizeConditionAssumptions, type ConditionAssumptions } from "./planner/conditions.js";
+import { replay, type ReplayedInstruction, type ScenarioReplayAuthority } from "./planner/replay.js";
 import type { Resolver } from "./planner/resolver.js";
 import { scenarioResolver } from "./planner/resolvers/scenario/resolve.js";
 import { whereOf } from "./planner/walk.js";
@@ -20,13 +22,25 @@ import { specCommit, specVersion } from "./versions/ed/terms.js";
 /** Identifies this binding of the pinned editor's draft. */
 export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 
+/** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */
+export function scenarioAuthority(
+  model: UjgModel,
+  selection?: string,
+  conditionAssumptions?: ConditionAssumptions
+): ScenarioReplayAuthority {
+  const scenario = selectScenario(model, selection);
+  const steps = expandScenarioSteps(model, scenario);
+  const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
+  return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });
+}
+
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(graph);
   const kernel = createKernel(model);
-  const { name, resolver } = selectResolver(options);
+  const { name, resolver, authority } = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
   const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
-  const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel);
+  const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel, authority);
   const names = proposals.map((proposal) => proposal.name);
   const identity = { specVersion, compilerId, proposals: names };
   for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
@@ -41,18 +55,33 @@ export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: C
   });
 }
 
-/** The selected resolver, by the name it was selected with, with its named policies bound before it resolves anything. */
-function selectResolver(options: CompileUjgJourneyPlanOptions): Readonly<{ name: string; resolver: Resolver }> {
+type SelectedResolver = Readonly<{ name: string; resolver: Resolver; authority?: ScenarioReplayAuthority }>;
+
+/** The selected resolver, by the name it was selected with, with its named policies and Scenario authority bound. */
+function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {
   const resolvers = options.resolvers ?? {};
   if (Object.hasOwn(resolvers, "scenario")) unsupported("Resolver scenario is built in; another resolver cannot take its name");
-  const available: Readonly<Record<string, Resolver>> = { scenario: scenarioResolver(), ...resolvers };
   const use = options.resolver?.use ?? "scenario";
-  if (!Object.hasOwn(available, use)) unsupported(`Unknown resolver ${use}; available: ${Object.keys(available).join(", ")}`);
-  const resolver = available[use];
   const policies = options.resolver?.policies ?? {};
-  if (!Object.keys(policies).length) return { name: use, resolver };
+  if (use === "scenario") {
+    scenarioResolver(policies);
+    const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions);
+    return { name: use, resolver: scenarioResolver(policies, authority), authority };
+  }
+  const available = ["scenario", ...Object.keys(resolvers)];
+  if (!Object.hasOwn(resolvers, use)) unsupported(`Unknown resolver ${use}; available: ${available.join(", ")}`);
+  const base = resolvers[use]!;
+  const resolver = bindCustomPolicies(use, base, policies);
+  if (options.conditionAssumptions !== undefined) {
+    unsupported(`Condition assumptions apply only to the built-in scenario resolver, not ${use}`);
+  }
+  return { name: use, resolver };
+}
+
+function bindCustomPolicies(use: string, resolver: Resolver, policies: Readonly<Record<string, string>>): Resolver {
+  if (!Object.keys(policies).length) return resolver;
   if (!resolver.bind) return unsupported(`Resolver ${use} has no named policies; it accepts none`);
-  return { name: use, resolver: resolver.bind(policies) };
+  return resolver.bind(policies);
 }
 
 function selectCheckProviders(options: CompileUjgJourneyPlanOptions): readonly Readonly<{ name: string; provider: CheckProvider }>[] {

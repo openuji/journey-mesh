@@ -620,3 +620,78 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
   assert.equal(reparentedOutOfControl.result.ok, true, `b1-reparent-out: ${JSON.stringify(reparentedOutOfControl.result.errors)}`);
   assert.equal(reparentedOutOfControl.ok, true, `b1-reparent-out: ${JSON.stringify(reparentedOutOfControl.check)}`);
 });
+
+test("real Chromium login page verifies successful and expected-failure outcomes over the same Sign in button, failing on opposite outcomes", async () => {
+  const loginBase = "https://example.com/ujg/scenario/login#";
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
+  const successPlan = await compiler.compile(fixture("example-05.yamlld"), `${loginBase}successful-login`);
+  const failurePlan = await compiler.compile(fixture("example-05.yamlld"), `${loginBase}failed-login`);
+
+  const loginHtml = (outcome: "authenticated" | "error") => `<title>Login</title>
+<section role="region" aria-label="Enter credentials" id="creds"><button id="signin">Sign in</button></section>
+<section role="region" aria-label="Logged in" id="ok" hidden><p>Welcome</p></section>
+<section role="region" aria-label="Invalid credentials" id="err" hidden><p>Try again</p></section>
+<script>
+document.getElementById("signin").addEventListener("click", () => {
+  creds.hidden = true;
+  ${outcome === "authenticated" ? "ok.hidden = false;" : "err.hidden = false;"}
+});
+</script>`;
+
+  const okSuccess = await run("login-success-ok", successPlan, loginHtml("authenticated"));
+  assert.equal(okSuccess.result.ok, true, JSON.stringify(okSuccess.result.errors));
+  const badSuccess = await run("login-success-opposite", successPlan, loginHtml("error"));
+  assert.equal(badSuccess.result.ok, false);
+  assert.equal(failedAt(badSuccess.result), `${loginBase}authenticated`);
+
+  const okFailure = await run("login-failure-ok", failurePlan, loginHtml("error"));
+  assert.equal(okFailure.result.ok, true, JSON.stringify(okFailure.result.errors));
+  const badFailure = await run("login-failure-opposite", failurePlan, loginHtml("authenticated"));
+  assert.equal(badFailure.result.ok, false);
+  assert.equal(failedAt(badFailure.result), `${loginBase}login-error`);
+});
+
+test("real Chromium guarded invocation-return Scenario verifies restored focus passes and wrong focus fails with Stage 6b focus/restore", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { readUjgText } = await import("../../journey-model-ujg/src/text.js");
+  const raw = readUjgText(await readFile(fixture("dialog.yamlld"), "utf8")) as Record<string, unknown> & { nodes: Record<string, unknown>[] };
+  raw["@context"] = [...(raw["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
+  const dialogJourney = raw.nodes.find((node) => node.id === "urn:journey:dialog")!;
+  (dialogJourney.exits as Record<string, unknown>[]).push({ id: "urn:exit:dialog-cancelled", type: "JourneyExit" });
+  dialogJourney.transitions = [
+    { id: "urn:t:close", type: "Transition", from: "urn:state:dialog", to: "urn:exit:dialog-closed", command: "urn:command:close", condition: "urn:cond:confirm-close" },
+    { id: "urn:t:cancel", type: "Transition", from: "urn:state:dialog", to: "urn:exit:dialog-cancelled", command: "urn:command:close", condition: "urn:cond:cancel-close" }
+  ];
+  raw.nodes.push(
+    { id: "urn:cond:confirm-close", type: "Condition" },
+    { id: "urn:cond:cancel-close", type: "Condition" },
+    { id: "urn:set:dialog-close", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:close", "urn:t:cancel"] }
+  );
+  raw.nodes.find((node) => node.id === "urn:step:share")!.conditions = ["urn:cond:confirm-close"];
+  const guardedDialogPath = join(directory, "guarded-dialog.yamlld");
+  await writeFile(guardedDialogPath, stringify(raw));
+
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, {
+    extensions: { focus: await focusExtension.create(undefined, {} as never) }
+  });
+  const guardedChecked = await compiler.compile(guardedDialogPath, "urn:scenario:share", { checks: ["focus/restore"] });
+  assert.equal(guardedChecked.checks?.length, 1);
+  assert.equal(guardedChecked.checks![0]!.source?.references?.guardCondition, "urn:cond:confirm-close");
+  assert.equal(guardedChecked.checks![0]!.source?.references?.eligibilityBasis, "intended");
+
+  const passRun = await runCheckedBrowser(
+    "guarded-dialog-focus-pass",
+    guardedChecked,
+    dialogPage("shareDialog.showModal();", "shareDialog.close(); document.getElementById('share').focus();")
+  );
+  assert.equal(passRun.result.ok, true, JSON.stringify(passRun.result.errors));
+  assert.equal(passRun.ok, true, JSON.stringify(passRun.check));
+  assert.equal(passRun.check?.status, "passed");
+
+  const failRun = await runCheckedBrowser(
+    "guarded-dialog-focus-fail",
+    guardedChecked,
+    dialogPage("shareDialog.showModal();", "shareDialog.close(); document.activeElement?.blur?.();")
+  );
+  assertCheckFailed(failRun, /no object has focus/, "guarded-dialog-focus-fail");
+});
