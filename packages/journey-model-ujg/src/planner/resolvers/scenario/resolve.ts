@@ -114,7 +114,7 @@ export function walk(
     const permitted = kernel.permittedMoves(configuration);
     const required = selectRequired(configuration, permitted);
     if (!required && !isCurrent(configuration, subject)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
-    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, subject, permitted, policies, moves, states, kernel);
+    const next = required ? { candidate: required, omitted: [] } : optionalMove(configuration, subject, permitted, policies, moves, states, kernel);
     for (const item of next.omitted) omitted.add(item);
     if (!next.candidate) return finishIfComplete(kernel, moves, configuration, "quiescent", omitted);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
@@ -134,7 +134,6 @@ function finishIfComplete(kernel: KernelView, moves: readonly TakenMove[], confi
 
 /** The policies' next move from a resolution state the walk has not met before. */
 function optionalMove(
-  model: UjgModel,
   configuration: Configuration,
   subject: OccurrenceId,
   permitted: readonly Candidate[],
@@ -151,7 +150,7 @@ function optionalMove(
   states.add(state);
   const offered = permitted.filter((candidate) => withinScope(configuration, candidate.source, subject));
   const progress = policies.progression(configuration, offered, history);
-  return { candidate: policies.scheduling(model, configuration, progress.selected, history, kernel.footprint), omitted: progress.omitted };
+  return { candidate: policies.scheduling(configuration, progress.selected, history, kernel.footprint), omitted: progress.omitted };
 }
 
 /**

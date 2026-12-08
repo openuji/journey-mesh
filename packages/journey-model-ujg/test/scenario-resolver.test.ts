@@ -12,7 +12,7 @@ import { walk as walkWith, type Walk, type WalkPolicies } from "../src/planner/r
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import type { Candidate } from "../src/semantics/candidates.js";
 import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, observableLeaves } from "../src/semantics/kernel.js";
+import { apply, candidates, kernelView, observableLeaves } from "../src/semantics/kernel.js";
 import { activateRoot, replaceVertex } from "../src/semantics/scope.js";
 import { readUjgText } from "../src/text.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
@@ -81,7 +81,7 @@ test("a scope-leaving exit competing with sibling work is an unresolved conflict
 test("a scheduling-dependent conflict: A first progresses to a scope-leaving exit while B still has selected work; B first is a legal order", async () => {
   const { configuration } = page(model, { "urn:j:a": "urn:e:a-pre" });
   const offered = candidates(model, configuration);
-  assert.equal(roundRobin(model, configuration, occurrenceOnce(configuration, offered, []).selected, [])?.edge, "urn:t:a-pre");
+  assert.equal(roundRobin(configuration, occurrenceOnce(configuration, offered, []).selected, [], kernelView(model).footprint)?.edge, "urn:t:a-pre");
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-pre" }), /Unresolved schedule: urn:t:a-leave at urn:j:a .* and urn:t:b1 at urn:j:b .*; a custom resolver can order them$/);
   const plan = await compileOrder({ "urn:j:a": "urn:e:a-pre" }, ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
   assert.deepEqual(await movements(Promise.resolve(plan)), ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);

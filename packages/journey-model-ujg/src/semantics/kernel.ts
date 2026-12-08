@@ -218,6 +218,3 @@ export const permittedMoves = (model: UjgModel, configuration: Configuration): r
 
 /** Applies a candidate that the current configuration permits and this binding supports. */
 export const apply = (model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration => createKernel(model).apply(configuration, candidate);
-
-/** Structural footprint of a candidate, including parent scopes left by triggered exit continuations. */
-export const footprint = (model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint => createKernel(model).footprint(configuration, candidate);
