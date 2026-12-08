@@ -1,6 +1,6 @@
 // What a movement did to the configuration, and what a checkpoint expects to observe. Both are derived from
 // configurations, never from raw edges: lowering does not reconstruct scopes.
-import type { Id } from "../model/model.js";
+import type { Id, UjgModel } from "../model/model.js";
 import type { Candidate } from "./candidates.js";
 import { currentLeaves, journeyPath, type Configuration, type OccurrenceId } from "./configuration.js";
 
@@ -21,13 +21,18 @@ export type ResolvedMove = Readonly<{
   invocationReturn?: InvocationReturn;
 }>;
 
-export function resolveMove(candidate: Candidate, before: Configuration, after: Configuration): ResolvedMove {
+function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
+  const source = before.journeys.get(candidate.source);
+  if (!source?.invokedFrom || after.journeys.has(source.id) || candidate.target === undefined) return undefined;
+  if (!model.journeys.get(source.journey)?.exits.includes(candidate.target)) return undefined;
+  if (![...after.journeys.values()].some((item) => item.vertexOccurrence === source.invokedFrom!.source)) return undefined;
+  return Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit: candidate.target });
+}
+
+export function resolveMove(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): ResolvedMove {
   const kept = (id: OccurrenceId) => before.journeys.get(id)?.vertexOccurrence === after.journeys.get(id)!.vertexOccurrence;
   const present = [...after.journeys.keys()];
-  const source = before.journeys.get(candidate.source);
-  const returned = source?.invokedFrom && !after.journeys.has(source.id) && candidate.target !== undefined
-    ? Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit: candidate.target })
-    : undefined;
+  const returned = returnedInvocation(model, candidate, before, after);
   return Object.freeze({
     candidate, before, after,
     removed: [...before.journeys.keys()].filter((id) => !after.journeys.has(id)),

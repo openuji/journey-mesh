@@ -12,7 +12,7 @@ import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { Resolver } from "./planner/resolver.js";
 import { scenarioResolver } from "./planner/resolvers/scenario/resolve.js";
 import { whereOf } from "./planner/walk.js";
-import { kernelView } from "./semantics/kernel.js";
+import { asKernelView, createKernel } from "./semantics/kernel.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
 
 /** Identifies this binding of the pinned editor's draft. */
@@ -20,9 +20,10 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(graph);
+  const kernel = createKernel(model);
   const { name, resolver } = selectResolver(options);
-  const proposals = resolver.resolve({ model, kernel: kernelView(model), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
-  const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals);
+  const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
+  const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel);
   const names = proposals.map((proposal) => proposal.name);
   const identity = { specVersion, compilerId, proposals: names };
   for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);

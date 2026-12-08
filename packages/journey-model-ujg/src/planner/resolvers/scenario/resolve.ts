@@ -8,8 +8,8 @@ import { unsupported } from "../../../document.js";
 import type { Id, UjgModel } from "../../../model/model.js";
 import { assignmentFor } from "../../../semantics/assignment.js";
 import type { Candidate } from "../../../semantics/candidates.js";
-import { activeConstraint, journeyOccurrence, journeyPath, withinScope, type ActiveConstraint, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
-import { apply, candidates, type OpenRef } from "../../../semantics/kernel.js";
+import { journeyOccurrence, journeyPath, withinScope, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
+import { kernelView, type KernelView, type OpenRef } from "../../../semantics/kernel.js";
 import { maxDepth } from "../../../semantics/scope.js";
 import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
 import { occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
@@ -82,7 +82,7 @@ function resolveScenario(input: ResolveInput, policies: WalkPolicies): PathPropo
   for (const step of expandScenario(model, scenario)) {
     const provenance = stepProvenance(step);
     const arrival = arrive(input, sessions, step, provenance);
-    const walked = walk(model, arrival.configuration, arrival.subject, policies);
+    const walked = walk(model, arrival.configuration, arrival.subject, policies, defaultMaxMoves, input.kernel);
     steps.push(arrival.proposed, ...walked.moves.map((move): ProposedStep => ({ move: candidateRef(move.candidate), session: arrival.key, provenance })));
     const where = step.scenarioPath.join(" > ");
     notSelected.push(...walked.omitted.map((item) => `${where}: ${item}`));
@@ -98,43 +98,60 @@ function resolveScenario(input: ResolveInput, policies: WalkPolicies): PathPropo
  * exit continuations come first, wherever they are in the session. A resolution state met again is a cycle, and the
  * move budget bounds every walk.
  */
-export function walk(model: UjgModel, start: Configuration, subject: OccurrenceId, policies: WalkPolicies, maxMoves = defaultMaxMoves): Walk {
+export function walk(
+  model: UjgModel,
+  start: Configuration,
+  subject: OccurrenceId,
+  policies: WalkPolicies,
+  maxMoves = defaultMaxMoves,
+  kernel: KernelView = kernelView(model)
+): Walk {
   const moves: TakenMove[] = [];
   const omitted = new Set<string>();
   const states = new Set<string>();
   let configuration = start;
   for (;;) {
-    const constraint = activeConstraint(configuration);
-    const required = requiredMove(model, configuration, constraint?.scope);
-    if (!required && !isCurrent(configuration, subject)) return finishIfUnconstrained(moves, configuration, "exit", omitted, constraint);
-    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, constraint?.scope ?? subject, policies, moves, states);
+    const permitted = kernel.permittedMoves(configuration);
+    const required = selectRequired(configuration, permitted);
+    if (!required && !isCurrent(configuration, subject)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
+    const next = required ? { candidate: required, omitted: [] } : optionalMove(model, configuration, subject, permitted, policies, moves, states, kernel);
     for (const item of next.omitted) omitted.add(item);
-    if (!next.candidate) return finishIfUnconstrained(moves, configuration, "quiescent", omitted, constraint);
+    if (!next.candidate) return finishIfComplete(kernel, moves, configuration, "quiescent", omitted);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
     moves.push(Object.freeze({ candidate: next.candidate, before: configuration, required: required !== undefined }));
-    configuration = apply(model, configuration, next.candidate);
+    configuration = kernel.apply(configuration, next.candidate);
   }
 }
 
 const finish = (moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk =>
   Object.freeze({ moves: Object.freeze(moves), configuration, endpoint, omitted: Object.freeze([...omitted]) });
 
-function finishIfUnconstrained(moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>, constraint: ActiveConstraint | undefined): Walk {
-  if (constraint) unsupported(`Step ends with unfinished ${constraint.description}`);
+function finishIfComplete(kernel: KernelView, moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk {
+  const blocker = kernel.completionBlocker(configuration);
+  if (blocker) unsupported(`Step ends with unfinished ${blocker.description}`);
   return finish(moves, configuration, endpoint, omitted);
 }
 
 /** The policies' next move from a resolution state the walk has not met before. */
-function optionalMove(model: UjgModel, configuration: Configuration, scope: OccurrenceId, policies: WalkPolicies, history: readonly TakenMove[], states: Set<string>) {
+function optionalMove(
+  model: UjgModel,
+  configuration: Configuration,
+  subject: OccurrenceId,
+  permitted: readonly Candidate[],
+  policies: WalkPolicies,
+  history: readonly TakenMove[],
+  states: Set<string>,
+  kernel: KernelView
+) {
   const state = resolutionState(configuration, history);
   if (states.has(state)) {
     const last = history.at(-1)!;
     unsupported(`Cycle: ${last.candidate.edge} at ${journeyOccurrence(last.before, last.candidate.source).journey} (${last.candidate.source}) returns to a resolution state this Step already had; a custom resolver can revisit intentionally`);
   }
   states.add(state);
-  const offered = candidates(model, configuration).filter((candidate) => withinScope(configuration, candidate.source, scope));
+  const offered = permitted.filter((candidate) => withinScope(configuration, candidate.source, subject));
   const progress = policies.progression(configuration, offered, history);
-  return { candidate: policies.scheduling(model, configuration, progress.selected, history), omitted: progress.omitted };
+  return { candidate: policies.scheduling(model, configuration, progress.selected, history, kernel.footprint), omitted: progress.omitted };
 }
 
 /**
@@ -151,8 +168,8 @@ function resolutionState(configuration: Configuration, history: readonly TakenMo
 }
 
 /** An already-triggered exit continuation is taken before any other work; several at one source are unresolved. */
-function requiredMove(model: UjgModel, configuration: Configuration, scope?: OccurrenceId): Candidate | undefined {
-  const required = candidates(model, configuration).filter((candidate) => candidate.required && (scope === undefined || withinScope(configuration, candidate.source, scope)));
+function selectRequired(configuration: Configuration, permitted: readonly Candidate[]): Candidate | undefined {
+  const required = permitted.filter((candidate) => candidate.required);
   if (!required.length) return undefined;
   const atSource = required.filter((candidate) => candidate.source === required[0].source);
   if (atSource.length > 1) unsupported(`Unresolved exit continuation at ${journeyOccurrence(configuration, required[0].source).journey}: ${atSource.map((item) => item.edge).join(", ")}`);

@@ -2,26 +2,22 @@
 // mistakes an unsupported movement for the absence of one.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
 import { conditionSetsOf, type Candidate, type MoveRule } from "../candidates.js";
-import { activeConstraint, canMove, withinScope, type Configuration, type JourneyOccurrence } from "../configuration.js";
+import type { Configuration, JourneyOccurrence } from "../configuration.js";
+import { localFootprint } from "../footprint.js";
 
-const active = (configuration: Configuration) => [...configuration.journeys.values()].filter((item) => canMove(configuration, item));
+const active = (configuration: Configuration) => [...configuration.journeys.values()].filter((item) => item.status === "active");
 
 /** OutgoingTransitions from a current State. */
 export const entryTransitionRule: MoveRule = {
   rule: "entry-transition",
   candidates(model, configuration) {
-    const constraint = activeConstraint(configuration);
-    return active(configuration).flatMap((occurrence) => entryTransitionsAt(model, occurrence).filter((item) => item.kind === "outgoing").map((item): Candidate => {
-      const reason = constraint && withinScope(configuration, occurrence.id, constraint.scope)
-        ? `leaving ${constraint.description} via OutgoingTransition ${item.id} at ${occurrence.id} is not supported`
-        : "OutgoingTransition execution is not implemented";
-      return {
-        rule: "entry-transition", edge: item.id, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence,
-        ...(item.toEntry ? { toEntry: item.toEntry } : {}), ...(item.command ? { command: item.command } : {}), ...(item.condition ? { guard: item.condition } : {}),
-        conditionSets: conditionSetsOf(model, item.id), required: false, supported: false, reason
-      };
-    }));
-  }
+    return active(configuration).flatMap((occurrence) => entryTransitionsAt(model, occurrence).filter((item) => item.kind === "outgoing").map((item): Candidate => ({
+      rule: "entry-transition", edge: item.id, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence,
+      ...(item.toEntry ? { toEntry: item.toEntry } : {}), ...(item.command ? { command: item.command } : {}), ...(item.condition ? { guard: item.condition } : {}),
+      conditionSets: conditionSetsOf(model, item.id), required: false, supported: false, reason: "OutgoingTransition execution is not implemented"
+    })));
+  },
+  footprint: localFootprint
 };
 
 function entryTransitionsAt(model: UjgModel, occurrence: JourneyOccurrence): ModelEntryTransition[] {
@@ -43,7 +39,8 @@ export const adjacencyRule: MoveRule = {
         reason: "AdjacentTransition execution is not implemented yet"
       }));
     }));
-  }
+  },
+  footprint: localFootprint
 };
 
 /** Member transitions of a StateCollection whose member is current. */
@@ -54,5 +51,6 @@ export const stateCollectionRule: MoveRule = {
       rule: "state-collection", edge, source: occurrence.id, sourceVertex: occurrence.vertexOccurrence, target: occurrence.vertex,
       conditionSets: [], required: false, supported: false, reason: `StateCollection ${collection.id} execution is not implemented`
     }))));
-  }
+  },
+  footprint: localFootprint
 };

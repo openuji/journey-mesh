@@ -1,13 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadUjgDocumentGraph } from "../src/index.js";
+import { loadUjgDocumentGraph, type UjgDocument } from "../src/index.js";
+import { lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/model/build.js";
+import { replay } from "../src/planner/replay.js";
+import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { assignmentFor } from "../src/semantics/assignment.js";
-import type { Candidate } from "../src/semantics/candidates.js";
-import { currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates } from "../src/semantics/kernel.js";
-import { activateRoot, replaceVertex } from "../src/semantics/scope.js";
+import type { Candidate, MoveRule } from "../src/semantics/candidates.js";
+import { currentLeaves, emptyConfiguration, journeyOccurrence, type Configuration } from "../src/semantics/configuration.js";
+import { localFootprint } from "../src/semantics/footprint.js";
+import { apply, asKernelView, candidates, createKernel, defaultRules, permittedMoves } from "../src/semantics/kernel.js";
+import { enterTarget } from "../src/semantics/rules/transition.js";
+import { activateRoot, exitJourney, replaceVertex } from "../src/semantics/scope.js";
+import { observable, readFixture, tester, withActor } from "./support/observable.js";
 
 const model = buildUjgModel(await loadUjgDocumentGraph(new URL("./fixtures/ed/semantics/moves.yamlld", import.meta.url)));
 const start = () => activateRoot(model, emptyConfiguration, "urn:e:site");
@@ -60,12 +66,108 @@ test("nested continuations remove only the scope each one leaves", () => {
   assert.deepEqual(leaves(take(bodyDone, "urn:t:leave-on-done")), ["urn:s:leave"]);
 });
 
-test("applying a stale or unsupported candidate fails", () => {
+test("applying a stale, unsupported or deferred candidate fails at the kernel boundary", () => {
   const { configuration } = start();
   const finish = candidates(model, configuration).find((item) => item.edge === "urn:t:finish")!;
   const after = apply(model, configuration, finish);
   assert.throws(() => apply(model, after, finish), /not offered by the current configuration/);
   assert.throws(() => apply(model, configuration, candidates(model, configuration).find((item) => item.rule === "adjacent")!), /not supported/);
+  // While a required exit continuation is pending, optional sibling moves are deferred from permittedMoves and rejected by apply.
+  const openMenu = candidates(model, after).find((item) => item.edge === "urn:t:open-menu")!;
+  assert.equal(openMenu.supported, true);
+  assert.deepEqual(permittedMoves(model, after).map((item) => item.edge), ["urn:t:leave-on-done"]);
+  assert.throws(() => apply(model, after, openMenu), /not permitted while the required exit continuation urn:t:leave-on-done is pending/);
+});
+
+test("architectural extensibility: adding a new MoveRule enforces shared invariants and runs through Scenario, replay and lowering unchanged", async () => {
+  type Json = Record<string, unknown>;
+  const doc = withActor(observable(await readFixture(new URL("./fixtures/ed/semantics/invocation.yamlld", import.meta.url))), "urn:j:site");
+  (doc["@context"] as string[]).push("https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld");
+  const site = doc.nodes.find((node) => node.id === "urn:j:site")!;
+  const body = doc.nodes.find((node) => node.id === "urn:j:body")!;
+  const footer = doc.nodes.find((node) => node.id === "urn:j:footer")!;
+  // Add AdjacentTransitions without modifying any existing rule, resolver, replay or lowering module.
+  (site.transitions as Json[]).push({ id: "urn:adj:leave-page", type: "AdjacentTransition", from: "urn:s:page", to: "urn:s:away" });
+  (body.transitions as Json[]).push(
+    { id: "urn:adj:from-body", type: "AdjacentTransition", from: "urn:s:alt", to: "urn:s:after-local" },
+    { id: "urn:adj:from-suspended", type: "AdjacentTransition", from: "urn:s:home-local", to: "urn:s:alt" }
+  );
+  (footer.transitions as Json[]).push({ id: "urn:adj:footer-slide", type: "AdjacentTransition", from: "urn:s:footer", to: "urn:s:footer-1" });
+  doc.nodes.push(
+    { id: "urn:scenario:adj", type: "Scenario" },
+    { id: "urn:step:adj", type: "Step", scenario: "urn:scenario:adj", subject: "urn:s:page" }
+  );
+  const extended = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
+
+  // A new rule that knows nothing about invocations, suspension or required continuations.
+  const executableAdjacentRule: MoveRule = {
+    rule: "adjacent",
+    candidates(ujg, configuration) {
+      return [...configuration.journeys.values()].filter((item) => item.status === "active").flatMap((item) =>
+        ujg.journeys.get(item.journey)!.transitions.flatMap((edge): Candidate[] => {
+          const transition = ujg.transitions.get(edge)!;
+          if (transition.kind !== "adjacent" || transition.from !== item.vertex) return [];
+          return [{
+            rule: "adjacent", edge, source: item.id, sourceVertex: item.vertexOccurrence, direction: "forward",
+            target: transition.to, conditionSets: [], required: false, supported: true
+          }];
+        })
+      );
+    },
+    footprint: localFootprint,
+    apply: enterTarget,
+    instruction(_ujg, configuration, candidate) {
+      const source = journeyOccurrence(configuration, candidate.source);
+      return { instruction: { kind: "transition", transition: candidate.edge }, occurrence: source.id, entry: source.entry };
+    }
+  };
+
+  const customKernel = createKernel(extended, [...defaultRules.filter((item) => item.rule !== "adjacent"), executableAdjacentRule]);
+  const view = asKernelView(customKernel);
+
+  // 1. Shared invariants apply automatically to the new rule.
+  const openedPage = view.open({ entry: "urn:e:site" });
+  const share = view.permittedMoves(openedPage).find((item) => item.edge === "urn:inv:share")!;
+  const duringDialog = view.apply(openedPage, share);
+
+  const adjLeave = view.candidates(duringDialog).find((item) => item.edge === "urn:adj:leave-page")!;
+  assert.equal(adjLeave.supported, false, "parent adjacent move leaving a suspended child is centrally blocked");
+  assert.match(adjLeave.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+
+  const adjSlide = view.candidates(duringDialog).find((item) => item.edge === "urn:adj:footer-slide")!;
+  assert.equal(adjSlide.supported, true, "unrelated sibling adjacent move stays supported, only deferred");
+  assert.deepEqual(view.permittedMoves(duringDialog).map((item) => item.edge), ["urn:t:close"]);
+  assert.throws(() => view.apply(duringDialog, adjSlide), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
+
+  // Suspended source offers no moves from the new rule either, even though the rule never checks suspension.
+  const withLocal = view.open({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-with-local" } });
+  assert.ok(view.candidates(withLocal).some((item) => item.edge === "urn:adj:from-suspended"));
+  const suspendedLocal = view.apply(withLocal, view.permittedMoves(withLocal).find((item) => item.edge === "urn:inv:share")!);
+  assert.ok(!view.candidates(suspendedLocal).some((item) => item.edge === "urn:adj:from-suspended"));
+
+  // Pending required continuation defers and rejects the new rule automatically.
+  const exitFooterPage = view.open({ entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-exit" } });
+  const footerExited = exitJourney(exitFooterPage, occurrence(exitFooterPage, "urn:j:footer").id, "urn:x:footer-done");
+  const atAltExited = replaceVertex(extended, footerExited, occurrence(footerExited, "urn:j:body").id, { vertex: "urn:s:alt" });
+  const deferredAdj = view.candidates(atAltExited).find((item) => item.edge === "urn:adj:from-body")!;
+  assert.ok(!view.permittedMoves(atAltExited).some((item) => item.edge === "urn:adj:from-body"));
+  assert.throws(() => view.apply(atAltExited, deferredAdj), /not permitted while the required exit continuation urn:t:footer-left is pending/);
+
+  // 2. Unchanged Scenario resolver and unchanged replay walk and validate the new rule end to end.
+  const proposals = scenarioResolver().resolve({ model: extended, kernel: view, selection: "urn:scenario:adj" });
+  const replayed = replay(extended, { name: "scenario" }, proposals, customKernel);
+  const moveEdges = replayed.instructions
+    .filter((item) => item.instruction.kind !== "state")
+    .map((item) => item.instruction.kind === "state" ? "" : item.instruction.transition);
+  assert.deepEqual(moveEdges, ["urn:inv:share", "urn:t:close", "urn:adj:footer-slide"]);
+
+  // 3. Lowering handles any rule reusing an existing normalized instruction shape unchanged.
+  const invokeInst = replayed.instructions.find((item) => item.instruction.kind === "entry-transition")!;
+  const lowered = lowerStep(extended, invokeInst.instruction, {
+    sequence: 1, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: invokeInst.entry, references: invokeInst.references
+  });
+  assert.equal(lowered.kind, "transition");
+  assert.equal(lowered.transition.id, "urn:inv:share");
 });
 
 test("assignment follows the actual ancestry and keeps conflict diagnostics", async () => {

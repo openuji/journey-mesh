@@ -1,8 +1,8 @@
 // InvokingTransition: from a current State, activate the invoked Journey at its selected entry with `invokedFrom` set,
 // suspending the source until the invoked Journey reaches one of its own JourneyExits.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
-import { conditionSetsOf, type Candidate, type MoveRule } from "../candidates.js";
-import { ancestry, canMove, journeyOccurrence, withJourney, type Configuration, type JourneyOccurrence } from "../configuration.js";
+import { conditionSetsOf, entryTransitionInstruction, type Candidate, type MoveRule, type ScopeConstraint } from "../candidates.js";
+import { ancestry, journeyOccurrence, withJourney, type Configuration, type JourneyOccurrence } from "../configuration.js";
 import { activateRoot } from "../scope.js";
 
 type Draft = Omit<Candidate, "supported" | "reason">;
@@ -37,8 +37,20 @@ function candidateFor(model: UjgModel, configuration: Configuration, source: Jou
 export const invocationRule: MoveRule = {
   rule: "invocation",
   candidates(model, configuration) {
-    return [...configuration.journeys.values()].filter((item) => canMove(configuration, item))
+    return [...configuration.journeys.values()].filter((item) => item.status === "active")
       .flatMap((source) => invocationsAt(model, source).map((edge) => candidateFor(model, configuration, source, edge)));
+  },
+  footprint(_model, _configuration, candidate) {
+    return { reads: new Set([candidate.source]), writes: new Set([candidate.source]) };
+  },
+  constraints(configuration) {
+    return [...configuration.journeys.values()]
+      .filter((item) => item.invokedFrom !== undefined)
+      .map((invoked): ScopeConstraint => Object.freeze({
+        scope: invoked.id,
+        suspended: Object.freeze([invoked.invokedFrom!.source]),
+        description: `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`
+      }));
   },
   apply(model, configuration, candidate) {
     const source = journeyOccurrence(configuration, candidate.source);
@@ -47,5 +59,6 @@ export const invocationRule: MoveRule = {
       ...journeyOccurrence(activated, occurrence),
       invokedFrom: Object.freeze({ edge: candidate.edge, source: source.vertexOccurrence })
     });
-  }
+  },
+  instruction: entryTransitionInstruction
 };

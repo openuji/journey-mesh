@@ -14,8 +14,8 @@ import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js
 import { scenarioResolver, walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, kernelView } from "../src/semantics/kernel.js";
-import { activateRoot, exitJourney, replaceVertex } from "../src/semantics/scope.js";
+import { apply, candidates, kernelView, permittedMoves } from "../src/semantics/kernel.js";
+import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
@@ -67,7 +67,7 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
   assert.equal(occurrence(closed, "urn:j:dialog"), undefined);
   assert.deepEqual(occurrence(closed, "urn:j:body"), bodyBefore);
   assert.deepEqual(leaves(closed), ["urn:s:footer", "urn:s:home-local"]);
-  const resolved = resolveMove(closeCandidate, opened, closed);
+  const resolved = resolveMove(semantics, closeCandidate, opened, closed);
   assert.deepEqual(resolved.invocationReturn, { edge: "urn:inv:share", source: bodyBefore.vertexOccurrence, exit: "urn:x:dialog-closed" });
   assert.deepEqual(resolved.removed, [dialog.id]);
   assert.deepEqual(resolved.entered, []);
@@ -141,7 +141,7 @@ test("a nested composite's child exit inside an invoked Journey does not return;
   const exitWalk = walkWith(semantics, exitStart, exitScope, defaults);
   assert.deepEqual(exitWalk.moves.map((move) => move.candidate.edge), ["urn:inv:wizard-exit", "urn:t:step-done", "urn:t:dlg-to-exit"]);
   const lastMove = exitWalk.moves.at(-1)!;
-  const resolvedReturn = resolveMove(lastMove.candidate, lastMove.before, exitWalk.configuration);
+  const resolvedReturn = resolveMove(semantics, lastMove.candidate, lastMove.before, exitWalk.configuration);
   assert.deepEqual(resolvedReturn.invocationReturn, {
     edge: "urn:inv:wizard-exit",
     source: occurrence(exitStart, "urn:j:body")!.vertexOccurrence,
@@ -173,13 +173,13 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   assert.match(sel.reason!, /urn:inv:select at o\d+: InvokingTransition with EntrySelector is not supported/);
   assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:select:.*EntrySelector/));
 
-  // 3. Leaving the invoked Journey another way (OutgoingTransition).
+  // 3. Leaving the invoked Journey another way (OutgoingTransition) stays unsupported and blocks the walk.
   const { configuration: outStart, pageScope: outScope } = page({ "urn:j:body": "urn:e:body-outgoing" });
   const { after: outOpen } = take(outStart, "urn:inv:outgoing");
   const out = candidates(semantics, outOpen).find((item) => item.edge === "urn:out:escape")!;
   assert.equal(out.supported, false);
-  assert.match(out.reason!, /leaving invocation urn:inv:outgoing \(o\d+\) via OutgoingTransition urn:out:escape at o\d+ is not supported/);
-  assert.throws(() => walkWith(semantics, outStart, outScope, defaults), unsupported(/urn:j:dialog \(o\d+\): urn:out:escape: leaving invocation urn:inv:outgoing/));
+  assert.match(out.reason!, /OutgoingTransition execution is not implemented/);
+  assert.throws(() => walkWith(semantics, outStart, outScope, defaults), unsupported(/urn:j:dialog \(o\d+\): urn:out:escape: OutgoingTransition execution is not implemented/));
 
   // 4. Invoking from inside an invoked Journey (directly and from a nested composite).
   const { configuration: nestedStart, pageScope: nestedScope } = page({ "urn:j:body": "urn:e:body-nested-inv" });
@@ -263,6 +263,64 @@ test("replay enforces the invocation path constraint: rejects sibling moves, oth
   // Completing the invocation first allows subsequent sibling movement to replay cleanly.
   const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, followEdges(openPage.open, ["urn:inv:share", "urn:t:close", "urn:t:footer-step"]));
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId), ["urn:inv:share", "urn:t:close", "urn:t:footer-step"]);
+});
+
+test("kernel enforces invocation scope directly: permittedMoves defers sibling work and apply rejects moves outside the active invocation", () => {
+  const { configuration: start } = page({ "urn:j:footer": "urn:e:footer-active" });
+  const { after: opened } = take(start, "urn:inv:share");
+
+  // Structural discovery still sees the supported sibling move and unsupported parent move.
+  const all = candidates(semantics, opened);
+  const footerStep = all.find((item) => item.edge === "urn:t:footer-step")!;
+  const leavePage = all.find((item) => item.edge === "urn:t:leave-page")!;
+  assert.equal(footerStep.supported, true, "sibling move is deferred, not unsupported");
+  assert.equal(leavePage.supported, false, "leaving a suspended source is unsupported");
+
+  // Permitted moves restrict directly to the active invocation scope.
+  assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), ["urn:t:close"]);
+
+  // Direct kernel apply rejects movements outside the active invocation, even supported sibling transitions.
+  assert.throws(() => apply(semantics, opened, footerStep), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
+  assert.throws(() => apply(semantics, opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
+
+  // Completing the invocation makes the deferred sibling move permitted and applicable again.
+  const { after: closed } = take(opened, "urn:t:close");
+  assert.ok(permittedMoves(semantics, closed).some((item) => item.edge === "urn:t:footer-step"));
+  const movedFooter = apply(semantics, closed, footerStep);
+  assert.deepEqual(leaves(movedFooter), ["urn:s:footer-1", "urn:s:home"]);
+
+  // resolveMove records invocationReturn only when exiting via the invoked Journey's own exit with the source still alive.
+  const dialog = occurrence(opened, "urn:j:dialog")!;
+  const synthetic = { ...all.find((item) => item.edge === "urn:t:close")!, target: "urn:s:away" };
+  assert.equal(resolveMove(semantics, synthetic, opened, removeJourney(opened, dialog.id)).invocationReturn, undefined);
+  const withoutBoth = removeJourney(removeJourney(opened, dialog.id), occurrence(opened, "urn:j:body")!.id);
+  assert.equal(resolveMove(semantics, all.find((item) => item.edge === "urn:t:close")!, opened, withoutBoth).invocationReturn, undefined);
+});
+
+test("coverage evidence for invocation returns: alternative dialog exits are not scopeLeft, while removed nested children are", async () => {
+  // Dialog with two exits (Close and Cancel): choosing Close is a local branch choice, not a removed child scope,
+  // so neither Close nor Cancel enters scopeLeft; Cancel was discovered (not in notReached) while unvisited dialog edges stay notReached.
+  const altDoc = withActor(observable(await readFixture(semanticsUrl)), "urn:j:site");
+  const dialogJourney = altDoc.nodes.find((node) => node.id === "urn:j:dialog")!;
+  (dialogJourney.exits as Json[]).push({ id: "urn:x:dialog-cancelled", type: "JourneyExit" });
+  (dialogJourney.transitions as Json[]).push({ id: "urn:t:cancel", type: "Transition", from: "urn:s:dialog", to: "urn:x:dialog-cancelled", command: "urn:c:close" });
+  const openPage = { entry: "urn:e:site", session: tester } as const;
+  const altPlan = await compileUjgJourneyPlan(altDoc as unknown as UjgDocument, followEdges(openPage, ["urn:inv:share", "urn:t:close"]));
+  assert.deepEqual(altPlan.source!.references!.scopeLeft, []);
+  const unreached = altPlan.source!.references!.notReached as string[];
+  assert.ok(!unreached.includes("urn:t:cancel"), "offered alternative dialog exit was discovered at urn:s:dialog");
+  assert.ok(unreached.includes("urn:t:summary-close"), "unvisited dialog edges remain in notReached");
+
+  // Dialog at a multi-child composite returning via exit-continuation: the removed sibling child's pending work IS recorded in scopeLeft.
+  const wizardDoc = withActor(observable(await readFixture(semanticsUrl)), "urn:j:site");
+  const wizardDialog = wizardDoc.nodes.find((node) => node.id === "urn:j:dialog")!;
+  const wizardComposite = (wizardDialog.states as Json[]).find((state) => state.id === "urn:s:dlg-wizard-exit")!;
+  (wizardComposite.subjourneys as string[]).push("urn:j:step-none");
+  const wizardOpen = { entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-wizard-exit" }, session: tester } as const;
+  const wizardPlan = await compileUjgJourneyPlan(wizardDoc as unknown as UjgDocument, followEdges(wizardOpen, ["urn:inv:wizard-exit", "urn:t:step-done", "urn:t:dlg-to-exit"]));
+  const left = wizardPlan.source!.references!.scopeLeft as string[];
+  assert.equal(left.length, 1);
+  assert.match(left[0], /urn:t:step-none at urn:j:step-none \(o\d+\) left by urn:t:dlg-to-exit: its scope was left \(available\)/);
 });
 
 test("invoking a Journey assigned to a conflicting Persona or Touchpoint fails assignment validation instead of silently lowering", async () => {

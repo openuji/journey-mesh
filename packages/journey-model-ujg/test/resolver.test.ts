@@ -157,7 +157,8 @@ test("reopening a session opens its entry again from a fresh configuration; chec
   const replayed = probe(websiteModel, [{ open: website }, category, { open: website }, category]);
   const opened = replayed.instructions.filter((item) => item.opensEntry);
   assert.deepEqual(opened.map((item) => [item.checkpoint, item.entryOpening]), [[0, "urn:entry:website"], [2, "urn:entry:website"]]);
-  assert.ok(replayed.instructions.filter((item) => item.instruction.kind === "composition").every((item) => !item.opensEntry));
+  const entries = replayed.instructions.filter((item) => item.instruction.kind === "entry-transition");
+  assert.ok(entries.length === 2 && entries.every((item) => !item.opensEntry));
   const points = replayed.instructions.flatMap((item) => (item.checkpoint === undefined ? [] : [item.checkpoint]));
   assert.deepEqual([...new Set(points)], [0, 1, 2, 3]);
   const vertices = (point: number) => replayed.instructions.filter((item) => item.checkpoint === point && item.instruction.kind === "state").map((item) => (item.instruction as { vertex: string }).vertex).sort();

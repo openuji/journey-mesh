@@ -30,6 +30,6 @@ function parseExtension(value: unknown): UjgModelExtension {
 export const ujgModelExtension = contract<UjgModelExtension>("@openuji/ujg-model-extension/v1", parseExtension);
 
 export type {
-  CandidateRef, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
+  CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
 } from "./planner/resolver.js";
 export { candidateRef } from "./planner/resolver.js";

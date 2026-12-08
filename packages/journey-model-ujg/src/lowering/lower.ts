@@ -38,7 +38,7 @@ export function lowerStep(model: UjgModel, instruction: LowerInstruction, contex
   };
   if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
   if (instruction.kind === "transition") return lowerTransition(model, instruction.transition, base);
-  if (instruction.kind === "composition" || instruction.kind === "invocation") return lowerEntryTransition(model, instruction, base);
+  if (instruction.kind === "entry-transition") return lowerEntryTransition(model, instruction, base);
   return lowerControlFlow(model, instruction, base);
 }
 
@@ -62,15 +62,13 @@ function lowerTransition(model: UjgModel, id: Id, base: Base): TransitionPlanOpe
 }
 
 /**
- * A CompositionTransition or InvokingTransition as the transition it is: performed from its actual source State,
+ * An entry transition (such as CompositionTransition or InvokingTransition) performed from its actual source State,
  * entering the target entry's State. Only materializations for that source, or for any source, apply.
  */
-function lowerEntryTransition(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "composition" | "invocation" }>, base: Base): TransitionPlanOperation {
-  const expected = instruction.kind === "composition" ? "composition" : "invoking";
-  const label = instruction.kind === "composition" ? "CompositionTransition" : "InvokingTransition";
-  const edge = required(model.entryTransitions, instruction.transition, label);
-  if (edge.kind !== expected) invalid(`Expected ${edge.id} to be ${label}`);
-  const movement = { id: edge.id, label: edge.label, command: edge.command, from: instruction.source, to: required(model.entries, edge.toEntry!, "JourneyEntry").state, effect: edge.effect };
+function lowerEntryTransition(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "entry-transition" }>, base: Base): TransitionPlanOperation {
+  const edge = required(model.entryTransitions, instruction.transition, "EntryTransition");
+  const target = required(model.entries, instruction.toEntry, "JourneyEntry").state;
+  const movement = { id: edge.id, label: edge.label, command: edge.command, from: instruction.source, to: target, effect: edge.effect };
   const activation = resolveTransitionActivation(model, movement);
   return {
     ...base, kind: "transition", transition: transitionRef(movement), from: activation.from, to: activation.to,

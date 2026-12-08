@@ -1,12 +1,19 @@
-// The structural footprint of a candidate: which Journey occurrences it relies on and which it changes or removes,
-// including a parent scope its exit would leave. It is topology only; it says nothing about domain effects.
-import type { UjgModel } from "../model/model.js";
-import type { Candidate } from "./candidates.js";
+// Structural footprint primitives: which Journey occurrences a movement relies on and directly changes or removes,
+// plus downstream scope closure through triggered parent exit continuations. Topology only; says nothing about effects.
+import type { Id, UjgModel } from "../model/model.js";
 import { journeyOccurrence, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
 export type Footprint = Readonly<{ reads: ReadonlySet<OccurrenceId>; writes: ReadonlySet<OccurrenceId> }>;
 
-const subtree = (configuration: Configuration, occurrence: JourneyOccurrence) => [occurrence.id, ...nestedIn(configuration, occurrence.vertexOccurrence).journeys];
+/** `occurrence` and every Journey occurrence nested inside its current vertex. */
+export const subtree = (configuration: Configuration, occurrence: JourneyOccurrence): OccurrenceId[] =>
+  [occurrence.id, ...nestedIn(configuration, occurrence.vertexOccurrence).journeys];
+
+/** Direct footprint for a movement that replaces or exits its own source Journey's current vertex. */
+export const localFootprint = (_model: UjgModel, configuration: Configuration, candidate: Readonly<{ source: OccurrenceId }>): Footprint => ({
+  reads: new Set([candidate.source]),
+  writes: new Set(subtree(configuration, journeyOccurrence(configuration, candidate.source)))
+});
 
 /** The outermost Journey occurrence an exit would leave through required parent continuations, if any. */
 function continuedScope(model: UjgModel, configuration: Configuration, exited: JourneyOccurrence, exit: string): JourneyOccurrence | undefined {
@@ -26,18 +33,17 @@ function continuedScope(model: UjgModel, configuration: Configuration, exited: J
   return left;
 }
 
-function movementWrites(model: UjgModel, configuration: Configuration, candidate: Candidate): OccurrenceId[] {
+/** Extends a rule's direct footprint with any parent scope a reached JourneyExit would leave via continuations. */
+export function withExitContinuations(
+  model: UjgModel,
+  configuration: Configuration,
+  candidate: Readonly<{ source: OccurrenceId; target?: Id }>,
+  direct: Footprint
+): Footprint {
+  if (model.vertices.get(candidate.target ?? "")?.kind !== "exit") return direct;
   const source = journeyOccurrence(configuration, candidate.source);
-  const written = subtree(configuration, source);
-  if (model.vertices.get(candidate.target ?? "")?.kind !== "exit") return written;
   const left = continuedScope(model, configuration, source, candidate.target!);
-  return left ? subtree(configuration, left) : written;
-}
-
-export function footprint(model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint {
-  if (candidate.rule !== "composition") return { reads: new Set([candidate.source]), writes: new Set(movementWrites(model, configuration, candidate)) };
-  const target = journeyOccurrence(configuration, candidate.targetJourney!);
-  return { reads: new Set([candidate.source, target.id]), writes: new Set(target.vertex === candidate.target ? [target.id] : subtree(configuration, target)) };
+  return left ? { reads: direct.reads, writes: new Set([...direct.writes, ...subtree(configuration, left)]) } : direct;
 }
 
 const meets = (left: ReadonlySet<OccurrenceId>, right: ReadonlySet<OccurrenceId>) => [...left].some((id) => right.has(id));

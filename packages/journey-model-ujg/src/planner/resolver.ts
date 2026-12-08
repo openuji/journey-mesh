@@ -7,7 +7,8 @@ import type { Candidate } from "../semantics/candidates.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
 import type { KernelView, OpenRef } from "../semantics/kernel.js";
 
-export type { KernelView, OpenRef } from "../semantics/kernel.js";
+export type { Footprint } from "../semantics/footprint.js";
+export type { CompletionBlocker, KernelView, OpenRef } from "../semantics/kernel.js";
 
 /** The resolved model, read-only. It grows a narrower shape when a resolver outside this package needs one. */
 export type ModelView = UjgModel;

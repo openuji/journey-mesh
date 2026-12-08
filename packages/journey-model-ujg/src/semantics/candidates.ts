@@ -1,5 +1,7 @@
+import type { Instruction } from "../instruction.js";
 import type { Id, UjgModel } from "../model/model.js";
-import type { Configuration, OccurrenceId } from "./configuration.js";
+import { journeyOccurrence, type Configuration, type OccurrenceId } from "./configuration.js";
+import type { Footprint } from "./footprint.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
 
@@ -33,10 +35,38 @@ export type Candidate = Readonly<{
   reason?: string;
 }>;
 
+/** What a movement executes as, with the occurrence and entry context it runs in. */
+export type MoveInstruction = Readonly<{ instruction: Instruction; occurrence: OccurrenceId; entry: Id }>;
+
+/**
+ * A mandatory completion constraint a rule imposes on the current configuration:
+ * movements outside `scope` are deferred, and vertex stays in `suspended` neither originate movements nor may be mutated.
+ */
+export type ScopeConstraint = Readonly<{
+  scope: OccurrenceId;
+  suspended: readonly OccurrenceId[];
+  description: string;
+}>;
+
 export interface MoveRule {
   readonly rule: CandidateRule;
   candidates(model: UjgModel, configuration: Configuration): Candidate[];
+  /** Occurrences this movement directly reads and mutates/removes (excluding downstream exit continuations). */
+  footprint(model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint;
+  /** Mandatory scope and suspension constraints this rule imposes on `configuration`, if any. */
+  constraints?(configuration: Configuration): readonly ScopeConstraint[];
   apply?(model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration;
+  instruction?(model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction;
+}
+
+/** Shared instruction projection for entry transitions (such as CompositionTransition and InvokingTransition). */
+export function entryTransitionInstruction(_model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction {
+  const source = journeyOccurrence(configuration, candidate.source);
+  return {
+    instruction: { kind: "entry-transition", transition: candidate.edge, source: source.vertex, toEntry: candidate.toEntry! },
+    occurrence: source.id,
+    entry: source.entry
+  };
 }
 
 /** The ConditionalTransitionSets an edge belongs to. */

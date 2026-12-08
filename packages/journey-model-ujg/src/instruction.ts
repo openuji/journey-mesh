@@ -5,8 +5,6 @@ import type { Id } from "./model/model.js";
 export type Instruction =
   | Readonly<{ kind: "state"; vertex: Id }>
   | Readonly<{ kind: "transition"; transition: Id }>
-  /** A CompositionTransition performed from `source`, one of the States that list it. */
-  | Readonly<{ kind: "composition"; transition: Id; source: Id }>
-  /** An InvokingTransition performed from `source`, one of the States that list it. */
-  | Readonly<{ kind: "invocation"; transition: Id; source: Id }>
+  /** An entry transition (such as CompositionTransition or InvokingTransition) performed from `source` to `toEntry`. */
+  | Readonly<{ kind: "entry-transition"; transition: Id; source: Id; toEntry: Id }>
   | Readonly<{ kind: "control-flow"; transition: Id; fromExit: Id; toEntry?: Id }>;

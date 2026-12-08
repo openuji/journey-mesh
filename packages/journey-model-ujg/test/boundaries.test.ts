@@ -45,3 +45,14 @@ test("the shared planner never imports a concrete resolver, and Scenario resolut
   }
   for (const name of ["resolve", "policy", "schedule", "scenario"]) assert.ok(!planner.has(`planner/${name}.ts`), `planner/${name}.ts exists`);
 });
+
+test("only the semantic kernel dispatches on CandidateRule names; planner and footprint never branch on rule kinds", async () => {
+  const ruleBranch = /\.rule\s*[!=]==?\s*["'`]/;
+  for (const [file, source] of await sources("planner")) {
+    for (const target of imports(source)) assert.ok(!target.includes("semantics/rules/"), `${file} imports ${target}`);
+    assert.ok(!ruleBranch.test(source), `${file} dispatches on CandidateRule`);
+  }
+  const footprintSource = (await sources("semantics")).get("semantics/footprint.ts");
+  assert.ok(footprintSource, "semantics/footprint.ts exists");
+  assert.ok(!ruleBranch.test(footprintSource), "semantics/footprint.ts dispatches on CandidateRule");
+});

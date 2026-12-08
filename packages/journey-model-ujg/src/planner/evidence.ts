@@ -4,7 +4,6 @@
 import type { Id, UjgModel } from "../model/model.js";
 import type { Candidate } from "../semantics/candidates.js";
 import { journeyOccurrence, type Configuration } from "../semantics/configuration.js";
-import { candidates } from "../semantics/kernel.js";
 import type { Checkpoint } from "../semantics/walk.js";
 
 /** Discovered work whose Journey occurrence a movement removed. */
@@ -20,9 +19,9 @@ export type OmittedWork = Readonly<{
 const status = (candidate: Candidate) => candidate.supported ? "available" : `unsupported: ${candidate.reason}`;
 
 /** Discovered work of the Journey occurrences a movement removed, captured before their removal. */
-export function scopeLeftBy(model: UjgModel, before: Configuration, after: Configuration, cause: Candidate): OmittedWork[] {
+export function scopeLeftBy(before: Configuration, after: Configuration, cause: Candidate, offered: readonly Candidate[]): OmittedWork[] {
   const removed = new Set([...before.journeys.keys()].filter((id) => !after.journeys.has(id)));
-  return candidates(model, before).filter((item) => item.source !== cause.source && removed.has(item.source)).map((item) => ({
+  return offered.filter((item) => item.source !== cause.source && removed.has(item.source)).map((item) => ({
     edge: item.edge, source: item.source, journey: journeyOccurrence(before, item.source).journey, cause: cause.edge, reason: `its scope was left (${status(item)})`
   }));
 }

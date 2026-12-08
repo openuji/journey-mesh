@@ -1,12 +1,11 @@
 // A parent Transition `from` a current CompositeState with `fromExit` naming the exit a child has reached. It must be
 // taken before any other movement: it leaves the CompositeState and so ends every sibling with it.
 import { conditionSetsOf, type Candidate, type MoveRule } from "../candidates.js";
-import { cannotLeave, type Configuration } from "../configuration.js";
+import { journeyOccurrence } from "../configuration.js";
+import { localFootprint } from "../footprint.js";
 import { enterTarget } from "./transition.js";
 
-function support(configuration: Configuration, candidate: Omit<Candidate, "supported" | "reason">): Candidate {
-  const blocked = cannotLeave(configuration, candidate.sourceVertex);
-  if (blocked !== undefined) return { ...candidate, supported: false, reason: blocked };
+function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate {
   if (candidate.guard !== undefined) return { ...candidate, supported: false, reason: "guarded exit continuation needs Condition resolution" };
   if (candidate.command !== undefined) return { ...candidate, supported: false, reason: "an exit continuation with a Command is not supported" };
   return { ...candidate, supported: true };
@@ -25,7 +24,7 @@ export const exitContinuationRule: MoveRule = {
         for (const edge of model.journeys.get(parent.journey)!.transitions) {
           const transition = model.transitions.get(edge)!;
           if (transition.kind !== "transition" || transition.from !== composite.composite || transition.fromExit !== child.vertex) continue;
-          result.push(support(configuration, {
+          result.push(support({
             rule: "exit-continuation", edge, source: parent.id, sourceVertex: composite.id, child: childId, target: transition.to,
             ...(transition.toEntry ? { toEntry: transition.toEntry } : {}), ...(transition.command ? { command: transition.command } : {}),
             ...(transition.condition ? { guard: transition.condition } : {}), conditionSets: conditionSetsOf(model, edge), required: true
@@ -35,5 +34,14 @@ export const exitContinuationRule: MoveRule = {
     }
     return result;
   },
-  apply: enterTarget
+  footprint: localFootprint,
+  apply: enterTarget,
+  instruction(_model, configuration, candidate) {
+    const child = journeyOccurrence(configuration, candidate.child!);
+    return {
+      instruction: { kind: "control-flow", transition: candidate.edge, fromExit: child.vertex, ...(candidate.toEntry ? { toEntry: candidate.toEntry } : {}) },
+      occurrence: child.id,
+      entry: child.entry
+    };
+  }
 };

@@ -23,12 +23,6 @@ export type JourneyOccurrence = Readonly<{
 }>;
 
 /**
- * An active semantic constraint on the configuration that must complete before movements outside its scope, session
- * openings, arrivals or termination are permitted.
- */
-export type ActiveConstraint = Readonly<{ scope: OccurrenceId; description: string }>;
-
-/**
  * A current CompositeState, identified by its vertex occurrence; its children have no order. A CompositeState that no
  * Journey owns can be a root scope, without a parent Journey.
  */
@@ -67,31 +61,11 @@ export function journeyOccurrence(configuration: Configuration, id: OccurrenceId
   return found;
 }
 
-const suspendedBy = (configuration: Configuration, vertexOccurrence: OccurrenceId): JourneyOccurrence | undefined =>
-  [...configuration.journeys.values()].find((item) => item.invokedFrom?.source === vertexOccurrence);
-
 const invokingSource = (configuration: Configuration, invoked: JourneyOccurrence): JourneyOccurrence | undefined =>
   invoked.invokedFrom === undefined ? undefined : [...configuration.journeys.values()].find((item) => item.vertexOccurrence === invoked.invokedFrom!.source);
 
-/** Whether `occurrence` is active and currently permitted to originate movements. */
-export const canMove = (configuration: Configuration, occurrence: JourneyOccurrence): boolean =>
-  occurrence.status === "active" && suspendedBy(configuration, occurrence.vertexOccurrence) === undefined;
-
-/** Why leaving `vertexOccurrence` (or removing scopes nested inside it) is forbidden, if a constraint blocks it. */
-export function cannotLeave(configuration: Configuration, vertexOccurrence: OccurrenceId): string | undefined {
-  const affected = [vertexOccurrence, ...nestedIn(configuration, vertexOccurrence).journeys.map((id) => journeyOccurrence(configuration, id).vertexOccurrence)];
-  const blocked = affected.map((vertex) => suspendedBy(configuration, vertex)).find((item) => item !== undefined);
-  if (!blocked) return undefined;
-  const source = invokingSource(configuration, blocked);
-  return `leaving suspended source ${source?.id ?? blocked.invokedFrom!.source} while invocation ${blocked.invokedFrom!.edge} (${blocked.id}) is active is not supported`;
-}
-
-/** The active completion constraint on `configuration`, if any. */
-export function activeConstraint(configuration: Configuration): ActiveConstraint | undefined {
-  const invoked = [...configuration.journeys.values()].find((item) => item.invokedFrom !== undefined);
-  if (!invoked) return undefined;
-  return Object.freeze({ scope: invoked.id, description: `invocation ${invoked.invokedFrom!.edge} (${invoked.id})` });
-}
+const isSuspended = (configuration: Configuration, occurrence: JourneyOccurrence): boolean =>
+  [...configuration.journeys.values()].some((item) => item.invokedFrom?.source === occurrence.vertexOccurrence);
 
 function parentOf(configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined {
   if (current.parentScope !== undefined) {
@@ -112,9 +86,11 @@ export function ancestry(configuration: Configuration, id: OccurrenceId): readon
 export const withinScope = (configuration: Configuration, occurrence: OccurrenceId, scope: OccurrenceId): boolean =>
   ancestry(configuration, occurrence).some((item) => item.id === scope || item.parentScope === scope);
 
-/** Active, movable Journey occurrences whose current vertex is not a CompositeState occurrence: the current leaves. */
+/** Active, unsuspended Journey occurrences whose current vertex is not a CompositeState: the observable current leaves. */
 export function currentLeaves(configuration: Configuration): readonly JourneyOccurrence[] {
-  return [...configuration.journeys.values()].filter((item) => canMove(configuration, item) && !configuration.composites.has(item.vertexOccurrence));
+  return [...configuration.journeys.values()].filter(
+    (item) => item.status === "active" && !isSuspended(configuration, item) && !configuration.composites.has(item.vertexOccurrence)
+  );
 }
 
 /** Every Journey and CompositeState occurrence inside a vertex occurrence, the vertex excluded. */
