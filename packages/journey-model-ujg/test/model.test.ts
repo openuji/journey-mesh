@@ -43,7 +43,7 @@ test("expansion of reused Scenarios: distinct paths, conditions by expansion pat
 test("expansion follows previous order and repeats a subject that a Scenario names twice", async () => {
   const steps = expandScenario(await specModel("scenario-example-01.yamlld"), "https://example.com/ujg/scenario/checkout#checkout");
   assert.deepEqual(steps.map((step) => short([step.subject])[0]), ["shipping", "payment", "shipping"]);
-  assert.ok(steps.every((step) => step.effectiveConditions.size === 0));
+  assert.ok(steps.every((step) => step.effectiveConditions.length === 0));
 });
 
 test("two Scenarios over one composite carry their own conditions without leaking into each other", async () => {

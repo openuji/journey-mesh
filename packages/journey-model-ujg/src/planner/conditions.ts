@@ -3,7 +3,7 @@
 // Independent of Candidate.supported and Candidate.rule; never exposed through extension or KernelView contracts.
 import { snapshot, unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
-import type { ScenarioStep } from "../model/scenario.js";
+import type { ExperienceStep } from "../model/scenario.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
 
@@ -188,7 +188,7 @@ function normalizeStepAssumption(
 /** Validate and normalize Scenario Condition assumptions against the model and selected Scenario expansion. */
 export function normalizeConditionAssumptions(
   model: UjgModel,
-  steps: readonly ScenarioStep[],
+  steps: readonly ExperienceStep[],
   raw: unknown
 ): NormalizedConditionAssumptions {
   if (!isPlainObject(raw)) unsupported("conditionAssumptions must be an object");
@@ -214,7 +214,7 @@ export function normalizeConditionAssumptions(
 }
 
 /** Derive the immutable ConditionContext for one expanded Step and validate intended-vs-false conflicts. */
-export function conditionContextFor(step: ScenarioStep, assumptions?: NormalizedConditionAssumptions): ConditionContext {
+export function conditionContextFor(step: ExperienceStep, assumptions?: NormalizedConditionAssumptions): ConditionContext {
   const merged = new Map<Id, boolean>();
   if (assumptions) {
     for (const [id, value] of Object.entries(assumptions.conditions)) merged.set(id, value);

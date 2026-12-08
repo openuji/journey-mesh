@@ -40,7 +40,10 @@ function classifiedStatus(candidate: Candidate, classification: ScopeClassificat
     if (candidate.guard === undefined) return structuralStatus(candidate);
     return withSupport(`eligible (${eligible.basis})`, candidate);
   }
-  return withSupport("conflicted", candidate);
+  if (classification.eligibility.conflicted.some((item) => candidateKey(item) === key)) {
+    return withSupport("conflicted", candidate);
+  }
+  return structuralStatus(candidate);
 }
 
 /** Discovered work of the Journey occurrences a movement removed, captured before their removal. */

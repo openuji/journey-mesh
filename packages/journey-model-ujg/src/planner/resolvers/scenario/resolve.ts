@@ -7,7 +7,7 @@ import type { JourneySourceReferences } from "@openuji/journey-execution-model";
 
 import { unsupported } from "../../../document.js";
 import type { Id, UjgModel } from "../../../model/model.js";
-import { expandScenarioSteps, selectScenario, type ScenarioStep } from "../../../model/scenario.js";
+import { expandScenario, selectScenario, type ExperienceStep } from "../../../model/scenario.js";
 import { assignmentFor } from "../../../semantics/assignment.js";
 import { candidateKey, compareCandidates, type Candidate } from "../../../semantics/candidates.js";
 import { journeyOccurrence, journeyPath, withinScope, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
@@ -49,13 +49,18 @@ export const defaultMaxMoves = 256;
 type Session = Readonly<{ key: SessionKey; configuration: Configuration; experienced: ReadonlySet<OccurrenceId> }>;
 type Arrival = Readonly<{ key: SessionKey; configuration: Configuration; subject: OccurrenceId; proposed: ProposedStep }>;
 
-/** The Scenario resolver with `selection` over its default policies; an unknown slot or name fails before anything resolves. */
-export function scenarioResolver(selection: ResolverPolicies = {}, authority?: ScenarioReplayAuthority): Resolver {
+/** Validate Scenario policy slot and policy names before constructing a resolver or normalizing assumptions. */
+export function validateScenarioPolicies(selection: ResolverPolicies): void {
   for (const [slot, name] of Object.entries(selection)) {
     if (!Object.hasOwn(policyFunctions, slot)) unsupported(`Resolver scenario has no policy ${slot}; its policies are ${Object.keys(policyFunctions).join(", ")}`);
     const names = Object.keys(policyFunctions[slot as keyof WalkPolicies]);
     if (!names.includes(name)) unsupported(`Resolver scenario has no ${slot} policy ${name}; it supports ${names.join(", ")}`);
   }
+}
+
+/** The Scenario resolver with `selection` over its default policies; an unknown slot or name fails before anything resolves. */
+export function scenarioResolver(selection: ResolverPolicies = {}, authority?: ScenarioReplayAuthority): Resolver {
+  validateScenarioPolicies(selection);
   const policies = Object.freeze({ ...defaultPolicies, ...selection });
   const bound: WalkPolicies = { progression: policyFunctions.progression[policies.progression], scheduling: policyFunctions.scheduling[policies.scheduling] };
   return Object.freeze({
@@ -69,7 +74,7 @@ export function scenarioResolver(selection: ResolverPolicies = {}, authority?: S
 function resolveScenario(input: ResolveInput, policies: WalkPolicies, authority?: ScenarioReplayAuthority): PathProposal {
   const { model } = input;
   const scenario = authority ? authority.scenario : selectScenario(model, input.selection);
-  const expanded = authority ? authority.steps : expandScenarioSteps(model, scenario);
+  const expanded = authority ? authority.steps : expandScenario(model, scenario);
   const sessions = new Map<string, Session>();
   const steps: ProposedStep[] = [];
   const notSelected: string[] = [];
@@ -230,11 +235,11 @@ const subjectName = (configuration: Configuration, subject: OccurrenceId) =>
  * Decision 8 provenance. `phaseId` repeats `scenarioId` (D3) for consumers that still read it. Known limitation:
  * excluding a Scenario by `phaseId` excludes only the Steps it directly contains, not Steps of Scenarios it references.
  */
-const stepProvenance = (step: ScenarioStep): JourneySourceReferences => ({
+const stepProvenance = (step: ExperienceStep): JourneySourceReferences => ({
   scenarioId: step.scenario, phaseId: step.scenario, scenarioPath: step.scenarioPath, stepId: step.step, effectiveConditions: step.effectiveConditions
 });
 
-function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ScenarioStep, provenance: JourneySourceReferences): Arrival {
+function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
   const where = step.scenarioPath.join(" > ");
   const current = [...sessions.values()].flatMap((session) => [...session.configuration.composites.values()]
     .filter((composite) => composite.composite === step.subject).map((composite) => ({ session, occurrence: composite.id })));
@@ -248,7 +253,7 @@ function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, ste
   return independentArrival(input, sessions, step, provenance);
 }
 
-function independentArrival(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ScenarioStep, provenance: JourneySourceReferences): Arrival {
+function independentArrival(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
   const open = rootFor(input.model, step.subject);
   const configuration = input.kernel.open(open);
   const subjects = [...configuration.composites.values()].filter((composite) => composite.composite === step.subject);

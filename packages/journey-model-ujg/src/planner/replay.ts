@@ -7,7 +7,7 @@ import type { JourneySourceReferences } from "@openuji/journey-execution-model";
 
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
-import type { ScenarioStep } from "../model/scenario.js";
+import type { ExperienceStep } from "../model/scenario.js";
 import { assignmentFor } from "../semantics/assignment.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import { journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
@@ -27,7 +27,7 @@ export type { ReplayedMove } from "./checks.js";
 /** Compiler-supplied Scenario authority for built-in Scenario replay; never derived from proposal names. */
 export type ScenarioReplayAuthority = Readonly<{
   scenario: Id;
-  steps: readonly ScenarioStep[];
+  steps: readonly ExperienceStep[];
   assumptions?: NormalizedConditionAssumptions;
 }>;
 
@@ -58,7 +58,7 @@ const scenarioProvenanceKeys = { scenarioId: true, phaseId: true, scenarioPath: 
 type MutableReplayedMove = { -readonly [K in keyof ReplayedMove]: ReplayedMove[K] };
 
 type SessionScenarioState = {
-  step: ScenarioStep;
+  step: ExperienceStep;
   subjectOccurrence: OccurrenceId;
   context: ConditionContext;
   provenance: JourneySourceReferences;
@@ -192,14 +192,14 @@ function assertExtensionProvenance(state: Replayer, provenance: JourneySourceRef
   }
 }
 
-function matchesScenarioField(key: keyof typeof scenarioProvenanceKeys, value: unknown, expected: ScenarioStep): boolean {
+function matchesScenarioField(key: keyof typeof scenarioProvenanceKeys, value: unknown, expected: ExperienceStep): boolean {
   if (key === "scenarioPath") return sameStringList(value, expected.scenarioPath);
   if (key === "effectiveConditions") return sameStringList(value, expected.effectiveConditions);
   if (key === "stepId") return value === expected.step;
   return value === expected.scenario;
 }
 
-function assertScenarioArrivalProvenance(state: Replayer, provenance: JourneySourceReferences | undefined, expected: ScenarioStep): void {
+function assertScenarioArrivalProvenance(state: Replayer, provenance: JourneySourceReferences | undefined, expected: ExperienceStep): void {
   assertNoDerivedKeys(state, provenance);
   if (!provenance) reject(state, `missing Scenario provenance for ${expected.scenarioPath.join(" > ")}`);
   for (const key of Object.keys(scenarioProvenanceKeys) as Array<keyof typeof scenarioProvenanceKeys>) {
@@ -209,7 +209,7 @@ function assertScenarioArrivalProvenance(state: Replayer, provenance: JourneySou
   }
 }
 
-function assertScenarioMoveProvenance(state: Replayer, provenance: JourneySourceReferences | undefined, active: ScenarioStep): void {
+function assertScenarioMoveProvenance(state: Replayer, provenance: JourneySourceReferences | undefined, active: ExperienceStep): void {
   assertNoDerivedKeys(state, provenance);
   if (!provenance) return;
   for (const key of Object.keys(scenarioProvenanceKeys) as Array<keyof typeof scenarioProvenanceKeys>) {
@@ -219,7 +219,7 @@ function assertScenarioMoveProvenance(state: Replayer, provenance: JourneySource
   }
 }
 
-function authoritativeStepProvenance(step: ScenarioStep, context: ConditionContext): JourneySourceReferences {
+function authoritativeStepProvenance(step: ExperienceStep, context: ConditionContext): JourneySourceReferences {
   const premises = formatPremises(context.assumptions);
   return Object.freeze({
     scenarioId: step.scenario,
@@ -231,7 +231,7 @@ function authoritativeStepProvenance(step: ScenarioStep, context: ConditionConte
   });
 }
 
-function nextExpectedStep(state: Replayer, action: string): ScenarioStep {
+function nextExpectedStep(state: Replayer, action: string): ExperienceStep {
   const expected = state.scenario!.steps[state.nextStepIndex];
   if (!expected) reject(state, `${action} after all expanded Scenario Steps were already visited`);
   return expected;
@@ -283,33 +283,18 @@ function harvestScopedExclusions(
     && (excludeScope === undefined || !withinScope(session.configuration, item.source, excludeScope))
   );
   if (!scoped.length) return;
-  recordExclusions(state, session, session.configuration, active, evaluateEligibility(scoped, active.context));
+  const eligibility = evaluateEligibility(scoped, active.context);
+  if (eligibility.diagnostics.length) reject(state, eligibility.diagnostics[0]!.message);
+  recordExclusions(state, session, session.configuration, active, eligibility);
 }
 
-function openScenario(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
-  const expected = nextExpectedStep(state, `opens ${step.open.entry}`);
-  assertScenarioArrivalProvenance(state, step.provenance, expected);
-  const key = step.open.session;
-  if (state.sessions.has(sessionId(key))) {
-    reject(state, `opens ${step.open.entry} for ${sessionId(key)}, which is already open; Scenario arrival cannot reopen a session`);
-  }
-  assertNothingPending(state, `opens ${step.open.entry}`);
-  const configuration = state.kernel.open(step.open);
-  assertOpenAssignment(state, configuration, step.open.entry, key);
-  const matches = [...configuration.composites.values()].filter((item) => item.composite === expected.subject);
-  if (matches.length !== 1) reject(state, `opens ${step.open.entry}, making ${expected.subject} current ${matches.length} times`);
-  const subjectOccurrence = matches[0]!.id;
-  const context = conditionContextFor(expected, state.scenario!.assumptions);
-  const provenance = authoritativeStepProvenance(expected, context);
-  flush(state);
-  const scenario: SessionScenarioState = { step: expected, subjectOccurrence, context, provenance, experienced: new Set([subjectOccurrence]) };
-  const session: Session = {
-    key, instance: ++state.nextSessionInstance, configuration, dirty: false, pendingMoves: [],
-    provenance, opening: { entry: frameOpening(state.model, configuration) }, scenario
-  };
-  state.sessions.set(sessionId(key), session);
-  state.nextStepIndex++;
-  observe(state, session, provenance);
+/** Validate conflicts and capture quiescent exclusions of the Step that is ending before advancing to the next Step. */
+function harvestActiveScenarioStep(state: Replayer, excludeSession?: Session, excludeScope?: OccurrenceId): void {
+  if (!state.scenario || state.nextStepIndex === 0) return;
+  const currentStep = state.scenario.steps[state.nextStepIndex - 1];
+  const session = [...state.sessions.values()].find((item) => item.scenario?.step === currentStep);
+  if (!session?.scenario) return;
+  harvestScopedExclusions(state, session, session.scenario, session === excludeSession ? excludeScope : undefined);
 }
 
 function assertOpenAssignment(state: Replayer, configuration: Configuration, entry: Id, key: SessionKey): void {
@@ -318,25 +303,56 @@ function assertOpenAssignment(state: Replayer, configuration: Configuration, ent
   if (sessionId(assigned) !== sessionId(key)) reject(state, `opens ${entry} for ${sessionId(key)}, but it is assigned to ${sessionId(assigned)}`);
 }
 
+function assertScenarioOpenAllowed(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): ExperienceStep {
+  const expected = nextExpectedStep(state, `opens ${step.open.entry}`);
+  assertScenarioArrivalProvenance(state, step.provenance, expected);
+  if (state.sessions.has(sessionId(step.open.session))) {
+    reject(state, `opens ${step.open.entry} for ${sessionId(step.open.session)}, which is already open; Scenario arrival cannot reopen a session`);
+  }
+  return expected;
+}
+
+function bindScenarioOpen(
+  state: Replayer,
+  expected: ExperienceStep,
+  entry: Id,
+  configuration: Configuration
+): SessionScenarioState {
+  const matches = [...configuration.composites.values()].filter((item) => item.composite === expected.subject);
+  if (matches.length !== 1) reject(state, `opens ${entry}, making ${expected.subject} current ${matches.length} times`);
+  const subjectOccurrence = matches[0]!.id;
+  const context = conditionContextFor(expected, state.scenario!.assumptions);
+  return {
+    step: expected, subjectOccurrence, context,
+    provenance: authoritativeStepProvenance(expected, context),
+    experienced: new Set([subjectOccurrence])
+  };
+}
+
 function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
-  if (state.scenario) return openScenario(state, step);
-  assertExtensionProvenance(state, step.provenance);
+  const expected = state.scenario ? assertScenarioOpenAllowed(state, step) : undefined;
+  if (!state.scenario) assertExtensionProvenance(state, step.provenance);
   const key = step.open.session;
   assertNothingPending(state, `opens ${step.open.entry}`);
   const configuration = state.kernel.open(step.open);
   assertOpenAssignment(state, configuration, step.open.entry, key);
+  const scenario = expected ? bindScenarioOpen(state, expected, step.open.entry, configuration) : undefined;
+  if (scenario) harvestActiveScenarioStep(state);
   const previous = state.sessions.get(sessionId(key));
   if (previous) recordDiscovered(state, previous.configuration);
   flush(state);
+  const provenance = scenario ? scenario.provenance : (step.provenance ?? {});
   const session: Session = {
     key, instance: ++state.nextSessionInstance, configuration, dirty: false, pendingMoves: [],
-    provenance: step.provenance ?? {}, opening: { entry: frameOpening(state.model, configuration) }
+    provenance, opening: { entry: frameOpening(state.model, configuration) },
+    ...(scenario ? { scenario } : {})
   };
   state.sessions.set(sessionId(key), session);
-  observe(state, session, session.provenance);
+  if (scenario) state.nextStepIndex++;
+  observe(state, session, provenance);
 }
 
-function resolveFreshScenarioSubject(state: Replayer, session: Session, expected: ScenarioStep): OccurrenceId {
+function resolveFreshScenarioSubject(state: Replayer, session: Session, expected: ExperienceStep): OccurrenceId {
   const matches = [...state.sessions.values()].flatMap((candidate) =>
     [...candidate.configuration.composites.values()]
       .filter((composite) => composite.composite === expected.subject)
@@ -352,35 +368,41 @@ function resolveFreshScenarioSubject(state: Replayer, session: Session, expected
   return fresh[0]!.occurrence;
 }
 
-function arriveScenario(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }>): void {
+function bindScenarioArrival(
+  state: Replayer,
+  session: Session,
+  step: Extract<ProposedStep, { arrive: unknown }>
+): SessionScenarioState {
   const expected = nextExpectedStep(state, `arrives at ${step.arrive.subject}`);
   if (step.arrive.subject !== expected.subject) reject(state, `arrives at ${step.arrive.subject}, expected ${expected.subject}`);
   assertScenarioArrivalProvenance(state, step.provenance, expected);
-  const session = state.sessions.get(sessionId(step.arrive.session));
-  if (!session) return reject(state, `arrives at ${step.arrive.subject} in ${sessionId(step.arrive.session)}, which was never opened`);
-  assertNothingPending(state, `arrives at ${step.arrive.subject}`);
   const incomingOccurrence = resolveFreshScenarioSubject(state, session, expected);
   const context = conditionContextFor(expected, state.scenario!.assumptions);
   const provenance = authoritativeStepProvenance(expected, context);
-  flush(state, session);
-  if (session.scenario) harvestScopedExclusions(state, session, session.scenario, incomingOccurrence);
   const experienced = session.scenario?.experienced ?? new Set<OccurrenceId>();
-  experienced.add(incomingOccurrence);
-  session.scenario = { step: expected, subjectOccurrence: incomingOccurrence, context, provenance, experienced };
-  session.provenance = provenance;
+  return { step: expected, subjectOccurrence: incomingOccurrence, context, provenance, experienced };
+}
+
+function commitScenarioArrival(state: Replayer, session: Session, next: SessionScenarioState): void {
+  harvestActiveScenarioStep(state, session, next.subjectOccurrence);
+  next.experienced.add(next.subjectOccurrence);
+  session.scenario = next;
+  session.provenance = next.provenance;
   state.nextStepIndex++;
-  observe(state, session, provenance);
 }
 
 function arrive(state: Replayer, step: Extract<ProposedStep, { arrive: unknown }>): void {
-  if (state.scenario) return arriveScenario(state, step);
-  assertExtensionProvenance(state, step.provenance);
   const session = state.sessions.get(sessionId(step.arrive.session));
   if (!session) return reject(state, `arrives at ${step.arrive.subject} in ${sessionId(step.arrive.session)}, which was never opened`);
+  if (!state.scenario) assertExtensionProvenance(state, step.provenance);
   assertNothingPending(state, `arrives at ${step.arrive.subject}`);
-  if (![...session.configuration.composites.values()].some((item) => item.composite === step.arrive.subject)) reject(state, `arrives at ${step.arrive.subject}, which is not current in ${sessionId(session.key)}`);
+  const next = state.scenario ? bindScenarioArrival(state, session, step) : undefined;
+  if (!next && ![...session.configuration.composites.values()].some((item) => item.composite === step.arrive.subject)) {
+    reject(state, `arrives at ${step.arrive.subject}, which is not current in ${sessionId(session.key)}`);
+  }
   flush(state, session);
-  observe(state, session, step.provenance ?? {});
+  if (next) commitScenarioArrival(state, session, next);
+  observe(state, session, next ? next.provenance : (step.provenance ?? {}));
 }
 
 function assertStructuralPermission(
@@ -402,24 +424,29 @@ function assertStructuralPermission(
   return { candidate: candidate!, ...(denial?.kind === "unsupported" ? { unsupportedReason: denial.reason } : {}) };
 }
 
-function assertScenarioMoveEligibility(
-  state: Replayer,
-  permitted: readonly Candidate[],
-  candidate: Candidate,
-  context: ConditionContext
-): EligibilityBasis {
-  const group = permitted.filter((item) => item.sourceVertex === candidate.sourceVertex || (candidate.required && item.source === candidate.source));
-  const evaluated = evaluateEligibility(group, context);
-  if (evaluated.diagnostics.length) reject(state, evaluated.diagnostics[0]!.message);
-  if (candidate.required && evaluated.eligible.length > 1) {
-    reject(state, `ambiguous eligible required exit continuation: ${evaluated.eligible.map((item) => item.candidate.edge).join(", ")}`);
+function activeScenarioState(state: Replayer, session: Session, edge: Id): SessionScenarioState {
+  const expected = state.nextStepIndex > 0 ? state.scenario!.steps[state.nextStepIndex - 1] : undefined;
+  const active = session.scenario;
+  if (!active || !expected || active.step !== expected) {
+    reject(state, `moves ${edge} under an inactive Scenario Step`);
+  }
+  return active!;
+}
+
+function scenarioMoveBasis(state: Replayer, eligibility: EligibilityResult, candidate: Candidate): EligibilityBasis {
+  if (eligibility.diagnostics.length) reject(state, eligibility.diagnostics[0]!.message);
+  if (candidate.required) {
+    const eligibleAtSource = eligibility.eligible.filter((item) => item.candidate.source === candidate.source);
+    if (eligibleAtSource.length > 1) {
+      reject(state, `ambiguous eligible required exit continuation: ${eligibleAtSource.map((item) => item.candidate.edge).join(", ")}`);
+    }
   }
   const key = candidateKey(candidate);
-  const found = evaluated.eligible.find((item) => candidateKey(item.candidate) === key);
+  const found = eligibility.eligible.find((item) => candidateKey(item.candidate) === key);
   if (found) return found.basis;
-  const excluded = evaluated.excluded.find((item) => candidateKey(item.candidate) === key);
+  const excluded = eligibility.excluded.find((item) => candidateKey(item.candidate) === key);
   if (excluded) reject(state, `${candidate.edge} is excluded under Scenario Conditions (${excluded.reason})`);
-  const unresolved = evaluated.unresolved.find((item) => candidateKey(item.candidate) === key);
+  const unresolved = eligibility.unresolved.find((item) => candidateKey(item.candidate) === key);
   if (unresolved) reject(state, `${candidate.edge} has an unresolved guard (${unresolved.reason})`);
   return reject(state, `${candidate.edge} is not eligible under Scenario Conditions`);
 }
@@ -447,14 +474,20 @@ function prepareScenarioMove(
   before: Configuration,
   candidate: Candidate
 ): Readonly<{ active: SessionScenarioState; basis: EligibilityBasis; classification: ScopeClassification }> {
-  const active = session.scenario;
-  if (!active) reject(state, `moves ${step.move.edge} without an authorized active Scenario Step`);
-  assertScenarioMoveProvenance(state, step.provenance, active!.step);
+  const active = activeScenarioState(state, session, step.move.edge);
+  assertScenarioMoveProvenance(state, step.provenance, active.step);
+  if (!candidate.required && !withinScope(before, candidate.source, active.subjectOccurrence)) {
+    reject(state, `${candidate.edge} at ${candidate.source} is outside the active Scenario subject ${active.step.subject} (${active.subjectOccurrence})`);
+  }
   const permitted = state.kernel.permittedMoves(before);
-  const basis = assertScenarioMoveEligibility(state, permitted, candidate, active!.context);
-  const relevant = permitted.filter((item) => withinScope(before, item.source, active!.subjectOccurrence) || item.sourceVertex === candidate.sourceVertex);
-  const eligibility = evaluateEligibility(relevant, active!.context);
-  return { active: active!, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
+  const relevant = permitted.filter((item) =>
+    withinScope(before, item.source, active.subjectOccurrence)
+    || item.sourceVertex === candidate.sourceVertex
+    || (candidate.required && item.source === candidate.source)
+  );
+  const eligibility = evaluateEligibility(relevant, active.context);
+  const basis = scenarioMoveBasis(state, eligibility, candidate);
+  return { active, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
 }
 
 function recordReplayedMove(
@@ -512,10 +545,8 @@ function finishProposal(state: Replayer): void {
   if (state.scenario && state.nextStepIndex !== state.scenario.steps.length) {
     reject(state, `ends after ${state.nextStepIndex} of ${state.scenario.steps.length} expanded Scenario Steps`);
   }
-  for (const session of state.sessions.values()) {
-    recordDiscovered(state, session.configuration);
-    if (session.scenario) harvestScopedExclusions(state, session, session.scenario);
-  }
+  harvestActiveScenarioStep(state);
+  for (const session of state.sessions.values()) recordDiscovered(state, session.configuration);
   flush(state);
 }
 

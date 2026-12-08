@@ -11,14 +11,15 @@ import { scenarioAuthority } from "../src/compile.js";
 import { candidateRef, type CheckProvider, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type SessionKey } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type ConditionAssumptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
-import { expandScenarioSteps } from "../src/model/scenario.js";
+import { expandScenario } from "../src/model/scenario.js";
 import { conditionContextFor, evaluateEligibility, normalizeConditionAssumptions } from "../src/planner/conditions.js";
+import { scopeLeftBy } from "../src/planner/evidence.js";
 import { replay } from "../src/planner/replay.js";
 import { occurrenceOnce, type Progression } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
-import { conditionSetsOf, type Candidate } from "../src/semantics/candidates.js";
+import { candidateKey, conditionSetsOf, type Candidate } from "../src/semantics/candidates.js";
 import { emptyConfiguration } from "../src/semantics/configuration.js";
 import { createKernel, kernelView, permittedMoves } from "../src/semantics/kernel.js";
 import { activateRoot } from "../src/semantics/scope.js";
@@ -320,7 +321,7 @@ test("unsupported expected member never falls back to an excluded sibling, and r
 
 test("assumption normalization rejects invalid shapes, non-booleans, non-absolute/unknown IRIs, prefix paths, conflicts, and deeply freezes outputs", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(new URL("example-04-conditional.yamlld", executable)));
-  const steps = expandScenarioSteps(model, `${reuseBase}checkout`);
+  const steps = expandScenario(model, `${reuseBase}checkout`);
   const shippingPath = [`${reuseBase}shipping-address`, `${reuseBase}enter-address`];
 
   const badInputs: readonly [unknown, RegExp][] = [
@@ -1075,4 +1076,218 @@ test("forged Step change during invocation return fails, and guarded Composition
     }], kernel, auth),
     unsupported(/move cannot change Scenario Step authority/)
   );
+});
+
+// ---------------------------------------------------------------------------
+// 11. Code review regressions: stale Step authority, active subject scope,
+//     unevaluated-vs-conflicted coverage, and replay conflict alignment
+// ---------------------------------------------------------------------------
+
+test("P1 regression: Scenario replay rejects a movement in an earlier session under stale Scenario Step authority", async () => {
+  const doc = await readExecutable("alice-bob-alice.yamlld");
+  doc["@context"] = [...(doc["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
+  const aliceFirst = doc.nodes.find((n) => n.id === "urn:j:alice-first")!;
+  (aliceFirst.transitions as Json[])[0]!.condition = "urn:cond:alice-ready";
+  doc.nodes.push({ id: "urn:cond:alice-ready", type: "Condition" });
+  doc.nodes.find((n) => n.id === "urn:step:alice-1")!.conditions = ["urn:cond:alice-ready"];
+
+  const model = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
+  const kernel = createKernel(model);
+  const auth = scenarioAuthority(model, "urn:scenario:handover");
+  const alice: SessionKey = { personaId: "urn:p:alice", touchpointId: "urn:tp:alice" };
+  const bob: SessionKey = { personaId: "urn:p:bob", touchpointId: "urn:tp:bob" };
+  const alice1Prov = {
+    scenarioId: "urn:scenario:handover", phaseId: "urn:scenario:handover",
+    scenarioPath: ["urn:step:alice-1"], stepId: "urn:step:alice-1",
+    effectiveConditions: ["urn:cond:alice-ready"]
+  };
+  const bob1Prov = {
+    scenarioId: "urn:scenario:handover", phaseId: "urn:scenario:handover",
+    scenarioPath: ["urn:step:bob-1"], stepId: "urn:step:bob-1",
+    effectiveConditions: [] as string[]
+  };
+  const aliceCfg = kernel.open({ entry: "urn:e:alice" });
+  const aliceMove = kernel.permittedMoves(aliceCfg).find((item) => item.edge === "urn:t:alice-done")!;
+
+  // Open Alice Step 1, advance Scenario to Bob Step 2, then propose a structurally valid guarded move in Alice's session
+  // using Alice's own internally-consistent Step 1 provenance and Conditions -> must be rejected as inactive Step.
+  assert.throws(
+    () => replay(model, { name: "scenario" }, [{
+      name: "urn:scenario:handover",
+      steps: [
+        { open: { entry: "urn:e:alice", session: alice }, provenance: alice1Prov },
+        { open: { entry: "urn:e:bob", session: bob }, provenance: bob1Prov },
+        { move: candidateRef(aliceMove), session: alice, provenance: alice1Prov }
+      ]
+    }], kernel, auth),
+    unsupported(/moves urn:t:alice-done under an inactive Scenario Step/)
+  );
+});
+
+test("P1 regression: Scenario replay enforces active subject scope for optional moves while extensions keep the wider frame", async () => {
+  const doc: Document = {
+    "@context": [
+      "https://ujg.specs.openuji.org/ed/ns/core.context.jsonld",
+      "https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld",
+      "https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld",
+      "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld",
+      "https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld",
+      "https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld",
+      "https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld"
+    ],
+    id: "urn:doc:scope-check",
+    type: "UJGDocument",
+    nodes: [
+      {
+        id: "urn:j:app", type: "Journey", defaultEntry: "urn:e:app",
+        entries: [{ id: "urn:e:app", type: "JourneyEntry", state: "urn:s:outer" }],
+        states: [{ id: "urn:s:outer", type: "CompositeState", label: "Outer", subjourneys: ["urn:j:inner-host", "urn:j:outside"] }],
+        transitions: []
+      },
+      {
+        id: "urn:j:inner-host", type: "Journey", defaultEntry: "urn:e:inner-host",
+        entries: [{ id: "urn:e:inner-host", type: "JourneyEntry", state: "urn:s:inner" }],
+        states: [{ id: "urn:s:inner", type: "CompositeState", label: "Inner", subjourneys: ["urn:j:inner"] }],
+        transitions: []
+      },
+      {
+        id: "urn:j:inner", type: "Journey", defaultEntry: "urn:e:inner",
+        entries: [{ id: "urn:e:inner", type: "JourneyEntry", state: "urn:s:in-0" }],
+        states: [{ id: "urn:s:in-0", type: "State" }],
+        transitions: []
+      },
+      {
+        id: "urn:j:outside", type: "Journey", defaultEntry: "urn:e:outside",
+        entries: [{ id: "urn:e:outside", type: "JourneyEntry", state: "urn:s:out-0" }],
+        states: [{ id: "urn:s:out-0", type: "State" }, { id: "urn:s:out-1", type: "State" }],
+        transitions: [{ id: "urn:t:outside-move", type: "Transition", from: "urn:s:out-0", to: "urn:s:out-1", command: "urn:c:out", condition: "urn:cond:allow" }]
+      },
+      { id: "urn:c:out", type: "Command" },
+      { id: "urn:cond:allow", type: "Condition" },
+      { id: "urn:scenario:inner-only", type: "Scenario" },
+      { id: "urn:step:inner-only", type: "Step", scenario: "urn:scenario:inner-only", subject: "urn:s:inner", conditions: ["urn:cond:allow"] },
+      { id: "urn:tp:web", type: "Touchpoint", journeys: ["urn:j:app"] },
+      { id: "urn:p:user", type: "Persona", touchpoints: ["urn:tp:web"] },
+      { id: "urn:observation-event:presence", type: "ObservationEvent" },
+      { id: "urn:ev:activate", type: "ObservationEvent" },
+      { id: "urn:loc:any", type: "AccessibleLocator", role: "region" },
+      { id: "urn:loc:btn", type: "AccessibleLocator", role: "button" },
+      ...["urn:s:in-0", "urn:s:out-0", "urn:s:out-1"].flatMap((id) => [
+        { id: `${id}-surf`, type: "Surface", graphNode: id },
+        { id: `${id}-bind`, type: "ObservationBinding", observeSurface: `${id}-surf`, observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:loc:any"] }
+      ]),
+      { id: "urn:c:out-surf", type: "Surface", graphNode: "urn:c:out" },
+      { id: "urn:c:out-bind", type: "ObservationBinding", observeSurface: "urn:c:out-surf", observationEvent: "urn:ev:activate", expectedMatchCount: 1, locators: ["urn:loc:btn"] }
+    ]
+  };
+  const model = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
+  const kernel = createKernel(model);
+  const auth = scenarioAuthority(model, "urn:scenario:inner-only");
+  const session: SessionKey = { personaId: "urn:p:user", touchpointId: "urn:tp:web" };
+  const openRef = { entry: "urn:e:app", session };
+  const cfg = kernel.open(openRef);
+  const outsideMove = kernel.permittedMoves(cfg).find((item) => item.edge === "urn:t:outside-move")!;
+  const stepProv = {
+    scenarioId: "urn:scenario:inner-only", phaseId: "urn:scenario:inner-only",
+    scenarioPath: ["urn:step:inner-only"], stepId: "urn:step:inner-only",
+    effectiveConditions: ["urn:cond:allow"]
+  };
+
+  // Scenario replay rejects an optional move outside the active subject urn:s:inner even when its guard is intended.
+  assert.throws(
+    () => replay(model, { name: "scenario" }, [{
+      name: "urn:scenario:inner-only",
+      steps: [
+        { open: openRef, provenance: stepProv },
+        { move: candidateRef(outsideMove), session, provenance: stepProv }
+      ]
+    }], kernel, auth),
+    unsupported(/urn:t:outside-move at o\d+ is outside the active Scenario subject urn:s:inner/)
+  );
+
+  // Extension replay retains the wider active frame and accepts the same structural guarded movement.
+  const extPlan = await compileDoc(doc, followEdges(openRef, ["urn:t:outside-move"]));
+  assert.deepEqual(movesOf(extPlan), ["urn:t:outside-move"]);
+});
+
+test("P2 regression: scopeLeftBy distinguishes unevaluated outside-scope candidates from explicitly conflicted candidates", async () => {
+  const model = buildUjgModel(await loadUjgDocumentGraph(new URL("conditional-multichild.yamlld", executable)));
+  const kernel = createKernel(model);
+  const before = kernel.open({ entry: `${multiBase}app-entry` });
+  const navMove = kernel.permittedMoves(before).find((item) => item.edge === `${multiBase}ct-open-editor`)!;
+  const after = kernel.apply(before, navMove);
+  const offered = kernel.candidates(before);
+  const permitted = kernel.permittedMoves(before);
+  const draftAuto = offered.find((item) => item.edge === `${multiBase}draft-auto`)!;
+
+  // 1. Permitted candidate outside evaluated eligibility collection -> structural status ("available"), NEVER "conflicted".
+  const unevaluated = evaluateEligibility([], { intended: [], assumptions: {} });
+  const permittedKeys = new Set(permitted.map(candidateKey));
+  const leftUnevaluated = scopeLeftBy(before, after, navMove, offered, {
+    permittedKeys,
+    eligibility: unevaluated
+  });
+  assert.equal(leftUnevaluated.length, 1);
+  assert.equal(leftUnevaluated[0]!.edge, draftAuto.edge);
+  assert.equal(leftUnevaluated[0]!.reason, "its scope was left (available)");
+
+  // 2. Candidate explicitly classified as conflicted -> reported as "conflicted".
+  const conflictedEval = evaluateEligibility([draftAuto], {
+    intended: [`${multiBase}auto-save`],
+    assumptions: { [`${multiBase}auto-save`]: false }
+  });
+  assert.equal(conflictedEval.conflicted.length, 1);
+  const leftConflicted = scopeLeftBy(before, after, navMove, offered, {
+    permittedKeys,
+    eligibility: conflictedEval
+  });
+  assert.equal(leftConflicted.length, 1);
+  assert.equal(leftConflicted[0]!.reason, "its scope was left (conflicted)");
+});
+
+test("P2 regression: Scenario replay rejects Condition conflicts anywhere in the active subject, both on moves and at quiescence", async () => {
+  const doc = await readExecutable("conditional-multichild.yamlld");
+  // Give #workspace-step BOTH #want-editor and #want-preview (conflicting #nav-set), while #draft-auto is eligible via #auto-save.
+  const step = doc.nodes.find((n) => n.id === "#workspace-step")!;
+  step.conditions = ["#want-editor", "#want-preview", "#auto-save"];
+
+  const model = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
+  const kernel = createKernel(model);
+  const auth = scenarioAuthority(model, `${multiBase}edit-and-save`, {
+    conditions: { [`${multiBase}sync-enabled`]: false }
+  });
+  const session: SessionKey = { personaId: `${multiBase}editor-user`, touchpointId: `${multiBase}web` };
+  const openRef = { entry: `${multiBase}app-entry`, session };
+  const cfg = kernel.open(openRef);
+  const draftMove = kernel.permittedMoves(cfg).find((item) => item.edge === `${multiBase}draft-auto`)!;
+  const stepProv = {
+    scenarioId: `${multiBase}edit-and-save`, phaseId: `${multiBase}edit-and-save`,
+    scenarioPath: [`${multiBase}workspace-step`], stepId: `${multiBase}workspace-step`,
+    effectiveConditions: [`${multiBase}auto-save`, `${multiBase}want-editor`, `${multiBase}want-preview`]
+  };
+
+  // Handcrafted proposal taking eligible #draft-auto while sibling #nav has conflicted #nav-set -> rejected by replay.
+  assert.throws(
+    () => replay(model, { name: "scenario" }, [{
+      name: `${multiBase}edit-and-save`,
+      steps: [
+        { open: openRef, provenance: stepProv },
+        { move: candidateRef(draftMove), session, provenance: stepProv }
+      ]
+    }], kernel, auth),
+    unsupported(/Condition set .*#nav-set has multiple intended transitions/)
+  );
+
+  // Handcrafted proposal stopping quiescently with conflicted #nav-set inside active subject -> also rejected by replay.
+  assert.throws(
+    () => replay(model, { name: "scenario" }, [{
+      name: `${multiBase}edit-and-save`,
+      steps: [{ open: openRef, provenance: stepProv }]
+    }], kernel, auth),
+    unsupported(/Condition set .*#nav-set has multiple intended transitions/)
+  );
+
+  // Extension resolver proposing #draft-auto on the same Graph without Scenario authority replays cleanly.
+  const extPlan = await compileDoc(doc, followEdges(openRef, [`${multiBase}draft-auto`]));
+  assert.deepEqual(movesOf(extPlan), [`${multiBase}draft-auto`]);
 });

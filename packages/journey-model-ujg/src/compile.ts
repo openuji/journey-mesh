@@ -9,12 +9,12 @@ import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/operability.js";
 import { buildUjgModel } from "./model/build.js";
 import type { UjgModel } from "./model/model.js";
-import { expandScenarioSteps, selectScenario } from "./model/scenario.js";
+import { expandScenario, selectScenario } from "./model/scenario.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
 import { normalizeConditionAssumptions, type ConditionAssumptions } from "./planner/conditions.js";
 import { replay, type ReplayedInstruction, type ScenarioReplayAuthority } from "./planner/replay.js";
 import type { Resolver } from "./planner/resolver.js";
-import { scenarioResolver } from "./planner/resolvers/scenario/resolve.js";
+import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { whereOf } from "./planner/walk.js";
 import { asKernelView, createKernel } from "./semantics/kernel.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
@@ -29,7 +29,7 @@ export function scenarioAuthority(
   conditionAssumptions?: ConditionAssumptions
 ): ScenarioReplayAuthority {
   const scenario = selectScenario(model, selection);
-  const steps = expandScenarioSteps(model, scenario);
+  const steps = expandScenario(model, scenario);
   const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
   return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });
 }
@@ -64,7 +64,7 @@ function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions):
   const use = options.resolver?.use ?? "scenario";
   const policies = options.resolver?.policies ?? {};
   if (use === "scenario") {
-    scenarioResolver(policies);
+    validateScenarioPolicies(policies);
     const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions);
     return { name: use, resolver: scenarioResolver(policies, authority), authority };
   }
