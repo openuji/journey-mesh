@@ -9,7 +9,7 @@ import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { assignmentFor } from "../semantics/assignment.js";
 import type { Candidate } from "../semantics/candidates.js";
-import { currentLeaves, journeyOccurrence, nestedIn, type CompositeOccurrence, type Configuration } from "../semantics/configuration.js";
+import { journeyOccurrence, nestedIn, type CompositeOccurrence, type Configuration } from "../semantics/configuration.js";
 import { createKernel, type SemanticKernel } from "../semantics/kernel.js";
 import { checkpoint, resolveMove } from "../semantics/walk.js";
 import { describeOmitted, notReached, scopeLeftBy, unverifiedRetention } from "./evidence.js";
@@ -124,7 +124,7 @@ function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): 
   const key = step.open.session;
   assertNothingPending(state, `opens ${step.open.entry}`);
   const configuration = state.kernel.open(step.open);
-  const leaves = currentLeaves(configuration).map((item) => item.id);
+  const leaves = state.kernel.observableLeaves(configuration).map((item) => item.id);
   const assigned = leaves.length ? assignmentFor(state.model, configuration, leaves, step.open.entry) : key;
   if (sessionId(assigned) !== sessionId(key)) reject(state, `opens ${step.open.entry} for ${sessionId(key)}, but it is assigned to ${sessionId(assigned)}`);
   flush(state);
@@ -193,7 +193,7 @@ function flush(state: Replayer, except?: Session): void {
 }
 
 function observe(state: Replayer, session: Session, provenance: JourneySourceReferences): void {
-  const point = checkpoint(session.configuration, state.checkpoints++, session.observed);
+  const point = checkpoint(session.configuration, state.checkpoints++, state.kernel.observableLeaves(session.configuration), session.observed);
   for (const item of point.observations) {
     state.instructions.push({
       instruction: { kind: "state", vertex: item.vertex }, occurrence: item.occurrence, entry: item.entry, checkpoint: point.index, session: session.key,

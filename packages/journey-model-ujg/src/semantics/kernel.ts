@@ -1,9 +1,9 @@
-// The semantic kernel: which movements the Graph offers in a configuration, which are permitted under mandatory
-// semantic invariants, what applying one does, and what instruction it projects to. It holds no path policy.
+// The semantic kernel: structural discovery, central invariant enforcement, permitted moves, footprints,
+// observable leaves, rule application and lowering-instruction projection. It holds no path policy.
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { emptyConfiguration, withinScope, type Configuration, type OccurrenceId } from "./configuration.js";
+import { currentLeaves, emptyConfiguration, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { compositionRule } from "./rules/composition.js";
 import { adjacencyRule, entryTransitionRule, stateCollectionRule } from "./rules/discovery.js";
@@ -31,7 +31,7 @@ export type MoveDenial =
 /** What an independent arrival activates: a JourneyEntry, or a CompositeState no Journey owns, with child entries. */
 export type OpenRef = Readonly<{ entry: Id; select?: Readonly<Record<Id, Id>> }>;
 
-/** The kernel as resolvers see it: activation, structural and permitted moves, blockers, footprints and application. */
+/** The kernel as resolvers see it: Graph discovery and legal movement over configurations. */
 export type KernelView = Readonly<{
   open(open: OpenRef): Configuration;
   candidates(configuration: Configuration): readonly Candidate[];
@@ -41,13 +41,23 @@ export type KernelView = Readonly<{
   apply(configuration: Configuration, candidate: Candidate): Configuration;
 }>;
 
-/** Internal kernel contract used by core replay and compilation: extends `KernelView` with denial diagnostics and lowering instructions. */
+/** Internal compiler/replay kernel contract: adds authoritative observations, denial diagnostics and lowering instructions. */
 export type SemanticKernel = KernelView & Readonly<{
+  observableLeaves(configuration: Configuration): readonly JourneyOccurrence[];
   denialFor(configuration: Configuration, candidate: Candidate): MoveDenial | undefined;
   instruction(configuration: Configuration, candidate: Candidate): MoveInstruction;
 }>;
 
-const activeConstraints = (rules: readonly MoveRule[], configuration: Configuration): readonly ScopeConstraint[] =>
+type Evaluation = Readonly<{
+  offered: readonly Candidate[];
+  permitted: readonly Candidate[];
+  denials: ReadonlyMap<string, MoveDenial>;
+  blocker?: CompletionBlocker;
+}>;
+
+type MoveCheck = Readonly<{ ok: true; candidate: Candidate }> | Readonly<{ ok: false; denial: MoveDenial }>;
+
+const collectConstraints = (rules: readonly MoveRule[], configuration: Configuration): readonly ScopeConstraint[] =>
   rules.flatMap((rule) => rule.constraints?.(configuration) ?? []);
 
 const suspendedMap = (constraints: readonly ScopeConstraint[]): ReadonlyMap<OccurrenceId, ScopeConstraint> =>
@@ -69,61 +79,65 @@ function protectSuspended(
   return candidate;
 }
 
-function candidatesFrom(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[], constraints: readonly ScopeConstraint[]): readonly Candidate[] {
-  const suspended = suspendedMap(constraints);
-  const offered = rules.flatMap((rule) =>
-    rule.candidates(model, configuration)
-      .filter((candidate) => !suspended.has(candidate.sourceVertex))
-      .map((candidate) => protectSuspended(model, configuration, rule, candidate, suspended))
-  );
-  return Object.freeze(offered.sort(compareCandidates).map((item) => Object.freeze(item)));
-}
+const requiredDescription = (candidate: Candidate) => `the required exit continuation ${candidate.edge}`;
 
-const candidatesWith = (model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): readonly Candidate[] =>
-  candidatesFrom(model, configuration, rules, activeConstraints(rules, configuration));
-
-function permittedFrom(all: readonly Candidate[], constraints: readonly ScopeConstraint[], configuration: Configuration): readonly Candidate[] {
-  const scoped = constraints.length
-    ? all.filter((candidate) => constraints.every((constraint) => withinScope(configuration, candidate.source, constraint.scope)))
-    : all;
-  const required = scoped.filter((candidate) => candidate.required);
-  return Object.freeze(required.length ? required : scoped);
-}
-
-function permittedWith(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): readonly Candidate[] {
-  const constraints = activeConstraints(rules, configuration);
-  return permittedFrom(candidatesFrom(model, configuration, rules, constraints), constraints, configuration);
-}
-
-function completionBlockerWith(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): CompletionBlocker | undefined {
-  const constraints = activeConstraints(rules, configuration);
-  const required = permittedFrom(candidatesFrom(model, configuration, rules, constraints), constraints, configuration).find((candidate) => candidate.required);
-  if (required) return Object.freeze({ kind: "required", candidate: required, description: `the required exit continuation ${required.edge}` });
-  const [constraint] = constraints;
-  if (constraint) return Object.freeze({ kind: "constraint", scope: constraint.scope, description: constraint.description });
-  return undefined;
-}
-
-type MoveCheck = Readonly<{ ok: true; candidate: Candidate }> | Readonly<{ ok: false; denial: MoveDenial }>;
-
-function checkMove(model: UjgModel, configuration: Configuration, candidate: Candidate, rules: readonly MoveRule[]): MoveCheck {
-  const constraints = activeConstraints(rules, configuration);
-  const all = candidatesFrom(model, configuration, rules, constraints);
-  const canonical = all.find((item) => candidateKey(item) === candidateKey(candidate));
-  if (!canonical) return { ok: false, denial: Object.freeze({ kind: "not-offered", reason: `Candidate ${candidate.edge} is not offered by the current configuration` }) };
-  const violated = constraints.find((constraint) => !withinScope(configuration, canonical.source, constraint.scope));
-  if (violated) return { ok: false, denial: Object.freeze({ kind: "constraint", scope: violated.scope, description: violated.description }) };
-  if (!canonical.supported) return { ok: false, denial: Object.freeze({ kind: "unsupported", reason: canonical.reason ?? "unsupported movement" }) };
-  const required = permittedFrom(all, constraints, configuration).filter((item) => item.required);
-  if (required.length && !required.some((item) => candidateKey(item) === candidateKey(canonical))) {
-    return { ok: false, denial: Object.freeze({ kind: "required", candidate: required[0], description: `the required exit continuation ${required[0].edge}` }) };
+/** Authoritative denial map for every offered candidate, preserving precedence: active constraint, then support, then required continuation. */
+function denialsOf(
+  offered: readonly Candidate[],
+  scopeViolations: ReadonlyMap<string, ScopeConstraint>,
+  permittedKeys: ReadonlySet<string>,
+  pendingRequired: Candidate | undefined
+): ReadonlyMap<string, MoveDenial> {
+  const denials = new Map<string, MoveDenial>();
+  for (const candidate of offered) {
+    const key = candidateKey(candidate);
+    const violated = scopeViolations.get(key);
+    if (violated) {
+      denials.set(key, Object.freeze({ kind: "constraint", scope: violated.scope, description: violated.description }));
+    } else if (!candidate.supported) {
+      denials.set(key, Object.freeze({ kind: "unsupported", reason: candidate.reason ?? "unsupported movement" }));
+    } else if (!permittedKeys.has(key) && pendingRequired) {
+      denials.set(key, Object.freeze({ kind: "required", candidate: pendingRequired, description: requiredDescription(pendingRequired) }));
+    }
   }
-  return { ok: true, candidate: canonical };
+  return denials;
 }
 
-function denialWith(model: UjgModel, configuration: Configuration, candidate: Candidate, rules: readonly MoveRule[]): MoveDenial | undefined {
-  const checked = checkMove(model, configuration, candidate, rules);
-  return checked.ok ? undefined : checked.denial;
+/** Single authoritative evaluation of candidates, scope restrictions, required precedence, denials and completion blocker. */
+function evaluate(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): Evaluation {
+  const constraints = collectConstraints(rules, configuration);
+  const suspended = suspendedMap(constraints);
+  const offered = Object.freeze(
+    rules.flatMap((rule) =>
+      rule.candidates(model, configuration)
+        .filter((candidate) => !suspended.has(candidate.sourceVertex))
+        .map((candidate) => protectSuspended(model, configuration, rule, candidate, suspended))
+    ).sort(compareCandidates).map((item) => Object.freeze(item))
+  );
+  const scoped: Candidate[] = [];
+  const scopeViolations = new Map<string, ScopeConstraint>();
+  for (const candidate of offered) {
+    const violated = constraints.find((constraint) => !withinScope(configuration, candidate.source, constraint.scope));
+    if (violated) scopeViolations.set(candidateKey(candidate), violated);
+    else scoped.push(candidate);
+  }
+  const required = scoped.filter((candidate) => candidate.required);
+  const permitted = Object.freeze(required.length ? required : scoped);
+  const denials = denialsOf(offered, scopeViolations, new Set(permitted.map(candidateKey)), required[0]);
+  const blocker: CompletionBlocker | undefined = required.length
+    ? Object.freeze({ kind: "required", candidate: required[0], description: requiredDescription(required[0]) })
+    : constraints.length
+      ? Object.freeze({ kind: "constraint", scope: constraints[0].scope, description: constraints[0].description })
+      : undefined;
+  return { offered, permitted, denials, ...(blocker ? { blocker } : {}) };
+}
+
+function checkMove(state: Evaluation, candidate: Candidate): MoveCheck {
+  const key = candidateKey(candidate);
+  const canonical = state.offered.find((item) => candidateKey(item) === key);
+  if (!canonical) return { ok: false, denial: Object.freeze({ kind: "not-offered", reason: `Candidate ${candidate.edge} is not offered by the current configuration` }) };
+  const denial = state.denials.get(key);
+  return denial ? { ok: false, denial } : { ok: true, candidate: canonical };
 }
 
 function denialMessage(candidate: Candidate, denial: MoveDenial): string {
@@ -133,27 +147,13 @@ function denialMessage(candidate: Candidate, denial: MoveDenial): string {
   return `Candidate ${candidate.edge} at ${candidate.source} is not permitted while ${denial.description} is pending`;
 }
 
-function applyWith(model: UjgModel, configuration: Configuration, candidate: Candidate, rules: readonly MoveRule[]): Configuration {
-  const checked = checkMove(model, configuration, candidate, rules);
-  if (!checked.ok) throw new Error(denialMessage(candidate, checked.denial));
-  const rule = rules.find((item) => item.rule === checked.candidate.rule);
-  if (!rule?.apply) throw new Error(`No rule applies ${checked.candidate.rule} candidates`);
-  return rule.apply(model, configuration, checked.candidate);
-}
-
-function footprintWith(model: UjgModel, configuration: Configuration, candidate: Candidate, rules: readonly MoveRule[]): Footprint {
+function ruleFor(rules: readonly MoveRule[], candidate: Candidate): MoveRule {
   const rule = rules.find((item) => item.rule === candidate.rule);
-  if (!rule) throw new Error(`No rule defines footprint for ${candidate.rule} candidates`);
-  return withExitContinuations(model, configuration, candidate, rule.footprint(model, configuration, candidate));
+  if (!rule) throw new Error(`No rule handles ${candidate.rule} candidates`);
+  return rule;
 }
 
-function instructionWith(model: UjgModel, configuration: Configuration, candidate: Candidate, rules: readonly MoveRule[]): MoveInstruction {
-  const rule = rules.find((item) => item.rule === candidate.rule);
-  if (!rule?.instruction) unsupported(`${candidate.edge}: ${candidate.rule} movements have no execution instruction`);
-  return rule.instruction(model, configuration, candidate);
-}
-
-function openWith(model: UjgModel, open: OpenRef): Configuration {
+function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
   const select = new Map(Object.entries(open.select ?? {}));
   if (model.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;
   if (model.vertices.get(open.entry)?.kind === "composite" && model.vertices.get(open.entry)!.journey === undefined) {
@@ -162,28 +162,37 @@ function openWith(model: UjgModel, open: OpenRef): Configuration {
   return unsupported(`${open.entry} is neither a JourneyEntry nor a CompositeState outside every Journey; it cannot be opened`);
 }
 
-/** Every structural candidate of the active configuration, supported or not, in a stable order. */
-export const candidates = (model: UjgModel, configuration: Configuration): readonly Candidate[] => candidatesWith(model, configuration, defaultRules);
-
-/** Candidates permitted right now under active scope constraints and required-movement precedence. */
-export const permittedMoves = (model: UjgModel, configuration: Configuration): readonly Candidate[] => permittedWith(model, configuration, defaultRules);
-
-/** Applies a candidate that the current configuration permits and this binding supports. */
-export const apply = (model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration => applyWith(model, configuration, candidate, defaultRules);
-
-/** Structural footprint of a candidate, including parent scopes left by triggered exit continuations. */
-export const footprint = (model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint => footprintWith(model, configuration, candidate, defaultRules);
+/** Active non-composite leaves excluding any vertex stays suspended by active rule constraints. */
+export function observableLeaves(configuration: Configuration, rules: readonly MoveRule[] = defaultRules): readonly JourneyOccurrence[] {
+  const suspended = new Set(suspendedMap(collectConstraints(rules, configuration)).keys());
+  return currentLeaves(configuration, suspended);
+}
 
 export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defaultRules): SemanticKernel {
   return Object.freeze({
-    open: (open: OpenRef) => openWith(model, open),
-    candidates: (configuration: Configuration) => candidatesWith(model, configuration, rules),
-    permittedMoves: (configuration: Configuration) => permittedWith(model, configuration, rules),
-    completionBlocker: (configuration: Configuration) => completionBlockerWith(model, configuration, rules),
-    footprint: (configuration: Configuration, candidate: Candidate) => footprintWith(model, configuration, candidate, rules),
-    apply: (configuration: Configuration, candidate: Candidate) => applyWith(model, configuration, candidate, rules),
-    denialFor: (configuration: Configuration, candidate: Candidate) => denialWith(model, configuration, candidate, rules),
-    instruction: (configuration: Configuration, candidate: Candidate) => instructionWith(model, configuration, candidate, rules)
+    open: (open: OpenRef) => openConfiguration(model, open),
+    candidates: (configuration: Configuration) => evaluate(model, configuration, rules).offered,
+    permittedMoves: (configuration: Configuration) => evaluate(model, configuration, rules).permitted,
+    completionBlocker: (configuration: Configuration) => evaluate(model, configuration, rules).blocker,
+    observableLeaves: (configuration: Configuration) => observableLeaves(configuration, rules),
+    footprint: (configuration: Configuration, candidate: Candidate) =>
+      withExitContinuations(model, configuration, candidate, ruleFor(rules, candidate).footprint(model, configuration, candidate)),
+    denialFor(configuration: Configuration, candidate: Candidate) {
+      const checked = checkMove(evaluate(model, configuration, rules), candidate);
+      return checked.ok ? undefined : checked.denial;
+    },
+    apply(configuration: Configuration, candidate: Candidate) {
+      const checked = checkMove(evaluate(model, configuration, rules), candidate);
+      if (!checked.ok) throw new Error(denialMessage(candidate, checked.denial));
+      const rule = ruleFor(rules, checked.candidate);
+      if (!rule.executable) throw new Error(`No executable rule applies ${checked.candidate.rule} candidates`);
+      return rule.apply(model, configuration, checked.candidate);
+    },
+    instruction(configuration: Configuration, candidate: Candidate) {
+      const rule = ruleFor(rules, candidate);
+      if (!rule.executable) unsupported(`${candidate.edge}: ${candidate.rule} movements have no execution instruction`);
+      return rule.instruction(model, configuration, candidate);
+    }
   });
 }
 
@@ -200,3 +209,15 @@ export function asKernelView(kernel: SemanticKernel): KernelView {
 }
 
 export const kernelView = (model: UjgModel, rules: readonly MoveRule[] = defaultRules): KernelView => asKernelView(createKernel(model, rules));
+
+/** Every structural candidate of the active configuration, supported or not, in a stable order. */
+export const candidates = (model: UjgModel, configuration: Configuration): readonly Candidate[] => evaluate(model, configuration, defaultRules).offered;
+
+/** Candidates permitted right now under active scope constraints and required-movement precedence. */
+export const permittedMoves = (model: UjgModel, configuration: Configuration): readonly Candidate[] => evaluate(model, configuration, defaultRules).permitted;
+
+/** Applies a candidate that the current configuration permits and this binding supports. */
+export const apply = (model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration => createKernel(model).apply(configuration, candidate);
+
+/** Structural footprint of a candidate, including parent scopes left by triggered exit continuations. */
+export const footprint = (model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint => createKernel(model).footprint(configuration, candidate);

@@ -13,8 +13,8 @@ import type { ProposedStep, SessionKey } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { scenarioResolver, walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, kernelView, permittedMoves } from "../src/semantics/kernel.js";
+import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
+import { apply, candidates, kernelView, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
 import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
@@ -34,7 +34,7 @@ const unsupported = (message: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message);
 const refs = (operation: JourneyPlanOperation) => operation.source!.references!;
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey);
-const leaves = (configuration: Configuration) => currentLeaves(configuration).map((item) => item.vertex).sort();
+const leaves = (configuration: Configuration) => observableLeaves(configuration).map((item) => item.vertex).sort();
 const take = (configuration: Configuration, edge: string) => {
   const candidate = candidates(semantics, configuration).find((item) => item.edge === edge);
   assert.ok(candidate, `expected candidate ${edge}`);

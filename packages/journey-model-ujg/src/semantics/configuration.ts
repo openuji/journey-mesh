@@ -64,9 +64,6 @@ export function journeyOccurrence(configuration: Configuration, id: OccurrenceId
 const invokingSource = (configuration: Configuration, invoked: JourneyOccurrence): JourneyOccurrence | undefined =>
   invoked.invokedFrom === undefined ? undefined : [...configuration.journeys.values()].find((item) => item.vertexOccurrence === invoked.invokedFrom!.source);
 
-const isSuspended = (configuration: Configuration, occurrence: JourneyOccurrence): boolean =>
-  [...configuration.journeys.values()].some((item) => item.invokedFrom?.source === occurrence.vertexOccurrence);
-
 function parentOf(configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined {
   if (current.parentScope !== undefined) {
     const scope = configuration.composites.get(current.parentScope);
@@ -86,10 +83,10 @@ export function ancestry(configuration: Configuration, id: OccurrenceId): readon
 export const withinScope = (configuration: Configuration, occurrence: OccurrenceId, scope: OccurrenceId): boolean =>
   ancestry(configuration, occurrence).some((item) => item.id === scope || item.parentScope === scope);
 
-/** Active, unsuspended Journey occurrences whose current vertex is not a CompositeState: the observable current leaves. */
-export function currentLeaves(configuration: Configuration): readonly JourneyOccurrence[] {
+/** Active Journey occurrences whose current vertex is not a CompositeState and not in `suspended`. */
+export function currentLeaves(configuration: Configuration, suspended: ReadonlySet<OccurrenceId>): readonly JourneyOccurrence[] {
   return [...configuration.journeys.values()].filter(
-    (item) => item.status === "active" && !isSuspended(configuration, item) && !configuration.composites.has(item.vertexOccurrence)
+    (item) => item.status === "active" && !suspended.has(item.vertexOccurrence) && !configuration.composites.has(item.vertexOccurrence)
   );
 }
 

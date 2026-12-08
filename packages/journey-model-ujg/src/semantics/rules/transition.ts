@@ -21,6 +21,7 @@ export function enterTarget(model: UjgModel, configuration: Configuration, candi
 
 export const transitionRule: MoveRule = {
   rule: "transition",
+  executable: true,
   candidates(model, configuration) {
     const result: Candidate[] = [];
     for (const occurrence of configuration.journeys.values()) {

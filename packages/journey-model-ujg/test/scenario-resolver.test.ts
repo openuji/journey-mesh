@@ -11,8 +11,8 @@ import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js
 import { walk as walkWith, type Walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import type { Candidate } from "../src/semantics/candidates.js";
-import { currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates } from "../src/semantics/kernel.js";
+import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
+import { apply, candidates, observableLeaves } from "../src/semantics/kernel.js";
 import { activateRoot, replaceVertex } from "../src/semantics/scope.js";
 import { readUjgText } from "../src/text.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
@@ -42,7 +42,7 @@ const walkPage = (entries: Record<string, string>, on = model, maxMoves?: number
   return walk(on, configuration, site, maxMoves);
 };
 const edges = (result: Walk) => result.moves.map((move) => move.candidate.edge);
-const leaves = (configuration: Configuration) => currentLeaves(configuration).map((item) => item.vertex).sort();
+const leaves = (configuration: Configuration) => observableLeaves(configuration).map((item) => item.vertex).sort();
 const scheduleDocument = withActor(observable(readUjgText(text) as never), "urn:j:site");
 /** A custom order through replay and lowering: the Graph permits it even where the default cannot choose it. */
 const compileOrder = (entries: Record<string, string>, order: readonly string[]) =>

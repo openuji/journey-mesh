@@ -10,7 +10,7 @@ import { readUjgText } from "../src/text.js";
 
 const fixture = new URL("./fixtures/ed/semantics/page.yamlld", import.meta.url);
 const model = buildUjgModel(await loadUjgDocumentGraph(fixture));
-const leaves = (configuration: Configuration) => currentLeaves(configuration).map((item) => `${item.journey}@${item.vertex}`).sort();
+const leaves = (configuration: Configuration) => currentLeaves(configuration, new Set()).map((item) => `${item.journey}@${item.vertex}`).sort();
 const occurrenceOf = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].filter((item) => item.journey === journey);
 const unsupported = (run: () => unknown, message: RegExp) =>
   assert.throws(run, (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message));

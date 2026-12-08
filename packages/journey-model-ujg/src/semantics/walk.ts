@@ -2,7 +2,7 @@
 // configurations, never from raw edges: lowering does not reconstruct scopes.
 import type { Id, UjgModel } from "../model/model.js";
 import type { Candidate } from "./candidates.js";
-import { currentLeaves, journeyPath, type Configuration, type OccurrenceId } from "./configuration.js";
+import { journeyPath, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
 /** Recorded when a movement exits an invoked Journey and returns to its suspended source stay. */
 export type InvocationReturn = Readonly<{ edge: Id; source: OccurrenceId; exit: Id }>;
@@ -50,9 +50,14 @@ export type Observation = Readonly<{ occurrence: OccurrenceId; journey: Id; vert
 
 export type Checkpoint = Readonly<{ index: number; observations: readonly Observation[] }>;
 
-/** Every current leaf of the configuration, by Journey path, compared with the previous checkpoint. */
-export function checkpoint(configuration: Configuration, index: number, previous?: Configuration): Checkpoint {
-  const observations = currentLeaves(configuration)
+/** Every observable leaf of the configuration, by Journey path, compared with the previous checkpoint. */
+export function checkpoint(
+  configuration: Configuration,
+  index: number,
+  leaves: readonly JourneyOccurrence[],
+  previous?: Configuration
+): Checkpoint {
+  const observations = leaves
     .map((leaf) => ({ leaf, path: journeyPath(configuration, leaf.id) }))
     .sort((left, right) => left.path.localeCompare(right.path))
     .map(({ leaf }): Observation => ({

@@ -13,6 +13,7 @@ function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate 
 
 export const exitContinuationRule: MoveRule = {
   rule: "exit-continuation",
+  executable: true,
   candidates(model, configuration) {
     const result: Candidate[] = [];
     for (const composite of configuration.composites.values()) {

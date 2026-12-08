@@ -36,6 +36,7 @@ function candidateFor(model: UjgModel, configuration: Configuration, source: Jou
 
 export const invocationRule: MoveRule = {
   rule: "invocation",
+  executable: true,
   candidates(model, configuration) {
     return [...configuration.journeys.values()].filter((item) => item.status === "active")
       .flatMap((source) => invocationsAt(model, source).map((edge) => candidateFor(model, configuration, source, edge)));

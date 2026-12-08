@@ -48,16 +48,32 @@ export type ScopeConstraint = Readonly<{
   description: string;
 }>;
 
-export interface MoveRule {
+/** A candidate this binding discovers structurally but cannot execute. */
+export type UnsupportedCandidate = Candidate & Readonly<{ supported: false; reason: string }>;
+
+type RuleBase = Readonly<{
   readonly rule: CandidateRule;
-  candidates(model: UjgModel, configuration: Configuration): Candidate[];
   /** Occurrences this movement directly reads and mutates/removes (excluding downstream exit continuations). */
   footprint(model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint;
   /** Mandatory scope and suspension constraints this rule imposes on `configuration`, if any. */
   constraints?(configuration: Configuration): readonly ScopeConstraint[];
-  apply?(model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration;
-  instruction?(model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction;
-}
+}>;
+
+/** A movement rule this binding executes and projects into a lowering instruction. */
+export type ExecutableMoveRule = RuleBase & Readonly<{
+  readonly executable: true;
+  candidates(model: UjgModel, configuration: Configuration): Candidate[];
+  apply(model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration;
+  instruction(model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction;
+}>;
+
+/** A discovery-only rule: surfaces structural candidates so policies never mistake unsupported work for completion. */
+export type DiscoveryMoveRule = RuleBase & Readonly<{
+  readonly executable: false;
+  candidates(model: UjgModel, configuration: Configuration): UnsupportedCandidate[];
+}>;
+
+export type MoveRule = ExecutableMoveRule | DiscoveryMoveRule;
 
 /** Shared instruction projection for entry transitions (such as CompositionTransition and InvokingTransition). */
 export function entryTransitionInstruction(_model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction {
