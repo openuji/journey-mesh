@@ -1,0 +1,191 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "@openuji/journey-model-ujg";
+import { journeyPath, type Configuration, type KernelView, type ModelView, type OpenRef, type ResolvedMove } from "@openuji/journey-model-ujg/extension";
+
+import { buildUjgModel } from "../../journey-model-ujg/src/model/build.js";
+import { asKernelView, createKernel } from "../../journey-model-ujg/src/semantics/kernel.js";
+import { findPath, searchKey, type PathResult, type SearchLimits } from "../src/search.js";
+
+type Frame = Readonly<{ model: ModelView; kernel: KernelView }>;
+type Node = Record<string, unknown>;
+
+const fixtures = new URL("../../journey-model-ujg/test/fixtures/ed/", import.meta.url);
+const context = ["core", "graph"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`);
+const documentOf = (nodes: readonly Node[]) => ({ "@context": context, id: "urn:search", type: "UJGDocument", nodes }) as unknown as UjgDocument;
+
+async function frameOf(source: URL | UjgDocument): Promise<Frame> {
+  const model = buildUjgModel(await loadUjgDocumentGraph(source));
+  return { model, kernel: asKernelView(createKernel(model)) };
+}
+
+const session = Object.freeze({ personaId: "urn:persona:test", touchpointId: "urn:touchpoint:test" });
+const roomy: SearchLimits = { maxDepth: 32, maxConfigurations: 512 };
+const search = (frame: Frame, open: OpenRef, isTarget: (step: ResolvedMove) => boolean, limits = roomy) =>
+  findPath(frame, { open, session }, isTarget, limits);
+
+const takes = (edge: string) => (step: ResolvedMove) => step.candidate.edge === edge;
+const enters = (vertex: string) => (step: ResolvedMove) => step.candidate.target === vertex;
+const returns = (invocation: string, edge: string) => (step: ResolvedMove) => step.candidate.edge === edge && step.invocationReturn?.edge === invocation;
+
+function witnessOf(result: PathResult): readonly string[] {
+  assert.ok("found" in result, `expected a witness, got ${JSON.stringify(result)}`);
+  return result.found.flatMap((step) => ("move" in step ? [step.move.edge] : []));
+}
+
+function missOf(result: PathResult): Extract<PathResult, { blocked: unknown }> {
+  assert.ok("blocked" in result, `expected no witness, got ${JSON.stringify(result)}`);
+  return result;
+}
+
+const command = (id: string) => ({ id, type: "Command" });
+const flow = (id: string, entry: string, states: readonly Node[], transitions: readonly Node[] = [], extra: Node = {}) =>
+  ({ id, type: "Journey", entries: [{ id: entry, type: "JourneyEntry", state: states[0]!.id }], states, transitions, ...extra });
+const state = (id: string, extra: Node = {}) => ({ id, type: "State", ...extra });
+const move = (id: string, from: string, to: string) => ({ id, type: "Transition", from, to, command: "urn:c:go" });
+
+const dialogs = await frameOf(new URL("executable/dialogs.yamlld", fixtures));
+const app: OpenRef = { entry: "urn:entry:app" };
+
+test("findPath reaches a State, a Transition, and a return, and stops right after the target once nothing is pending", () => {
+  const found = search(dialogs, app, enters("urn:state:details"));
+  assert.ok("found" in found);
+  assert.deepEqual(found.found[0], { open: { entry: "urn:entry:app", session } });
+  assert.ok(found.found.slice(1).every((step) => "move" in step && step.session === session));
+  assert.deepEqual(witnessOf(found), ["urn:t:open-details"]);
+  assert.deepEqual(witnessOf(search(dialogs, app, takes("urn:t:share-save"))), ["urn:inv:share", "urn:t:share-save"]);
+  assert.deepEqual(witnessOf(search(dialogs, app, returns("urn:inv:share", "urn:t:share-close"))), ["urn:inv:share", "urn:t:share-close"]);
+  assert.deepEqual(witnessOf(search(dialogs, app, returns("urn:inv:settings", "urn:t:settings-done"))), ["urn:t:open-details", "urn:inv:settings", "urn:t:settings-done"]);
+});
+
+test("a target inside an invocation is followed by the shortest return, so no witness ends with an open invocation", () => {
+  assert.deepEqual(witnessOf(search(dialogs, app, takes("urn:t:share-advanced"))), ["urn:inv:share", "urn:t:share-advanced", "urn:t:share-discard"]);
+});
+
+test("a child exit target is followed by its required continuation", async () => {
+  const continuation = await frameOf(new URL("executable/continuation.yamlld", fixtures));
+  assert.deepEqual(witnessOf(search(continuation, { entry: "urn:e:app" }, takes("urn:t:go"))), ["urn:t:go", "urn:t:to-wizard"]);
+});
+
+test("a sibling CompositionTransition is a move of the whole frame, and the Header stays current", async () => {
+  const header = await frameOf(new URL("executable/header.yamlld", fixtures));
+  const seen: ResolvedMove[] = [];
+  const target = (step: ResolvedMove) => {
+    const hit = step.candidate.target === "urn:state:category";
+    if (hit) seen.push(step);
+    return hit;
+  };
+  assert.deepEqual(witnessOf(search(header, { entry: "urn:entry:page" }, target)), ["urn:ct:open-category"]);
+  assert.ok(seen[0]!.retained.some((id) => journeyPath(seen[0]!.after, id) === "urn:journey:site / urn:journey:header"));
+});
+
+test("the visited key carries whether the target was taken: an earlier unmatched path to the same configuration does not hide it", async () => {
+  const frame = await frameOf(documentOf([
+    flow("urn:j:flow", "urn:e:flow", [state("urn:s:start"), state("urn:s:end")], [move("urn:t:a", "urn:s:start", "urn:s:end"), move("urn:t:b", "urn:s:start", "urn:s:end")]),
+    command("urn:c:go")
+  ]));
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:flow" }, takes("urn:t:b"))), ["urn:t:b"]);
+});
+
+test("the visited key carries the invoking edge: two InvokingTransitions into one Journey are different configurations", async () => {
+  const invoke = (id: string) => ({ id, type: "InvokingTransition", toEntry: "urn:e:dialog", command: "urn:c:go" });
+  const frame = await frameOf(documentOf([
+    flow("urn:j:page", "urn:e:page", [state("urn:s:page", { toEntryTransitions: [invoke("urn:inv:a"), invoke("urn:inv:b")] })]),
+    flow("urn:j:dialog", "urn:e:dialog", [state("urn:s:dialog")], [move("urn:t:close", "urn:s:dialog", "urn:x:closed")], { exits: [{ id: "urn:x:closed", type: "JourneyExit" }] }),
+    command("urn:c:go")
+  ]));
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:page" }, returns("urn:inv:b", "urn:t:close"))), ["urn:inv:b", "urn:t:close"]);
+});
+
+test("the visited key ignores identities: a fresh invocation or a fresh stay reproduces the key it had before", () => {
+  const { kernel } = dialogs;
+  const take = (configuration: Configuration, edge: string) => kernel.apply(configuration, kernel.permittedMoves(configuration).find((item) => item.edge === edge)!);
+  const dialogOf = (configuration: Configuration) => [...configuration.journeys.values()].find((item) => item.journey === "urn:journey:share")!;
+  const opened = kernel.open(app);
+  const invoked = take(opened, "urn:inv:share");
+  const again = take(take(invoked, "urn:t:share-close"), "urn:inv:share");
+  const back = take(take(invoked, "urn:t:share-advanced"), "urn:t:share-back");
+  assert.equal(searchKey(take(invoked, "urn:t:share-close"), false), searchKey(opened, false));
+  assert.equal(searchKey(again, false), searchKey(invoked, false));
+  assert.notEqual(dialogOf(again).id, dialogOf(invoked).id);
+  assert.equal(searchKey(back, false), searchKey(invoked, false));
+  assert.notEqual(dialogOf(back).vertexOccurrence, dialogOf(invoked).vertexOccurrence);
+  assert.notEqual(searchKey(invoked, true), searchKey(invoked, false));
+});
+
+test("the visited key refuses a configuration with one Journey path current twice", () => {
+  const occurrence = (id: string) => ({ id, journey: "urn:j:flow", entry: "urn:e:flow", vertex: "urn:s:start", vertexOccurrence: `${id}-stay`, status: "active" as const });
+  const duplicated: Configuration = { journeys: new Map([["o1", occurrence("o1")], ["o2", occurrence("o2")]]), composites: new Map(), next: 3 };
+  assert.throws(() => searchKey(duplicated, false), (error: unknown) =>
+    error instanceof UjgCompileError && error.code === "unsupported-feature" && /Journey path urn:j:flow is current twice/.test(error.message));
+});
+
+test("a supported move that apply rejects as unsupported is a blocker, the search goes on, and other errors propagate", async () => {
+  const frame = await frameOf(documentOf([
+    flow("urn:j:page", "urn:e:page", [state("urn:s:page"), { id: "urn:s:comp", type: "CompositeState", label: "Composite", subjourneys: ["urn:j:child"] }, state("urn:s:ok")],
+      [move("urn:t:a", "urn:s:page", "urn:s:comp"), move("urn:t:b", "urn:s:page", "urn:s:ok")]),
+    { id: "urn:j:child", type: "Journey", entries: [{ id: "urn:e:one", type: "JourneyEntry", state: "urn:s:one" }, { id: "urn:e:two", type: "JourneyEntry", state: "urn:s:two" }], states: [state("urn:s:one"), state("urn:s:two")] },
+    command("urn:c:go")
+  ]));
+  const open = { entry: "urn:e:page" };
+  assert.equal(frame.kernel.permittedMoves(frame.kernel.open(open)).find((item) => item.edge === "urn:t:a")?.supported, true);
+  assert.deepEqual(witnessOf(search(frame, open, enters("urn:s:ok"))), ["urn:t:b"]);
+
+  const miss = missOf(search(frame, open, takes("urn:t:a")));
+  assert.deepEqual(miss.truncated, []);
+  assert.equal(miss.blocked.length, 1);
+  assert.deepEqual({ ...miss.blocked[0], detail: undefined }, { edge: "urn:t:a", source: "urn:j:page", kind: "unsupported", detail: undefined });
+  assert.match(miss.blocked[0]!.detail, /^urn:j:child: no entry is selected, and it has no defaultEntry and more than one entry$/);
+
+  const failing: Frame = { ...frame, kernel: { ...frame.kernel, apply: () => { throw new TypeError("not a supported-subset limit"); } } };
+  assert.throws(() => search(failing, open, enters("urn:s:ok")), TypeError);
+});
+
+test("ties between equally short witnesses go to the smaller edge IRI, not to the kernel's order or the document's", async () => {
+  const nodes = [
+    flow("urn:j:root", "urn:e:root", [{ id: "urn:s:root", type: "CompositeState", label: "Root", subjourneys: ["urn:j:a", "urn:j:b"] }]),
+    flow("urn:j:a", "urn:e:a", [state("urn:s:a1"), state("urn:s:a2")], [move("urn:t:zz", "urn:s:a1", "urn:s:a2")]),
+    flow("urn:j:b", "urn:e:b", [state("urn:s:b1"), state("urn:s:b2")], [move("urn:t:aa", "urn:s:b1", "urn:s:b2")]),
+    command("urn:c:go")
+  ];
+  const either = (step: ResolvedMove) => step.candidate.edge === "urn:t:zz" || step.candidate.edge === "urn:t:aa";
+  const frame = await frameOf(documentOf(nodes));
+  assert.deepEqual(frame.kernel.permittedMoves(frame.kernel.open({ entry: "urn:e:root" })).map((item) => item.edge), ["urn:t:zz", "urn:t:aa"]);
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:root" }, either)), ["urn:t:aa"]);
+  const shuffled = await frameOf(documentOf([...nodes].reverse()));
+  assert.deepEqual(witnessOf(search(shuffled, { entry: "urn:e:root" }, either)), ["urn:t:aa"]);
+});
+
+test("maxDepth counts applied moves: a witness of exactly that length is found, one longer is cut off", () => {
+  const target = returns("urn:inv:share", "urn:t:share-discard");
+  assert.deepEqual(witnessOf(search(dialogs, app, target, { maxDepth: 3, maxConfigurations: 512 })), ["urn:inv:share", "urn:t:share-advanced", "urn:t:share-discard"]);
+  assert.deepEqual(missOf(search(dialogs, app, target, { maxDepth: 2, maxConfigurations: 512 })).truncated, ["depth"]);
+});
+
+test("maxConfigurations bounds distinct visited keys, the start included", () => {
+  const target = returns("urn:inv:share", "urn:t:share-close");
+  // Keys in breadth-first order: the start, inv:share, t:open-details, then t:share-advanced and t:share-close.
+  assert.deepEqual(missOf(search(dialogs, app, target, { maxDepth: 32, maxConfigurations: 1 })).truncated, ["configurations"]);
+  assert.deepEqual(missOf(search(dialogs, app, target, { maxDepth: 32, maxConfigurations: 4 })).truncated, ["configurations"]);
+  assert.deepEqual(witnessOf(search(dialogs, app, target, { maxDepth: 32, maxConfigurations: 5 })), ["urn:inv:share", "urn:t:share-close"]);
+});
+
+test("an exhausted search through the Advanced/Back cycle reports no limit", () => {
+  assert.deepEqual(search(dialogs, app, returns("urn:inv:share", "urn:t:settings-done")), { blocked: [], truncated: [] });
+});
+
+test("blockers name unsupported candidates with the kernel's reason and denied ones by canonical identity", async () => {
+  const frame = await frameOf(new URL("semantics/invocation.yamlld", fixtures));
+  const commandless = { entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-commandless" } };
+  const reason = frame.kernel.candidates(frame.kernel.open(commandless)).find((item) => item.edge === "urn:inv:quiet")!.reason;
+  assert.ok(reason);
+  assert.deepEqual(missOf(search(frame, commandless, takes("urn:t:none"))).blocked,
+    [{ edge: "urn:inv:quiet", source: "urn:j:site / urn:j:body", kind: "unsupported", detail: reason }]);
+
+  const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-active" } }, takes("urn:t:none")));
+  assert.deepEqual(busy.truncated, []);
+  const denied = busy.blocked.filter((item) => item.kind === "denied");
+  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:t:footer-step at urn:j:site / urn:j:footer"]);
+  assert.ok(denied.every((item) => /^not permitted in this configuration \(pending: .+\)$/.test(item.detail)));
+});

@@ -55,5 +55,13 @@ export type {
   CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
 } from "./planner/resolver.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
-export type { InvocationReturn } from "./semantics/walk.js";
+export type { Candidate } from "./semantics/candidates.js";
+export type { Configuration } from "./semantics/configuration.js";
+export type { InvocationReturn, ResolvedMove } from "./semantics/walk.js";
 export { candidateRef } from "./planner/resolver.js";
+// The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. Replay
+// still recomputes and validates everything a resolver proposes.
+export { assignmentFor } from "./semantics/assignment.js";
+export { candidateKey } from "./semantics/candidates.js";
+export { journeyPath } from "./semantics/configuration.js";
+export { resolveMove } from "./semantics/walk.js";

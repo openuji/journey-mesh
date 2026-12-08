@@ -190,6 +190,75 @@ const ujgModelPlugin = join(packages, "journey-model-ujg/src/plugin.ts");
 const modalityPlugin = join(packages, "journey-modality-selectors/src/plugin.ts");
 const focusExtension = join(packages, "journey-focus/src/extension.ts");
 const executorFixture = fileURLToPath(new URL("./fixtures/executor.mjs", import.meta.url));
+const runnerEntry = import.meta.resolve("@openuji/journey-runner");
+
+/**
+ * Writes a simulated executor plugin whose sessions each drive one simulated application. `app` is module source
+ * defining `createApp(settings)`, which returns `open(binding)`, `shows(stateId)`, `perform(operation)` and
+ * `describe()`. Every asserted State is passed to the check observers.
+ */
+async function writeSimulatedExecutor(dir: string, name: string, app: string): Promise<string> {
+  const path = join(dir, `${name}.mjs`);
+  await writeFile(path, `
+import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
+${app}
+export const journeyMeshPlugin = {
+  kind: "executor",
+  observationContract: { id: "sim-check" },
+  parse(options) { return options; },
+  create(settings, _context, { observers }) {
+    return {
+      name: ${JSON.stringify(name)},
+      createSession({ context }) {
+        const app = createApp(settings);
+        return {
+          start() {}, close() {},
+          openEntry(operation) { app.open((operation.entryOpening ?? { entryBinding: operation.entryBinding }).entryBinding.value); },
+          async assertState(operation) {
+            if (!app.shows(operation.state.id)) throw new Error("State " + operation.state.id + " not shown (" + app.describe() + ")");
+            await dispatchObservers(observers, (obs) => obs.observeOperation?.({
+              execution: { runId: context.runId, executionId: context.executionId, inputMode: context.inputMode, plan: context.plan }, operation
+            }), { ...context.observerDispatch, hook: "observeOperation:state-asserted" });
+          },
+          performTransition(operation) { app.perform(operation); },
+          recordControlFlow() {}
+        };
+      }
+    };
+  }
+};
+`);
+  return path;
+}
+
+/** Writes a simulated focus-check observer: every check placed at an asserted State passes, or none is reported with `omit`. */
+async function writeSimulatedCheckObserver(dir: string): Promise<string> {
+  const path = join(dir, "sim-obs.mjs");
+  await writeFile(path, `
+export const journeyMeshPlugin = {
+  kind: "executor-observer",
+  observationContract: { id: "sim-check" },
+  parse(options) { return options; },
+  verifiedChecks() { return ["urn:openuji:check:focus-restore"]; },
+  create(settings) {
+    const results = [];
+    return {
+      observer: {
+        name: "sim-focus-obs",
+        observeOperation({ execution, operation }) {
+          if (settings.omit) return;
+          for (const check of execution.plan.checks ?? []) {
+            if (check.at === operation.id) results.push({ checkId: check.id, executionId: execution.executionId, status: "passed" });
+          }
+        }
+      },
+      output: () => ({ id: "sim-focus-obs", kind: "sim-check", measurements: [], evidence: {}, errors: [], checks: results })
+    };
+  }
+};
+`);
+  return path;
+}
 
 test("example-05 runs both successful and expected-failure login over the same Submit Command; opposite outcomes fail", async () => {
   const submitSuccess: Frontend = {
@@ -326,7 +395,6 @@ test("composed Scenario setup + structural extension item share application stat
 
   const ujgExtEntry = import.meta.resolve("@openuji/journey-model-ujg/extension");
   const pluginEntry = import.meta.resolve("@openuji/journey-plugin");
-  const runnerEntry = import.meta.resolve("@openuji/journey-runner");
   const guardedDialogSource = join(dir, "guarded-dialog.yamlld");
   const dialogYaml = await (await import("node:fs/promises")).readFile(executable("dialog.yamlld"), "utf8");
   const guardedDialogDoc = (await import("../../journey-model-ujg/src/text.js")).readUjgText(dialogYaml) as Record<string, unknown> & { nodes: Record<string, unknown>[] };
@@ -372,75 +440,32 @@ export const journeyMeshPlugin = defineModelExtensionPlugin({
 });
 `);
 
-  // Stateful simulated executor: tracks shared session state across composed items and dispatches check observers.
-  const execPlugin = join(dir, "stateful-exec.mjs");
-  await writeFile(execPlugin, `
-import { dispatchObservers } from ${JSON.stringify(runnerEntry)};
-export const journeyMeshPlugin = {
-  kind: "executor",
-  observationContract: { id: "sim-check" },
-  parse(options) { return options; },
-  create(settings, _context, { observers }) {
-    return {
-      name: "stateful-sim",
-      createSession({ context }) {
-        let loggedIn = false;
-        let visible = new Set();
-        return {
-          start() {}, close() {},
-          openEntry(operation) {
-            const binding = (operation.entryOpening ?? { entryBinding: operation.entryBinding }).entryBinding.value;
-            if (binding === "login.page") visible = new Set(["${loginBase}credentials"]);
-            if (binding === "site.dialog-page") visible = loggedIn ? new Set(["urn:state:page"]) : new Set();
-          },
-          async assertState(operation) {
-            if (!visible.has(operation.state.id)) throw new Error("State " + operation.state.id + " not shown (loggedIn=" + loggedIn + ")");
-            await dispatchObservers(observers, (obs) => obs.observeOperation?.({
-              execution: { runId: context.runId, executionId: context.executionId, inputMode: context.inputMode, plan: context.plan }, operation
-            }), { ...context.observerDispatch, hook: "observeOperation:state-asserted" });
-          },
-          performTransition(operation) {
-            if (operation.transition.id === "${loginBase}accept-credentials") {
-              loggedIn = true;
-              visible = settings.wrongLoginOutcome ? new Set(["${loginBase}login-error"]) : new Set(["${loginBase}authenticated"]);
-            } else if (operation.transition.id === "urn:inv:open-share") {
-              visible = new Set(["urn:state:dialog"]);
-            } else if (operation.transition.id === "urn:t:close") {
-              visible = settings.wrongCloseOutcome ? new Set(["urn:state:other-page"]) : new Set(["urn:state:page"]);
-            }
-          },
-          recordControlFlow() {}
-        };
+  // Stateful simulated application: tracks shared session state across composed items.
+  const execPlugin = await writeSimulatedExecutor(dir, "stateful-sim", `
+function createApp(settings) {
+  let loggedIn = false;
+  let visible = new Set();
+  return {
+    describe: () => "loggedIn=" + loggedIn,
+    shows: (id) => visible.has(id),
+    open(binding) {
+      if (binding === "login.page") visible = new Set(["${loginBase}credentials"]);
+      if (binding === "site.dialog-page") visible = loggedIn ? new Set(["urn:state:page"]) : new Set();
+    },
+    perform(operation) {
+      if (operation.transition.id === "${loginBase}accept-credentials") {
+        loggedIn = true;
+        visible = settings.wrongLoginOutcome ? new Set(["${loginBase}login-error"]) : new Set(["${loginBase}authenticated"]);
+      } else if (operation.transition.id === "urn:inv:open-share") {
+        visible = new Set(["urn:state:dialog"]);
+      } else if (operation.transition.id === "urn:t:close") {
+        visible = settings.wrongCloseOutcome ? new Set(["urn:state:other-page"]) : new Set(["urn:state:page"]);
       }
-    };
-  }
-};
+    }
+  };
+}
 `);
-
-  const obsPlugin = join(dir, "sim-obs.mjs");
-  await writeFile(obsPlugin, `
-export const journeyMeshPlugin = {
-  kind: "executor-observer",
-  observationContract: { id: "sim-check" },
-  parse(options) { return options; },
-  verifiedChecks() { return ["urn:openuji:check:focus-restore"]; },
-  create(settings) {
-    const results = [];
-    return {
-      observer: {
-        name: "sim-focus-obs",
-        observeOperation({ execution, operation }) {
-          if (settings.omit) return;
-          for (const check of execution.plan.checks ?? []) {
-            if (check.at === operation.id) results.push({ checkId: check.id, executionId: execution.executionId, status: "passed" });
-          }
-        }
-      },
-      output: () => ({ id: "sim-focus-obs", kind: "sim-check", measurements: [], evidence: {}, errors: [], checks: results })
-    };
-  }
-};
-`);
+  const obsPlugin = await writeSimulatedCheckObserver(dir);
 
   const makeSuite = async (name: string, options: { execOpts?: Record<string, unknown>; obsOpts?: Record<string, unknown>; assumptions?: unknown[] }) => {
     const path = join(dir, `${name}.yaml`);
@@ -503,4 +528,83 @@ export const journeyMeshPlugin = {
   }));
   assert.equal(missingCheck.tests[0]!.result.ok, true, "all observations passed");
   assert.equal(missingCheck.ok, false, "missing applicable check result must block a passing verdict");
+});
+
+// Outcomes follow the activated Command's Surface and the application's own state, never the plan's transition or
+// target: each view offers its own controls, a dialog covers the screen it was opened over, and closing it shows that
+// screen again. The page is shown only once logged in, and a reopening keeps the login.
+const dialogsApp = `
+function createApp() {
+  let loggedIn = false;
+  let screen;
+  let dialog;
+  const states = {
+    credentials: "${loginBase}credentials", authenticated: "${loginBase}authenticated", "login-error": "${loginBase}login-error",
+    page: "urn:state:page", details: "urn:state:details", share: "urn:state:share", "share-advanced": "urn:state:share-advanced", settings: "urn:state:settings"
+  };
+  const close = () => { dialog = undefined; };
+  const controls = {
+    credentials: { "${loginBase}submit-credentials-surface": () => { loggedIn = true; screen = "authenticated"; } },
+    page: { "urn:surface:command-share": () => { dialog = "share"; }, "urn:surface:command-details": () => { screen = "details"; } },
+    details: { "urn:surface:command-settings": () => { dialog = "settings"; } },
+    share: { "urn:surface:command-close": close, "urn:surface:command-save": close, "urn:surface:command-advanced": () => { dialog = "share-advanced"; } },
+    "share-advanced": { "urn:surface:command-back": () => { dialog = "share"; }, "urn:surface:command-discard": close },
+    settings: { "urn:surface:command-done": close }
+  };
+  return {
+    describe: () => "loggedIn=" + loggedIn + ", view=" + (dialog ?? screen),
+    shows: (id) => states[dialog ?? screen] === id,
+    open(binding) {
+      dialog = undefined;
+      if (binding === "login.page") screen = "credentials";
+      if (binding === "site.dialogs-page") screen = loggedIn ? "page" : undefined;
+    },
+    perform(operation) {
+      const view = dialog ?? screen;
+      const control = controls[view]?.[operation.activation.surfaceId];
+      if (!control) throw new Error(operation.activation.surfaceId + " is not a control of " + view);
+      control();
+    }
+  };
+}
+`;
+
+test("composed login Scenario + focus/invocations: every invocation return runs after login with its focus check; without login the first page fails", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "host-ujg-invocations-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const app = await writeSimulatedExecutor(dir, "dialogs-app", dialogsApp);
+  const observer = await writeSimulatedCheckObserver(dir);
+  const login = { id: "login", source: executable("example-05.yamlld"), select: `${loginBase}successful-login`, executor: "web" };
+  const inspect = { id: "inspect", source: executable("dialogs.yamlld"), select: "urn:journey:app", resolver: { use: "focus/invocations" }, checks: ["focus/restore"], executor: "web" };
+  const suite = async (name: string, journeys: readonly (typeof login | typeof inspect)[]) => {
+    const path = join(dir, `${name}.yaml`);
+    await writeFile(path, stringify({
+      kind: "suite",
+      outputDir: join(dir, `out-${name}`),
+      model: {
+        use: ujgModelPlugin,
+        options: journeys.includes(login) ? { conditionAssumptions: [{ test: "dialogs", segment: "login", conditions: { [`${loginBase}valid-credentials`]: true } }] } : {},
+        extensions: [{ id: "focus", use: focusExtension }]
+      },
+      modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
+      executors: { web: { use: app, observers: [{ use: observer }] } },
+      tests: { dialogs: { journeys, inputModes: [{ id: "kb", journeys: Object.fromEntries(journeys.map((item) => [item.id, "keyboard"])) }] } }
+    }));
+    return path;
+  };
+
+  const loggedIn = await runSuite(await suite("with-login", [login, inspect]));
+  assert.equal(loggedIn.ok, true, JSON.stringify(loggedIn.tests[0]));
+  const checks = loggedIn.tests[0]!.observers[0]!.checks!;
+  assert.equal(checks.length, 4);
+  assert.ok(checks.every((check) => check.status === "passed"));
+
+  const anonymous = await runSuite(await suite("without-login", [inspect]));
+  assert.equal(anonymous.ok, false);
+  const [operations] = anonymous.tests[0]!.result.evidence.executions.map((execution) => execution.operations);
+  assert.equal(operations!.length, 1);
+  assert.equal(operations![0]!.source?.references?.graphNodeId, "urn:state:page");
+  assert.equal(operations![0]!.outcome.kind, "failed");
+  assert.match(anonymous.tests[0]!.result.executions[0]!.outcome.kind === "failed" ? anonymous.tests[0]!.result.executions[0]!.outcome.error.message : "", /State urn:state:page not shown \(loggedIn=false/);
+  assert.deepEqual(anonymous.tests[0]!.observers[0]!.checks, []);
 });

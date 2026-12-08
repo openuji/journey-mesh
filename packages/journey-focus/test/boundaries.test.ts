@@ -16,7 +16,7 @@ test("kind.ts and index.ts stay dependency-free with zero coupling between exten
 });
 
 test("compile-side extension and provider never import Playwright or observer modules", async () => {
-  for (const file of ["provider.ts", "extension.ts"]) {
+  for (const file of ["provider.ts", "extension.ts", "invocations.ts", "search.ts"]) {
     for (const target of imports(await read(file))) {
       assert.ok(!target.includes("playwright"), `${file} imports ${target}`);
       assert.ok(!target.includes("observer"), `${file} imports ${target}`);

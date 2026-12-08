@@ -5,7 +5,9 @@
 // JOURNEY_MESH_CHROMIUM to use an installed Chromium executable.
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
@@ -13,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { entryOpeningOf, pointAtMoveKindId, pointerInputModalityId, type JourneyPlan, type TransitionPlanOperation } from "@openuji/journey-execution-model";
 import { testPassed } from "@openuji/journey-run-record";
 import { readRunRecord } from "@openuji/journey-run-record/node";
-import { runJourney, type RunResult } from "@openuji/journey-runner";
+import { runJourney, type JourneyEnvironment, type RunResult } from "@openuji/journey-runner";
 import type { Browser } from "playwright";
 import { stringify } from "yaml";
 import { defaultPlaywrightKeyboard, playwrightExecutor, playwrightShortcutExtension, type PlaywrightKeyboard } from "../../journey-executor-playwright/src/index.js";
@@ -33,6 +35,8 @@ let header: JourneyPlan;
 let website: JourneyPlan;
 let dialog: JourneyPlan;
 let dialogChecked: JourneyPlan;
+let dialogsChecked: JourneyPlan;
+let guardedChecked: JourneyPlan;
 before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.JOURNEY_MESH_CHROMIUM ? { executablePath: process.env.JOURNEY_MESH_CHROMIUM } : {}) });
   directory = await mkdtemp(join(tmpdir(), "ujg-ed-browser-"));
@@ -46,6 +50,9 @@ before(async () => {
   website = await compiler.compile(fixture("website.yamlld"), "urn:scenario:website");
   dialog = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share");
   dialogChecked = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share", { checks: ["focus/restore"] });
+  const invocations = { resolver: { use: "focus/invocations" }, checks: ["focus/restore"] };
+  dialogsChecked = await compiler.compile(fixture("dialogs.yamlld"), "urn:journey:app", invocations);
+  guardedChecked = await compiler.compile(fixture("guarded-dialog.yamlld"), "urn:journey:app", invocations);
 });
 after(async () => {
   await browser?.close();
@@ -154,17 +161,13 @@ test("a broken modal dialog fails explicitly at the missing dialog or missing po
   assert.equal(failedAt(brokenClose.result), "urn:state:page");
 });
 
-async function runCheckedBrowser(
-  name: string,
-  plan: JourneyPlan,
-  html: string,
-  options: Readonly<{ selectModality?: typeof selectInputModality; keyboard?: PlaywrightKeyboard }> = {}
-) {
-  const file = join(directory, `${name}.html`);
-  await writeFile(file, html);
+type CheckedRunOptions = Readonly<{ selectModality?: typeof selectInputModality; keyboard?: PlaywrightKeyboard; environment?: JourneyEnvironment }>;
+
+/** Runs `plan` with the focus-restore observer against the page every entry opens at `url`, and derives the verdict. */
+async function runChecked(name: string, plan: JourneyPlan, url: string, options: CheckedRunOptions = {}) {
   const client = Object.freeze({
     name: "local-page",
-    resolveEntry: () => Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href }),
+    resolveEntry: () => Object.freeze({ kind: "url" as const, url }),
     resolveTransitionValue: () => undefined
   });
   const observer = focusRestoreObserver();
@@ -175,12 +178,19 @@ async function runCheckedBrowser(
     executor: playwrightExecutor({
       client, browser, executionObservers: [observer], assertionTimeoutMs: 1_500,
       ...(options.keyboard ? { keyboard: options.keyboard } : {})
-    })
+    }),
+    ...(options.environment ? { environment: options.environment } : {})
   });
   const output = observer.output(result);
   const checkObservers = Object.fromEntries((plan.checks ?? []).map((check) => [check.id, output.id]));
   const ok = testPassed({ plan, checkObservers, result, observers: [output], observerErrors: result.observerErrors ?? [] });
   return { result, output, ok, check: output.checks?.[0] };
+}
+
+async function runCheckedBrowser(name: string, plan: JourneyPlan, html: string, options: CheckedRunOptions = {}) {
+  const file = join(directory, `${name}.html`);
+  await writeFile(file, html);
+  return runChecked(name, plan, pathToFileURL(file).href, options);
 }
 
 const shareDialogHtml = (title: string, body: string, script: string, sectionStyle = "") => `<title>${title}</title>
@@ -694,4 +704,108 @@ test("real Chromium guarded invocation-return Scenario verifies restored focus p
     dialogPage("shareDialog.showModal();", "shareDialog.close(); document.activeElement?.blur?.();")
   );
   assertCheckFailed(failRun, /no object has focus/, "guarded-dialog-focus-fail");
+});
+
+/** Each check's status in plan order; a check the observer never reported has none. */
+const checkStatuses = (plan: JourneyPlan, output: Awaited<ReturnType<typeof runChecked>>["output"]) =>
+  (plan.checks ?? []).map((check) => output.checks?.find((item) => item.checkId === check.id)?.status);
+
+/**
+ * The dialogs.yamlld application. Each dialog focuses its first control when it opens; the Share dialog returns focus to
+ * Share, and the Settings dialog's Done does what `settingsDone` says after closing it.
+ */
+const dialogsPage = (settingsDone: string) => `<title>Dialogs</title>
+<section role="region" aria-label="Page" id="page"><button id="share">Share</button> <button id="open-details">Details</button></section>
+<section role="region" aria-label="Details" id="details" hidden><button id="settings">Settings</button></section>
+<dialog aria-labelledby="share-title" id="share-dialog"><h2 id="share-title">Share dialog</h2>
+<div id="share-main"><button id="close" autofocus>Close</button> <button id="save">Save</button> <button id="advanced">Advanced</button></div>
+<div id="share-more" hidden><button id="discard">Discard</button> <button id="back">Back</button></div></dialog>
+<dialog aria-label="Settings dialog" id="settings-dialog"><button id="done" autofocus>Done</button></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const on = (id, handler) => $(id).addEventListener("click", handler);
+const shareView = (advanced) => { $("share-title").textContent = advanced ? "Advanced sharing" : "Share dialog"; $("share-main").hidden = advanced; $("share-more").hidden = !advanced; };
+const closeShare = () => { $("share-dialog").close(); $("share").focus(); };
+on("share", () => { shareView(false); $("share-dialog").showModal(); });
+on("open-details", () => { $("page").hidden = true; $("details").hidden = false; });
+on("settings", () => $("settings-dialog").showModal());
+on("close", closeShare);
+on("save", closeShare);
+on("discard", closeShare);
+on("advanced", () => { shareView(true); $("discard").focus(); });
+on("back", () => { shareView(false); $("close").focus(); });
+on("done", () => { $("settings-dialog").close(); ${settingsDone} });
+</script>`;
+
+test("focus/invocations in Chromium: a Settings dialog that drops focus fails its check while every Share return still runs and passes", async () => {
+  assert.deepEqual(dialogsChecked.source?.references?.proposals, [
+    "urn:inv:settings -> urn:t:settings-done", "urn:inv:share -> urn:t:share-close", "urn:inv:share -> urn:t:share-discard", "urn:inv:share -> urn:t:share-save"
+  ]);
+  const restoring = await runCheckedBrowser("invocations-restoring", dialogsChecked, dialogsPage(`$("settings").focus();`));
+  assert.equal(restoring.ok, true, JSON.stringify([restoring.result.errors, restoring.output.checks]));
+  assert.deepEqual(checkStatuses(dialogsChecked, restoring.output), ["passed", "passed", "passed", "passed"]);
+
+  const dropping = await runCheckedBrowser("invocations-settings-drops-focus", dialogsChecked, dialogsPage("document.activeElement?.blur?.();"));
+  assert.equal(dropping.result.ok, true, JSON.stringify(dropping.result.errors));
+  assert.equal(dropping.ok, false);
+  assert.deepEqual(checkStatuses(dialogsChecked, dropping.output), ["failed", "passed", "passed", "passed"]);
+});
+
+test("focus/invocations in Chromium: a Settings Done that navigates away fails the path at Details, and no later check claims to have run", async () => {
+  const leaving = await runCheckedBrowser("invocations-settings-leaves", dialogsChecked, dialogsPage(`location.replace("about:blank");`));
+  assert.equal(leaving.result.ok, false);
+  assert.equal(leaving.ok, false);
+  assert.equal(failedAt(leaving.result), "urn:state:details");
+  const operations = leaving.result.evidence.executions[0]!.operations;
+  assert.equal(operations.at(-1)!.outcome.kind, "failed");
+  assert.ok(operations.every((operation) => operation.source?.references?.proposal === "urn:inv:settings -> urn:t:settings-done"));
+  assert.deepEqual(checkStatuses(dialogsChecked, leaving.output), [undefined, undefined, undefined, undefined]);
+});
+
+test("guarded returns in Chromium: each declared Effect is verified, and the alternative the application did not take fails at its Effect with no focus result", async (t) => {
+  // The application is prepared so that Done applies the settings; it reports the Artifact it produced, synchronously.
+  const page = `<title>Settings</title>
+<section role="region" aria-label="Page"><button id="settings">Settings</button></section>
+<dialog aria-label="Settings dialog" id="settings-dialog"><button id="done" autofocus>Done</button></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+$("settings").addEventListener("click", () => $("settings-dialog").showModal());
+$("done").addEventListener("click", () => {
+  const report = new XMLHttpRequest();
+  report.open("POST", "/report", false);
+  report.send("Settings applied");
+  $("settings-dialog").close();
+  $("settings").focus();
+});
+</script>`;
+  // The page is served without a media type; Chromium sniffs it from its markup.
+  const reports: string[] = [];
+  const server = createServer((request, response) => {
+    if (request.method !== "POST") return void response.end(page);
+    let body = "";
+    request.setEncoding("utf8").on("data", (chunk: string) => { body += chunk; }).on("end", () => { reports.push(body); response.end(); });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  // Read-only: each Effect is checked against the report of the Done it follows.
+  const verified: string[] = [];
+  const environment: JourneyEnvironment = {
+    verifyEffect({ effect }) {
+      const expected = effect.produced.map((artifact) => artifact.name).join(", ");
+      const reported = reports[verified.length];
+      verified.push(effect.id);
+      if (reported !== expected) throw new Error(`Effect ${effect.id} expected "${expected}", the application reported "${reported ?? "nothing"}"`);
+    }
+  };
+  const run = await runChecked("guarded-returns", guardedChecked, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { environment });
+  assert.deepEqual(guardedChecked.source?.references?.proposals, ["urn:inv:settings -> urn:t:settings-apply", "urn:inv:settings -> urn:t:settings-reject"]);
+  assert.deepEqual(reports, ["Settings applied", "Settings applied"]);
+  assert.deepEqual(verified, ["urn:effect:apply", "urn:effect:reject"]);
+  assert.equal(run.result.ok, false);
+  assert.equal(failedAt(run.result), "urn:t:settings-reject");
+  const outcome = run.result.executions[0]!.outcome;
+  assert.match(outcome.kind === "failed" ? outcome.error.message : "", /urn:effect:reject expected "Settings rejected", the application reported "Settings applied"/);
+  assert.deepEqual(checkStatuses(guardedChecked, run.output), ["passed", undefined]);
+  assert.equal(run.ok, false);
 });
