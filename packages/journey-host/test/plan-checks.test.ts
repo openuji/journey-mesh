@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
 import { readRunRecord } from "@openuji/journey-run-record/node";
 import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
-import { suiteRecipe } from "../src/execute.js";
+import { preparedSuite, suiteRecipe } from "../src/execute.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const ujgModel = join(packages, "journey-model-ujg/src/plugin.ts");
@@ -296,4 +296,89 @@ test("discovery mode omits checks from discovery execution without claiming veri
     }
   }));
   await assert.rejects(prepareSuite(badPath, { discovery: { rediscover: false, record() {} } }), /Unknown check provider focus\/nonexistent/);
+});
+
+test("host constructs checkObservers with Object.fromEntries so prototype-key check IDs remain own data properties (M1)", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "host-plan-checks-proto-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const outputDir = join(dir, "out-proto");
+  const stateOp = {
+    id: "state-after", sequence: 0, kind: "state" as const, actorId: "a", touchpointId: "web",
+    entry: { id: "entry", stateId: "s" }, state: { id: "s" }, surface: { id: "surf" },
+    target: { expectedMatchCount: 1, bindings: [], observation: { stateId: "s", surfaceId: "surf", expectedMatchCount: 1, bindings: [] } }
+  };
+  const plan = {
+    id: "proto-test",
+    operations: [stateOp],
+    checks: [{ id: "__proto__", kind: "urn:openuji:check:focus-restore", at: "state-after" }]
+  };
+  const compiled = { plan, segments: new Map(), views: new Map() };
+  const checkObservers = new Map([["__proto__", Object.freeze({ index: 0, label: "executors.web.observers[0]" })]]);
+  const recipe = {
+    outputDir,
+    services: [],
+    loaded: {
+      path: join(dir, "mesh.yaml"),
+      config: { observerTimeoutMs: 5_000, runtimeObserverTimeoutMs: 5_000, cleanupTimeoutMs: 5_000, services: {}, tests: {}, executors: {}, modalitySelectors: {}, outputDir, kind: "suite" }
+    } as never,
+    tests: [{
+      id: "proto-test",
+      compiled,
+      services: [],
+      timeoutMs: 5_000,
+      validateInputs() {},
+      async assemble() {
+        return Object.freeze({
+          id: "proto-test",
+          plan,
+          compiled,
+          executor: {
+            name: "stub",
+            createSession() {
+              return {
+                async start() {},
+                async openEntry() {},
+                async assertState() {},
+                async performTransition() {},
+                async recordControlFlow() {}
+              };
+            }
+          },
+          inputModes: [{ id: "kb" }],
+          observers: [{
+            observer: { name: "focus-obs" },
+            output: ({ result }: { result: { executions: readonly { executionId: string }[] } }) => ({
+              id: "focus-obs",
+              kind: "focus",
+              measurements: [],
+              evidence: {},
+              errors: [],
+              checks: result.executions.map((execution) => ({
+                checkId: "__proto__",
+                executionId: execution.executionId,
+                status: "passed" as const
+              }))
+            })
+          }],
+          checkObservers,
+          services: [],
+          evidenceFiles: () => [],
+          timeoutMs: 5_000
+        });
+      }
+    }]
+  };
+
+  const run = await executeSuite(preparedSuite(recipe));
+  assert.equal(run.ok, true, JSON.stringify(run.tests[0]?.observerErrors));
+  const recorded = run.tests[0]!.checkObservers!;
+  assert.equal(Object.hasOwn(recorded, "__proto__"), true);
+  assert.equal(recorded["__proto__"], "focus-obs");
+  assert.equal(Object.getPrototypeOf(recorded), Object.prototype);
+
+  const saved = await readRunRecord(outputDir);
+  assert.equal(saved.ok, true);
+  assert.equal(Object.hasOwn(saved.tests[0]!.checkObservers!, "__proto__"), true);
+  assert.equal(saved.tests[0]!.checkObservers!["__proto__"], "focus-obs");
+  assert.equal(Object.getPrototypeOf(saved.tests[0]!.checkObservers!), Object.prototype);
 });

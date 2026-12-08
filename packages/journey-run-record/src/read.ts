@@ -1,4 +1,3 @@
-import { planCheckProblem, type JourneyPlan } from "@openuji/journey-execution-model";
 import { validateHref } from "./paths.js";
 import { runRecordFormat, runRecordVersion, testRecordFormat, type RunRecord, type SuiteRun, type TestRecord } from "./types.js";
 import { checkRunVerdict, checkTestVerdict } from "./verdict.js";
@@ -59,7 +58,7 @@ function checkTestRecord(raw: unknown, id: string, expectedOk: boolean): TestRec
       `Unsupported test record version ${String(item.version)} for ${id} (expected version ${runRecordVersion}).`
     );
   }
-  if (typeof item.ok !== "boolean" || !validPlan(item.plan) || !validResult(item.result) || !validObservers(item.observers) || !Array.isArray(item.observerErrors) || !validCheckObservers(item.checkObservers, item.plan)) {
+  if (typeof item.ok !== "boolean" || !validResult(item.result) || !Array.isArray(item.observerErrors)) {
     throw new Error(`Invalid test record for ${id}`);
   }
   checkFileHrefs(item.files, `test record ${id}`);
@@ -69,34 +68,6 @@ function checkTestRecord(raw: unknown, id: string, expectedOk: boolean): TestRec
     throw new Error(`Test record ${id} verdict (${String(test.ok)}) does not match run.json (${String(expectedOk)})`);
   }
   return test;
-}
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
-const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
-
-function validPlan(plan: unknown): plan is JourneyPlan {
-  if (!isPlainObject(plan) || !Array.isArray(plan.operations)) return false;
-  return planCheckProblem(plan as Pick<JourneyPlan, "operations" | "checks">) === undefined;
-}
-
-function validCheckObservers(raw: unknown, plan: JourneyPlan): boolean {
-  if (raw === undefined) return true;
-  if (!isPlainObject(raw)) return false;
-  const known = new Set((plan.checks ?? []).map((check) => check.id));
-  return Object.entries(raw).every(([checkId, observerId]) => known.has(checkId) && isNonEmptyString(observerId));
-}
-
-function validCheckResult(raw: unknown): boolean {
-  if (!isPlainObject(raw)) return false;
-  return isNonEmptyString(raw.checkId) && isNonEmptyString(raw.executionId)
-    && (raw.status === "passed" || raw.status === "failed")
-    && (raw.message === undefined || typeof raw.message === "string");
-}
-
-function validObservers(raw: unknown): boolean {
-  if (!Array.isArray(raw)) return false;
-  return raw.every((entry) => isPlainObject(entry) && isNonEmptyString(entry.id) && Array.isArray(entry.errors)
-    && (entry.checks === undefined || (Array.isArray(entry.checks) && entry.checks.every(validCheckResult))));
 }
 
 /** The parts of a stored result its verdict is derived from. */

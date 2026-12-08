@@ -7,7 +7,6 @@ import {
   type Browser,
   type BrowserContextOptions,
   type BrowserType,
-  type JSHandle,
   type LaunchOptions,
   type Locator,
   type Page
@@ -27,6 +26,7 @@ import {
   type StatePlanOperation,
   type TransitionPlanOperation
 } from "@openuji/journey-runner";
+import { PlaywrightActivationTracker } from "./activation.js";
 import { ensureChromiumInstalled } from "./browser-binary.js";
 import { deepActiveElement, describeElement, describeFocusedObject, elementContainsNode, focusedObject, type PlaywrightTargetFocusStatus } from "./focus.js";
 import type { PlaywrightExecutionObserver } from "./observers/contracts.js";
@@ -39,7 +39,6 @@ import {
   PlaywrightStepPerformer,
   playwrightPerformsModality,
   validatePlaywrightMaterializations,
-  type PlaywrightActivatedTarget,
   type PlaywrightCommandRecorder,
   type PlaywrightPointerState
 } from "./materialization.js";
@@ -156,17 +155,12 @@ function freezeConfigValue<T>(value: T): T {
   return value;
 }
 
-type RecordedCheckTarget =
-  | Readonly<{ kind: "element"; page: Page; handle: JSHandle<Element>; dispose(): Promise<void> }>
-  | Readonly<{ kind: "unknown"; reason: string }>;
-
 class PlaywrightExecutorSession implements JourneyExecutorSession {
   private actionSequence = 0;
   private readonly pointers = new WeakMap<Page, PlaywrightPointerState>();
   /** One page per actor and touchpoint, shared by concurrent requests. */
   private readonly pages = new Map<string, Promise<Page>>();
-  private readonly checkTargetIds: ReadonlySet<string>;
-  private readonly checkTargets = new Map<string, RecordedCheckTarget>();
+  private readonly activations: PlaywrightActivationTracker;
   private browser?: Browser;
   private readonly resources: ResourceOwner;
   private readonly context: JourneyExecutionContext;
@@ -182,7 +176,11 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     this.resources = input.resources;
     this.context = input.context;
     this.execution = executionDescriptor(input.context);
-    this.checkTargetIds = new Set((this.execution.plan.checks ?? []).flatMap((check) => check.target ? [check.target] : []));
+    this.activations = new PlaywrightActivationTracker({
+      plan: this.execution.plan,
+      resources: input.resources,
+      signal: input.context.signal
+    });
     this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], this.execution, input.context.observerDispatch);
   }
 
@@ -217,7 +215,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
       locator,
       operation,
       page,
-      targetFocus: (operationId) => this.checkTargetFocus(page, operationId),
+      targetFocus: (operationId) => this.activations.checkTargetFocus(page, operationId),
       stage: "state-asserted"
     });
   }
@@ -236,7 +234,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
       if (operation.activation.requiredInputModalityProfiles.length > 0) {
         throw new Error(`Transition ${operation.transition.id} requires an input modality decision`);
       }
-      this.recordNoInputTarget(operation.id);
+      this.activations.recordNoInput(operation.id);
       await this.observers.observe({ execution: this.execution, operation, stage: "transition-completed" });
       return;
     }
@@ -275,10 +273,10 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
       keyboard: this.options.keyboard ?? defaultPlaywrightKeyboard,
       transientUi: this.options.transientUi,
       pointer: this.pointerState(page),
-      record: (command: Parameters<PlaywrightCommandRecorder>[0], work: Parameters<PlaywrightCommandRecorder>[1]) => this.recordCommand(operation, decision, command, work),
+      record: (command: Parameters<PlaywrightCommandRecorder>[0], work: Parameters<PlaywrightCommandRecorder>[1]) =>
+        this.recordCommand(operation, decision, page, locator, command, work),
       timeoutMs: this.options.assertionTimeoutMs ?? defaultAssertionTimeoutMs,
-      signal: this.context.signal,
-      ...this.activationTracker(operation.id, page, locator)
+      signal: this.context.signal
     };
     const performer = new PlaywrightStepPerformer(performerOptions);
     if (discovery && !declared) {
@@ -292,7 +290,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     }
     if (declared) await performer.perform(declared);
     if (textEntry) await performer.typeAtFocus(locator, text!, `Transition ${operation.transition.id}`, declared?.id);
-    this.finishCheckTarget(operation.id);
+    this.activations.finishTransition(operation.id);
     if (discovery) {
       await discovery.record({
         inputModeId: decision.inputModeId, operationId: operation.id, transitionId: operation.transition.id,
@@ -306,6 +304,8 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   private async recordCommand(
     operation: TransitionPlanOperation,
     decision: InputModalityDecision,
+    page: Page,
+    activationLocator: Locator,
     command: Parameters<PlaywrightCommandRecorder>[0],
     work: Parameters<PlaywrightCommandRecorder>[1]
   ): Promise<void> {
@@ -321,7 +321,13 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     });
     await this.observers.action(action);
     try {
-      await work((value) => { gesture = value; });
+      await work(
+        (value) => { gesture = value; },
+        (dispatch) => this.activations.observeCommand(
+          { operationId: operation.id, modalityId: decision.modality.id, page, activationLocator, command },
+          dispatch
+        )
+      );
     } catch (error) {
       await this.observers.action({
         ...action, ...(gesture ? { gesture } : {}), status: "failed",
@@ -378,72 +384,6 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     const scope = createHash("sha256").update(JSON.stringify([this.execution.runId, this.execution.executionId, key])).digest("hex").slice(0, 16);
     const extension = extname(path);
     return { ...contextOptions, recordHar: { ...recordHar, path: join(dirname(path), `${basename(path, extension)}.${scope}${extension}`) } };
-  }
-
-  private recordNoInputTarget(operationId: string): void {
-    if (!this.checkTargetIds.has(operationId)) return;
-    this.checkTargets.set(operationId, { kind: "unknown", reason: "the target operation had no UI activation" });
-  }
-
-  private activationTracker(operationId: string, page: Page, activationLocator: Locator) {
-    if (!this.checkTargetIds.has(operationId)) return {};
-    return {
-      activationLocator,
-      onActivated: (target: PlaywrightActivatedTarget) => this.recordCheckTarget(operationId, page, target)
-    };
-  }
-
-  private async recordCheckTarget(operationId: string, page: Page, target: PlaywrightActivatedTarget): Promise<void> {
-    const existing = this.checkTargets.get(operationId);
-    if (existing) {
-      if (existing.kind === "element") await existing.dispose();
-      if (target.kind === "element") await target.handle.dispose().catch(() => {});
-      this.checkTargets.set(operationId, {
-        kind: "unknown",
-        reason: "the target operation performed multiple activation steps; activation target is ambiguous"
-      });
-      return;
-    }
-    if (target.kind === "unknown") {
-      this.checkTargets.set(operationId, target);
-      return;
-    }
-    let disposed = false;
-    const dispose = async () => {
-      if (disposed) return;
-      disposed = true;
-      if (!page.isClosed()) await target.handle.dispose().catch(() => {});
-    };
-    this.resources.defer(`Playwright check target for ${operationId}`, dispose);
-    this.checkTargets.set(operationId, { kind: "element", page, handle: target.handle, dispose });
-  }
-
-  private finishCheckTarget(operationId: string): void {
-    if (this.checkTargetIds.has(operationId) && !this.checkTargets.has(operationId)) {
-      this.checkTargets.set(operationId, { kind: "unknown", reason: "the target operation performed no activation step" });
-    }
-  }
-
-  private async checkTargetFocus(page: Page, operationId: string): Promise<PlaywrightTargetFocusStatus> {
-    const recorded = this.checkTargets.get(operationId);
-    if (!recorded) return { status: "unknown", reason: `target operation ${operationId} has no recorded activation target` };
-    if (recorded.kind === "unknown") return { status: "unknown", reason: recorded.reason };
-    if (recorded.page !== page) return { status: "unknown", reason: `target operation ${operationId} ran on another page` };
-    try {
-      const connected = await recorded.handle.evaluate((element) => element.isConnected);
-      if (!connected) return { status: "unknown", reason: "the element that performed the target operation is no longer in the document" };
-      const focused = await page.evaluateHandle(focusedObject);
-      try {
-        if (await page.evaluate(elementContainsNode, [recorded.handle, focused] as const)) return { status: "focused" };
-        const description = await focused.evaluate(describeElement) ?? "the document (no object has focus)";
-        return { status: "not-focused", focused: description };
-      } finally {
-        await focused.dispose().catch(() => {});
-      }
-    } catch (error) {
-      if (this.context.signal?.aborted) throw error;
-      return { status: "unknown", reason: "the execution context of the element that performed the target operation was destroyed" };
-    }
   }
 
   private requireStarted(): Browser {

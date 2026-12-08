@@ -550,3 +550,117 @@ test("targetFocus capability is revoked after observation ends, taints on timeou
   assert.ok(taintedResult.errors.some((error) => error.name === "ObserverSessionIntegrityError"));
   assert.equal(disposedHandles, 1, "retained check target handle must still dispose after timeout taint");
 });
+
+test("activation capture cleans up on read failure, preserves input-dispatch errors, and classifies non-context errors accurately (M2)", async () => {
+  const modality = { id: "observability:keyboard" };
+  const input = { id: "input", modalities: [modality] };
+  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
+    ...operation, id: "tx-open", sequence: 0, kind: "transition",
+    transition: { id: "urn:inv:open", from: "state", to: "state" },
+    from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
+    activation: { transitionId: "urn:inv:open", eventId: "activate", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [input], bindings: [...operation.target.bindings] },
+    materializations: [{ id: "mat-open", transitionId: "urn:inv:open", modality, steps: [{ id: "act", kind: "activation" }] }]
+  };
+  const afterState = { ...operation, id: "state-after", sequence: 1 };
+  const checkedPlan: JourneyPlan = {
+    id: "checked-m2",
+    operations: [transition, afterState],
+    checks: [{ id: "check-1", kind: "urn:check:focus", at: "state-after", target: "tx-open" }]
+  };
+
+  async function runScenario(scenario: {
+    pressError?: Error;
+    readError?: Error;
+    handleEvaluateError?: Error;
+  }) {
+    const cleanedSlots: string[] = [];
+    let candidateDisposals = 0;
+    const mockElement = {
+      async evaluate(fn: (el: { isConnected: boolean }) => unknown) {
+        if (scenario.handleEvaluateError) throw scenario.handleEvaluateError;
+        return fn({ isConnected: true });
+      },
+      async dispose() {}
+    };
+    const outcomeHandle = {
+      async evaluate() { return null; },
+      async getProperty() { return mockElement; },
+      async dispose() {}
+    };
+    const locator = {
+      async count() { return 1; },
+      first() { return { async waitFor() {} }; },
+      and() { return this; },
+      async elementHandles() { return [{ async dispose() { candidateDisposals++; } }]; }
+    };
+    const page = {
+      isClosed() { return false; },
+      getByRole() { return locator; },
+      locator() { return locator; },
+      keyboard: {
+        async press() { if (scenario.pressError) throw scenario.pressError; }
+      },
+      async goto() {},
+      async close() {},
+      async evaluate(fn: unknown, arg?: unknown) {
+        if (typeof fn === "function" && fn.name === "activeDescendantId") return null;
+        if (typeof arg === "string" && arg.startsWith("__journeyMeshActivation_")) cleanedSlots.push(arg);
+        return true;
+      },
+      async evaluateHandle(fn: unknown) {
+        if (typeof fn === "function" && fn.name === "focusedObject") {
+          return { async evaluate() { return true; }, async dispose() {} };
+        }
+        if (scenario.readError) throw scenario.readError;
+        return outcomeHandle;
+      }
+    };
+    const browser = { async newContext() { return { async newPage() { return page; }, async close() {} }; } };
+    let status: unknown;
+    const result = await runJourney({
+      plan: checkedPlan,
+      inputModes: [{ id: "kb", selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] }) }],
+      executor: playwrightExecutor({
+        client,
+        browser: browser as never,
+        executionObservers: [{
+          name: "focus-reader",
+          async observeOperation(obs) {
+            if (obs.stage === "state-asserted") status = await obs.targetFocus!("tx-open");
+          }
+        }]
+      })
+    });
+    return { result, status: status as { status: string; reason?: string } | undefined, cleanedSlots, candidateDisposals };
+  }
+
+  // 1. Non-context read failure runs cleanup in finally and reports actual error rather than context destruction.
+  const nonContext = await runScenario({ readError: new Error("protocol serialization failed") });
+  assert.equal(nonContext.result.ok, true, JSON.stringify(nonContext.result.errors));
+  assert.equal(nonContext.cleanedSlots.length, 1, "capture slot cleanup must run when read fails before in-page cleanup");
+  assert.equal(nonContext.candidateDisposals, 1);
+  assert.equal(nonContext.status?.status, "unknown");
+  assert.match(nonContext.status?.reason ?? "", /failed to read activation target: protocol serialization failed/);
+  assert.doesNotMatch(nonContext.status?.reason ?? "", /execution context was destroyed/);
+
+  // 2. Execution-context-destroyed read failure attempts cleanup and reports context destruction accurately.
+  const destroyed = await runScenario({ readError: new Error("Execution context was destroyed, most likely because of a navigation") });
+  assert.equal(destroyed.result.ok, true);
+  assert.equal(destroyed.cleanedSlots.length, 1);
+  assert.equal(destroyed.status?.status, "unknown");
+  assert.match(destroyed.status?.reason ?? "", /execution context was destroyed during activation/);
+
+  // 3. Input-dispatch failure propagates as an execution error while cleanup and candidate disposal still run.
+  const dispatchFailed = await runScenario({ pressError: new Error("keyboard press failed") });
+  assert.equal(dispatchFailed.result.ok, false);
+  assert.match(dispatchFailed.result.errors[0]?.message ?? "", /keyboard press failed/);
+  assert.equal(dispatchFailed.cleanedSlots.length, 1);
+  assert.equal(dispatchFailed.candidateDisposals, 1);
+
+  // 4. Non-context handle evaluation error during checkTargetFocus reports actual error rather than context destruction.
+  const focusReadError = await runScenario({ handleEvaluateError: new Error("protocol error") });
+  assert.equal(focusReadError.result.ok, true);
+  assert.equal(focusReadError.status?.status, "unknown");
+  assert.match(focusReadError.status?.reason ?? "", /failed to verify focus on the target element: protocol error/);
+  assert.doesNotMatch(focusReadError.status?.reason ?? "", /execution context.*destroyed/);
+});

@@ -224,13 +224,13 @@ function resolveRecordedCheckObservers(
 ): Readonly<{ checkObservers?: Readonly<Record<string, string>>; missingErrors: readonly JourneyRunError[] }> {
   const checks = test.plan.checks ?? [];
   if (!checks.length) return { missingErrors: [] };
-  const recorded: Record<string, string> = {};
+  const recorded: [string, string][] = [];
   const missingErrors: JourneyRunError[] = [];
   for (const check of checks) {
     const assignment = test.checkObservers.get(check.id);
     const outputId = assignment ? outputIds.get(assignment.index) : undefined;
     if (outputId) {
-      recorded[check.id] = outputId;
+      recorded.push([check.id, outputId]);
       continue;
     }
     const observer = assignment ? (test.observers[assignment.index]?.observer as { name?: unknown } | undefined) : undefined;
@@ -241,7 +241,7 @@ function resolveRecordedCheckObservers(
       message: `Plan check ${check.id} (${check.kind}) responsible observer ${where} did not produce a valid output`
     }));
   }
-  return { ...(Object.keys(recorded).length ? { checkObservers: recorded } : {}), missingErrors };
+  return { ...(recorded.length ? { checkObservers: Object.fromEntries(recorded) } : {}), missingErrors };
 }
 
 async function executeTest(

@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runRecordVersion, sanitizeSuiteRun, testRecordFormat, type SuiteRun, type TestRecord } from "../src/index.js";
+import { runRecordVersion, sanitizeSuiteRun, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "../src/index.js";
 import { publishRun, readRunRecord, writeRunRecord } from "../src/node.js";
 
 function validTest(id = "task"): TestRecord {
@@ -250,4 +250,52 @@ test("plan check verdicts enforce responsible observer, uniqueness, known refere
     observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: [{ checkId: "toString", executionId: "exec-1", status: "passed" }] }]
   };
   await assert.rejects(writeRunRecord(dir, validSuiteRun([protoUnassigned])), /contradicts testPassed/);
+
+  // 9. B2: writer and reader enforce identical structural validation on check evidence and checkObservers.
+  const numericMessage = checked({
+    observers: [{
+      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
+      checks: [{ checkId: "check-1", executionId: "exec-1", status: "passed", message: 42 as unknown as string }]
+    }]
+  });
+  assert.equal(testPassed(numericMessage), false);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([numericMessage])), /invalid check result/);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...numericMessage, ok: false }])), /invalid check result/);
+  await assert.rejects(publishRun(join(dir, "pub-bad-msg"), async () => validSuiteRun([numericMessage])), /invalid check result/);
+
+  const nonArrayChecks = checked({
+    observers: [{ id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [], checks: "bad" as unknown as [] }]
+  });
+  assert.equal(testPassed(nonArrayChecks), false);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([nonArrayChecks])), /checks must be an array/);
+
+  const badStatus = checked({
+    observers: [{
+      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
+      checks: [{ checkId: "check-1", executionId: "exec-1", status: "maybe" as unknown as "passed" }]
+    }]
+  });
+  assert.equal(testPassed(badStatus), false);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([badStatus])), /invalid check result/);
+
+  const blankCheckId = checked({
+    observers: [{
+      id: "obs-1", kind: "focus", measurements: [], evidence: {}, errors: [],
+      checks: [{ checkId: "   ", executionId: "exec-1", status: "passed" }]
+    }]
+  });
+  assert.equal(testPassed(blankCheckId), false);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([blankCheckId])), /invalid check result/);
+
+  const arrayCheckObservers = checked({ checkObservers: [] as unknown as Record<string, string> });
+  assert.equal(testPassed(arrayCheckObservers), false);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([arrayCheckObservers])), /checkObservers must be a plain object/);
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...arrayCheckObservers, ok: false }])), /checkObservers must be a plain object/);
+
+  // Tampered check result on disk (numeric message) is also rejected on read with the same structural check.
+  await writeRunRecord(dir, validSuiteRun([checked()]));
+  const rawTest = JSON.parse(await readFile(testPath, "utf8")) as { observers: [{ checks: [{ message?: unknown }] }] };
+  rawTest.observers[0].checks[0].message = 42;
+  await writeFile(testPath, JSON.stringify(rawTest));
+  await assert.rejects(readRunRecord(dir), /invalid check result/);
 });

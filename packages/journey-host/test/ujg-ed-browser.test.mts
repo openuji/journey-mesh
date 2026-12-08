@@ -16,7 +16,7 @@ import { readRunRecord } from "@openuji/journey-run-record/node";
 import { runJourney, type RunResult } from "@openuji/journey-runner";
 import type { Browser } from "playwright";
 import { stringify } from "yaml";
-import { playwrightExecutor, playwrightShortcutExtension } from "../../journey-executor-playwright/src/index.js";
+import { defaultPlaywrightKeyboard, playwrightExecutor, playwrightShortcutExtension, type PlaywrightKeyboard } from "../../journey-executor-playwright/src/index.js";
 import { journeyMeshPlugin as focusExtension } from "../../journey-focus/src/extension.js";
 import { focusRestoreObserver } from "../../journey-focus/src/observer.js";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
@@ -154,7 +154,12 @@ test("a broken modal dialog fails explicitly at the missing dialog or missing po
   assert.equal(failedAt(brokenClose.result), "urn:state:page");
 });
 
-async function runCheckedBrowser(name: string, plan: JourneyPlan, html: string, selectModality = selectInputModality) {
+async function runCheckedBrowser(
+  name: string,
+  plan: JourneyPlan,
+  html: string,
+  options: Readonly<{ selectModality?: typeof selectInputModality; keyboard?: PlaywrightKeyboard }> = {}
+) {
   const file = join(directory, `${name}.html`);
   await writeFile(file, html);
   const client = Object.freeze({
@@ -166,8 +171,11 @@ async function runCheckedBrowser(name: string, plan: JourneyPlan, html: string, 
   const result = await runJourney({
     runId: name,
     plan,
-    inputModes: [{ id: "mode", selectInputModality: selectModality }],
-    executor: playwrightExecutor({ client, browser, executionObservers: [observer], assertionTimeoutMs: 1_500 })
+    inputModes: [{ id: "mode", selectInputModality: options.selectModality ?? selectInputModality }],
+    executor: playwrightExecutor({
+      client, browser, executionObservers: [observer], assertionTimeoutMs: 1_500,
+      ...(options.keyboard ? { keyboard: options.keyboard } : {})
+    })
   });
   const output = observer.output(result);
   const checkObservers = Object.fromEntries((plan.checks ?? []).map((check) => [check.id, output.id]));
@@ -239,15 +247,32 @@ export const journeyMeshPlugin = {
 });
 
 test("focus inside target control, shadow DOM, and aria-activedescendant pass consistently with focusedObject", async () => {
-  // 1. Focus returns to a focusable descendant inside the activated control.
-  const inside = await runCheckedBrowser("focus-inside", dialogChecked, `<title>Inside</title>
+  // 1a. Retained keydown-only custom widget (no click): functional execution still succeeds,
+  // while activation evidence fails closed as unknown because synchronous keydown focus movement
+  // without a confirming click cannot be distinguished from a focus redirect before keyup.
+  const insideKeydown = await runCheckedBrowser("focus-inside-keydown", dialogChecked, `<title>Inside Keydown</title>
 <section role="region" aria-label="Share page"><div role="button" tabindex="0" id="share">Share <span tabindex="0" id="inner">options</span></div></section>
 <dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
 <script>
 document.getElementById("share").addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); shareDialog.showModal(); } });
 document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("inner").focus(); });
 </script>`);
-  assert.equal(inside.ok, true, JSON.stringify(inside.check));
+  assert.equal(insideKeydown.result.ok, true, "Stage 6a functional execution must remain unchanged");
+  assert.equal(insideKeydown.ok, false);
+  assert.equal(insideKeydown.check?.status, "failed");
+  assert.match(insideKeydown.check?.message ?? "", /keyboard activation target changed before keyup/);
+
+  // 1b. WAI-ARIA Space-on-keyup custom widget: focus returns to a focusable descendant inside the activated control.
+  const insideKeyup = await runCheckedBrowser("focus-inside-keyup", dialogChecked, `<title>Inside Keyup</title>
+<section role="region" aria-label="Share page"><div role="button" tabindex="0" id="share">Share <span tabindex="0" id="inner">options</span></div></section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const share = document.getElementById("share");
+share.addEventListener("keydown", (e) => { if (e.key === " ") e.preventDefault(); });
+share.addEventListener("keyup", (e) => { if (e.key === " ") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("inner").focus(); });
+</script>`);
+  assert.equal(insideKeyup.ok, true, JSON.stringify(insideKeyup.check));
 
   // 2. Shadow DOM invoking control.
   const shadow = await runCheckedBrowser("focus-shadow", dialogChecked, `<title>Shadow</title>
@@ -263,8 +288,9 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
 </script>`);
   assert.equal(shadow.ok, true, JSON.stringify(shadow.check));
 
-  // 3. aria-activedescendant focused object matching focusedObject.
-  const activeDesc = await runCheckedBrowser("focus-activedesc", dialogChecked, `<title>ActiveDesc</title>
+  // 3a. Retained keydown-only aria-activedescendant widget (no click): functional execution succeeds,
+  // check evidence conservatively reports unknown.
+  const activeDescKeydown = await runCheckedBrowser("focus-activedesc-keydown", dialogChecked, `<title>ActiveDesc Keydown</title>
 <section role="region" aria-label="Share page">
   <div id="combo" tabindex="0" aria-activedescendant="opt-share"><span role="button" id="opt-share">Share</span></div>
 </section>
@@ -273,7 +299,25 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
 document.getElementById("combo").addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); shareDialog.showModal(); } });
 document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("combo").focus(); });
 </script>`);
-  assert.equal(activeDesc.ok, true, JSON.stringify(activeDesc.check));
+  assert.equal(activeDescKeydown.result.ok, true, "Stage 6a functional execution must remain unchanged");
+  assert.equal(activeDescKeydown.ok, false);
+  assert.equal(activeDescKeydown.check?.status, "failed");
+  assert.match(activeDescKeydown.check?.message ?? "", /keyboard activation target changed before keyup/);
+
+  // 3b. WAI-ARIA keyup aria-activedescendant widget: DOM event receiver (#combo) stays distinct from
+  // accessibility-focused object (#opt-share) and verifies cleanly.
+  const activeDescKeyup = await runCheckedBrowser("focus-activedesc-keyup", dialogChecked, `<title>ActiveDesc Keyup</title>
+<section role="region" aria-label="Share page">
+  <div id="combo" tabindex="0" aria-activedescendant="opt-share"><span role="button" id="opt-share">Share</span></div>
+</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const combo = document.getElementById("combo");
+combo.addEventListener("keydown", (e) => { if (e.key === " ") e.preventDefault(); });
+combo.addEventListener("keyup", (e) => { if (e.key === " ") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); combo.focus(); });
+</script>`);
+  assert.equal(activeDescKeyup.ok, true, JSON.stringify(activeDescKeyup.check));
 });
 
 test("identity: two elements match the locator (right passes, wrong fails) and re-rendered control fails with reason", async () => {
@@ -430,4 +474,167 @@ document.getElementById("close").addEventListener("click", () => { location.href
   assert.equal(navRun.ok, false);
   assert.equal(navRun.check?.status, "failed");
   assert.match(navRun.check?.message ?? "", /execution context.*destroyed/);
+});
+
+test("interaction sequence changes before keyup, mouseup, or click fail closed without false passes (B1)", async () => {
+  const enterKeyboard: PlaywrightKeyboard = { ...defaultPlaywrightKeyboard, activation: "Enter" };
+
+  // 1. Native <button> + Enter: click confirms #share before keyup lands inside the modal dialog -> passes.
+  const enterNative = await runCheckedBrowser("b1-enter-native", dialogChecked, `<title>Enter Native</title>
+<section role="region" aria-label="Share page"><button id="share">Share</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+document.getElementById("share").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });
+</script>`, { keyboard: enterKeyboard });
+  assert.equal(enterNative.ok, true, JSON.stringify(enterNative.check));
+
+  // 2. Keyboard Space: keydown moves focus to #other which opens dialog on keyup; close restores #share -> fails closed.
+  const kbKeyupShift = await runCheckedBrowser("b1-kb-keyup-shift", dialogChecked, `<title>KB Keyup Shift</title>
+<section role="region" aria-label="Share page"><button id="share">Share</button><button id="other">Other</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+document.getElementById("share").addEventListener("keydown", (e) => { e.preventDefault(); document.getElementById("other").focus(); });
+document.getElementById("other").addEventListener("keyup", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });
+</script>`);
+  assert.equal(kbKeyupShift.result.ok, true, JSON.stringify(kbKeyupShift.result.errors));
+  assert.equal(kbKeyupShift.ok, false);
+  assert.equal(kbKeyupShift.check?.status, "failed");
+  assert.match(kbKeyupShift.check?.message ?? "", /keyboard activation target changed before keyup/);
+
+  // 3. aria-activedescendant switches from opt-share to opt-other between keydown and keyup on same #combo -> fails closed.
+  const activeDescShift = await runCheckedBrowser("b1-activedesc-shift", dialogChecked, `<title>ActiveDesc Shift</title>
+<section role="region" aria-label="Share page">
+  <div id="combo" tabindex="0" aria-activedescendant="opt-share">
+    <span role="button" id="opt-share">Share</span>
+    <span role="button" id="opt-other">Other</span>
+  </div>
+</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const combo = document.getElementById("combo");
+combo.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); combo.setAttribute("aria-activedescendant", "opt-other"); } });
+combo.addEventListener("keyup", (e) => { if (e.key === " ") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => {
+  shareDialog.close();
+  combo.setAttribute("aria-activedescendant", "opt-share");
+  combo.focus();
+});
+</script>`);
+  assert.equal(activeDescShift.result.ok, true, JSON.stringify(activeDescShift.result.errors));
+  assert.equal(activeDescShift.ok, false);
+  assert.equal(activeDescShift.check?.status, "failed");
+  assert.match(activeDescShift.check?.message ?? "", /keyboard activation target changed before keyup/);
+
+  // 4. Keyboard Enter: keydown moves focus to #other (no preventDefault), native click fires on #share (no handler),
+  // then #other opens dialog on keyup; close restores #share -> fails closed before click confirms.
+  const enterFocusShift = await runCheckedBrowser("b1-enter-focus-shift", dialogChecked, `<title>Enter Focus Shift</title>
+<section role="region" aria-label="Share page"><button id="share">Share</button><button id="other">Other</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+document.getElementById("share").addEventListener("keydown", () => { document.getElementById("other").focus(); });
+document.getElementById("other").addEventListener("keyup", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });
+</script>`, { keyboard: enterKeyboard });
+  assert.equal(enterFocusShift.result.ok, true, JSON.stringify(enterFocusShift.result.errors));
+  assert.equal(enterFocusShift.ok, false);
+  assert.equal(enterFocusShift.check?.status, "failed");
+  assert.match(enterFocusShift.check?.message ?? "", /keyboard activation target changed (before|during) click/);
+
+  // 5. Keyboard click redirect: keyup on #share triggers other.click() which opens dialog; close restores #share -> fails closed.
+  const kbClickRedirect = await runCheckedBrowser("b1-kb-click-redirect", dialogChecked, `<title>KB Click Redirect</title>
+<section role="region" aria-label="Share page"><div role="button" tabindex="0" id="share">Share</div><button id="other">Other</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const share = document.getElementById("share");
+share.addEventListener("keydown", (e) => { if (e.key === " ") e.preventDefault(); });
+share.addEventListener("keyup", (e) => { if (e.key === " ") document.getElementById("other").click(); });
+document.getElementById("other").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); share.focus(); });
+</script>`);
+  assert.equal(kbClickRedirect.result.ok, true, JSON.stringify(kbClickRedirect.result.errors));
+  assert.equal(kbClickRedirect.ok, false);
+  assert.equal(kbClickRedirect.check?.status, "failed");
+  assert.match(kbClickRedirect.check?.message ?? "", /keyboard activation target changed during click/);
+
+  // Helper for pointer plans with activation step locator on #share.
+  const pointerModality = { id: pointerInputModalityId };
+  const makePointerPlan = (): JourneyPlan => {
+    const cloned = structuredClone(dialogChecked) as JourneyPlan;
+    const invoke = cloned.operations[1] as TransitionPlanOperation;
+    const shareLocator = invoke.activation.bindings[0]!.locators[0]!;
+    const close = cloned.operations[3] as TransitionPlanOperation;
+    const closeLocator = close.activation.bindings[0]!.locators[0]!;
+    const pointerProfile = { id: "urn:profile:pointer", modalities: [pointerModality] };
+    (invoke.activation as { requiredInputModalityProfiles: unknown[] }).requiredInputModalityProfiles = [pointerProfile];
+    (invoke as { materializations: unknown[] }).materializations = [{
+      id: "urn:mat:b1-pointer-share", transitionId: invoke.transition.id, modality: pointerModality,
+      steps: [
+        { id: "move-share", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: shareLocator },
+        { id: "act-share", kind: "activation", locator: shareLocator }
+      ]
+    }];
+    (close.activation as { requiredInputModalityProfiles: unknown[] }).requiredInputModalityProfiles = [pointerProfile];
+    (close as { materializations: unknown[] }).materializations = [{
+      id: "urn:mat:b1-pointer-close", transitionId: close.transition.id, modality: pointerModality,
+      steps: [
+        { id: "move-close", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: closeLocator },
+        { id: "act-close", kind: "activation", locator: closeLocator }
+      ]
+    }];
+    return cloned;
+  };
+
+  // 6. Pointer mousedown hits #share, layout moves unrelated #other under pointer before mouseup;
+  // #other opens dialog on mouseup and close restores #share -> fails closed.
+  const ptrMouseupUnrelated = await runCheckedBrowser("b1-ptr-mouseup-other", makePointerPlan(), `<title>Ptr MouseUp Other</title>
+<section role="region" aria-label="Share page" style="position:relative;width:120px;height:40px">
+  <button id="share" style="position:absolute;inset:0">Share</button>
+  <button id="other" hidden style="position:absolute;inset:0;z-index:2">Other</button>
+</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const other = document.getElementById("other");
+document.getElementById("share").addEventListener("mousedown", () => { other.hidden = false; });
+other.addEventListener("mouseup", () => { other.hidden = true; shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });
+</script>`);
+  assert.equal(ptrMouseupUnrelated.result.ok, true, JSON.stringify(ptrMouseupUnrelated.result.errors));
+  assert.equal(ptrMouseupUnrelated.ok, false);
+  assert.equal(ptrMouseupUnrelated.check?.status, "failed");
+  assert.match(ptrMouseupUnrelated.check?.message ?? "", /pointer activation target changed between mousedown and mouseup/);
+
+  // 7. Pointer mousedown hits #share-1, layout shifts a second matching candidate #share-2 under pointer before mouseup;
+  // #share-2 opens dialog on mouseup and close restores #share-1 -> fails closed.
+  const ptrMouseupSecondCandidate = await runCheckedBrowser("b1-ptr-mouseup-second", makePointerPlan(), `<title>Ptr MouseUp Second</title>
+<section role="region" aria-label="Share page" style="position:relative;width:120px;height:40px">
+  <button id="share-1" style="position:absolute;inset:0">Share</button>
+  <button id="share-2" hidden style="position:absolute;inset:0;z-index:2">Share</button>
+</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+const share2 = document.getElementById("share-2");
+document.getElementById("share-1").addEventListener("mousedown", () => { share2.hidden = false; });
+share2.addEventListener("mouseup", () => { share2.hidden = true; shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share-1").focus(); });
+</script>`);
+  assert.equal(ptrMouseupSecondCandidate.result.ok, true, JSON.stringify(ptrMouseupSecondCandidate.result.errors));
+  assert.equal(ptrMouseupSecondCandidate.ok, false);
+  assert.equal(ptrMouseupSecondCandidate.check?.status, "failed");
+  assert.match(ptrMouseupSecondCandidate.check?.message ?? "", /pointer activation target changed between mousedown and mouseup/);
+
+  // 8. Pointer mousedown and mouseup hit #share, mouseup redirects via other.click(); close restores #share -> fails closed.
+  const ptrClickRedirect = await runCheckedBrowser("b1-ptr-click-redirect", makePointerPlan(), `<title>Ptr Click Redirect</title>
+<section role="region" aria-label="Share page"><button id="share">Share</button><button id="other">Other</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>
+document.getElementById("share").addEventListener("mouseup", () => { document.getElementById("other").click(); });
+document.getElementById("other").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });
+</script>`);
+  assert.equal(ptrClickRedirect.result.ok, true, JSON.stringify(ptrClickRedirect.result.errors));
+  assert.equal(ptrClickRedirect.ok, false);
+  assert.equal(ptrClickRedirect.check?.status, "failed");
+  assert.match(ptrClickRedirect.check?.message ?? "", /pointer activation target changed during click/);
 });
