@@ -1,0 +1,114 @@
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document
+type: UJGDocument
+nodes:
+  - id: urn:composite
+    type: CompositeState
+    subjourneys:
+      - urn:journey
+    label: composite
+  - id: urn:journey
+    type: Journey
+    entries:
+      - urn:entry
+    defaultEntry: urn:entry
+    states:
+      - urn:start
+      - urn:done
+    transitions:
+      - urn:transition
+  - id: urn:entry
+    type: JourneyEntry
+    state: urn:start
+  - id: urn:start
+    type: State
+  - id: urn:done
+    type: State
+  - id: urn:transition
+    type: Transition
+    from: urn:start
+    to: urn:done
+    command: urn:command
+  - id: urn:command
+    type: Command
+  - id: urn:surface:start
+    type: Surface
+    graphNode: urn:start
+  - id: urn:binding:start
+    type: ObservationBinding
+    observeSurface: urn:surface:start
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator
+  - id: urn:surface:done
+    type: Surface
+    graphNode: urn:done
+  - id: urn:binding:done
+    type: ObservationBinding
+    observeSurface: urn:surface:done
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator
+  - id: urn:surface:command
+    type: Surface
+    graphNode: urn:command
+  - id: urn:binding:command
+    type: ObservationBinding
+    observeSurface: urn:surface:command
+    observationEvent: urn:invoke
+    expectedMatchCount: 1
+    locators:
+      - urn:locator
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+  - id: urn:invoke
+    type: ObservationEvent
+    requiredInputModalityProfiles:
+      - urn:profile
+  - id: urn:profile
+    type: InputModalityProfile
+    inputModalities:
+      - observability:keyboard
+  - id: urn:locator
+    type: AccessibleLocator
+    role: tab
+  - id: urn:touchpoint
+    type: Touchpoint
+    journeys:
+      - urn:journey
+  - id: urn:persona
+    type: Persona
+    touchpoints:
+      - urn:touchpoint
+  - id: urn:material
+    type: TransitionMaterialization
+    materializationTransition: urn:transition
+    materializationModality: observability:keyboard
+    materializationSteps:
+      - urn:activate
+      - urn:move
+  - id: urn:move
+    type: MoveStep
+    stepMoveKind: operability:nextItem
+    stepLocator: urn:locator
+  - id: urn:activate
+    type: ActivationStep
+    previousStep: urn:move
+    stepLocator: urn:locator
+  - id: urn:scenario
+    type: Scenario
+    label: Scenario
+  - id: urn:step
+    type: Step
+    scenario: urn:scenario
+    subject: urn:composite

@@ -101,6 +101,7 @@
       "path": "packages/journey-report-ios/tsconfig.json"
     },
     { "path": "packages/journey-observer-operability" },
-    { "path": "packages/journey-report-operability" }
+    { "path": "packages/journey-report-operability" },
+    { "path": "packages/journey-focus" }
   ]
 }

@@ -3,7 +3,10 @@ import {
   swipeDownMoveKindId,
   touchInputModalityId
 } from "@openuji/journey-execution-model";
-import type { ResolvedAccessibleLocator, ResolvedObservationBinding } from "@openuji/journey-runner";
+import type {
+  ResolvedAccessibleLocator,
+  ResolvedObservationBinding
+} from "@openuji/journey-runner";
 import { nativeQueryCompiler, xpathLiteral } from "./query-compiler.js";
 
 export { swipeDownMoveKindId, touchInputModalityId };

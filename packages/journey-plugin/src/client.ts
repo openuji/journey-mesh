@@ -6,6 +6,7 @@
  */
 import { immutableSnapshot } from "@openuji/journey-core";
 import type { JourneyPlanOperation, TransitionPlanOperation } from "@openuji/journey-execution-model";
+import { entryOpeningOf } from "@openuji/journey-execution-model";
 import { optionsObject, requiredString } from "./options.js";
 
 export type ClientTouchpointBinding = Readonly<{ baseURL: string }>;
@@ -59,25 +60,31 @@ export function clientBindings<TEntry>(
   return Object.freeze({ ...config, application });
 }
 
-/** The entry target, touchpoint and user an operation binds to. */
-export function bindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: JourneyPlanOperation): OperationBinding<TEntry> {
+/** The touchpoint and user an operation acts as. */
+export function actorBindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: JourneyPlanOperation): Omit<OperationBinding<TEntry>, "entry"> {
   const { application } = bindings;
-  const entryId = operation.entryBinding?.value;
-  if (!entryId) throw new Error(`Operation ${operation.id} has no entry binding`);
-  const entry = (bindings.entries as Readonly<Record<string, DeepReadonly<TEntry>>>)[entryId];
-  if (entry === undefined) throw new Error(`No ${application} entry target for ${entryId}`);
   const touchpoint = bindings.touchpoints[operation.touchpointId];
   if (!touchpoint) throw new Error(`No ${application} touchpoint for ${operation.touchpointId}`);
   const user = bindings.users[operation.actorId];
   if (!user) throw new Error(`No ${application} user for ${operation.actorId}`);
-  return Object.freeze({ entry, touchpoint, user });
+  return Object.freeze({ touchpoint, user });
+}
+
+/** The entry target an operation opens, with its touchpoint and user. The target is the operation's opening entry. */
+export function bindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: JourneyPlanOperation): OperationBinding<TEntry> {
+  const { application } = bindings;
+  const entryId = entryOpeningOf(operation)?.entryBinding.value;
+  if (!entryId) throw new Error(`Operation ${operation.id} has no entry binding`);
+  const entry = (bindings.entries as Readonly<Record<string, DeepReadonly<TEntry>>>)[entryId];
+  if (entry === undefined) throw new Error(`No ${application} entry target for ${entryId}`);
+  return Object.freeze({ entry, ...actorBindingForOperation(bindings, operation) });
 }
 
 /** The configured value a transition enters, if any: a literal, or a value of its touchpoint or user. */
 export function transitionValueForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: TransitionPlanOperation): string | undefined {
   const configured = bindings.transitionValues?.[operation.transition.id];
   if (configured === undefined || typeof configured === "string") return configured;
-  const binding = bindingForOperation(bindings, operation);
+  const binding = actorBindingForOperation(bindings, operation);
   switch (configured.source) {
     case "touchpoint.baseURL": return normalizedURL(binding.touchpoint.baseURL).href;
     case "user.username": return binding.user.username;
@@ -118,10 +125,12 @@ export function parseClientBindings(options: Record<string, unknown>): Readonly<
   return { touchpoints, users, transitionValues };
 }
 
-/** Before startup: every operation's actor, touchpoint and entry binding has a configured binding. */
+type ConfiguredOperation = Pick<JourneyPlanOperation, "id" | "actorId" | "touchpointId" | "entry" | "entryBinding" | "opensEntry" | "entryOpening">;
+
+/** Before startup: every operation's actor, touchpoint and opened entry has a configured binding. */
 export function validateConfiguredOperations(
   options: Record<string, unknown>,
-  operations: readonly { actorId: string; touchpointId: string; entryBinding?: { value: string } }[]
+  operations: readonly ConfiguredOperation[]
 ): void {
   const users = optionsObject(options.users, "users");
   const touchpoints = optionsObject(options.touchpoints, "touchpoints");
@@ -129,8 +138,9 @@ export function validateConfiguredOperations(
   for (const operation of operations) {
     if (!Object.hasOwn(users, operation.actorId)) throw new Error(`Missing user for actor ${operation.actorId}`);
     if (!Object.hasOwn(touchpoints, operation.touchpointId)) throw new Error(`Missing touchpoint ${operation.touchpointId}`);
-    if (operation.entryBinding && !Object.hasOwn(entries, operation.entryBinding.value)) {
-      throw new Error(`Missing entry target for ${operation.entryBinding.value}`);
+    const opening = operation.opensEntry === false ? undefined : entryOpeningOf(operation);
+    if (opening && !Object.hasOwn(entries, opening.entryBinding.value)) {
+      throw new Error(`Missing entry target for ${opening.entryBinding.value}`);
     }
   }
 }

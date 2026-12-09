@@ -1,0 +1,47 @@
+# A site whose page composes a header and a body; a settings view reuses the header definition. The body has a
+# non-default entry whose State is itself a CompositeState, and an exit.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:page
+type: UJGDocument
+nodes:
+  - id: urn:j:site
+    type: Journey
+    defaultEntry: urn:e:site
+    entries:
+      - { id: urn:e:site, type: JourneyEntry, state: urn:s:page }
+    states:
+      - { id: urn:s:page, type: CompositeState, label: Page, subjourneys: [urn:j:header, urn:j:body] }
+      - { id: urn:s:settings, type: CompositeState, label: Settings, subjourneys: [urn:j:header] }
+      - { id: urn:s:leave, type: State }
+  - id: urn:j:header
+    type: Journey
+    entries:
+      - { id: urn:e:header, type: JourneyEntry, state: urn:s:header-home }
+    states:
+      - { id: urn:s:header-home, type: State }
+  - id: urn:j:body
+    type: Journey
+    defaultEntry: urn:e:body-overview
+    entries:
+      - { id: urn:e:body-overview, type: JourneyEntry, state: urn:s:overview }
+      - { id: urn:e:body-detail, type: JourneyEntry, state: urn:s:detail }
+    states:
+      - { id: urn:s:overview, type: State }
+      - { id: urn:s:detail, type: CompositeState, label: Detail, subjourneys: [urn:j:panel] }
+    exits:
+      - { id: urn:x:body-done, type: JourneyExit }
+  - id: urn:j:panel
+    type: Journey
+    entries:
+      - { id: urn:e:panel, type: JourneyEntry, state: urn:s:panel }
+    states:
+      - { id: urn:s:panel, type: State }
+  - id: urn:j:choices
+    type: Journey
+    entries:
+      - { id: urn:e:choice-a, type: JourneyEntry, state: urn:s:choice }
+      - { id: urn:e:choice-b, type: JourneyEntry, state: urn:s:choice }
+    states:
+      - { id: urn:s:choice, type: State }

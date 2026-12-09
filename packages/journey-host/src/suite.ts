@@ -45,7 +45,7 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
     const plugins = pluginLoader(loaded.path, loaded.env);
     const artifacts = preflightArtifacts;
     const suiteContext = (testId: string) => pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts, mode });
-    const compiler = await (await plugins.load("model", config.model, "model", suiteContext("suite"))).create();
+    const compiler = await (await plugins.loadModel(config.model, "model", suiteContext("suite"))).create();
     const tests: PreparedTest[] = [];
     for (const test of selected) {
       current = test.id;

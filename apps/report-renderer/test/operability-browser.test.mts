@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { operabilityObserver } from "@openuji/journey-observer-operability";
 import { buildReport, parseReportConfig } from "@openuji/journey-reporter";
-import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
 import { suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
@@ -32,16 +32,16 @@ const base = { actorId: "urn:user:owner", touchpointId: "urn:touchpoint:web", en
 const operation = {
   ...base, id: "select-drafts", sequence: 0, kind: "transition" as const,
   transition: { id: "urn:transition:select-drafts", label: "Owner selects Drafts", from: "urn:state:home", to: "urn:state:drafts" },
-  from: { id: "urn:state:home", type: "State" as const }, to: { id: "urn:state:drafts", type: "State" as const }, surface: { id: "surface" }, effects: [],
-  activation: { transitionId: "urn:transition:select-drafts", eventId: "select", from: { id: "urn:state:home", type: "State" as const }, to: { id: "urn:state:drafts", type: "State" as const }, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
-  materializations: [materialization]
+  from: { id: "urn:state:home", type: "State" as const }, to: { id: "urn:state:drafts", type: "State" as const }, effects: [],
+  interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations: [materialization] },
+  observation: { surface: { id: "surface" }, event: { id: "select" }, bindings: [] }
 };
 const refreshOperation = {
   ...base, id: "bob-refreshes-files", sequence: 1, kind: "transition" as const,
   transition: { id: "urn:transition:bob-refreshes-files", label: "Bob pulls down to refresh Files", from: "urn:state:files", to: "urn:state:shared" },
-  from: { id: "urn:state:files", type: "State" as const }, to: { id: "urn:state:shared", type: "State" as const }, surface: { id: "refresh-surface" }, effects: [],
-  activation: { transitionId: "urn:transition:bob-refreshes-files", eventId: "touch", from: { id: "urn:state:files", type: "State" as const }, to: { id: "urn:state:shared", type: "State" as const }, surfaceId: "refresh-surface", requiredInputModalityProfiles: [], bindings: [] },
-  materializations: [touchMaterialization]
+  from: { id: "urn:state:files", type: "State" as const }, to: { id: "urn:state:shared", type: "State" as const }, effects: [],
+  interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations: [touchMaterialization] },
+  observation: { surface: { id: "refresh-surface" }, event: { id: "touch" }, bindings: [] }
 };
 
 /** A recorded keyboard-only run whose arrow key did not move focus, plus a touch swipe-down transition. */
@@ -68,7 +68,7 @@ function recordedTest(): TestRecord {
     ] }] }
   };
   return {
-    format: testRecordFormat, version: 4, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
+    format: testRecordFormat, version: runRecordVersion, id: "pages", ok: false, segments: [], views: {}, plan: { id: "plan", operations: [operation, refreshOperation] },
     result, observers: [observer.output(result as never)], observerErrors: [], files: []
   };
 }

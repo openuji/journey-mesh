@@ -1,0 +1,282 @@
+# Executable dialog fixture for Stage 6a: open page entry, click Share (InvokingTransition with source-specific
+# materialization), observe modal dialog (bound invoked entry is never opened; page is not observed while open),
+# click Close (returns to page), observe page again.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:dialog
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:app
+    label: App
+    defaultEntry: urn:entry:app
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:app
+        state: urn:state:app
+    states:
+      - type: CompositeState
+        id: urn:state:app
+        label: App
+        subjourneys:
+          - urn:journey:page
+    transitions: []
+
+  - type: Journey
+    id: urn:journey:page
+    label: Page
+    defaultEntry: urn:entry:page
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:page
+        state: urn:state:page
+      - type: JourneyEntry
+        id: urn:entry:other-page
+        state: urn:state:other-page
+    states:
+      - type: State
+        id: urn:state:page
+        label: Share page
+        toEntryTransitions:
+          - type: InvokingTransition
+            id: urn:inv:open-share
+            label: Open share dialog
+            toEntry: urn:entry:dialog
+            command: urn:command:share
+      - type: State
+        id: urn:state:other-page
+        label: Other page
+        toEntryTransitions:
+          - urn:inv:open-share
+
+  - type: Journey
+    id: urn:journey:dialog
+    label: Share dialog
+    defaultEntry: urn:entry:dialog
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:dialog
+        state: urn:state:dialog
+    states:
+      - type: State
+        id: urn:state:dialog
+        label: Share dialog
+    exits:
+      - type: JourneyExit
+        id: urn:exit:dialog-closed
+        label: Dialog closed
+    transitions:
+      - type: Transition
+        id: urn:t:close
+        label: Close dialog
+        from: urn:state:dialog
+        to: urn:exit:dialog-closed
+        command: urn:command:close
+
+  - type: Command
+    id: urn:command:share
+    label: Share
+  - type: Command
+    id: urn:command:close
+    label: Close
+
+  - id: urn:scenario:share
+    type: Scenario
+  - id: urn:step:share
+    type: Step
+    scenario: urn:scenario:share
+    subject: urn:state:app
+
+  - id: urn:touchpoint:web
+    type: Touchpoint
+    journeys:
+      - urn:journey:app
+  - id: urn:persona:visitor
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:web
+
+  - id: urn:entry:app-entry-binding
+    type: EntryBinding
+    entry: urn:entry:app
+    bindingValue: site.dialog-page
+  - id: urn:entry:dialog-entry-binding
+    type: EntryBinding
+    entry: urn:entry:dialog
+    bindingValue: site.dialog-direct
+
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+
+  - id: urn:state:page-surface
+    type: Surface
+    graphNode: urn:state:page
+  - id: urn:state:page-binding
+    type: ObservationBinding
+    observeSurface: urn:state:page-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:page-locator
+  - id: urn:state:page-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:page-name
+  - id: urn:state:page-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:page-name-en
+    type: Message
+    messageMeta: urn:state:page-name
+    locale: urn:locale:en
+    messageValue: Share page
+
+  - id: urn:state:other-page-surface
+    type: Surface
+    graphNode: urn:state:other-page
+  - id: urn:state:other-page-binding
+    type: ObservationBinding
+    observeSurface: urn:state:other-page-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:other-page-locator
+  - id: urn:state:other-page-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:other-page-name
+  - id: urn:state:other-page-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:other-page-name-en
+    type: Message
+    messageMeta: urn:state:other-page-name
+    locale: urn:locale:en
+    messageValue: Other page
+
+  - id: urn:state:dialog-surface
+    type: Surface
+    graphNode: urn:state:dialog
+  - id: urn:state:dialog-binding
+    type: ObservationBinding
+    observeSurface: urn:state:dialog-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:dialog-locator
+  - id: urn:state:dialog-locator
+    type: AccessibleLocator
+    role: dialog
+    accessibleName: urn:state:dialog-name
+  - id: urn:state:dialog-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:dialog-name-en
+    type: Message
+    messageMeta: urn:state:dialog-name
+    locale: urn:locale:en
+    messageValue: Share dialog
+
+  - id: urn:command:share-surface
+    type: Surface
+    graphNode: urn:command:share
+  - id: urn:command:share-binding
+    type: ObservationBinding
+    observeSurface: urn:command:share-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:command:share-locator
+  - id: urn:command:share-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:command:share-name
+  - id: urn:command:share-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:command:share-name-en
+    type: Message
+    messageMeta: urn:command:share-name
+    locale: urn:locale:en
+    messageValue: Share
+
+  - id: urn:command:close-surface
+    type: Surface
+    graphNode: urn:command:close
+  - id: urn:command:close-binding
+    type: ObservationBinding
+    observeSurface: urn:command:close-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:command:close-locator
+  - id: urn:command:close-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:command:close-name
+  - id: urn:command:close-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:command:close-name-en
+    type: Message
+    messageMeta: urn:command:close-name
+    locale: urn:locale:en
+    messageValue: Close
+
+  - id: urn:material:open-share
+    type: TransitionMaterialization
+    materializationTransition: urn:inv:open-share
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:page
+    materializationSteps:
+      - urn:material:open-share:tab
+      - urn:material:open-share:activate
+  - id: urn:material:open-share:tab
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:command:share-locator
+  - id: urn:material:open-share:activate
+    type: ActivationStep
+    previousStep: urn:material:open-share:tab
+    stepLocator: urn:command:share-locator
+
+  - id: urn:material:open-share-other
+    type: TransitionMaterialization
+    materializationTransition: urn:inv:open-share
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:other-page
+    materializationSteps:
+      - urn:material:open-share-other:activate
+  - id: urn:material:open-share-other:activate
+    type: ActivationStep
+    stepLocator: urn:command:share-locator
+
+  - id: urn:material:close
+    type: TransitionMaterialization
+    materializationTransition: urn:t:close
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - urn:material:close:activate
+  - id: urn:material:close:activate
+    type: ActivationStep
+    stepLocator: urn:command:close-locator

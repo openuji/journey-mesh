@@ -7,7 +7,7 @@ export const journeyMeshPlugin = {
     const data = JSON.parse(await readFile(source, "utf8"));
     if (!data.journeys.includes(selection)) throw new Error("Unknown fixture journey");
     return {
-      id: "fixture-plan", source: { model: "fixture", documentId: source },
+      id: "fixture-plan", source: { model: "fixture", documentId: source, references: { endpoints: [`${selection}: quiescent`] } },
       operations: [{
         id: "same-operation-id", sequence: 0, kind: "state",
         actorId: "same-actor", touchpointId: "same-touchpoint",

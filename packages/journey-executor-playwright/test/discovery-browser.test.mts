@@ -175,9 +175,12 @@ test("in discovery mode the executor reaches an undeclared transition, takes it,
   const inputModalityProfiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
   const transition = {
     ...state("Home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition:select-drafts", label: "Select Drafts", from: "urn:state:Home", to: "urn:state:Drafts" },
-    from: { id: "urn:state:Home", type: "State" }, to: { id: "urn:state:Drafts", type: "State" }, effects: [], surface: { id: "urn:surface:select-drafts" },
-    activation: { transitionId: "urn:transition:select-drafts", eventId: "urn:observation-event:select", from: { id: "urn:state:Home", type: "State" }, to: { id: "urn:state:Drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: inputModalityProfiles,
-      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }] }
+    from: { id: "urn:state:Home", type: "State" }, to: { id: "urn:state:Drafts", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: inputModalityProfiles, materializations: [] },
+    observation: {
+      surface: { id: "urn:surface:select-drafts" }, event: { id: "urn:observation-event:select" },
+      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }]
+    }
   } as unknown as TransitionPlanOperation;
   const plan = { id: "tabs", operations: [state("Home", 0), transition, state("Drafts", 2)] } as unknown as JourneyPlan;
   const found: DiscoveryFinding[] = [];
@@ -206,7 +209,14 @@ test("in discovery mode the executor reaches an undeclared transition, takes it,
 
   // Rediscovery measures a declared path again and names the one it replaces. The model declares it on the transition.
   const declared: ResolvedTransitionMaterialization = { ...replay(["operability:nextStop"], tab("Home")), id: "urn:material:stale" };
-  const declaring = { ...plan, operations: [plan.operations[0]!, { ...transition, materializations: [declared] }, plan.operations[2]!] } as JourneyPlan;
+  const declaring = {
+    ...plan,
+    operations: [
+      plan.operations[0]!,
+      { ...transition, interaction: { kind: "input", requiredInputModalityProfiles: inputModalityProfiles, materializations: [declared] } },
+      plan.operations[2]!
+    ]
+  } as JourneyPlan;
   const again: DiscoveryFinding[] = [];
   const rediscovered = await runJourney({
     plan: declaring,

@@ -7,7 +7,7 @@ import { journeyMeshPlugin } from "../src/web/plugin.js";
 const base = { id: "operation", sequence: 0, actorId: "admin", touchpointId: "site", entry: { id: "entry", stateId: "state" }, entryBinding: { id: "binding", value: "dashboard" } };
 const operation = { ...base, kind: "control-flow", transition: { id: "flow", from: "state", to: "state" } } satisfies JourneyPlanOperation;
 const login = { ...base, kind: "transition", transition: { id: "username", from: "state", to: "state" }, from: { id: "state", type: "State" }, to: { id: "state", type: "State" },
-  surface: { id: "login" }, activation: { transitionId: "username", eventId: "event", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "login", requiredInputModalityProfiles: [], bindings: [] },
+  interaction: { kind: "none" }, observation: { surface: { id: "login" }, event: { id: "event" }, bindings: [] },
   effects: [] } satisfies TransitionPlanOperation;
 const options = (baseURL = "http://localhost:18090") => ({
   touchpoints: { site: { baseURL } }, users: { admin: { username: "admin", password: "Journey-Mesh-1" } },

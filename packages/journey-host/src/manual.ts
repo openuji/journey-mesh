@@ -28,9 +28,9 @@ async function prepareManual(path: string, options: ManualOptions) {
     const plugins = pluginLoader(loaded.path, loaded.env);
     const common = { configPath: loaded.path, env: loaded.env, testId: test.id, mode: "manual" as const };
     const context = pluginContext({ ...common, artifacts: preflightArtifacts });
-    const compiler = await (await plugins.load("model", loaded.config.model, "model", context)).create();
+    const compiler = await (await plugins.loadModel(loaded.config.model, "model", context)).create();
     const compiled = await compileTest(test, compiler, loaded.path, loaded.env);
-    const fixtureContext = { ...common, operations: compiled.plan.operations, aliases: compiled.aliases };
+    const fixtureContext = { ...common, operations: compiled.plan.operations, segments: compiled.segments };
     const fixtures = await prepareFixtures(test, compiled, loaded, plugins, pluginContext({ ...fixtureContext, artifacts: preflightArtifacts }));
     const inputMode = fixtures.applicable[0];
     if (!inputMode) throw new Error(`Test ${test.id} has no applicable input mode ${options.inputMode ?? ""}`.trim());

@@ -143,7 +143,7 @@ export const journeyMeshPlugin = {
     assert.equal(second.ok, true, JSON.stringify(second.errors));
     assert.equal(counts.parse, 1);
     assert.equal(counts.create, 2);
-    const expectedTargetId = "check/task/same-operation-id";
+    const expectedTargetId = "task/same-operation-id";
     assert.deepEqual(
       JSON.parse(await readFile(join(firstDir, first.tests[0].files[0].href), "utf8")),
       { runNumber: 1, targetId: expectedTargetId }
@@ -174,8 +174,9 @@ export const journeyMeshPlugin = {
         return { id: "effect-plan", operations: [{
           id: "submit", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
           entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
-          transition: { id: "submit", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, surface: { id: "surface" },
-          activation: { transitionId: "submit", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
+          transition: { id: "submit", from: vertex.id, to: vertex.id }, from: vertex, to: vertex,
+          interaction: { kind: "none" },
+          observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
           effects: [{ id: "urn:effect:saved", producedRefs: [], consumedRefs: [], produced: [], consumed: [] }]
         }] };
       }
@@ -222,8 +223,9 @@ export const journeyMeshPlugin = {
         return { id: "effect-plan", operations: [{
           id: "submit", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
           entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
-          transition: { id: "submit", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, surface: { id: "surface" },
-          activation: { transitionId: "submit", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
+          transition: { id: "submit", from: vertex.id, to: vertex.id }, from: vertex, to: vertex,
+          interaction: { kind: "none" },
+          observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
           effects: [{ id: "urn:effect:saved", producedRefs: [], consumedRefs: [], produced: [], consumed: [] }]
         }] };
       }
@@ -281,10 +283,13 @@ export const journeyMeshPlugin = {
         return { id: "selector-plan", operations: [{
           id: "open", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
           entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
-          transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, surface: { id: "surface" },
-          activation: { transitionId: "open", eventId: "event", from: vertex, to: vertex, surfaceId: "surface",
-            requiredInputModalityProfiles: [{ id: "profile", modalities: [modality] }], bindings: [] },
-          materializations: [{ id: "declared", transitionId: "open", modality, steps: [] }],
+          transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex,
+          interaction: {
+            kind: "input",
+            requiredInputModalityProfiles: [{ id: "profile", modalities: [modality] }],
+            materializations: [{ id: "declared", transitionId: "open", modality, steps: [] }]
+          },
+          observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
           effects: []
         }] };
       }

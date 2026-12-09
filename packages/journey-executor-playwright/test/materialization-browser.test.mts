@@ -319,10 +319,12 @@ test("the executor waits for the declared transient interface before it starts a
   const inputModalityProfiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
   const transition = {
     ...state("home", 1), id: "share", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:done" },
-    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, effects: [], surface: { id: "urn:surface:share" },
-    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, surfaceId: "urn:surface:share", requiredInputModalityProfiles: inputModalityProfiles,
-      bindings: [{ id: "urn:obs:share", surfaceId: "urn:surface:share", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [share] }] },
-    materializations: [walk]
+    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: inputModalityProfiles, materializations: [walk] },
+    observation: {
+      surface: { id: "urn:surface:share" }, event: { id: "urn:observation-event:select" },
+      bindings: [{ id: "urn:obs:share", surfaceId: "urn:surface:share", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [share] }]
+    }
   } as unknown as TransitionPlanOperation;
   const plan = { id: "toast", operations: [state("home", 0), transition, state("done", 2)] } as unknown as JourneyPlan;
   const run = (transientUi?: PlaywrightTransientUi) => runJourney({
@@ -349,10 +351,12 @@ test("the executor runs a selected materialization end to end and records each s
   const inputModalityProfiles = [keyboard, pointer].map((id) => ({ id, modalities: [{ id }] }));
   const transition = {
     ...state("home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:drafts" },
-    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [], surface: { id: "urn:surface:select-drafts" },
-    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: inputModalityProfiles,
-      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }] },
-    materializations: [keyboardMaterialization, pointerMaterialization]
+    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: inputModalityProfiles, materializations: [keyboardMaterialization, pointerMaterialization] },
+    observation: {
+      surface: { id: "urn:surface:select-drafts" }, event: { id: "urn:observation-event:select" },
+      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }]
+    }
   } as unknown as TransitionPlanOperation;
   const plan = { id: "tabs", operations: [state("home", 0), transition, state("drafts", 2)] } as unknown as JourneyPlan;
   const actions: JourneyInputAction[] = [];
@@ -372,4 +376,72 @@ test("the executor runs a selected materialization end to end and records each s
   ]);
   assert.deepEqual(completed.map((action) => action.stepId), [...keyboardMaterialization.steps, ...pointerMaterialization.steps].map((step) => step.id));
   assert.ok(completed.every((action) => action.materializationId === (action.modalityId === keyboard ? keyboardMaterialization.id : pointerMaterialization.id)));
+});
+
+/** A Home-to-Drafts tab transition without a Command, run under one input mode that selects `selected`. */
+async function runWithoutCommand(declared: ResolvedTransitionMaterialization[], selected: ResolvedTransitionMaterialization, checked = false) {
+  const directory = await mkdtemp(join(tmpdir(), "playwright-without-command-"));
+  after(() => rm(directory, { recursive: true, force: true }));
+  const file = join(directory, "tabs.html");
+  await writeFile(file, tabsPage());
+  const client = Object.freeze({ name: "client", resolveEntry: () => Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href }), resolveTransitionValue: () => undefined });
+  const transition = {
+    ...state("home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:drafts" },
+    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: declared }
+  } as unknown as TransitionPlanOperation;
+  const plan = {
+    id: "tabs", operations: [state("home", 0), transition, state("drafts", 2)],
+    ...(checked ? { checks: [{ id: "focus", kind: "urn:check:focus", at: "state-drafts", target: "select-drafts" }] } : {})
+  } as unknown as JourneyPlan;
+  const actions: JourneyInputAction[] = [];
+  const ready: unknown[] = [];
+  const targetFocus: unknown[] = [];
+  const result = await runJourney({
+    plan,
+    inputModes: [{ id: selected.modality.id, selectInputModality: () => ({ inputModeId: selected.modality.id, modality: selected.modality, materialization: selected }) }],
+    executor: playwrightExecutor({
+      client, browser, assertionTimeoutMs: 2_000,
+      executionObservers: [{
+        name: "without-command",
+        onAction(action) { actions.push(action); },
+        async observeOperation(observation) {
+          if (observation.stage === "transition-ready") ready.push(observation);
+          if (observation.stage === "state-asserted" && observation.operation.id === "state-drafts") targetFocus.push(await observation.targetFocus?.("select-drafts"));
+        }
+      }]
+    })
+  });
+  return { result, completed: actions.filter((action) => action.status === "completed"), ready, targetFocus };
+}
+
+test("a transition without a Command performs exactly its selected materialization, with no Command object to locate", async () => {
+  const byKeyboard = materialization(keyboard, [move("operability:nextStop"), move("operability:nextStop", tab("Home")), move("operability:nextItem", tab("Drafts")), activate(tab("Drafts"))]);
+  const byPointer = materialization(pointer, [move("operability:pointAt", tab("Drafts")), activate()]);
+  const { result, completed, ready } = await runWithoutCommand([byPointer, byKeyboard], byKeyboard);
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(completed.map((action) => [action.modalityId, action.command, action.gesture]), [
+    [keyboard, "move", "Tab"], [keyboard, "move", "Tab"], [keyboard, "move", "ArrowRight"], [keyboard, "activate", "Enter"]
+  ]);
+  assert.deepEqual(completed.map((action) => action.stepId), byKeyboard.steps.map((step) => step.id));
+  assert.equal(ready.length, 1);
+  const [observation] = ready as Array<Record<string, unknown> & { decision: Record<string, unknown> }>;
+  assert.equal("locator" in observation!, false, "a transition without a Command has no bound object to observe");
+  assert.equal("inputModalityProfile" in observation!.decision, false);
+  assert.equal(observation!.decision.materialization, byKeyboard);
+});
+
+test("the object an ActivationStep names is the captured activation target of a transition without a Command", async () => {
+  const named = materialization(keyboard, [move("operability:nextStop"), move("operability:nextStop", tab("Home")), move("operability:nextItem", tab("Drafts")), activate(tab("Drafts"))]);
+  const identified = await runWithoutCommand([named], named, true);
+  assert.equal(identified.result.ok, true, JSON.stringify(identified.result.errors));
+  assert.deepEqual(identified.targetFocus, [{ status: "focused" }]);
+
+  const unnamed = materialization(keyboard, [move("operability:nextStop"), move("operability:nextStop", tab("Home")), move("operability:nextItem", tab("Drafts")), activate()]);
+  const unidentified = await runWithoutCommand([unnamed], unnamed, true);
+  assert.equal(unidentified.result.ok, true, JSON.stringify(unidentified.result.errors));
+  assert.deepEqual(unidentified.targetFocus, [{
+    status: "unknown",
+    reason: "the activation step names no object, and the transition declares no observation bindings to identify the activated element"
+  }]);
 });

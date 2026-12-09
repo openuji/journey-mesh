@@ -47,7 +47,7 @@ export async function declareFindings(
   const selected = config.tests.filter((test) => options.test === undefined || test.id === options.test);
   if (!selected.length) throw new JourneyConfigError(`Unknown test ${options.test}`, { testIds: config.tests.map((test) => test.id) });
   const plugins = pluginLoader(loaded.path, loaded.env);
-  const compiler = await (await plugins.load("model", config.model, "model", pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", artifacts: preflightArtifacts }))).create();
+  const compiler = await (await plugins.loadModel(config.model, "model", pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", artifacts: preflightArtifacts }))).create();
   if (!compiler.declareMaterializations) throw new JourneyConfigError(`The model plugin ${config.model.use} cannot declare discovered steps`);
   const sources = [...new Set(selected.flatMap((test) => test.journeys.map((item) =>
     resolve(dirname(loaded.path), interpolate(item.source, loaded.env, `journey ${item.id}.source`)))))];

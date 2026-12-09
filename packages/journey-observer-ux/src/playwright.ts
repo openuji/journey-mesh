@@ -2,7 +2,7 @@ import { toPlaywrightObservationLocator, type PlaywrightObservationLocator, type
 import type { JourneyInputAction, JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore } from "@openuji/journey-plugin";
 import type { RunResult } from "@openuji/journey-runner";
-import { deriveUXOutput, immutableSnapshot, unmetExpectation, uxGeometryFormat, validateUXConfiguration, type UXCaptureFailure, type UXConfiguration, type UXGeometry, type UXObservation, type UXProbe } from "./index.js";
+import { deriveUXOutput, immutableSnapshot, probeTargetBindings, unmetExpectation, uxGeometryFormat, validateUXConfiguration, type UXCaptureFailure, type UXConfiguration, type UXGeometry, type UXObservation, type UXProbe } from "./index.js";
 
 /** Bounded stabilization for probes with expectations: re-read until two consecutive readings agree. */
 const stabilization = Object.freeze({ reads: 10, intervalMs: 100 });
@@ -80,8 +80,9 @@ export function uxObserver(options: UXConfiguration, artifacts?: JourneyArtifact
         signal?.throwIfAborted();
         try {
           const target = config.operations.find((op) => op.id === probe.target)!;
-          if (target.kind === "control-flow") throw new Error(`Probe target is not observable: ${probe.target}`);
-          const locator = await toPlaywrightObservationLocator(observation.page, target.kind === "state" ? target.target.bindings : target.activation.bindings);
+          const bindings = probeTargetBindings(target);
+          if (!bindings) throw new Error(`Probe target is not observable: ${probe.target}`);
+          const locator = await toPlaywrightObservationLocator(observation.page, bindings);
           signal?.throwIfAborted();
           const { visible, ...geometry } = await observeGeometry(observation.page, locator, !!probe.expect?.length);
           signal?.throwIfAborted();

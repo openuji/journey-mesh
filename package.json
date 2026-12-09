@@ -21,6 +21,7 @@
     "@openuji/journey-platform-ios": "workspace:*",
     "@openuji/journey-execution-model": "workspace:*",
     "@openuji/journey-model-ujg": "workspace:*",
+    "@openuji/journey-focus": "workspace:*",
     "@openuji/journey-observer-android-accessibility": "workspace:*",
     "@openuji/journey-observer-ios-accessibility": "workspace:*",
     "@openuji/journey-observer-axe": "workspace:*",

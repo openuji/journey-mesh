@@ -7,8 +7,9 @@ const base = { id: "operation", sequence: 0, actorId: "learner", touchpointId: "
 const operation = { ...base, kind: "control-flow", transition: { id: "flow", from: "state", to: "state" } } satisfies JourneyPlanOperation;
 const transition = (id: string) => ({
   ...base, kind: "transition", transition: { id, from: "state", to: "state" },
-  from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surface: { id: "surface" },
-  activation: { transitionId: id, eventId: "event", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
+  from: { id: "state", type: "State" }, to: { id: "state", type: "State" },
+  interaction: { kind: "none" },
+  observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
   effects: []
 }) satisfies TransitionPlanOperation;
 
@@ -51,4 +52,24 @@ test("plugin options parse into bindings, and every operation must be configured
   assert.deepEqual(parseClientBindings(raw), { touchpoints: raw.touchpoints, users: raw.users, transitionValues: raw.transitionValues });
   validateConfiguredOperations(raw, [operation]);
   assert.throws(() => validateConfiguredOperations(raw, [{ ...operation, touchpointId: "mobile" }]), /Missing touchpoint mobile/);
+
+  // Explicit entryOpening is validated even when the operation's own entryBinding is absent or unconfigured.
+  const missingFrame = { entry: { id: "outer", stateId: "frame-state" }, entryBinding: { id: "outer-binding", value: "missing-frame" } };
+  const configuredFrame = { entry: { id: "outer", stateId: "frame-state" }, entryBinding: { id: "outer-binding", value: "course" } };
+  const unconfiguredOwn = { ...operation, entryBinding: { id: "child-binding", value: "unconfigured-child" } };
+  assert.throws(() => validateConfiguredOperations(raw, [{ ...operation, opensEntry: true, entryOpening: missingFrame }]), /Missing entry target for missing-frame/);
+  validateConfiguredOperations(raw, [{ ...unconfiguredOwn, opensEntry: true, entryOpening: configuredFrame }]);
+
+  // An operation that never opens an entry needs no entry target for its entryBinding.
+  validateConfiguredOperations(raw, [{ ...unconfiguredOwn, opensEntry: false }]);
+});
+
+test("a user or touchpoint value needs no entry binding, and an explicit opening names the entry to open", () => {
+  const bindings = clientBindings({ ...options, entries: { ...options.entries, frame: "/frame" } }, { application: "Moodle", validateEntry: routes });
+  const { entryBinding: _entryBinding, ...unbound } = transition("login");
+  assert.equal(transitionValueForOperation(bindings, unbound), "learner");
+  assert.throws(() => bindingForOperation(bindings, unbound), /Operation operation has no entry binding/);
+  const opening = { entry: { id: "outer", stateId: "frame-state" }, entryBinding: { id: "outer-binding", value: "frame" } };
+  assert.equal(bindingForOperation(bindings, { ...operation, opensEntry: true, entryOpening: opening }).entry, "/frame");
+  assert.equal(bindingForOperation(bindings, operation).entry, "/course/view.php?id=2");
 });

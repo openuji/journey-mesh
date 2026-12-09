@@ -1,0 +1,209 @@
+# Semantic fixture for Stage 6a invocation paths: open/close dialog, suspended source, co-present siblings,
+# nested composites inside an invoked Journey, and all unsupported invocation variants.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:invocation
+type: UJGDocument
+nodes:
+  - id: urn:j:site
+    type: Journey
+    defaultEntry: urn:e:site
+    entries:
+      - { id: urn:e:site, type: JourneyEntry, state: urn:s:page }
+    states:
+      - { id: urn:s:page, type: CompositeState, label: Page, subjourneys: [urn:j:body, urn:j:footer] }
+      - { id: urn:s:away, type: State }
+    transitions:
+      - { id: urn:t:leave-page, type: Transition, from: urn:s:page, to: urn:s:away, command: urn:c:leave }
+      - { id: urn:t:footer-left, type: Transition, from: urn:s:page, fromExit: urn:x:footer-done, to: urn:s:away }
+
+  - id: urn:j:body
+    type: Journey
+    defaultEntry: urn:e:body
+    entries:
+      - { id: urn:e:body, type: JourneyEntry, state: urn:s:home }
+      - { id: urn:e:body-alt, type: JourneyEntry, state: urn:s:alt }
+      - { id: urn:e:body-with-local, type: JourneyEntry, state: urn:s:home-local }
+      - { id: urn:e:body-commandless, type: JourneyEntry, state: urn:s:commandless }
+      - { id: urn:e:body-selector, type: JourneyEntry, state: urn:s:selector }
+      - { id: urn:e:body-wizard-none, type: JourneyEntry, state: urn:s:wizard-none-trigger }
+      - { id: urn:e:body-wizard-summary, type: JourneyEntry, state: urn:s:wizard-summary-trigger }
+      - { id: urn:e:body-wizard-exit, type: JourneyEntry, state: urn:s:wizard-exit-trigger }
+      - { id: urn:e:body-wizard-nested, type: JourneyEntry, state: urn:s:wizard-nested-trigger }
+      - { id: urn:e:body-stuck, type: JourneyEntry, state: urn:s:stuck-trigger }
+      - { id: urn:e:body-outgoing, type: JourneyEntry, state: urn:s:outgoing-trigger }
+      - { id: urn:e:body-nested-inv, type: JourneyEntry, state: urn:s:nested-inv-trigger }
+    states:
+      - id: urn:s:home
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:share, type: InvokingTransition, toEntry: urn:e:dialog, command: urn:c:share }
+      - { id: urn:s:alt, type: State }
+      - id: urn:s:home-local
+        type: State
+        toEntryTransitions: [urn:inv:share]
+      - { id: urn:s:after-local, type: State }
+      - id: urn:s:commandless
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:quiet, type: InvokingTransition, toEntry: urn:e:dialog }
+      - id: urn:s:selector
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:select, type: InvokingTransition, entrySelector: urn:sel:dialog, command: urn:c:share }
+      - id: urn:s:wizard-none-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:wizard-none, type: InvokingTransition, toEntry: urn:e:dlg-wizard-none, command: urn:c:share }
+      - id: urn:s:wizard-summary-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:wizard-summary, type: InvokingTransition, toEntry: urn:e:dlg-wizard-summary, command: urn:c:share }
+      - id: urn:s:wizard-exit-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:wizard-exit, type: InvokingTransition, toEntry: urn:e:dlg-wizard-exit, command: urn:c:share }
+      - id: urn:s:wizard-nested-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:wizard-nested, type: InvokingTransition, toEntry: urn:e:dlg-wizard-nested, command: urn:c:share }
+      - id: urn:s:stuck-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:stuck, type: InvokingTransition, toEntry: urn:e:dlg-stuck, command: urn:c:share }
+      - id: urn:s:outgoing-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:outgoing, type: InvokingTransition, toEntry: urn:e:dlg-outgoing, command: urn:c:share }
+      - id: urn:s:nested-inv-trigger
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:nested, type: InvokingTransition, toEntry: urn:e:dlg-nested, command: urn:c:share }
+    transitions:
+      - { id: urn:t:local, type: Transition, from: urn:s:home-local, to: urn:s:after-local, command: urn:c:local }
+
+  - id: urn:j:footer
+    type: Journey
+    defaultEntry: urn:e:footer
+    entries:
+      - { id: urn:e:footer, type: JourneyEntry, state: urn:s:footer }
+      - { id: urn:e:footer-active, type: JourneyEntry, state: urn:s:footer-0 }
+      - { id: urn:e:footer-comp, type: JourneyEntry, state: urn:s:footer-comp }
+      - { id: urn:e:footer-exit, type: JourneyEntry, state: urn:s:footer-exit }
+    states:
+      - { id: urn:s:footer, type: State }
+      - { id: urn:s:footer-0, type: State }
+      - { id: urn:s:footer-1, type: State }
+      - id: urn:s:footer-comp
+        type: State
+        toEntryTransitions:
+          - { id: urn:ct:replace-body, type: CompositionTransition, toEntry: urn:e:body-alt, command: urn:c:replace }
+          - { id: urn:ct:keep-body, type: CompositionTransition, toEntry: urn:e:body, command: urn:c:keep }
+      - { id: urn:s:footer-exit, type: State }
+    exits:
+      - { id: urn:x:footer-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:footer-step, type: Transition, from: urn:s:footer-0, to: urn:s:footer-1, command: urn:c:footer }
+      - { id: urn:t:footer-exit, type: Transition, from: urn:s:footer-exit, to: urn:x:footer-done, command: urn:c:footer }
+
+  - id: urn:j:dialog
+    type: Journey
+    defaultEntry: urn:e:dialog
+    entries:
+      - { id: urn:e:dialog, type: JourneyEntry, state: urn:s:dialog }
+      - { id: urn:e:dlg-wizard-none, type: JourneyEntry, state: urn:s:dlg-wizard-none }
+      - { id: urn:e:dlg-wizard-summary, type: JourneyEntry, state: urn:s:dlg-wizard-summary }
+      - { id: urn:e:dlg-wizard-exit, type: JourneyEntry, state: urn:s:dlg-wizard-exit }
+      - { id: urn:e:dlg-wizard-nested, type: JourneyEntry, state: urn:s:dlg-wizard-nested }
+      - { id: urn:e:dlg-stuck, type: JourneyEntry, state: urn:s:dlg-stuck }
+      - { id: urn:e:dlg-outgoing, type: JourneyEntry, state: urn:s:dlg-outgoing }
+      - { id: urn:e:dlg-nested, type: JourneyEntry, state: urn:s:dlg-nested }
+    states:
+      - { id: urn:s:dialog, type: State }
+      - { id: urn:s:dlg-wizard-none, type: CompositeState, label: Wizard without continuation, subjourneys: [urn:j:step-none] }
+      - { id: urn:s:dlg-wizard-summary, type: CompositeState, label: Wizard to summary, subjourneys: [urn:j:step-summary] }
+      - { id: urn:s:dlg-wizard-exit, type: CompositeState, label: Wizard to exit, subjourneys: [urn:j:step-done] }
+      - { id: urn:s:dlg-wizard-nested, type: CompositeState, label: Wizard with nested invoke, subjourneys: [urn:j:step-nested] }
+      - { id: urn:s:dlg-summary, type: State }
+      - { id: urn:s:dlg-stuck, type: State }
+      - id: urn:s:dlg-outgoing
+        type: State
+        toEntryTransitions:
+          - { id: urn:out:escape, type: OutgoingTransition, toEntry: urn:e:other, command: urn:c:escape }
+      - id: urn:s:dlg-nested
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:inner, type: InvokingTransition, toEntry: urn:e:other, command: urn:c:share }
+    exits:
+      - { id: urn:x:dialog-closed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:close, type: Transition, from: urn:s:dialog, to: urn:x:dialog-closed, command: urn:c:close }
+      - { id: urn:t:dlg-to-summary, type: Transition, from: urn:s:dlg-wizard-summary, fromExit: urn:x:step-summary, to: urn:s:dlg-summary }
+      - { id: urn:t:summary-close, type: Transition, from: urn:s:dlg-summary, to: urn:x:dialog-closed, command: urn:c:close }
+      - { id: urn:t:dlg-to-exit, type: Transition, from: urn:s:dlg-wizard-exit, fromExit: urn:x:step-done, to: urn:x:dialog-closed }
+
+  - id: urn:j:step-none
+    type: Journey
+    entries:
+      - { id: urn:e:step-none, type: JourneyEntry, state: urn:s:step-none }
+    states:
+      - { id: urn:s:step-none, type: State }
+    exits:
+      - { id: urn:x:step-none, type: JourneyExit }
+    transitions:
+      - { id: urn:t:step-none, type: Transition, from: urn:s:step-none, to: urn:x:step-none, command: urn:c:step }
+
+  - id: urn:j:step-summary
+    type: Journey
+    entries:
+      - { id: urn:e:step-summary, type: JourneyEntry, state: urn:s:step-summary }
+    states:
+      - { id: urn:s:step-summary, type: State }
+    exits:
+      - { id: urn:x:step-summary, type: JourneyExit }
+    transitions:
+      - { id: urn:t:step-summary, type: Transition, from: urn:s:step-summary, to: urn:x:step-summary, command: urn:c:step }
+
+  - id: urn:j:step-done
+    type: Journey
+    entries:
+      - { id: urn:e:step-done, type: JourneyEntry, state: urn:s:step-done }
+    states:
+      - { id: urn:s:step-done, type: State }
+    exits:
+      - { id: urn:x:step-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:step-done, type: Transition, from: urn:s:step-done, to: urn:x:step-done, command: urn:c:step }
+
+  - id: urn:j:step-nested
+    type: Journey
+    entries:
+      - { id: urn:e:step-nested, type: JourneyEntry, state: urn:s:step-nested }
+    states:
+      - id: urn:s:step-nested
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:deep-inner, type: InvokingTransition, toEntry: urn:e:other, command: urn:c:share }
+
+  - id: urn:j:other
+    type: Journey
+    entries:
+      - { id: urn:e:other, type: JourneyEntry, state: urn:s:other }
+    states:
+      - { id: urn:s:other, type: State }
+    exits:
+      - { id: urn:x:other-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:other-close, type: Transition, from: urn:s:other, to: urn:x:other-done, command: urn:c:close }
+
+  - { id: urn:sel:dialog, type: EntrySelector, candidateJourneys: [urn:j:dialog] }
+  - { id: urn:c:leave, type: Command }
+  - { id: urn:c:share, type: Command }
+  - { id: urn:c:local, type: Command }
+  - { id: urn:c:replace, type: Command }
+  - { id: urn:c:keep, type: Command }
+  - { id: urn:c:footer, type: Command }
+  - { id: urn:c:close, type: Command }
+  - { id: urn:c:step, type: Command }
+  - { id: urn:c:escape, type: Command }

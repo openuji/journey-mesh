@@ -1,0 +1,171 @@
+# Executable adjacent-pages fixture for Stage 8b: two distinct adjacent page States (Order summary and Delivery
+# information) within the same Journey and experience frame, connected by one commandless AdjacentTransition.
+# Moving focus between the two non-Command content regions crosses the State boundary via movement-only keyboard
+# materializations (nextStop / previousStop), with independent State observations verifying each page's exposed heading.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:adjacent-pages
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:app
+    label: Checkout app
+    defaultEntry: urn:entry:app
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:app
+        state: urn:state:checkout
+    states:
+      - type: CompositeState
+        id: urn:state:checkout
+        label: Checkout
+        subjourneys:
+          - urn:journey:checkout-pages
+    transitions: []
+
+  - type: Journey
+    id: urn:journey:checkout-pages
+    label: Checkout pages
+    defaultEntry: urn:entry:order-summary
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:order-summary
+        state: urn:state:order-summary
+      - type: JourneyEntry
+        id: urn:entry:delivery-info
+        state: urn:state:delivery-info
+    states:
+      - type: State
+        id: urn:state:order-summary
+        label: Order summary
+      - type: State
+        id: urn:state:delivery-info
+        label: Delivery information
+    transitions:
+      - type: AdjacentTransition
+        id: urn:adjacent:summary-delivery
+        label: Order summary and delivery information border
+        from: urn:state:order-summary
+        to: urn:state:delivery-info
+
+  - id: urn:scenario:checkout-pages
+    type: Scenario
+    label: Review checkout pages
+  - id: urn:step:review-pages
+    type: Step
+    scenario: urn:scenario:checkout-pages
+    subject: urn:state:checkout
+
+  - id: urn:touchpoint:web
+    type: Touchpoint
+    journeys:
+      - urn:journey:app
+  - id: urn:persona:shopper
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:web
+
+  - id: urn:entry:app-binding
+    type: EntryBinding
+    entry: urn:entry:app
+    bindingValue: site.checkout-pages
+
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+
+  - id: urn:msg:order-summary
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:msg:order-summary:en
+    type: Message
+    messageMeta: urn:msg:order-summary
+    locale: urn:locale:en
+    messageValue: Order summary
+  - id: urn:msg:delivery-info
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:msg:delivery-info:en
+    type: Message
+    messageMeta: urn:msg:delivery-info
+    locale: urn:locale:en
+    messageValue: Delivery information
+
+  - id: urn:locator:order-summary-region
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:msg:order-summary
+  - id: urn:locator:delivery-info-region
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:msg:delivery-info
+  - id: urn:locator:order-summary-heading
+    type: AccessibleLocator
+    role: heading
+    accessibleName: urn:msg:order-summary
+    contextLocators:
+      - urn:locator:order-summary-region
+  - id: urn:locator:delivery-info-heading
+    type: AccessibleLocator
+    role: heading
+    accessibleName: urn:msg:delivery-info
+    contextLocators:
+      - urn:locator:delivery-info-region
+
+  - id: urn:surface:order-summary
+    type: Surface
+    graphNode: urn:state:order-summary
+  - id: urn:binding:order-summary
+    type: ObservationBinding
+    observeSurface: urn:surface:order-summary
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:order-summary-heading
+
+  - id: urn:surface:delivery-info
+    type: Surface
+    graphNode: urn:state:delivery-info
+  - id: urn:binding:delivery-info
+    type: ObservationBinding
+    observeSurface: urn:surface:delivery-info
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:locator:delivery-info-heading
+
+  - id: urn:material:summary-to-delivery:keyboard
+    type: TransitionMaterialization
+    label: Move focus to delivery information
+    materializationTransition: urn:adjacent:summary-delivery
+    materializationDirection: ujgoperability:forward
+    materializationModality: ujgobservability:keyboard
+    materializationStartLocator: urn:locator:order-summary-region
+    materializationSteps:
+      - id: urn:step:summary-to-delivery:1
+        type: MoveStep
+        stepMoveKind: ujgoperability:nextStop
+        stepLocator: urn:locator:delivery-info-region
+
+  - id: urn:material:delivery-to-summary:keyboard
+    type: TransitionMaterialization
+    label: Move focus back to order summary
+    materializationTransition: urn:adjacent:summary-delivery
+    materializationDirection: ujgoperability:backward
+    materializationModality: ujgobservability:keyboard
+    materializationStartLocator: urn:locator:delivery-info-region
+    materializationSteps:
+      - id: urn:step:delivery-to-summary:1
+        type: MoveStep
+        stepMoveKind: ujgoperability:previousStop
+        stepLocator: urn:locator:order-summary-region

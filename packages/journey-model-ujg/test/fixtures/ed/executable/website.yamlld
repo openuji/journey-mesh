@@ -1,0 +1,277 @@
+# The website regression of Stage 5a: a sticky Header and a Content Journey are co-present in one CompositeState.
+# The Header offers one CompositionTransition, Open Category; the Category offers Submit. The default Scenario
+# resolver follows Overview, Category, Sent with no configuration, and the Header is retained throughout.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:website
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:website
+    label: Website
+    defaultEntry: urn:entry:website
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:website
+        state: urn:state:website
+    states:
+      - type: CompositeState
+        id: urn:state:website
+        label: Website
+        subjourneys:
+          - urn:journey:header
+          - urn:journey:content
+    transitions: []
+  - type: Journey
+    id: urn:journey:header
+    label: Header
+    defaultEntry: urn:entry:header
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:header
+        state: urn:state:navigation
+    states:
+      - type: State
+        id: urn:state:navigation
+        label: Header navigation
+        toEntryTransitions:
+          - type: CompositionTransition
+            id: urn:ct:open-category
+            toEntry: urn:entry:category
+            command: urn:command:open-category
+  - type: Journey
+    id: urn:journey:content
+    label: Content
+    defaultEntry: urn:entry:overview
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:overview
+        state: urn:state:overview
+      - type: JourneyEntry
+        id: urn:entry:category
+        state: urn:state:category
+    states:
+      - type: State
+        id: urn:state:overview
+        label: Overview
+      - type: State
+        id: urn:state:category
+        label: Category
+      - type: State
+        id: urn:state:sent
+        label: Form sent
+    transitions:
+      - id: urn:t:submit
+        type: Transition
+        from: urn:state:category
+        to: urn:state:sent
+        command: urn:command:submit
+  - type: Command
+    id: urn:command:open-category
+    label: Open category
+  - type: Command
+    id: urn:command:submit
+    label: Submit form
+  - id: urn:scenario:website
+    type: Scenario
+  - id: urn:step:submit-category-form
+    type: Step
+    scenario: urn:scenario:website
+    subject: urn:state:website
+  - id: urn:touchpoint:web
+    type: Touchpoint
+    journeys:
+      - urn:journey:website
+  - id: urn:persona:visitor
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:web
+  - id: urn:entry:website-entry-binding
+    type: EntryBinding
+    entry: urn:entry:website
+    bindingValue: site.website
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: urn:state:navigation-surface
+    type: Surface
+    graphNode: urn:state:navigation
+  - id: urn:state:navigation-binding
+    type: ObservationBinding
+    observeSurface: urn:state:navigation-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:navigation-locator
+  - id: urn:state:navigation-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:navigation-name
+  - id: urn:state:navigation-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:navigation-name-en
+    type: Message
+    messageMeta: urn:state:navigation-name
+    locale: urn:locale:en
+    messageValue: Header navigation
+  - id: urn:state:overview-surface
+    type: Surface
+    graphNode: urn:state:overview
+  - id: urn:state:overview-binding
+    type: ObservationBinding
+    observeSurface: urn:state:overview-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:overview-locator
+  - id: urn:state:overview-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:overview-name
+  - id: urn:state:overview-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:overview-name-en
+    type: Message
+    messageMeta: urn:state:overview-name
+    locale: urn:locale:en
+    messageValue: Overview
+  - id: urn:state:category-surface
+    type: Surface
+    graphNode: urn:state:category
+  - id: urn:state:category-binding
+    type: ObservationBinding
+    observeSurface: urn:state:category-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:category-locator
+  - id: urn:state:category-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:category-name
+  - id: urn:state:category-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:category-name-en
+    type: Message
+    messageMeta: urn:state:category-name
+    locale: urn:locale:en
+    messageValue: Category
+  - id: urn:state:sent-surface
+    type: Surface
+    graphNode: urn:state:sent
+  - id: urn:state:sent-binding
+    type: ObservationBinding
+    observeSurface: urn:state:sent-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:sent-locator
+  - id: urn:state:sent-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:sent-name
+  - id: urn:state:sent-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:sent-name-en
+    type: Message
+    messageMeta: urn:state:sent-name
+    locale: urn:locale:en
+    messageValue: Form sent
+  - id: urn:command:open-category-surface
+    type: Surface
+    graphNode: urn:command:open-category
+  - id: urn:command:open-category-binding
+    type: ObservationBinding
+    observeSurface: urn:command:open-category-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:command:open-category-locator
+  - id: urn:command:open-category-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:command:open-category-name
+  - id: urn:command:open-category-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:command:open-category-name-en
+    type: Message
+    messageMeta: urn:command:open-category-name
+    locale: urn:locale:en
+    messageValue: Open category
+  - id: urn:command:submit-surface
+    type: Surface
+    graphNode: urn:command:submit
+  - id: urn:command:submit-binding
+    type: ObservationBinding
+    observeSurface: urn:command:submit-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:command:submit-locator
+  - id: urn:command:submit-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:command:submit-name
+  - id: urn:command:submit-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:command:submit-name-en
+    type: Message
+    messageMeta: urn:command:submit-name
+    locale: urn:locale:en
+    messageValue: Submit form
+  - id: urn:material:open-category
+    type: TransitionMaterialization
+    materializationTransition: urn:ct:open-category
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:navigation
+    materializationSteps:
+      - urn:material:open-category:tab
+      - urn:material:open-category:activate
+  - id: urn:material:open-category:tab
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:command:open-category-locator
+  - id: urn:material:open-category:activate
+    type: ActivationStep
+    previousStep: urn:material:open-category:tab
+    stepLocator: urn:command:open-category-locator
+  - id: urn:material:submit
+    type: TransitionMaterialization
+    materializationTransition: urn:t:submit
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - urn:material:submit:tab
+      - urn:material:submit:activate
+  - id: urn:material:submit:tab
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:command:submit-locator
+  - id: urn:material:submit:activate
+    type: ActivationStep
+    previousStep: urn:material:submit:tab
+    stepLocator: urn:command:submit-locator

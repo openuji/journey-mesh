@@ -1,0 +1,1078 @@
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/effect.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:collective-own
+type: UJGDocument
+nodes:
+  - id: urn:document:collective-own:entries
+    type: JourneyEntryIndex
+    entries:
+      - urn:journey:collective-own:login:entry
+      - urn:journey:collective-own:sharing:entry
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: urn:profile:pointer
+    type: InputModalityProfile
+    inputModalities:
+      - observability:pointer
+  - id: urn:profile:keyboard-enter
+    type: InputModalityProfile
+    inputModalities:
+      - observability:keyboard
+  - id: urn:openuji:input-modality:keyboard-text-entry
+    type: InputModality
+  - id: urn:profile:keyboard-text-entry
+    type: InputModalityProfile
+    inputModalities:
+      - urn:openuji:input-modality:keyboard-text-entry
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+  - id: urn:event:observe
+    type: ObservationEvent
+  - id: urn:event:click
+    type: ObservationEvent
+    requiredInputModalityProfiles:
+      - urn:profile:pointer
+      - urn:profile:keyboard-enter
+  - id: urn:event:type
+    type: ObservationEvent
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard-text-entry
+  - id: urn:composite:collective-own:login
+    type: CompositeState
+    label: Journey collective-own login
+    subjourneys:
+      - urn:journey:collective-own:login
+  - id: urn:journey:collective-own:login
+    type: Journey
+    label: Journey collective-own login
+    entries:
+      - urn:journey:collective-own:login:entry
+    defaultEntry: urn:journey:collective-own:login:entry
+    states:
+      - urn:journey:collective-own:login:state:0
+      - urn:journey:collective-own:login:state:1
+      - urn:journey:collective-own:login:state:2
+      - urn:journey:collective-own:login:state:3
+    transitions:
+      - urn:journey:collective-own:login:transition:0
+      - urn:journey:collective-own:login:transition:1
+      - urn:journey:collective-own:login:transition:2
+  - id: urn:journey:collective-own:login:entry
+    type: JourneyEntry
+    state: urn:journey:collective-own:login:state:0
+  - id: urn:journey:collective-own:login:binding
+    type: EntryBinding
+    entry: urn:journey:collective-own:login:entry
+    bindingValue: login
+  - id: urn:journey:collective-own:login:state:0
+    type: State
+    label: Ready
+  - id: urn:journey:collective-own:login:state:0:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:state:0
+  - id: urn:locator:collective-own:2:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:2:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:2:name
+    locale: urn:locale:en
+    messageValue: Account name or email
+  - id: urn:locator:collective-own:2:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:2
+    type: AccessibleLocator
+    role: textbox
+    accessibleName: urn:locator:collective-own:2:name
+    accessibleFeatures:
+      - urn:locator:collective-own:2:exact
+  - id: urn:binding:collective-own:1
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:state:0:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:2
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:login:state:1
+    type: State
+    label: Username entered
+  - id: urn:journey:collective-own:login:state:1:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:state:1
+  - id: urn:locator:collective-own:4
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: input[type="password"]
+  - id: urn:binding:collective-own:3
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:state:1:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:4
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:login:transition:0:command
+    type: Command
+    label: Username entered
+  - id: urn:journey:collective-own:login:transition:0
+    type: Transition
+    from: urn:journey:collective-own:login:state:0
+    to: urn:journey:collective-own:login:state:1
+    command: urn:journey:collective-own:login:transition:0:command
+  - id: urn:journey:collective-own:login:transition:0:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:transition:0:command
+  - id: urn:locator:collective-own:6:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:6:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:6:name
+    locale: urn:locale:en
+    messageValue: Account name or email
+  - id: urn:locator:collective-own:6:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:6
+    type: AccessibleLocator
+    role: textbox
+    accessibleName: urn:locator:collective-own:6:name
+    accessibleFeatures:
+      - urn:locator:collective-own:6:exact
+  - id: urn:binding:collective-own:5
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:transition:0:surface
+    observationEvent: urn:event:type
+    locators:
+      - urn:locator:collective-own:6
+  - id: urn:journey:collective-own:login:state:2
+    type: State
+    label: Password entered
+  - id: urn:journey:collective-own:login:state:2:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:state:2
+  - id: urn:locator:collective-own:8:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:8:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:8:name
+    locale: urn:locale:en
+    messageValue: Log in
+  - id: urn:locator:collective-own:8:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:8
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:locator:collective-own:8:name
+    accessibleFeatures:
+      - urn:locator:collective-own:8:exact
+  - id: urn:binding:collective-own:7
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:state:2:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:8
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:login:transition:1:command
+    type: Command
+    label: Password entered
+  - id: urn:journey:collective-own:login:transition:1
+    type: Transition
+    from: urn:journey:collective-own:login:state:1
+    to: urn:journey:collective-own:login:state:2
+    command: urn:journey:collective-own:login:transition:1:command
+  - id: urn:journey:collective-own:login:transition:1:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:transition:1:command
+  - id: urn:locator:collective-own:10
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: input[type="password"]
+  - id: urn:binding:collective-own:9
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:transition:1:surface
+    observationEvent: urn:event:type
+    locators:
+      - urn:locator:collective-own:10
+  - id: urn:journey:collective-own:login:state:3
+    type: State
+    label: Authenticated
+  - id: urn:journey:collective-own:login:state:3:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:state:3
+  - id: urn:locator:collective-own:12
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: "#content"
+  - id: urn:binding:collective-own:11
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:state:3:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:12
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:login:transition:2:command
+    type: Command
+    label: Authenticated
+  - id: urn:journey:collective-own:login:transition:2
+    type: Transition
+    from: urn:journey:collective-own:login:state:2
+    to: urn:journey:collective-own:login:state:3
+    command: urn:journey:collective-own:login:transition:2:command
+  - id: urn:journey:collective-own:login:transition:2:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:login:transition:2:command
+  - id: urn:locator:collective-own:14:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:14:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:14:name
+    locale: urn:locale:en
+    messageValue: Log in
+  - id: urn:locator:collective-own:14:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:14
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:locator:collective-own:14:name
+    accessibleFeatures:
+      - urn:locator:collective-own:14:exact
+  - id: urn:binding:collective-own:13
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:login:transition:2:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:14
+  - id: urn:composite:collective-own:sharing
+    type: CompositeState
+    label: Journey collective-own sharing
+    subjourneys:
+      - urn:journey:collective-own:sharing
+  - id: urn:journey:collective-own:sharing
+    type: Journey
+    label: Journey collective-own sharing
+    entries:
+      - urn:journey:collective-own:sharing:entry
+    defaultEntry: urn:journey:collective-own:sharing:entry
+    states:
+      - urn:journey:collective-own:sharing:state:0
+      - urn:journey:collective-own:sharing:state:1
+      - urn:journey:collective-own:sharing:state:2
+      - urn:journey:collective-own:sharing:state:3
+      - urn:journey:collective-own:sharing:state:4
+      - urn:journey:collective-own:sharing:state:5
+      - urn:journey:collective-own:sharing:state:6
+      - urn:journey:collective-own:sharing:state:7
+      - urn:journey:collective-own:sharing:state:8
+      - urn:journey:collective-own:sharing:state:9
+      - urn:journey:collective-own:sharing:state:10
+      - urn:journey:collective-own:sharing:state:11
+      - urn:journey:collective-own:sharing:state:12
+      - urn:journey:collective-own:sharing:state:13
+    transitions:
+      - urn:journey:collective-own:sharing:transition:0
+      - urn:journey:collective-own:sharing:transition:1
+      - urn:journey:collective-own:sharing:transition:2
+      - urn:journey:collective-own:sharing:transition:3
+      - urn:journey:collective-own:sharing:transition:4
+      - urn:journey:collective-own:sharing:transition:5
+      - urn:journey:collective-own:sharing:transition:6
+      - urn:journey:collective-own:sharing:transition:7
+      - urn:journey:collective-own:sharing:transition:8
+      - urn:journey:collective-own:sharing:transition:9
+      - urn:journey:collective-own:sharing:transition:10
+      - urn:journey:collective-own:sharing:transition:11
+      - urn:journey:collective-own:sharing:transition:12
+  - id: urn:journey:collective-own:sharing:entry
+    type: JourneyEntry
+    state: urn:journey:collective-own:sharing:state:0
+  - id: urn:journey:collective-own:sharing:binding
+    type: EntryBinding
+    entry: urn:journey:collective-own:sharing:entry
+    bindingValue: collectives
+  - id: urn:journey:collective-own:sharing:state:0
+    type: State
+    label: Ready
+  - id: urn:journey:collective-own:sharing:state:0:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:0
+  - id: urn:locator:collective-own:16
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: "#app-navigation-vue"
+  - id: urn:binding:collective-own:15
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:0:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:16
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:state:1
+    type: State
+    label: Collective selector opened
+  - id: urn:journey:collective-own:sharing:state:1:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:1
+  - id: urn:locator:collective-own:18
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .collective-selector-list
+  - id: urn:binding:collective-own:17
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:1:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:18
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:0:command
+    type: Command
+    label: Collective selector opened
+  - id: urn:journey:collective-own:sharing:transition:0
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:0
+    to: urn:journey:collective-own:sharing:state:1
+    command: urn:journey:collective-own:sharing:transition:0:command
+  - id: urn:journey:collective-own:sharing:transition:0:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:0:command
+  - id: urn:locator:collective-own:20
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .collective-selector-trigger
+  - id: urn:binding:collective-own:19
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:0:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:20
+  - id: urn:journey:collective-own:sharing:state:2
+    type: State
+    label: Collective opened
+  - id: urn:journey:collective-own:sharing:state:2:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:2
+  - id: urn:locator:collective-own:22
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: '[data-cy-collectives="reader"] .ProseMirror:visible, [data-cy-collectives="editor"] .ProseMirror:visible'
+  - id: urn:binding:collective-own:21
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:2:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:22
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:1:command
+    type: Command
+    label: Collective opened
+  - id: urn:journey:collective-own:sharing:transition:1
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:1
+    to: urn:journey:collective-own:sharing:state:2
+    command: urn:journey:collective-own:sharing:transition:1:command
+  - id: urn:journey:collective-own:sharing:transition:1:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:1:command
+  - id: urn:locator:collective-own:24
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .collective-selector-list a:has-text("Journey collective-own")
+  - id: urn:binding:collective-own:23
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:1:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:24
+  - id: urn:journey:collective-own:sharing:state:3
+    type: State
+    label: Sidebar opened
+  - id: urn:journey:collective-own:sharing:state:3:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:3
+  - id: urn:locator:collective-own:26
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .app-sidebar
+  - id: urn:binding:collective-own:25
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:3:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:26
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:2:command
+    type: Command
+    label: Sidebar opened
+  - id: urn:journey:collective-own:sharing:transition:2
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:2
+    to: urn:journey:collective-own:sharing:state:3
+    command: urn:journey:collective-own:sharing:transition:2:command
+  - id: urn:journey:collective-own:sharing:transition:2:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:2:command
+  - id: urn:locator:collective-own:28:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:28:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:28:name
+    locale: urn:locale:en
+    messageValue: Open sidebar
+  - id: urn:locator:collective-own:28:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:28
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:locator:collective-own:28:name
+    accessibleFeatures:
+      - urn:locator:collective-own:28:exact
+  - id: urn:binding:collective-own:27
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:2:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:28
+  - id: urn:journey:collective-own:sharing:state:4
+    type: State
+    label: Sharing loaded
+  - id: urn:journey:collective-own:sharing:state:4:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:4
+  - id: urn:locator:collective-own:30
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .external-shares-list
+  - id: urn:binding:collective-own:29
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:4:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:30
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:3:command
+    type: Command
+    label: Sharing loaded
+  - id: urn:journey:collective-own:sharing:transition:3:effect
+    type: Effect
+    label: Sharing loaded
+  - id: urn:journey:collective-own:sharing:transition:3
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:3
+    to: urn:journey:collective-own:sharing:state:4
+    command: urn:journey:collective-own:sharing:transition:3:command
+    effect: urn:journey:collective-own:sharing:transition:3:effect
+  - id: urn:journey:collective-own:sharing:transition:3:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:3:command
+  - id: urn:locator:collective-own:32:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:32:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:32:name
+    locale: urn:locale:en
+    messageValue: Sharing
+  - id: urn:locator:collective-own:32:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:32
+    type: AccessibleLocator
+    role: tab
+    accessibleName: urn:locator:collective-own:32:name
+    accessibleFeatures:
+      - urn:locator:collective-own:32:exact
+  - id: urn:binding:collective-own:31
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:3:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:32
+  - id: urn:journey:collective-own:sharing:state:5
+    type: State
+    label: Own actions opened
+  - id: urn:journey:collective-own:sharing:state:5:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:5
+  - id: urn:locator:collective-own:34:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:34:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:34:name
+    locale: urn:locale:en
+    messageValue: Customize link
+  - id: urn:locator:collective-own:34:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:34
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:34:name
+    accessibleFeatures:
+      - urn:locator:collective-own:34:exact
+  - id: urn:binding:collective-own:33
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:5:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:34
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:4:command
+    type: Command
+    label: Own actions opened
+  - id: urn:journey:collective-own:sharing:transition:4
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:4
+    to: urn:journey:collective-own:sharing:state:5
+    command: urn:journey:collective-own:sharing:transition:4:command
+  - id: urn:journey:collective-own:sharing:transition:4:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:4:command
+  - id: urn:locator:collective-own:36
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .sharing-entry:has(.sharing-entry__title:text-is("Share link")) .sharing-entry__actions button
+  - id: urn:binding:collective-own:35
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:4:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:36
+  - id: urn:journey:collective-own:sharing:state:6
+    type: State
+    label: Own settings opened
+  - id: urn:journey:collective-own:sharing:state:6:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:6
+  - id: urn:locator:collective-own:38:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:38:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:38:name
+    locale: urn:locale:en
+    messageValue: Share label
+  - id: urn:locator:collective-own:38:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:38
+    type: AccessibleLocator
+    role: textbox
+    accessibleName: urn:locator:collective-own:38:name
+    accessibleFeatures:
+      - urn:locator:collective-own:38:exact
+  - id: urn:binding:collective-own:37
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:6:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:38
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:5:command
+    type: Command
+    label: Own settings opened
+  - id: urn:journey:collective-own:sharing:transition:5
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:5
+    to: urn:journey:collective-own:sharing:state:6
+    command: urn:journey:collective-own:sharing:transition:5:command
+  - id: urn:journey:collective-own:sharing:transition:5:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:5:command
+  - id: urn:locator:collective-own:40:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:40:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:40:name
+    locale: urn:locale:en
+    messageValue: Customize link
+  - id: urn:locator:collective-own:40:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:40
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:40:name
+    accessibleFeatures:
+      - urn:locator:collective-own:40:exact
+  - id: urn:binding:collective-own:39
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:5:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:40
+  - id: urn:journey:collective-own:sharing:state:7
+    type: State
+    label: Own label edited
+  - id: urn:journey:collective-own:sharing:state:7:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:7
+  - id: urn:locator:collective-own:42:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:42:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:42:name
+    locale: urn:locale:en
+    messageValue: Update share
+  - id: urn:locator:collective-own:42:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:42
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:locator:collective-own:42:name
+    accessibleFeatures:
+      - urn:locator:collective-own:42:exact
+  - id: urn:binding:collective-own:41
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:7:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:42
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:6:command
+    type: Command
+    label: Own label edited
+  - id: urn:journey:collective-own:sharing:transition:6
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:6
+    to: urn:journey:collective-own:sharing:state:7
+    command: urn:journey:collective-own:sharing:transition:6:command
+  - id: urn:journey:collective-own:sharing:transition:6:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:6:command
+  - id: urn:locator:collective-own:44:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:44:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:44:name
+    locale: urn:locale:en
+    messageValue: Share label
+  - id: urn:locator:collective-own:44:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:44
+    type: AccessibleLocator
+    role: textbox
+    accessibleName: urn:locator:collective-own:44:name
+    accessibleFeatures:
+      - urn:locator:collective-own:44:exact
+  - id: urn:binding:collective-own:43
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:6:surface
+    observationEvent: urn:event:type
+    locators:
+      - urn:locator:collective-own:44
+  - id: urn:journey:collective-own:sharing:state:8
+    type: State
+    label: Own update saved
+  - id: urn:journey:collective-own:sharing:state:8:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:8
+  - id: urn:locator:collective-own:46
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .sharing-entry:has(.sharing-entry__title:text-is("Newsletter"))
+  - id: urn:binding:collective-own:45
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:8:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:46
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:7:command
+    type: Command
+    label: Own update saved
+  - id: urn:journey:collective-own:sharing:transition:7:effect
+    type: Effect
+    label: Own update saved
+  - id: urn:journey:collective-own:sharing:transition:7
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:7
+    to: urn:journey:collective-own:sharing:state:8
+    command: urn:journey:collective-own:sharing:transition:7:command
+    effect: urn:journey:collective-own:sharing:transition:7:effect
+  - id: urn:journey:collective-own:sharing:transition:7:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:7:command
+  - id: urn:locator:collective-own:48:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:48:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:48:name
+    locale: urn:locale:en
+    messageValue: Update share
+  - id: urn:locator:collective-own:48:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:48
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:locator:collective-own:48:name
+    accessibleFeatures:
+      - urn:locator:collective-own:48:exact
+  - id: urn:binding:collective-own:47
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:7:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:48
+  - id: urn:journey:collective-own:sharing:state:9
+    type: State
+    label: Own actions reopened
+  - id: urn:journey:collective-own:sharing:state:9:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:9
+  - id: urn:locator:collective-own:50:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:50:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:50:name
+    locale: urn:locale:en
+    messageValue: Add another link
+  - id: urn:locator:collective-own:50:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:50
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:50:name
+    accessibleFeatures:
+      - urn:locator:collective-own:50:exact
+  - id: urn:binding:collective-own:49
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:9:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:50
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:8:command
+    type: Command
+    label: Own actions reopened
+  - id: urn:journey:collective-own:sharing:transition:8
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:8
+    to: urn:journey:collective-own:sharing:state:9
+    command: urn:journey:collective-own:sharing:transition:8:command
+  - id: urn:journey:collective-own:sharing:transition:8:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:8:command
+  - id: urn:locator:collective-own:52
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .sharing-entry:has(.sharing-entry__title:text-is("Newsletter")) .sharing-entry__actions button
+  - id: urn:binding:collective-own:51
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:8:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:52
+  - id: urn:journey:collective-own:sharing:state:10
+    type: State
+    label: Own link created
+  - id: urn:journey:collective-own:sharing:state:10:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:10
+  - id: urn:locator:collective-own:54
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .external-shares-list
+  - id: urn:binding:collective-own:53
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:10:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:54
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:9:command
+    type: Command
+    label: Own link created
+  - id: urn:journey:collective-own:sharing:transition:9:effect
+    type: Effect
+    label: Own link created
+  - id: urn:journey:collective-own:sharing:transition:9
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:9
+    to: urn:journey:collective-own:sharing:state:10
+    command: urn:journey:collective-own:sharing:transition:9:command
+    effect: urn:journey:collective-own:sharing:transition:9:effect
+  - id: urn:journey:collective-own:sharing:transition:9:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:9:command
+  - id: urn:locator:collective-own:56:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:56:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:56:name
+    locale: urn:locale:en
+    messageValue: Add another link
+  - id: urn:locator:collective-own:56:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:56
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:56:name
+    accessibleFeatures:
+      - urn:locator:collective-own:56:exact
+  - id: urn:binding:collective-own:55
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:9:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:56
+  - id: urn:journey:collective-own:sharing:state:11
+    type: State
+    label: Link actions opened
+  - id: urn:journey:collective-own:sharing:state:11:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:11
+  - id: urn:locator:collective-own:58:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:58:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:58:name
+    locale: urn:locale:en
+    messageValue: Generate QR code
+  - id: urn:locator:collective-own:58:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:58
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:58:name
+    accessibleFeatures:
+      - urn:locator:collective-own:58:exact
+  - id: urn:binding:collective-own:57
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:11:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:58
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:10:command
+    type: Command
+    label: Link actions opened
+  - id: urn:journey:collective-own:sharing:transition:10
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:10
+    to: urn:journey:collective-own:sharing:state:11
+    command: urn:journey:collective-own:sharing:transition:10:command
+  - id: urn:journey:collective-own:sharing:transition:10:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:10:command
+  - id: urn:locator:collective-own:60
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .sharing-entry:has(.sharing-entry__title:text-is("Newsletter")) .sharing-entry__actions button
+  - id: urn:binding:collective-own:59
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:10:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:60
+  - id: urn:journey:collective-own:sharing:state:12
+    type: State
+    label: Revocation ready
+  - id: urn:journey:collective-own:sharing:state:12:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:12
+  - id: urn:locator:collective-own:62:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:62:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:62:name
+    locale: urn:locale:en
+    messageValue: Unshare
+  - id: urn:locator:collective-own:62:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:62
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:62:name
+    accessibleFeatures:
+      - urn:locator:collective-own:62:exact
+  - id: urn:binding:collective-own:61
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:12:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:62
+    expectedMatchCount: 1
+  - id: urn:journey:collective-own:sharing:transition:11:command
+    type: Command
+    label: Revocation ready
+  - id: urn:journey:collective-own:sharing:transition:11:effect
+    type: Effect
+    label: Revocation ready
+  - id: urn:journey:collective-own:sharing:transition:11
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:11
+    to: urn:journey:collective-own:sharing:state:12
+    command: urn:journey:collective-own:sharing:transition:11:command
+    effect: urn:journey:collective-own:sharing:transition:11:effect
+  - id: urn:journey:collective-own:sharing:transition:11:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:11:command
+  - id: urn:locator:collective-own:64:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:64:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:64:name
+    locale: urn:locale:en
+    messageValue: Unshare
+  - id: urn:locator:collective-own:64:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:64
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:64:name
+    accessibleFeatures:
+      - urn:locator:collective-own:64:exact
+  - id: urn:binding:collective-own:63
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:11:surface
+    observationEvent: urn:event:observe
+    locators:
+      - urn:locator:collective-own:64
+  - id: urn:journey:collective-own:sharing:state:13
+    type: State
+    label: Link revoked
+  - id: urn:journey:collective-own:sharing:state:13:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:state:13
+  - id: urn:locator:collective-own:66
+    type: CustomLocator
+    extensions:
+      urn:openuji:playwright:css:
+        selector: .sharing-entry:has(.sharing-entry__title:text-is("Newsletter"))
+  - id: urn:binding:collective-own:65
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:state:13:surface
+    observationEvent: urn:observation-event:presence
+    locators:
+      - urn:locator:collective-own:66
+    expectedMatchCount: 0
+  - id: urn:journey:collective-own:sharing:transition:12:command
+    type: Command
+    label: Link revoked
+  - id: urn:journey:collective-own:sharing:transition:12:effect
+    type: Effect
+    label: Link revoked
+  - id: urn:journey:collective-own:sharing:transition:12
+    type: Transition
+    from: urn:journey:collective-own:sharing:state:12
+    to: urn:journey:collective-own:sharing:state:13
+    command: urn:journey:collective-own:sharing:transition:12:command
+    effect: urn:journey:collective-own:sharing:transition:12:effect
+  - id: urn:journey:collective-own:sharing:transition:12:surface
+    type: Surface
+    graphNode: urn:journey:collective-own:sharing:transition:12:command
+  - id: urn:locator:collective-own:68:name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:locator:collective-own:68:name:en
+    type: Message
+    messageMeta: urn:locator:collective-own:68:name
+    locale: urn:locale:en
+    messageValue: Unshare
+  - id: urn:locator:collective-own:68:exact
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:locator:collective-own:68
+    type: AccessibleLocator
+    role: menuitem
+    accessibleName: urn:locator:collective-own:68:name
+    accessibleFeatures:
+      - urn:locator:collective-own:68:exact
+  - id: urn:binding:collective-own:67
+    type: ObservationBinding
+    observeSurface: urn:journey:collective-own:sharing:transition:12:surface
+    observationEvent: urn:event:click
+    locators:
+      - urn:locator:collective-own:68
+  - id: urn:touchpoint:collectives
+    type: Touchpoint
+    journeys:
+      - urn:journey:collective-own:login
+      - urn:journey:collective-own:sharing
+    label: Nextcloud Collectives
+  - id: urn:user:alice
+    type: Persona
+    label: Alice Journey
+    touchpoints:
+      - urn:touchpoint:collectives
+  - id: urn:phase:setup
+    type: Scenario
+    label: Setup
+  - id: urn:journey:collective-own:login:step
+    type: Step
+    label: Sign in
+    scenario: urn:phase:setup
+    subject: urn:composite:collective-own:login
+  - id: urn:phase:sharing
+    type: Scenario
+    label: Sharing
+  - id: urn:journey:collective-own:sharing:step
+    type: Step
+    label: Sharing
+    scenario: urn:phase:sharing
+    subject: urn:composite:collective-own:sharing

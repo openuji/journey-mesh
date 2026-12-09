@@ -1,0 +1,356 @@
+# Executable reuse fixture based on Scenario example 04: shipping and billing reuse #address under distinct
+# inherited Conditions (#shipping-required vs #billing-required) and distinct exact expanded Step-path premises
+# (#express vs #standard).
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - "@base": https://example.com/ujg/scenario/reuse
+id: ""
+type: UJGDocument
+nodes:
+  - id: "#account"
+    type: Journey
+    defaultEntry: "#account-entry"
+    entries:
+      - id: "#account-entry"
+        type: JourneyEntry
+        state: "#address-form"
+    states:
+      - id: "#address-form"
+        type: CompositeState
+        label: Address form
+        subjourneys:
+          - id: "#address-journey"
+            type: Journey
+            defaultEntry: "#address-entry"
+            entries:
+              - id: "#address-entry"
+                type: JourneyEntry
+                state: "#address-fields"
+            states:
+              - id: "#address-fields"
+                type: State
+                label: Address fields
+              - id: "#express-confirm"
+                type: State
+                label: Express address confirmation
+              - id: "#standard-confirm"
+                type: State
+                label: Standard address confirmation
+            exits:
+              - id: "#shipping-saved"
+                type: JourneyExit
+              - id: "#billing-saved"
+                type: JourneyExit
+            transitions:
+              - id: "#choose-express"
+                type: Transition
+                from: "#address-fields"
+                to: "#express-confirm"
+                command: "#continue-address"
+                condition: "#express"
+              - id: "#choose-standard"
+                type: Transition
+                from: "#address-fields"
+                to: "#standard-confirm"
+                command: "#continue-address"
+                condition: "#standard"
+              - id: "#save-express-shipping"
+                type: Transition
+                from: "#express-confirm"
+                to: "#shipping-saved"
+                command: "#save-address"
+                condition: "#shipping-required"
+              - id: "#save-express-billing"
+                type: Transition
+                from: "#express-confirm"
+                to: "#billing-saved"
+                command: "#save-address"
+                condition: "#billing-required"
+              - id: "#save-standard-shipping"
+                type: Transition
+                from: "#standard-confirm"
+                to: "#shipping-saved"
+                command: "#save-address"
+                condition: "#shipping-required"
+              - id: "#save-standard-billing"
+                type: Transition
+                from: "#standard-confirm"
+                to: "#billing-saved"
+                command: "#save-address"
+                condition: "#billing-required"
+      - id: "#review"
+        type: State
+        label: Review order
+    transitions:
+      - id: "#to-billing"
+        type: Transition
+        from: "#address-form"
+        fromExit: "#shipping-saved"
+        to: "#address-form"
+      - id: "#to-review"
+        type: Transition
+        from: "#address-form"
+        fromExit: "#billing-saved"
+        to: "#review"
+  - id: "#delivery-speed"
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - "#choose-express"
+      - "#choose-standard"
+  - id: "#express-role"
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - "#save-express-shipping"
+      - "#save-express-billing"
+  - id: "#standard-role"
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - "#save-standard-shipping"
+      - "#save-standard-billing"
+  - id: "#address"
+    type: Scenario
+  - id: "#address-editable"
+    type: Condition
+    label: Address can be edited
+  - id: "#shipping-required"
+    type: Condition
+    label: Shipping address is required
+  - id: "#billing-required"
+    type: Condition
+    label: Billing address is required
+  - id: "#express"
+    type: Condition
+    label: Express delivery selected
+  - id: "#standard"
+    type: Condition
+    label: Standard delivery selected
+  - id: "#enter-address"
+    type: Step
+    scenario: "#address"
+    subject: "#address-form"
+    conditions:
+      - "#address-editable"
+  - id: "#checkout"
+    type: Scenario
+  - id: "#shipping-address"
+    type: Step
+    scenario: "#checkout"
+    subject: "#address"
+    conditions:
+      - "#shipping-required"
+  - id: "#billing-address"
+    type: Step
+    scenario: "#checkout"
+    subject: "#address"
+    previous: "#shipping-address"
+    conditions:
+      - "#billing-required"
+  - id: "#continue-address"
+    type: Command
+    label: Continue
+  - id: "#save-address"
+    type: Command
+    label: Save address
+  - id: "#web"
+    type: Touchpoint
+    journeys:
+      - "#account"
+  - id: "#shopper"
+    type: Persona
+    touchpoints:
+      - "#web"
+  - id: "#account-entry-binding"
+    type: EntryBinding
+    entry: "#account-entry"
+    bindingValue: account
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: "#address-fields-surface"
+    type: Surface
+    graphNode: "#address-fields"
+  - id: "#address-fields-binding"
+    type: ObservationBinding
+    observeSurface: "#address-fields-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#address-fields-locator"
+  - id: "#address-fields-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#address-fields-name"
+  - id: "#address-fields-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#address-fields-name-en"
+    type: Message
+    messageMeta: "#address-fields-name"
+    locale: urn:locale:en
+    messageValue: Address fields
+  - id: "#express-confirm-surface"
+    type: Surface
+    graphNode: "#express-confirm"
+  - id: "#express-confirm-binding"
+    type: ObservationBinding
+    observeSurface: "#express-confirm-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#express-confirm-locator"
+  - id: "#express-confirm-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#express-confirm-name"
+  - id: "#express-confirm-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#express-confirm-name-en"
+    type: Message
+    messageMeta: "#express-confirm-name"
+    locale: urn:locale:en
+    messageValue: Express confirmation
+  - id: "#standard-confirm-surface"
+    type: Surface
+    graphNode: "#standard-confirm"
+  - id: "#standard-confirm-binding"
+    type: ObservationBinding
+    observeSurface: "#standard-confirm-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#standard-confirm-locator"
+  - id: "#standard-confirm-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#standard-confirm-name"
+  - id: "#standard-confirm-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#standard-confirm-name-en"
+    type: Message
+    messageMeta: "#standard-confirm-name"
+    locale: urn:locale:en
+    messageValue: Standard confirmation
+  - id: "#review-surface"
+    type: Surface
+    graphNode: "#review"
+  - id: "#review-binding"
+    type: ObservationBinding
+    observeSurface: "#review-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - "#review-locator"
+  - id: "#review-locator"
+    type: AccessibleLocator
+    role: region
+    accessibleName: "#review-name"
+  - id: "#review-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#review-name-en"
+    type: Message
+    messageMeta: "#review-name"
+    locale: urn:locale:en
+    messageValue: Review order
+  - id: "#continue-address-surface"
+    type: Surface
+    graphNode: "#continue-address"
+  - id: "#continue-address-binding"
+    type: ObservationBinding
+    observeSurface: "#continue-address-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - "#continue-address-locator"
+  - id: "#continue-address-locator"
+    type: AccessibleLocator
+    role: button
+    accessibleName: "#continue-address-name"
+  - id: "#continue-address-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#continue-address-name-en"
+    type: Message
+    messageMeta: "#continue-address-name"
+    locale: urn:locale:en
+    messageValue: Continue
+  - id: "#save-address-surface"
+    type: Surface
+    graphNode: "#save-address"
+  - id: "#save-address-binding"
+    type: ObservationBinding
+    observeSurface: "#save-address-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - "#save-address-locator"
+  - id: "#save-address-locator"
+    type: AccessibleLocator
+    role: button
+    accessibleName: "#save-address-name"
+  - id: "#save-address-name"
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: "#save-address-name-en"
+    type: Message
+    messageMeta: "#save-address-name"
+    locale: urn:locale:en
+    messageValue: Save address
+  - id: "#mat-choose-express"
+    type: TransitionMaterialization
+    materializationTransition: "#choose-express"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: "#mat-choose-express-act", type: ActivationStep, stepLocator: "#continue-address-locator" }
+  - id: "#mat-choose-standard"
+    type: TransitionMaterialization
+    materializationTransition: "#choose-standard"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: "#mat-choose-standard-act", type: ActivationStep, stepLocator: "#continue-address-locator" }
+  - id: "#mat-save-express-shipping"
+    type: TransitionMaterialization
+    materializationTransition: "#save-express-shipping"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: "#mat-save-express-shipping-act", type: ActivationStep, stepLocator: "#save-address-locator" }
+  - id: "#mat-save-express-billing"
+    type: TransitionMaterialization
+    materializationTransition: "#save-express-billing"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: "#mat-save-express-billing-act", type: ActivationStep, stepLocator: "#save-address-locator" }
+  - id: "#mat-save-standard-shipping"
+    type: TransitionMaterialization
+    materializationTransition: "#save-standard-shipping"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: "#mat-save-standard-shipping-act", type: ActivationStep, stepLocator: "#save-address-locator" }
+  - id: "#mat-save-standard-billing"
+    type: TransitionMaterialization
+    materializationTransition: "#save-standard-billing"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: "#mat-save-standard-billing-act", type: ActivationStep, stepLocator: "#save-address-locator" }

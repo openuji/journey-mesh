@@ -39,14 +39,17 @@ const action = (id: string, input = true): JourneyPlanOperation => ({
   transition: { id, from: vertex.id, to: vertex.id },
   from: vertex,
   to: vertex,
-  surface,
   effects: [],
-  activation: {
-    transitionId: id,
-    eventId: "invoke",
-    from: vertex,
-    to: vertex,
-    surfaceId: surface.id,
+  interaction: input
+    ? {
+        kind: "input",
+        requiredInputModalityProfiles: [{ id: "input", modalities: [{ id: "activate" }] }],
+        materializations: []
+      }
+    : { kind: "none" },
+  observation: {
+    surface,
+    event: { id: "invoke" },
     bindings: [
       {
         id: "binding",
@@ -58,9 +61,6 @@ const action = (id: string, input = true): JourneyPlanOperation => ({
         ],
       },
     ],
-    requiredInputModalityProfiles: input
-      ? [{ id: "input", modalities: [{ id: "activate" }] }]
-      : [],
   },
 });
 const operations = immutableSnapshot([

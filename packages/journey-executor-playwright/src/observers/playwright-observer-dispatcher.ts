@@ -11,7 +11,8 @@ import type {
   PlaywrightOperationObservation
 } from "./contracts.js";
 
-import { observationCapabilities } from "./capabilities.js";
+import type { PlaywrightObservationLocator } from "./capabilities.js";
+import { observationCapabilities, scopedTargetFocus } from "./capabilities.js";
 import type { Page, Locator } from "playwright";
 
 /** Delivers one execution's Playwright observations under the run's observer policy. */
@@ -54,18 +55,25 @@ export class PlaywrightObserverDispatcher {
 }
 
 type NativeObservation = PlaywrightOperationObservation extends infer O
-  ? O extends { page: unknown } ? Omit<O, "page" | "locator"> & { page: Page; locator: Locator } : O : never;
+  ? O extends { page: unknown }
+    ? Omit<O, "page" | "locator"> & { page: Page } & (O extends { locator: PlaywrightObservationLocator } ? { locator: Locator } : { locator?: never })
+    : O
+  : never;
 
 function scopedObservation(
   observation: NativeObservation,
   guard: InvocationGuard
 ): PlaywrightOperationObservation {
   if ("page" in observation) {
+    const targetFocus = "targetFocus" in observation && observation.targetFocus
+      ? { targetFocus: scopedTargetFocus(observation.targetFocus, guard) }
+      : {};
     return Object.freeze({
       ...observation,
       ...observationCapabilities(observation.page, observation.locator, guard),
+      ...targetFocus,
       signal: guard.signal
-    });
+    }) as PlaywrightOperationObservation;
   }
   return Object.freeze({ ...observation, signal: guard.signal });
 }

@@ -26,10 +26,13 @@ export const journeyMeshPlugin = defineExecutorPlugin({
       transientUi: parsePlaywrightTransientUi(options.transientUi)
     };
   },
-  validateOperations(settings, context, { client }) {
+  validateOperations(settings, context, { client, selections }) {
     if (!client) throw new Error("Playwright requires a client");
-    const executor = playwrightExecutor({ client, keyboard: settings.keyboard });
+    const executor = context.mode === "discovery"
+      ? playwrightDiscoveryExecutor({ client, keyboard: settings.keyboard }, { record() {} })
+      : playwrightExecutor({ client, keyboard: settings.keyboard });
     for (const operation of context.operations) executor.describeOperation?.(operation);
+    for (const { operation, decision } of selections ?? []) executor.validateTransitionDecision?.(operation, decision);
   },
   create({ browser, ...settings }, _context, { client, observers }) {
     if (!client) throw new Error("Playwright requires a client");

@@ -23,6 +23,7 @@ export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
 export { runResultPassed } from "./results/build-result.js";
 export { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
+export { planTransitionProblem } from "./transition-operation.js";
 
 export type {
   AccessibleFeature,
@@ -49,8 +50,10 @@ export type {
   ResolvedStateObservation,
   ResolvedStateObservationTarget,
   ResolvedSurfaceInstanceResolver,
-  ResolvedTransitionActivation,
+  ResolvedTransitionObservation,
   StatePlanOperation,
+  TransitionInputInteraction,
+  TransitionInteraction,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 export type { JourneyDiagnosticDelivery } from "./diagnostics.js";

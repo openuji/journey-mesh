@@ -29,11 +29,11 @@ test("example pins its Nextcloud deployment image to a versioned digest", async 
 
 test("native Android and iOS scenarios enter Files explicitly and model notification navigation", async () => {
   for (const [file, binding] of [
-    ["../ujg/filesharing.android.ujg.jsonld", "nextcloud.android.files"],
-    ["../ujg/filesharing.ios.ujg.jsonld", "nextcloud.ios.files"]
+    ["../ujg/filesharing.android.ujg.yamlld", "nextcloud.android.files"],
+    ["../ujg/filesharing.ios.ujg.yamlld", "nextcloud.ios.files"]
   ] as const) {
     const plan = await compileUjgJourneyPlan(new URL(file, import.meta.url), {
-      journeyId: "urn:journey:bob-remote-share"
+      journeyId: "urn:scenario:bob-remote-share"
     });
     assert.deepEqual(
       [...new Set(plan.operations.flatMap((operation) => (operation.entryBinding ? [operation.entryBinding.value] : [])))],
@@ -42,19 +42,19 @@ test("native Android and iOS scenarios enter Files explicitly and model notifica
     assert.ok(plan.operations.some((operation) => operation.source?.references?.graphNodeId === "urn:transition:bob-opens-native-notifications"));
     assert.ok(Object.isFrozen(plan.operations));
   }
-  const iosPlan = await compileUjgJourneyPlan(new URL("../ujg/filesharing.ios.ujg.jsonld", import.meta.url), {
-    journeyId: "urn:journey:bob-remote-share"
+  const iosPlan = await compileUjgJourneyPlan(new URL("../ujg/filesharing.ios.ujg.yamlld", import.meta.url), {
+    journeyId: "urn:scenario:bob-remote-share"
   });
   const iosNodes = iosPlan.operations.map((operation) => operation.source?.references?.graphNodeId);
   assert.equal(iosNodes.includes("urn:state:bob-shares-navigation-open"), false);
   assert.equal(iosNodes.includes("urn:transition:bob-opens-favorites"), false);
   assert.ok(iosNodes.includes("urn:transition:bob-refreshes-files"));
   const refresh = iosPlan.operations.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:transition:bob-refreshes-files");
-  assert.equal(refresh?.kind, "transition");
-  assert.equal(refresh?.materializations?.[0]?.modality.id, "urn:openuji:input:touch");
-  assert.equal(refresh?.materializations?.[0]?.steps[0]?.moveKind?.id, "urn:openuji:move:swipe-down");
-  assert.equal(refresh?.activation.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab");
-  assert.equal(refresh?.materializations?.[0]?.steps[0]?.locator?.id, "urn:locator:ios-files-collection");
+  assert.ok(refresh?.kind === "transition" && refresh.interaction.kind === "input");
+  assert.equal(refresh.interaction.materializations[0]?.modality.id, "urn:openuji:input:touch");
+  assert.equal(refresh.interaction.materializations[0]?.steps[0]?.moveKind?.id, "urn:openuji:move:swipe-down");
+  assert.equal(refresh.observation?.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab");
+  assert.equal(refresh.interaction.materializations[0]?.steps[0]?.locator?.id, "urn:locator:ios-files-collection");
 });
 
 test("browser selection validates without Android or iOS device or app configuration", async () => {
@@ -236,35 +236,32 @@ test("Android and iOS device pins and Nextcloud application configs live in mesh
   });
 });
 
-test("every journey a mesh runs is drawn on the report's journey map from its JSON-LD source", async () => {
+test("every journey a mesh runs is drawn on the report's journey map from the States it plans", async () => {
   const { dirname, resolve } = await import("node:path");
-  const { loadUjgDocument, toJourneyMapDocument } = await import("@openuji/journey-model-ujg");
-  for (const mesh of ["mesh.yaml"]) {
-    const path = new URL(mesh, example).pathname;
-    for (const item of (await loadSuiteConfig(path, {})).config.tests.flatMap((test) => test.journeys)) {
-      const map = toJourneyMapDocument(await loadUjgDocument(resolve(dirname(path), item.source)));
-      const root = Object.values(map.states).find((state) => "subjourney" in state && state.subjourney.id === item.select);
-      assert.ok(root && "subjourney" in root, `${mesh}: ${item.id} is not a root journey`);
-      assert.ok((map.journeyEntryIndex?.entryRefs as string[] | undefined)?.includes(root.subjourney.defaultEntryRef ?? ""), `${mesh}: ${item.id} has no indexed entry`);
-    }
+  const { loadUjgDocumentGraph, toJourneyMapDocument } = await import("@openuji/journey-model-ujg");
+  const { selectJourneyMaps } = await import("@openuji/journey-reporter");
+  const path = new URL("mesh.yaml", example).pathname;
+  for (const item of (await loadSuiteConfig(path, {})).config.tests.flatMap((test) => test.journeys)) {
+    const graph = await loadUjgDocumentGraph(resolve(dirname(path), item.source));
+    const plan = await compileUjgJourneyPlan(graph, { journeyId: item.select });
+    const selection = selectJourneyMaps({
+      segments: [{ id: item.id, journeyId: item.select, executor: item.executor, view: "map" }],
+      views: { map: { format: "journey-map", document: toJourneyMapDocument(graph) } },
+      plan: { ...plan, operations: plan.operations.map((operation) => ({ ...operation, segment: item.id })) }
+    });
+    assert.deepEqual(selection.errors, [], item.id);
+    assert.equal(selection.maps.length, 1, `${item.id} is drawn`);
   }
 });
 
-test("all bundled RC4 documents compile their phased journeys without requiring execution support", async () => {
+test("every bundled UJG document compiles its root Scenario without requiring execution support", async () => {
   const { loadUjgDocumentGraph } = await import("@openuji/journey-model-ujg");
-  for (const file of [
-    "filesharing.ujg.jsonld",
-    "filesharing.android.ujg.jsonld",
-    "filesharing.ios.ujg.jsonld",
-    "setup.web.ujg.jsonld",
-    "setup.android.ujg.jsonld",
-    "setup.ios.ujg.jsonld",
-    "comparison/nc34.ujg.jsonld"
-  ]) {
-    const source = new URL(`ujg/${file}`, example);
-    const graph = await loadUjgDocumentGraph(source);
+  const files = (await readdir(new URL("ujg/", example), { recursive: true })).filter((file) => file.endsWith(".ujg.yamlld"));
+  assert.ok(files.includes("comparison/nc34.ujg.yamlld"));
+  for (const file of files) {
+    const graph = await loadUjgDocumentGraph(new URL(`ujg/${file}`, example));
     const plan = await compileUjgJourneyPlan(graph);
     assert.ok(plan.operations.length, file);
-    assert.equal(plan.source?.references?.specVersion, "1.0-rc4");
+    assert.equal(plan.source?.references?.specVersion, "ed");
   }
 });

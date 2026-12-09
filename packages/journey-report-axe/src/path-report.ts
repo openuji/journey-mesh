@@ -2,7 +2,7 @@ import { immutableSnapshot, type Immutable } from "@openuji/journey-core";
 import { observedOperations, routedElsewhere, type ObservedOperation } from "@openuji/journey-plugin";
 import type { RunResult } from "@openuji/journey-runner";
 import {
-  addAxeScanSummaries, axeExecutorName, createAxeJourneyItem, emptyScanSummaries, planSourceMetadata, stringTargets, summarizeResults,
+  addAxeScanSummaries, axeExecutorName, createAxeJourneyItem, emptyScanSummaries, planSourceMetadata, stringTargets, summarizeResults, transitionAuditInapplicability,
   type AxeAuditMetadata, type AxeAuditReport, type AxeAuditScanId, type AxeAuditScanSummaries, type AxeEvidence, type AxeJourneyItem,
   type AxeJourneyOperation, type AxeOperationEvidence, type AxeResults, type AxeRuleResultType, type AxeScreenshotEvidence
 } from "@openuji/journey-observer-axe/evidence";
@@ -89,13 +89,7 @@ function projectPathItem(target: ObservedOperation<AxeOperationEvidence>): AxePa
   if (routedElsewhere(target, axeExecutorName)) {
     return unauditedItem(item, "not-applicable", `Operation was routed to executor ${target.attempted!.executor!.name}; no Playwright accessibility surface was observed.`);
   }
-  if (!observed) {
-    if (target.operation.kind === "control-flow") return unauditedItem(item, "not-applicable", "Control-flow items do not resolve to a page surface.");
-    if (target.operation.kind === "state" && target.operation.target.expectedMatchCount !== 1) {
-      return unauditedItem(item, "skipped", unmatchedSurfaceReason(target.operation.target.expectedMatchCount));
-    }
-    return unauditedItem(item, "skipped", "Plan item was not audited because the runner ended before this item could be scanned.");
-  }
+  if (!observed) return unobservedItem(item, target.operation as AxeJourneyOperation);
   if ("notApplicable" in observed) return unauditedItem(item, "not-applicable", observed.notApplicable.reason);
   if (observed.stage === "control-flow-recorded") return unauditedItem(item, "not-applicable", "Control-flow items do not resolve to a page surface.");
   if (observed.stage === "transition-completed") {
@@ -110,6 +104,19 @@ function projectPathItem(target: ObservedOperation<AxeOperationEvidence>): AxePa
     return unauditedItem(item, "skipped", `${prefix}: ${observed.audit.error.message}`, screenshot);
   }
   return unauditedItem(item, "skipped", unmatchedSurfaceReason(observed.expectedMatchCount), screenshot);
+}
+
+/** A planned item the observer never saw: not applicable when the item has nothing to audit, otherwise skipped. */
+function unobservedItem(item: AxeJourneyItem, operation: AxeJourneyOperation): AxePathAuditItemInput {
+  if (operation.kind === "control-flow") return unauditedItem(item, "not-applicable", "Control-flow items do not resolve to a page surface.");
+  if (operation.kind === "transition") {
+    const inapplicable = transitionAuditInapplicability(operation);
+    if (inapplicable) return unauditedItem(item, "not-applicable", inapplicable);
+  }
+  if (operation.kind === "state" && operation.target.expectedMatchCount !== 1) {
+    return unauditedItem(item, "skipped", unmatchedSurfaceReason(operation.target.expectedMatchCount));
+  }
+  return unauditedItem(item, "skipped", "Plan item was not audited because the runner ended before this item could be scanned.");
 }
 
 function screenshotFields(screenshot: AxeScreenshotEvidence): AxePathSourceFields {

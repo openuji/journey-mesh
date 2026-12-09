@@ -1,0 +1,239 @@
+# Executable invocation-coverage fixture for Stage 7a. App holds Page as a CompositeState child Journey. Page offers
+# Share (InvokingTransition) and Details; Details offers Settings (InvokingTransition). The Share dialog returns through
+# Close, Save, or Advanced -> Discard (an Advanced/Back cycle sits between them); the Settings dialog returns through
+# Done. Keyboard materializations encode the exact Tab sequence from a freshly loaded page.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:dialogs
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:app
+    label: App
+    defaultEntry: urn:entry:app
+    entries:
+      - { type: JourneyEntry, id: urn:entry:app, state: urn:state:app }
+    states:
+      - type: CompositeState
+        id: urn:state:app
+        label: App
+        subjourneys:
+          - urn:journey:page
+    transitions: []
+
+  - type: Journey
+    id: urn:journey:page
+    label: Page
+    defaultEntry: urn:entry:page
+    entries:
+      - { type: JourneyEntry, id: urn:entry:page, state: urn:state:page }
+    states:
+      - type: State
+        id: urn:state:page
+        label: Page
+        toEntryTransitions:
+          - { type: InvokingTransition, id: urn:inv:share, label: Open share dialog, toEntry: urn:entry:share, command: urn:command:share }
+      - type: State
+        id: urn:state:details
+        label: Details
+        toEntryTransitions:
+          - { type: InvokingTransition, id: urn:inv:settings, label: Open settings dialog, toEntry: urn:entry:settings, command: urn:command:settings }
+    transitions:
+      - { type: Transition, id: urn:t:open-details, from: urn:state:page, to: urn:state:details, command: urn:command:details }
+
+  - type: Journey
+    id: urn:journey:share
+    label: Share dialog
+    defaultEntry: urn:entry:share
+    entries:
+      - { type: JourneyEntry, id: urn:entry:share, state: urn:state:share }
+    states:
+      - { type: State, id: urn:state:share, label: Share dialog }
+      - { type: State, id: urn:state:share-advanced, label: Advanced sharing }
+    exits:
+      - { type: JourneyExit, id: urn:exit:share-closed, label: Share closed }
+      - { type: JourneyExit, id: urn:exit:share-done, label: Share done }
+    transitions:
+      - { type: Transition, id: urn:t:share-close, from: urn:state:share, to: urn:exit:share-closed, command: urn:command:close }
+      - { type: Transition, id: urn:t:share-save, from: urn:state:share, to: urn:exit:share-done, command: urn:command:save }
+      - { type: Transition, id: urn:t:share-advanced, from: urn:state:share, to: urn:state:share-advanced, command: urn:command:advanced }
+      - { type: Transition, id: urn:t:share-back, from: urn:state:share-advanced, to: urn:state:share, command: urn:command:back }
+      - { type: Transition, id: urn:t:share-discard, from: urn:state:share-advanced, to: urn:exit:share-done, command: urn:command:discard }
+
+  - type: Journey
+    id: urn:journey:settings
+    label: Settings dialog
+    defaultEntry: urn:entry:settings
+    entries:
+      - { type: JourneyEntry, id: urn:entry:settings, state: urn:state:settings }
+    states:
+      - { type: State, id: urn:state:settings, label: Settings dialog }
+    exits:
+      - { type: JourneyExit, id: urn:exit:settings-done, label: Settings done }
+    transitions:
+      - { type: Transition, id: urn:t:settings-done, from: urn:state:settings, to: urn:exit:settings-done, command: urn:command:done }
+
+  - { type: Command, id: urn:command:share, label: Share }
+  - { type: Command, id: urn:command:details, label: Details }
+  - { type: Command, id: urn:command:settings, label: Settings }
+  - { type: Command, id: urn:command:close, label: Close }
+  - { type: Command, id: urn:command:save, label: Save }
+  - { type: Command, id: urn:command:advanced, label: Advanced }
+  - { type: Command, id: urn:command:back, label: Back }
+  - { type: Command, id: urn:command:discard, label: Discard }
+  - { type: Command, id: urn:command:done, label: Done }
+
+  - { id: urn:scenario:app, type: Scenario }
+  - { id: urn:step:app, type: Step, scenario: urn:scenario:app, subject: urn:state:app }
+
+  - id: urn:touchpoint:web
+    type: Touchpoint
+    journeys:
+      - urn:journey:app
+  - id: urn:persona:visitor
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:web
+  - { id: urn:entry:app-entry-binding, type: EntryBinding, entry: urn:entry:app, bindingValue: site.dialogs-page }
+
+  - { id: urn:observation-event:presence, type: ObservationEvent, label: Presence }
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - { id: urn:locale:en, type: Locale, localeCode: en }
+
+  # States: one presence binding each.
+  - { id: urn:surface:page, type: Surface, graphNode: urn:state:page }
+  - { id: urn:binding:page, type: ObservationBinding, observeSurface: urn:surface:page, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:page] }
+  - { id: urn:locator:page, type: AccessibleLocator, role: region, accessibleName: urn:name:page }
+  - { id: urn:name:page, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:page-en, type: Message, messageMeta: urn:name:page, locale: urn:locale:en, messageValue: Page }
+
+  - { id: urn:surface:details, type: Surface, graphNode: urn:state:details }
+  - { id: urn:binding:details, type: ObservationBinding, observeSurface: urn:surface:details, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:details] }
+  - { id: urn:locator:details, type: AccessibleLocator, role: region, accessibleName: urn:name:details }
+  - { id: urn:name:details, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:details-en, type: Message, messageMeta: urn:name:details, locale: urn:locale:en, messageValue: Details }
+
+  - { id: urn:surface:share, type: Surface, graphNode: urn:state:share }
+  - { id: urn:binding:share, type: ObservationBinding, observeSurface: urn:surface:share, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:share] }
+  - { id: urn:locator:share, type: AccessibleLocator, role: dialog, accessibleName: urn:name:share }
+  - { id: urn:name:share, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:share-en, type: Message, messageMeta: urn:name:share, locale: urn:locale:en, messageValue: Share dialog }
+
+  - { id: urn:surface:share-advanced, type: Surface, graphNode: urn:state:share-advanced }
+  - { id: urn:binding:share-advanced, type: ObservationBinding, observeSurface: urn:surface:share-advanced, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:share-advanced] }
+  - { id: urn:locator:share-advanced, type: AccessibleLocator, role: dialog, accessibleName: urn:name:share-advanced }
+  - { id: urn:name:share-advanced, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:share-advanced-en, type: Message, messageMeta: urn:name:share-advanced, locale: urn:locale:en, messageValue: Advanced sharing }
+
+  - { id: urn:surface:settings, type: Surface, graphNode: urn:state:settings }
+  - { id: urn:binding:settings, type: ObservationBinding, observeSurface: urn:surface:settings, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:settings] }
+  - { id: urn:locator:settings, type: AccessibleLocator, role: dialog, accessibleName: urn:name:settings }
+  - { id: urn:name:settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:settings-en, type: Message, messageMeta: urn:name:settings, locale: urn:locale:en, messageValue: Settings dialog }
+
+  # Commands: one activation binding each, located as a button.
+  - { id: urn:surface:command-share, type: Surface, graphNode: urn:command:share }
+  - { id: urn:binding:command-share, type: ObservationBinding, observeSurface: urn:surface:command-share, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-share] }
+  - { id: urn:locator:command-share, type: AccessibleLocator, role: button, accessibleName: urn:name:command-share }
+  - { id: urn:name:command-share, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-share-en, type: Message, messageMeta: urn:name:command-share, locale: urn:locale:en, messageValue: Share }
+
+  - { id: urn:surface:command-details, type: Surface, graphNode: urn:command:details }
+  - { id: urn:binding:command-details, type: ObservationBinding, observeSurface: urn:surface:command-details, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-details] }
+  - { id: urn:locator:command-details, type: AccessibleLocator, role: button, accessibleName: urn:name:command-details }
+  - { id: urn:name:command-details, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-details-en, type: Message, messageMeta: urn:name:command-details, locale: urn:locale:en, messageValue: Details }
+
+  - { id: urn:surface:command-settings, type: Surface, graphNode: urn:command:settings }
+  - { id: urn:binding:command-settings, type: ObservationBinding, observeSurface: urn:surface:command-settings, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-settings] }
+  - { id: urn:locator:command-settings, type: AccessibleLocator, role: button, accessibleName: urn:name:command-settings }
+  - { id: urn:name:command-settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-settings-en, type: Message, messageMeta: urn:name:command-settings, locale: urn:locale:en, messageValue: Settings }
+
+  - { id: urn:surface:command-close, type: Surface, graphNode: urn:command:close }
+  - { id: urn:binding:command-close, type: ObservationBinding, observeSurface: urn:surface:command-close, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-close] }
+  - { id: urn:locator:command-close, type: AccessibleLocator, role: button, accessibleName: urn:name:command-close }
+  - { id: urn:name:command-close, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-close-en, type: Message, messageMeta: urn:name:command-close, locale: urn:locale:en, messageValue: Close }
+
+  - { id: urn:surface:command-save, type: Surface, graphNode: urn:command:save }
+  - { id: urn:binding:command-save, type: ObservationBinding, observeSurface: urn:surface:command-save, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-save] }
+  - { id: urn:locator:command-save, type: AccessibleLocator, role: button, accessibleName: urn:name:command-save }
+  - { id: urn:name:command-save, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-save-en, type: Message, messageMeta: urn:name:command-save, locale: urn:locale:en, messageValue: Save }
+
+  - { id: urn:surface:command-advanced, type: Surface, graphNode: urn:command:advanced }
+  - { id: urn:binding:command-advanced, type: ObservationBinding, observeSurface: urn:surface:command-advanced, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-advanced] }
+  - { id: urn:locator:command-advanced, type: AccessibleLocator, role: button, accessibleName: urn:name:command-advanced }
+  - { id: urn:name:command-advanced, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-advanced-en, type: Message, messageMeta: urn:name:command-advanced, locale: urn:locale:en, messageValue: Advanced }
+
+  - { id: urn:surface:command-back, type: Surface, graphNode: urn:command:back }
+  - { id: urn:binding:command-back, type: ObservationBinding, observeSurface: urn:surface:command-back, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-back] }
+  - { id: urn:locator:command-back, type: AccessibleLocator, role: button, accessibleName: urn:name:command-back }
+  - { id: urn:name:command-back, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-back-en, type: Message, messageMeta: urn:name:command-back, locale: urn:locale:en, messageValue: Back }
+
+  - { id: urn:surface:command-discard, type: Surface, graphNode: urn:command:discard }
+  - { id: urn:binding:command-discard, type: ObservationBinding, observeSurface: urn:surface:command-discard, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-discard] }
+  - { id: urn:locator:command-discard, type: AccessibleLocator, role: button, accessibleName: urn:name:command-discard }
+  - { id: urn:name:command-discard, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-discard-en, type: Message, messageMeta: urn:name:command-discard, locale: urn:locale:en, messageValue: Discard }
+
+  - { id: urn:surface:command-done, type: Surface, graphNode: urn:command:done }
+  - { id: urn:binding:command-done, type: ObservationBinding, observeSurface: urn:surface:command-done, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-done] }
+  - { id: urn:locator:command-done, type: AccessibleLocator, role: button, accessibleName: urn:name:command-done }
+  - { id: urn:name:command-done, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-done-en, type: Message, messageMeta: urn:name:command-done, locale: urn:locale:en, messageValue: Done }
+
+  # Keyboard materializations. A freshly loaded page has focus on its body; a dialog autofocuses its first button, and
+  # the Advanced view focuses Discard.
+  - { id: urn:material:share, type: TransitionMaterialization, materializationTransition: urn:inv:share, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:share:tab, urn:material:share:activate] }
+  - { id: urn:material:share:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-share }
+  - { id: urn:material:share:activate, type: ActivationStep, previousStep: urn:material:share:tab, stepLocator: urn:locator:command-share }
+
+  - { id: urn:material:open-details, type: TransitionMaterialization, materializationTransition: urn:t:open-details, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:open-details:tab-share, urn:material:open-details:tab, urn:material:open-details:activate] }
+  - { id: urn:material:open-details:tab-share, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-share }
+  - { id: urn:material:open-details:tab, type: MoveStep, previousStep: urn:material:open-details:tab-share, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-details }
+  - { id: urn:material:open-details:activate, type: ActivationStep, previousStep: urn:material:open-details:tab, stepLocator: urn:locator:command-details }
+
+  - { id: urn:material:settings, type: TransitionMaterialization, materializationTransition: urn:inv:settings, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:settings:tab, urn:material:settings:activate] }
+  - { id: urn:material:settings:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-settings }
+  - { id: urn:material:settings:activate, type: ActivationStep, previousStep: urn:material:settings:tab, stepLocator: urn:locator:command-settings }
+
+  - { id: urn:material:share-close, type: TransitionMaterialization, materializationTransition: urn:t:share-close, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:share-close:activate] }
+  - { id: urn:material:share-close:activate, type: ActivationStep, stepLocator: urn:locator:command-close }
+
+  - { id: urn:material:share-save, type: TransitionMaterialization, materializationTransition: urn:t:share-save, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:share-save:tab, urn:material:share-save:activate] }
+  - { id: urn:material:share-save:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-save }
+  - { id: urn:material:share-save:activate, type: ActivationStep, previousStep: urn:material:share-save:tab, stepLocator: urn:locator:command-save }
+
+  - { id: urn:material:share-advanced, type: TransitionMaterialization, materializationTransition: urn:t:share-advanced, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:share-advanced:tab-save, urn:material:share-advanced:tab, urn:material:share-advanced:activate] }
+  - { id: urn:material:share-advanced:tab-save, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-save }
+  - { id: urn:material:share-advanced:tab, type: MoveStep, previousStep: urn:material:share-advanced:tab-save, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-advanced }
+  - { id: urn:material:share-advanced:activate, type: ActivationStep, previousStep: urn:material:share-advanced:tab, stepLocator: urn:locator:command-advanced }
+
+  - { id: urn:material:share-back, type: TransitionMaterialization, materializationTransition: urn:t:share-back, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:share-back:tab, urn:material:share-back:activate] }
+  - { id: urn:material:share-back:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-back }
+  - { id: urn:material:share-back:activate, type: ActivationStep, previousStep: urn:material:share-back:tab, stepLocator: urn:locator:command-back }
+
+  - { id: urn:material:share-discard, type: TransitionMaterialization, materializationTransition: urn:t:share-discard, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:share-discard:activate] }
+  - { id: urn:material:share-discard:activate, type: ActivationStep, stepLocator: urn:locator:command-discard }
+
+  - { id: urn:material:settings-done, type: TransitionMaterialization, materializationTransition: urn:t:settings-done, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:settings-done:activate] }
+  - { id: urn:material:settings-done:activate, type: ActivationStep, stepLocator: urn:locator:command-done }

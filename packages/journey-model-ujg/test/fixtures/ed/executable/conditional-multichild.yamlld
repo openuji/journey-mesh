@@ -1,0 +1,384 @@
+# Multi-child conditional fixture: guarded CompositionTransition replacing a nested child (#draft-auto permitted and
+# excluded before removal), guarded scope exit (#finish-ok vs #finish-fail), guarded required fromExit continuation
+# (#cont-ok vs #cont-alt), and deferred sibling work (#nav and #sidebar) removed by the continuation.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - "@base": https://example.com/ujg/multichild
+id: ""
+type: UJGDocument
+nodes:
+  - id: "#app"
+    type: Journey
+    defaultEntry: "#app-entry"
+    entries:
+      - id: "#app-entry"
+        type: JourneyEntry
+        state: "#workspace"
+    states:
+      - id: "#workspace"
+        type: CompositeState
+        label: Workspace
+        subjourneys:
+          - "#nav"
+          - "#main"
+          - "#sidebar"
+      - id: "#done-ok"
+        type: State
+        label: Saved
+      - id: "#done-alt"
+        type: State
+        label: Archived
+    transitions:
+      - id: "#cont-ok"
+        type: Transition
+        from: "#workspace"
+        fromExit: "#main-done"
+        to: "#done-ok"
+        condition: "#route-ok"
+      - id: "#cont-alt"
+        type: Transition
+        from: "#workspace"
+        fromExit: "#main-done"
+        to: "#done-alt"
+        condition: "#route-alt"
+  - id: "#nav"
+    type: Journey
+    defaultEntry: "#nav-entry"
+    entries:
+      - id: "#nav-entry"
+        type: JourneyEntry
+        state: "#nav-home"
+    states:
+      - id: "#nav-home"
+        type: State
+        label: Navigation
+        toEntryTransitions:
+          - id: "#ct-open-editor"
+            type: CompositionTransition
+            toEntry: "#main-editor-entry"
+            command: "#cmd-editor"
+            condition: "#want-editor"
+          - id: "#ct-open-preview"
+            type: CompositionTransition
+            toEntry: "#main-preview-entry"
+            command: "#cmd-preview"
+            condition: "#want-preview"
+  - id: "#main"
+    type: Journey
+    defaultEntry: "#main-start-entry"
+    entries:
+      - id: "#main-start-entry"
+        type: JourneyEntry
+        state: "#main-start"
+      - id: "#main-editor-entry"
+        type: JourneyEntry
+        state: "#main-editor"
+      - id: "#main-preview-entry"
+        type: JourneyEntry
+        state: "#main-preview"
+    states:
+      - id: "#main-start"
+        type: CompositeState
+        label: Draft container
+        subjourneys:
+          - "#draft"
+      - id: "#main-editor"
+        type: State
+        label: Editor
+      - id: "#main-preview"
+        type: State
+        label: Preview
+      - id: "#main-error"
+        type: State
+        label: Save error
+    exits:
+      - id: "#main-done"
+        type: JourneyExit
+    transitions:
+      - id: "#finish-ok"
+        type: Transition
+        from: "#main-editor"
+        to: "#main-done"
+        command: "#cmd-finish"
+        condition: "#save-ok"
+      - id: "#finish-fail"
+        type: Transition
+        from: "#main-editor"
+        to: "#main-error"
+        command: "#cmd-finish"
+        condition: "#save-fail"
+  - id: "#draft"
+    type: Journey
+    defaultEntry: "#draft-entry"
+    entries:
+      - id: "#draft-entry"
+        type: JourneyEntry
+        state: "#draft-idle"
+    states:
+      - id: "#draft-idle"
+        type: State
+        label: Draft idle
+      - id: "#draft-autosaved"
+        type: State
+        label: Draft autosaved
+    transitions:
+      - id: "#draft-auto"
+        type: Transition
+        from: "#draft-idle"
+        to: "#draft-autosaved"
+        command: "#cmd-autosave"
+        condition: "#auto-save"
+  - id: "#sidebar"
+    type: Journey
+    defaultEntry: "#side-entry"
+    entries:
+      - id: "#side-entry"
+        type: JourneyEntry
+        state: "#side-open"
+    states:
+      - id: "#side-open"
+        type: State
+        label: Sidebar open
+      - id: "#side-synced"
+        type: State
+        label: Sidebar synced
+    transitions:
+      - id: "#side-sync"
+        type: Transition
+        from: "#side-open"
+        to: "#side-synced"
+        command: "#cmd-sync"
+        condition: "#sync-enabled"
+  - id: "#nav-set"
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - "#ct-open-editor"
+      - "#ct-open-preview"
+  - id: "#finish-set"
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - "#finish-ok"
+      - "#finish-fail"
+  - id: "#cont-set"
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - "#cont-ok"
+      - "#cont-alt"
+  - id: "#want-editor"
+    type: Condition
+  - id: "#want-preview"
+    type: Condition
+  - id: "#save-ok"
+    type: Condition
+  - id: "#save-fail"
+    type: Condition
+  - id: "#route-ok"
+    type: Condition
+  - id: "#route-alt"
+    type: Condition
+  - id: "#auto-save"
+    type: Condition
+  - id: "#sync-enabled"
+    type: Condition
+  - id: "#edit-and-save"
+    type: Scenario
+  - id: "#workspace-step"
+    type: Step
+    scenario: "#edit-and-save"
+    subject: "#workspace"
+    conditions:
+      - "#want-editor"
+      - "#save-ok"
+      - "#route-ok"
+  - id: "#cmd-editor"
+    type: Command
+  - id: "#cmd-preview"
+    type: Command
+  - id: "#cmd-finish"
+    type: Command
+  - id: "#cmd-autosave"
+    type: Command
+  - id: "#cmd-sync"
+    type: Command
+  - id: "#web"
+    type: Touchpoint
+    journeys:
+      - "#app"
+  - id: "#editor-user"
+    type: Persona
+    touchpoints:
+      - "#web"
+  - id: "#app-entry-binding"
+    type: EntryBinding
+    entry: "#app-entry"
+    bindingValue: workspace.page
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: "#nav-home-surface"
+    type: Surface
+    graphNode: "#nav-home"
+  - id: "#nav-home-binding"
+    type: ObservationBinding
+    observeSurface: "#nav-home-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#nav-home-loc", type: AccessibleLocator, role: navigation }
+  - id: "#draft-idle-surface"
+    type: Surface
+    graphNode: "#draft-idle"
+  - id: "#draft-idle-binding"
+    type: ObservationBinding
+    observeSurface: "#draft-idle-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#draft-idle-loc", type: AccessibleLocator, role: region }
+  - id: "#draft-autosaved-surface"
+    type: Surface
+    graphNode: "#draft-autosaved"
+  - id: "#draft-autosaved-binding"
+    type: ObservationBinding
+    observeSurface: "#draft-autosaved-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#draft-autosaved-loc", type: AccessibleLocator, role: region }
+  - id: "#main-editor-surface"
+    type: Surface
+    graphNode: "#main-editor"
+  - id: "#main-editor-binding"
+    type: ObservationBinding
+    observeSurface: "#main-editor-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#main-editor-loc", type: AccessibleLocator, role: region }
+  - id: "#main-preview-surface"
+    type: Surface
+    graphNode: "#main-preview"
+  - id: "#main-preview-binding"
+    type: ObservationBinding
+    observeSurface: "#main-preview-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#main-preview-loc", type: AccessibleLocator, role: region }
+  - id: "#main-error-surface"
+    type: Surface
+    graphNode: "#main-error"
+  - id: "#main-error-binding"
+    type: ObservationBinding
+    observeSurface: "#main-error-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#main-error-loc", type: AccessibleLocator, role: region }
+  - id: "#side-open-surface"
+    type: Surface
+    graphNode: "#side-open"
+  - id: "#side-open-binding"
+    type: ObservationBinding
+    observeSurface: "#side-open-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#side-open-loc", type: AccessibleLocator, role: complementary }
+  - id: "#side-synced-surface"
+    type: Surface
+    graphNode: "#side-synced"
+  - id: "#side-synced-binding"
+    type: ObservationBinding
+    observeSurface: "#side-synced-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#side-synced-loc", type: AccessibleLocator, role: complementary }
+  - id: "#done-ok-surface"
+    type: Surface
+    graphNode: "#done-ok"
+  - id: "#done-ok-binding"
+    type: ObservationBinding
+    observeSurface: "#done-ok-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#done-ok-loc", type: AccessibleLocator, role: region }
+  - id: "#done-alt-surface"
+    type: Surface
+    graphNode: "#done-alt"
+  - id: "#done-alt-binding"
+    type: ObservationBinding
+    observeSurface: "#done-alt-surface"
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - { id: "#done-alt-loc", type: AccessibleLocator, role: region }
+  - id: "#cmd-editor-surface"
+    type: Surface
+    graphNode: "#cmd-editor"
+  - id: "#cmd-editor-binding"
+    type: ObservationBinding
+    observeSurface: "#cmd-editor-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - { id: "#cmd-editor-loc", type: AccessibleLocator, role: button }
+  - id: "#cmd-preview-surface"
+    type: Surface
+    graphNode: "#cmd-preview"
+  - id: "#cmd-preview-binding"
+    type: ObservationBinding
+    observeSurface: "#cmd-preview-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - { id: "#cmd-preview-loc", type: AccessibleLocator, role: button }
+  - id: "#cmd-finish-surface"
+    type: Surface
+    graphNode: "#cmd-finish"
+  - id: "#cmd-finish-binding"
+    type: ObservationBinding
+    observeSurface: "#cmd-finish-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - { id: "#cmd-finish-loc", type: AccessibleLocator, role: button }
+  - id: "#cmd-autosave-surface"
+    type: Surface
+    graphNode: "#cmd-autosave"
+  - id: "#cmd-autosave-binding"
+    type: ObservationBinding
+    observeSurface: "#cmd-autosave-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - { id: "#cmd-autosave-loc", type: AccessibleLocator, role: button }
+  - id: "#cmd-sync-surface"
+    type: Surface
+    graphNode: "#cmd-sync"
+  - id: "#cmd-sync-binding"
+    type: ObservationBinding
+    observeSurface: "#cmd-sync-surface"
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - { id: "#cmd-sync-loc", type: AccessibleLocator, role: button }

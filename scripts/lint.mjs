@@ -42,12 +42,12 @@ const scope = "@openuji/";
 const layerOf = (name) => {
   if (name === "journey-cli") return "composition";
   if (name === "journey-reporter" || name.startsWith("journey-report-")) return "reporting";
-  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-modality-selectors", "journey-model-ujg", "journey-host"].includes(name)
+  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-modality-selectors", "journey-model-ujg", "journey-focus", "journey-host"].includes(name)
     || /^journey-(platform|toolkit|vendor|executor|observer|environment|service)-/.test(name)) return "execution";
   return undefined;
 };
 /** Execution packages reporting must not use at runtime or in tests. */
-const forbiddenForReporting = (name) => name === "journey-host" || name === "journey-cli" || /^journey-(platform|toolkit|vendor|executor|environment|service)-/.test(name);
+const forbiddenForReporting = (name) => name === "journey-host" || name === "journey-cli" || name === "journey-focus" || /^journey-(platform|toolkit|vendor|executor|environment|service)-/.test(name);
 /** Browser and device runtimes. */
 const deviceRuntime = /^(playwright|playwright-core|@axe-core\/|appium|webdriverio)/;
 /** What an observer `./evidence` entry must not load: device runtimes and the packages that wrap them. */
@@ -135,7 +135,7 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
       if (layer === "reporting" && forbiddenForReporting(target)) fail(file, `rule 2: reporting code imports ${specifier}`);
       if (layer === "reporting" && /^journey-observer-/.test(target) && !specifier.endsWith("/evidence")) fail(file, `rule 2: reporting code imports observer capture code ${specifier}; use its ./evidence entry`);
       for (const { rule, to, kind } of forbidden) if (to.test(target)) fail(file, `rule ${rule}: ${kind} code imports ${specifier}`);
-      if (/^journey-observer-/.test(name) && /^journey-executor-/.test(target) && specifier !== `${scope}${target}/observation`) {
+      if ((/^journey-observer-/.test(name) || name === "journey-focus") && /^journey-executor-/.test(target) && specifier !== `${scope}${target}/observation`) {
         fail(file, `rule 9: observer code imports ${specifier}; import the executor only through its ./observation entry`);
       }
     }
@@ -143,11 +143,17 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
   // Rule 5: follow runtime imports from an observer's evidence entry.
   const evidenceEntry = manifest.exports?.["./evidence"];
   if (layer === "execution" && typeof evidenceEntry === "string") await assertEntryLoadsNo(runtimeOfDevices, resolve(directory, evidenceEntry), "rule 5: the ./evidence entry loads");
-  // Rule 9: every executor publishes a pure observation entry.
+  // Rule 9: every executor publishes a pure observation entry; bundled extension/observer entries load no device runtime.
   if (/^journey-executor-/.test(name)) {
     const observationEntry = manifest.exports?.["./observation"];
     if (typeof observationEntry !== "string") fail(manifestPath, "rule 9: executor package declares no ./observation entry");
     else await assertEntryLoadsNo(deviceRuntime, resolve(directory, observationEntry), "rule 9: the ./observation entry loads");
+  }
+  if (name === "journey-focus") {
+    for (const key of ["./extension", "./observer"]) {
+      const entry = manifest.exports?.[key];
+      if (typeof entry === "string") await assertEntryLoadsNo(deviceRuntime, resolve(directory, entry), `rule 9: the ${key} entry loads`);
+    }
   }
   // Rule 12: third-party tools rely on what a CLI says, so every bin commits its help and a test checks it.
   const bins = typeof manifest.bin === "string" ? [name] : Object.keys(manifest.bin ?? {});

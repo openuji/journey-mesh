@@ -8,6 +8,7 @@ import {
   type BrowserContextOptions,
   type BrowserType,
   type LaunchOptions,
+  type Locator,
   type Page
 } from "playwright";
 import { type WebJourneyClient } from "@openuji/journey-platform-web";
@@ -25,7 +26,9 @@ import {
   type StatePlanOperation,
   type TransitionPlanOperation
 } from "@openuji/journey-runner";
+import { PlaywrightActivationTracker } from "./activation.js";
 import { ensureChromiumInstalled } from "./browser-binary.js";
+import type { PlaywrightTargetFocusStatus } from "./focus.js";
 import type { PlaywrightExecutionObserver } from "./observers/contracts.js";
 import { PlaywrightObserverDispatcher } from "./observers/playwright-observer-dispatcher.js";
 import { defaultPlaywrightKeyboard, type PlaywrightKeyboard } from "./keyboard.js";
@@ -35,12 +38,14 @@ import { assertPlaywrightLocator, toPlaywrightObservationLocator, validatePlaywr
 import {
   PlaywrightStepPerformer,
   playwrightPerformsModality,
+  validatePlaywrightMaterialization,
   validatePlaywrightMaterializations,
   type PlaywrightCommandRecorder,
   type PlaywrightPointerState
 } from "./materialization.js";
 
 export { playwrightObservationContract } from "./observation-contract.js";
+export type { PlaywrightTargetFocusStatus };
 export { PlaywrightPathFinder, boundLocator, discoverTransition } from "./discovery.js";
 export type { DiscoverTransitionInput, PlaywrightDiscovery, PlaywrightFoundPath, PlaywrightPathFinderOptions } from "./discovery.js";
 export { defaultPlaywrightKeyboard, parsePlaywrightKeyboard, resolveKey } from "./keyboard.js";
@@ -114,21 +119,73 @@ export function playwrightDiscoveryExecutor(options: PlaywrightExecutorOptions, 
 
 function createPlaywrightExecutor(options: PlaywrightExecutorOptions, discovery?: PlaywrightDiscovery): JourneyExecutor {
   const configured = freezePlaywrightOptions(options);
+  const keyboard = configured.keyboard ?? defaultPlaywrightKeyboard;
   return Object.freeze({
     name: playwrightExecutorName,
     version: "0.1.0",
     describeOperation(operation) {
       if (operation.kind === "state") validatePlaywrightBindings(operation.target.bindings);
-      if (operation.kind === "transition" && operation.activation.requiredInputModalityProfiles.length) {
-        validatePlaywrightBindings(operation.activation.bindings);
-      }
-      if (operation.kind === "transition") validatePlaywrightMaterializations(operation, configured.keyboard ?? defaultPlaywrightKeyboard);
+      if (operation.kind === "transition") validatePlaywrightTransition(operation, keyboard, discovery);
       return Object.freeze({ name: playwrightExecutorName, version: "0.1.0" });
+    },
+    validateTransitionDecision(operation, decision) {
+      validatePlaywrightTransitionDecision(operation, decision, keyboard, discovery);
     },
     createSession(input) {
       return new PlaywrightExecutorSession(input, configured, discovery);
     }
   });
+}
+
+/**
+ * Validates the transition operation itself before any input mode is selected.
+ * When `observation` is present, its bindings must be compilable by Playwright.
+ * When `observation` is absent, rediscovery does not apply and at least one declared materialization
+ * must be performable without an observable target (keyboard or pointer, not text entry).
+ */
+function validatePlaywrightTransition(operation: TransitionPlanOperation, keyboard: PlaywrightKeyboard, discovery?: PlaywrightDiscovery): void {
+  if (operation.interaction.kind !== "input") return;
+  if (operation.observation) {
+    validatePlaywrightBindings(operation.observation.bindings);
+  } else {
+    const canPerform = operation.interaction.materializations.some((item) =>
+      playwrightPerformsModality(item.modality.id) && item.modality.id !== keyboardTextEntryInputModalityId
+    );
+    if (!canPerform) {
+      const modalities = [...new Set(operation.interaction.materializations.map((item) => item.modality.id))].join(", ");
+      throw new Error(`Transition ${operation.transition.id}: Playwright performs none of its TransitionMaterializations without an observable target (${modalities})`);
+    }
+    if (discovery?.rediscover) {
+      throw new Error(`Transition ${operation.transition.id}: rediscovery measures a path to an observable target, and this transition declares no observation`);
+    }
+  }
+  validatePlaywrightMaterializations(operation, keyboard);
+}
+
+/**
+ * Single authoritative capability check for performing `operation` under `decision`.
+ * Reused by preflight (`validateOperations`), runtime runner validation (`validateTransitionDecision`),
+ * and direct session calls (`performTransition`).
+ */
+function validatePlaywrightTransitionDecision(
+  operation: TransitionPlanOperation,
+  decision: InputModalityDecision,
+  keyboard: PlaywrightKeyboard,
+  discovery?: PlaywrightDiscovery
+): void {
+  if (operation.interaction.kind !== "input") throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  const modalityId = decision.modality.id;
+  if (!playwrightPerformsModality(modalityId)) throw new Error(`Playwright executor does not support input modality ${modalityId}`);
+  const textEntry = modalityId === keyboardTextEntryInputModalityId;
+  if (textEntry && !operation.observation) throw new Error(`Transition ${operation.transition.id}: text entry requires an observable target`);
+  const declared = discovery?.rediscover ? undefined : decision.materialization;
+  if (declared) { validatePlaywrightMaterialization(declared, keyboard); return; }
+  if (discovery && !operation.observation) {
+    throw new Error(`Transition ${operation.transition.id}: discovery measures a path to an observable target, and this transition declares no observation`);
+  }
+  if (!discovery && !textEntry) {
+    throw new Error(`Transition ${operation.transition.id}: Playwright performs ${modalityId} only through a declared TransitionMaterialization, and the input mode selected none`);
+  }
 }
 
 function freezePlaywrightOptions(options: PlaywrightExecutorOptions): PlaywrightExecutorOptions {
@@ -155,10 +212,13 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   private readonly pointers = new WeakMap<Page, PlaywrightPointerState>();
   /** One page per actor and touchpoint, shared by concurrent requests. */
   private readonly pages = new Map<string, Promise<Page>>();
+  private readonly activations: PlaywrightActivationTracker;
   private browser?: Browser;
   private readonly resources: ResourceOwner;
   private readonly context: JourneyExecutionContext;
   private readonly execution: JourneyExecutionDescriptor;
+  private readonly keyboard: PlaywrightKeyboard;
+  private readonly assertionTimeoutMs: number;
   private readonly observers: PlaywrightObserverDispatcher;
 
   constructor(
@@ -170,6 +230,13 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     this.resources = input.resources;
     this.context = input.context;
     this.execution = executionDescriptor(input.context);
+    this.keyboard = options.keyboard ?? defaultPlaywrightKeyboard;
+    this.assertionTimeoutMs = options.assertionTimeoutMs ?? defaultAssertionTimeoutMs;
+    this.activations = new PlaywrightActivationTracker({
+      plan: this.execution.plan,
+      resources: input.resources,
+      signal: input.context.signal
+    });
     this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], this.execution, input.context.observerDispatch);
   }
 
@@ -194,7 +261,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     const page = await this.pageForOperation(operation);
     const locator = await toPlaywrightObservationLocator(page, operation.target.bindings);
     await assertPlaywrightLocator(locator, operation.target.expectedMatchCount, {
-      timeoutMs: this.options.assertionTimeoutMs ?? defaultAssertionTimeoutMs,
+      timeoutMs: this.assertionTimeoutMs,
       signal: this.context.signal
     });
     this.context.signal?.throwIfAborted();
@@ -204,14 +271,16 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
       locator,
       operation,
       page,
+      targetFocus: (operationId) => this.activations.checkTargetFocus(page, operationId),
       stage: "state-asserted"
     });
   }
 
   /**
-   * Performs the declared materialization the input mode selected, step by step. Keyboard and pointer
-   * transitions have no other path. Producer text entry types at the current focus after its
-   * optional focus moves. Whether the transition was taken is checked by the next State operation.
+   * Performs the selected interaction against the original transition operation. Resolves and asserts
+   * `operation.observation` when declared (required for text entry and discovery), emits `transition-ready`,
+   * then performs declared steps, discovery, or text entry. Whether the transition was taken is checked by
+   * the next State operation.
    */
   async performTransition(
     operation: TransitionPlanOperation,
@@ -219,68 +288,71 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   ): Promise<void> {
     this.requireStarted();
     if (!decision) {
-      if (operation.activation.requiredInputModalityProfiles.length > 0) {
+      if (operation.interaction.kind === "input") {
         throw new Error(`Transition ${operation.transition.id} requires an input modality decision`);
       }
+      this.activations.recordNoInput(operation.id);
       await this.observers.observe({ execution: this.execution, operation, stage: "transition-completed" });
       return;
     }
-    const modalityId = decision.modality.id;
-    if (!playwrightPerformsModality(modalityId)) throw new Error(`Playwright executor does not support input modality ${modalityId}`);
-    const textEntry = modalityId === keyboardTextEntryInputModalityId;
-    // The runner resolved the decision against the model: the materialization is declared and goes through `modalityId`.
+    validatePlaywrightTransitionDecision(operation, decision, this.keyboard, this.discovery);
+    const textEntry = decision.modality.id === keyboardTextEntryInputModalityId;
     const materialization = decision.materialization;
-    const discovery = this.discovery;
-    // Rediscovery measures a new path where the model declares one; a test run never does.
-    const declared = discovery?.rediscover ? undefined : materialization;
-    if (!declared && !textEntry && !discovery) {
-      throw new Error(`Transition ${operation.transition.id}: Playwright performs ${modalityId} only through a declared TransitionMaterialization, and the input mode selected none`);
-    }
+    const declared = this.discovery?.rediscover ? undefined : materialization;
     const page = await this.pageForOperation(operation);
-    const locator = await toPlaywrightObservationLocator(page, operation.activation.bindings);
-    await assertPlaywrightLocator(locator, 1, {
-      timeoutMs: this.options.assertionTimeoutMs ?? defaultAssertionTimeoutMs,
-      signal: this.context.signal
-    });
-    this.context.signal?.throwIfAborted();
-    await this.observers.observe({
-      execution: this.execution,
-      decision,
-      expectedMatchCount: 1,
-      locator,
-      operation,
-      page,
-      stage: "transition-ready"
-    });
-    const text = textEntry ? this.options.client.resolveTransitionValue(operation) : undefined;
-    if (textEntry && !text) throw new Error(`Transition ${operation.transition.id}: text entry requires a transition text value`);
+    const locator = await this.observeTransitionReady(operation, decision, page);
+    const text = textEntry ? this.resolveTransitionText(operation) : undefined;
     this.context.signal?.throwIfAborted();
     const performerOptions = {
-      page,
-      keyboard: this.options.keyboard ?? defaultPlaywrightKeyboard,
-      transientUi: this.options.transientUi,
-      pointer: this.pointerState(page),
-      record: (command: Parameters<PlaywrightCommandRecorder>[0], work: Parameters<PlaywrightCommandRecorder>[1]) => this.recordCommand(operation, decision, command, work),
-      timeoutMs: this.options.assertionTimeoutMs ?? defaultAssertionTimeoutMs,
-      signal: this.context.signal
+      page, keyboard: this.keyboard, transientUi: this.options.transientUi, pointer: this.pointerState(page),
+      record: (command: Parameters<PlaywrightCommandRecorder>[0], work: Parameters<PlaywrightCommandRecorder>[1]) =>
+        this.recordCommand(operation, decision, page, locator, command, work),
+      timeoutMs: this.assertionTimeoutMs, signal: this.context.signal
     };
     const performer = new PlaywrightStepPerformer(performerOptions);
-    if (discovery && !declared) {
+    if (this.discovery && !declared) {
       await discoverTransition({
-        operation, decision, target: locator, ...(text ? { text } : {}), discovery, performer,
-        finder: new PlaywrightPathFinder(performerOptions, discovery),
+        operation, decision, target: locator!, ...(text ? { text } : {}), discovery: this.discovery, performer,
+        finder: new PlaywrightPathFinder(performerOptions, this.discovery),
         ...(materialization ? { replaces: materialization.id } : {})
       });
       this.context.signal?.throwIfAborted();
       return;
     }
     if (declared) await performer.perform(declared);
-    if (textEntry) await performer.typeAtFocus(locator, text!, `Transition ${operation.transition.id}`, declared?.id);
-    if (discovery) {
-      await discovery.record({
+    if (textEntry) await performer.typeAtFocus(locator!, text!, `Transition ${operation.transition.id}`, declared?.id);
+    await this.finishDeclared(operation, decision);
+  }
+
+  private async observeTransitionReady(
+    operation: TransitionPlanOperation,
+    decision: InputModalityDecision,
+    page: Page
+  ): Promise<Locator | undefined> {
+    const locator = operation.observation ? await toPlaywrightObservationLocator(page, operation.observation.bindings) : undefined;
+    if (locator) {
+      await assertPlaywrightLocator(locator, 1, { timeoutMs: this.assertionTimeoutMs, signal: this.context.signal });
+    }
+    this.context.signal?.throwIfAborted();
+    const base = { execution: this.execution, decision, operation, page, stage: "transition-ready" as const };
+    await this.observers.observe(locator ? { ...base, locator, expectedMatchCount: 1 } : base);
+    return locator;
+  }
+
+  private resolveTransitionText(operation: TransitionPlanOperation): string {
+    const text = this.options.client.resolveTransitionValue(operation);
+    if (!text) throw new Error(`Transition ${operation.transition.id}: text entry requires a transition text value`);
+    return text;
+  }
+
+  /** A declared materialization was performed: close the activation record, and in discovery mode record that it was declared. */
+  private async finishDeclared(operation: TransitionPlanOperation, decision: InputModalityDecision): Promise<void> {
+    this.activations.finishTransition(operation.id);
+    if (this.discovery) {
+      await this.discovery.record({
         inputModeId: decision.inputModeId, operationId: operation.id, transitionId: operation.transition.id,
         ...(operation.transition.label ? { transitionLabel: operation.transition.label } : {}),
-        modalityId, status: "declared"
+        modalityId: decision.modality.id, status: "declared"
       });
     }
     this.context.signal?.throwIfAborted();
@@ -289,6 +361,8 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   private async recordCommand(
     operation: TransitionPlanOperation,
     decision: InputModalityDecision,
+    page: Page,
+    observationLocator: Locator | undefined,
     command: Parameters<PlaywrightCommandRecorder>[0],
     work: Parameters<PlaywrightCommandRecorder>[1]
   ): Promise<void> {
@@ -304,7 +378,13 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     });
     await this.observers.action(action);
     try {
-      await work((value) => { gesture = value; });
+      await work(
+        (value) => { gesture = value; },
+        (dispatch) => this.activations.observeCommand(
+          { operationId: operation.id, modalityId: decision.modality.id, page, observationLocator, command },
+          dispatch
+        )
+      );
     } catch (error) {
       await this.observers.action({
         ...action, ...(gesture ? { gesture } : {}), status: "failed",

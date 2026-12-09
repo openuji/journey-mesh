@@ -6,7 +6,7 @@
 export { loadSuiteConfig, interpolate, JourneyConfigError } from "./config/load.js";
 export type { Environment, LoadedSuiteConfig } from "./config/load.js";
 export type {
-  ExecutorConfig, ComponentConfig, EnvFileConfig, JourneyItemConfig, InputModeConfig, ServiceConfig, ServiceOutputRef, SuiteConfig, TestConfig
+  ExecutorConfig, ComponentConfig, EnvFileConfig, JourneyItemConfig, InputModeConfig, ModelConfig, ModelExtensionConfig, ServiceConfig, ServiceOutputRef, SuiteConfig, TestConfig
 } from "./config/schema.js";
 export { prepareSuite, runSuite, validateSuite } from "./suite.js";
 export type { RunSuiteOptions } from "./suite.js";

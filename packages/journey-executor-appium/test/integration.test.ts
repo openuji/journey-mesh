@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { keyboardTextEntryInputModalityId } from "@openuji/journey-execution-model";
+import { keyboardTextEntryInputModalityId, type TransitionPlanOperation } from "@openuji/journey-execution-model";
 import {
   appiumExecutor,
   appiumCommandForModality,
@@ -95,20 +95,24 @@ test("an executor without its APK or its package and activity is refused when co
 test("declared materializations are refused, not tapped past", async () => {
   const touch = { id: "urn:material:touch", transitionId: "username", modality: { id: touchTapInputModalityId }, steps: [{ id: "urn:step:tap", kind: "activation" as const }] };
   const executor = appiumExecutor(options(new NativeSession()));
-  assert.throws(() => executor.describeOperation!({ ...transition, materializations: [touch] }), /Appium does not perform TransitionMaterialization urn:material:touch \(urn:openuji:input:touch-tap\) yet/);
+  const withMaterialization = (materializations: [typeof touch]): TransitionPlanOperation => ({
+    ...transition,
+    interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations }
+  });
+  assert.throws(() => executor.describeOperation!(withMaterialization([touch])), /Appium does not perform TransitionMaterialization urn:material:touch \(urn:openuji:input:touch-tap\) yet/);
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
-      activation: { ...transition.activation, requiredInputModalityProfiles: [{ id: "touch", modalities: [{ id: touchInputModalityId }] }] }
+      interaction: { kind: "input", requiredInputModalityProfiles: [{ id: "touch", modalities: [{ id: touchInputModalityId }] }], materializations: [] }
     }),
     /Appium does not perform urn:openuji:input:touch yet/
   );
-  assert.doesNotThrow(() => executor.describeOperation!({ ...transition, materializations: [{ ...touch, modality: { id: "observability:keyboard" } }] }));
+  assert.doesNotThrow(() => executor.describeOperation!(withMaterialization([{ ...touch, modality: { id: "observability:keyboard" } }])));
   const session = new NativeSession();
   // Declared through the selected modality, so the runner passes it on and the executor is the one that refuses it.
   const declared = { ...touch, modality: inputModalityProfile.modalities[0]! };
   const result = await runJourney({
-    plan: { id: "plan", operations: [state, { ...transition, materializations: [declared] }] },
+    plan: { id: "plan", operations: [state, withMaterialization([declared])] },
     inputModes: [{ id: "selected", selectInputModality: () => ({ inputModeId: "selected", inputModalityProfile, modality: inputModalityProfile.modalities[0]!, materialization: declared }) }],
     executor: appiumExecutor(options(session))
   });

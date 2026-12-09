@@ -6,7 +6,7 @@ import type {
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-runner";
-import type { PlaywrightObservationLocator, PlaywrightObservationPage } from "./capabilities.js";
+import type { PlaywrightObservationLocator, PlaywrightObservationPage, PlaywrightTargetFocusStatus } from "./capabilities.js";
 
 export type PlaywrightObserverExecutionStartedInput = {
   readonly execution: JourneyExecutionDescriptor;
@@ -20,20 +20,27 @@ export type PlaywrightOperationObservation =
       readonly page: PlaywrightObservationPage;
       readonly locator: PlaywrightObservationLocator;
       readonly expectedMatchCount: number;
+      /** Read-only check whether the focused object is (or is inside) the element that actually performed `operationId`. */
+      readonly targetFocus?: (operationId: string) => Promise<PlaywrightTargetFocusStatus>;
       /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
       readonly signal?: AbortSignal;
     }
-  | {
+  | ({
       readonly stage: "transition-ready";
       readonly execution: JourneyExecutionDescriptor;
       readonly operation: TransitionPlanOperation;
       readonly page: PlaywrightObservationPage;
-      readonly locator: PlaywrightObservationLocator;
-      readonly expectedMatchCount: 1;
       readonly decision: InputModalityDecision;
       /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
       readonly signal?: AbortSignal;
-    }
+    } & (
+      | {
+          /** Present when `operation.observation` declares an observable Surface for this transition. */
+          readonly locator: PlaywrightObservationLocator;
+          readonly expectedMatchCount: 1;
+        }
+      | { readonly locator?: never; readonly expectedMatchCount?: never }
+    ))
   | {
       /** A no-input transition completed without resolving a UI target. */
       readonly stage: "transition-completed";

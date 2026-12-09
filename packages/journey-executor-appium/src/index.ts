@@ -1,10 +1,10 @@
 import { appiumExecutorName } from "./name.js";
 import { type AndroidJourneyClient } from "@openuji/journey-platform-android";
-import type { JourneyExecutor, JourneyPlanOperation } from "@openuji/journey-runner";
+import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, TransitionPlanOperation } from "@openuji/journey-runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions } from "./appium-platform.js";
 import type { AppiumApplicationConfig, AppiumSession } from "./contracts.js";
-import { nativeAppiumExecutor } from "./execution.js";
-import { appiumObservationQuery, appiumSupportsModality, touchInputModalityId } from "./queries.js";
+import { nativeAppiumExecutor, validateNativeDecision, validateNativeOperation } from "./execution.js";
+import { appiumObservationQuery } from "./queries.js";
 import { guardedAndroidSession } from "./guarded-session.js";
 import { createWebdriverIoSession } from "./session.js";
 
@@ -28,34 +28,14 @@ export type AppiumExecutorOptions = NativeAppiumExecutorOptions<AppiumSession, A
   preserveApkSignature?: boolean;
 }>;
 
-export function validateAppiumOperation(operation: JourneyPlanOperation): void {
-  if (operation.kind === "state") {
-    if (!Number.isInteger(operation.target.expectedMatchCount) || operation.target.expectedMatchCount < 0) throw new Error(`Invalid native match count ${operation.target.expectedMatchCount}`);
-    appiumObservationQuery(operation.target.bindings);
-  } else if (operation.kind === "transition") {
-    if (operation.activation.requiredInputModalityProfiles.length > 0) {
-      appiumObservationQuery(operation.activation.bindings);
-      const allTouchOnly = operation.activation.requiredInputModalityProfiles.every((inputModalityProfile) =>
-        inputModalityProfile.modalities.every((modality) => modality.id === touchInputModalityId)
-      );
-      if (allTouchOnly) {
-        throw new Error(`Transition ${operation.transition.id}: Appium does not perform ${touchInputModalityId} yet`);
-      }
-    }
-    // Declared step chains are not performed natively on Android yet; refuse them rather than tap past them.
-    for (const materialization of operation.materializations ?? []) {
-      if (appiumSupportsModality(materialization.modality.id) || materialization.modality.id === touchInputModalityId) {
-        throw new Error(`Transition ${operation.transition.id}: Appium does not perform TransitionMaterialization ${materialization.id} (${materialization.modality.id}) yet`);
-      }
-    }
-  }
-}
+export const validateAppiumOperation = (operation: JourneyPlanOperation): void => validateNativeOperation(androidAppium, operation);
+export const validateAppiumDecision = (operation: TransitionPlanOperation, decision: InputModalityDecision): void =>
+  validateNativeDecision(androidAppium, operation, decision);
 
 const androidAppium: AppiumPlatform<AppiumSession, AppiumExecutorOptions> = Object.freeze({
   name: appiumExecutorName,
   label: "Appium",
   locatorLabel: "Native",
-  validateOperation: validateAppiumOperation,
   observationQuery: appiumObservationQuery,
   validateApplication(application) {
     if (!application.package || !application.activity) throw new Error("Appium requires package and activity configuration");

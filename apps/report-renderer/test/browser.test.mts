@@ -6,31 +6,34 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { buildReport, compareRuns } from "@openuji/journey-reporter";
-import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
 import { loadUjgDocument, toJourneyMapDocument } from "@openuji/journey-model-ujg";
 import { fixtureConfig, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
-/** The journey map is projected from the real, executed JSON-LD document. */
-const journeyMap = toJourneyMapDocument(await loadUjgDocument(fileURLToPath(new URL("../../../examples/nextcloud-filesharing/ujg/comparison/nc34.ujg.jsonld", import.meta.url))));
-/** A login journey from its own document, whose steps are all in the setup phase. */
-const setupMap = toJourneyMapDocument(await loadUjgDocument(fileURLToPath(new URL("../../../examples/nextcloud-filesharing/ujg/setup.web.ujg.jsonld", import.meta.url))));
+/** The journey map is projected from the real, executed UJG document. */
+const journeyMap = toJourneyMapDocument(await loadUjgDocument(fileURLToPath(new URL("../../../examples/nextcloud-filesharing/ujg/comparison/nc34.ujg.yamlld", import.meta.url))));
+/** A login journey from its own document, whose steps are all in Alice's setup Scenario. */
+const setupMap = toJourneyMapDocument(await loadUjgDocument(fileURLToPath(new URL("../../../examples/nextcloud-filesharing/ujg/setup.web.ujg.yamlld", import.meta.url))));
+const setupScenario = "urn:scenario:alice-web-setup";
 const states = ["alice-files-ready", "alice-share-panel-open", "alice-remote-recipient-entered", "alice-share-permissions-open", "alice-share-confirmed"].map((id) => `urn:state:${id}`);
 const clean = { violations: 0, incomplete: 0, passes: 10, inapplicable: 4 };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a8R8AAAAASUVORK5CYII=", "base64");
 const testDir = (id: string) => encodeURIComponent(id).replace(/\./g, "%2E");
 
-/** A recorded test that ran Alice's journey of the real nc34 document; `failAt` fails that state and leaves the rest unexecuted. */
+/** A recorded test that ran Alice's setup login, then her journey of the real nc34 document; `failAt` fails that nc34 state and leaves the rest unexecuted. */
 function savedTest(side: string, id: string, index: number, failAt?: number): TestRecord {
   const inputModes = ["default", "keyboard"];
-  const operations = states.map((state, sequence) => ({ id: `${id}/alice/${state}`, sequence, kind: "state" as const, segment: "alice", actorId: "urn:user:alice", touchpointId: "urn:touchpoint:nextcloud-a", entry: { id: "entry", stateId: states[0] }, state: { id: state }, surface: { id: "surface" }, target: { expectedMatchCount: 1, bindings: [], observation: { stateId: state, surfaceId: "surface", expectedMatchCount: 1, bindings: [] } } }));
-  const outcome = (sequence: number) => failAt === undefined || sequence < failAt ? { kind: "passed" as const } : { kind: "failed" as const, error: { name: "Error", message: "Share permissions did not open" } };
+  const stateOperation = (segment: string, state: string, sequence: number) => ({ id: `${id}/${segment}/${state}`, sequence, kind: "state" as const, segment, actorId: "urn:user:alice", touchpointId: "urn:touchpoint:nextcloud-a", entry: { id: "entry", stateId: states[0] }, state: { id: state }, surface: { id: "surface" }, target: { expectedMatchCount: 1, bindings: [], observation: { stateId: state, surfaceId: "surface", expectedMatchCount: 1, bindings: [] } } });
+  const login = { ...stateOperation("login", "urn:state:alice-login-ready", 0), source: { references: { phaseId: setupScenario } } };
+  const operations = states.map((state, index) => stateOperation("alice", state, index + 1));
+  const outcome = (index: number) => failAt === undefined || index < failAt ? { kind: "passed" as const } : { kind: "failed" as const, error: { name: "Error", message: "Share permissions did not open" } };
   const emptySummary = { violations: 0, incomplete: 0, passes: 0, inapplicable: 0 };
   return {
-    format: testRecordFormat, version: 4, ok: failAt === undefined, id, plan: { id: "plan", operations }, observerErrors: [],
+    format: testRecordFormat, version: runRecordVersion, ok: failAt === undefined, id, plan: { id: "plan", operations: [login, ...operations] }, observerErrors: [],
     segments: [
-      { id: "login", journeyId: "urn:journey:alice-web-setup", executor: "web", view: "setup" },
-      { id: "alice", journeyId: "urn:journey:alice-federated-sharing", executor: "web", view: "nc34" }
+      { id: "login", journeyId: setupScenario, executor: "web", view: "setup" },
+      { id: "alice", journeyId: "urn:scenario:alice-federated-sharing", executor: "web", view: "nc34" }
     ],
     views: { setup: { format: "journey-map", document: setupMap }, nc34: { format: "journey-map", document: journeyMap } },
     result: {
@@ -38,7 +41,7 @@ function savedTest(side: string, id: string, index: number, failAt?: number): Te
       ok: failAt === undefined, runId: `${side}-${id}`, plan: { id: "plan" }, errors: [],
       assessments: inputModes.map((inputMode) => ({ kind: "applicable", inputMode: { id: inputMode } })),
       executions: inputModes.map((inputMode) => ({ executionId: inputMode, inputModeId: inputMode, outcome: failAt === undefined ? { kind: "passed" } : outcome(failAt) })),
-      evidence: { executions: inputModes.map((inputMode) => ({ executionId: inputMode, inputModeId: inputMode, operations: operations.slice(0, failAt === undefined ? undefined : failAt + 1).map((operation) => ({ operationId: operation.id, operationKind: "state", outcome: outcome(operation.sequence) })) })) }
+      evidence: { executions: inputModes.map((inputMode) => ({ executionId: inputMode, inputModeId: inputMode, operations: [{ operationId: login.id, operationKind: "state" as const, outcome: { kind: "passed" as const } }, ...operations.slice(0, failAt === undefined ? undefined : failAt + 1).map((operation, index) => ({ operationId: operation.id, operationKind: "state" as const, outcome: outcome(index) }))] })) }
     },
     observers: [{
       id: "axe", kind: "fixture-nodes", errors: [],
@@ -60,7 +63,7 @@ function savedTest(side: string, id: string, index: number, failAt?: number): Te
 async function savedRun(root: string, side: string): Promise<string> {
   const tests = ["sharing", "another task"].map((id, index) => savedTest(side, id, index, side === "candidate" && id === "sharing" ? 3 : undefined));
   const directory = await writeRun(join(root, `${side}-results`), suiteRun(tests, { label: side === "baseline" ? "Nextcloud 34" : "PR 66147" }), () => png);
-  await buildReport(directory, { config: fixtureConfig({ excludedPhaseIds: ["urn:phase:setup"] }) });
+  await buildReport(directory, { config: fixtureConfig({ excludedPhaseIds: [setupScenario] }) });
   return directory;
 }
 

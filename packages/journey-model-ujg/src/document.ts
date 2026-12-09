@@ -1,7 +1,8 @@
 import { immutableSnapshot } from "@openuji/journey-core";
-import type { JourneyPlan } from "@openuji/journey-execution-model";
-import type { DiscoveredMaterialization, MaterializationWrite } from "@openuji/journey-plugin";
-import type { JourneyMapDocument } from "./journey-map.js";
+import type { ResolverSelection } from "@openuji/journey-plugin";
+import type { CheckProvider } from "./planner/checks.js";
+import type { ConditionAssumptions } from "./planner/conditions.js";
+import type { Resolver } from "./planner/resolver.js";
 
 export type UjgNode = {
   "@id": string;
@@ -28,7 +29,24 @@ export type ResolvedUjgDocumentGraph = Readonly<{
   nodeSources: Readonly<Record<string, readonly string[]>>;
 }>;
 
-export type CompileUjgJourneyPlanOptions = { journeyId?: string; documentUrl?: URL | string };
+export type CompileUjgJourneyPlanOptions = {
+  /** What the resolver plans from: a Scenario IRI for the built-in Scenario resolver. */
+  journeyId?: string;
+  documentUrl?: URL | string;
+  /**
+   * The resolver that proposes the paths, by name, with its named policies. Omitted, the built-in
+   * Scenario resolver with its defaults. A selection names a resolver and its named policies, never a path.
+   */
+  resolver?: ResolverSelection;
+  /** Resolvers available by name besides the built-in `scenario`, such as a model extension's. */
+  resolvers?: Readonly<Record<string, Resolver>>;
+  /** Check providers to run on the resolved path, by name. */
+  checks?: readonly string[];
+  /** Check providers available by name, such as a model extension's. */
+  checkProviders?: Readonly<Record<string, CheckProvider>>;
+  /** Optional Scenario-scoped boolean premises supplementing intended Conditions (Scenario resolver only). */
+  conditionAssumptions?: ConditionAssumptions;
+};
 export type UjgInput = UjgDocument | ResolvedUjgDocumentGraph | URL | string;
 
 export class UjgCompileError extends Error {
@@ -53,16 +71,5 @@ export function canonicalNode(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** Version implementations own interpretation and lowering; the loader owns retrieval only. */
-export type UjgVersionCompiler = Readonly<{
-  version: string;
-  parse(value: unknown): UjgDocument;
-  validate(graph: ResolvedUjgDocumentGraph): void;
-  compile(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions): JourneyPlan;
-  view(graph: ResolvedUjgDocumentGraph): JourneyMapDocument;
-  /** Declare discovery findings in a document of this version; omitted by versions that cannot. */
-  declareMaterializations?(document: unknown, found: readonly DiscoveredMaterialization[]): { document: UjgJsonDocument; writes: MaterializationWrite[] };
-}>;
-
-/** A UJG JSON-LD document as written to disk, edited node by node. */
-export type UjgJsonDocument = Record<string, unknown> & { nodes: (Record<string, unknown> & { "@id": string })[] };
+/** A UJG document as written to disk, edited node by node. */
+export type UjgJsonDocument = Record<string, unknown> & { nodes: Record<string, unknown>[] };

@@ -37,17 +37,15 @@ const base = {
 };
 const effect = { id: "portable:effect", producedRefs: [], consumedRefs: [], produced: [], consumed: [] };
 const input = {
-  ...base, id: "input", kind: "transition", surface, from: vertex, to: vertex,
+  ...base, id: "input", kind: "transition", from: vertex, to: vertex,
   transition: { id: "portable:transition", from: vertex.id, to: vertex.id },
-  activation: {
-    transitionId: "portable:transition", eventId: "portable:activate", surfaceId: surface.id,
-    from: vertex, to: vertex, requiredInputModalityProfiles: [inputModalityProfile], bindings: []
-  },
+  interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations: [] },
+  observation: { surface, event: { id: "portable:activate" }, bindings: [] },
   effects: [effect]
 };
 const automatic = {
   ...input, id: "automatic", effects: [],
-  activation: { ...input.activation, requiredInputModalityProfiles: [] }
+  interaction: { kind: "none" }
 };
 const plan = {
   id: "portable-plan", operations: [

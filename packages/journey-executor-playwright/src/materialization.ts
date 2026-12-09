@@ -4,6 +4,7 @@ import {
   keyboardTextEntryInputModalityId,
   pointAtMoveKindId,
   pointerInputModalityId,
+  type ResolvedAccessibleLocator,
   type ResolvedMaterializationStep,
   type ResolvedTransitionMaterialization,
   type TransitionPlanOperation
@@ -14,7 +15,7 @@ import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator } from "./loc
 import { noPlaywrightTransientUi, playwrightTransientUiPresent, type PlaywrightTransientUi } from "./transient.js";
 
 /**
- * Performs declared UJG RC4 Operability steps (Operability §7). It never places focus
+ * Performs declared UJG Operability steps. It never places focus
  * programmatically, never chooses among several objects, and never adds a step.
  */
 
@@ -29,12 +30,14 @@ export type PlaywrightRecordedCommand = Readonly<{
   command: PlaywrightStepCommand;
   materializationId?: string;
   stepId?: string;
+  /** The step's declared target locator, when the step names one. */
+  locator?: ResolvedAccessibleLocator;
 }>;
 
-/** Records one executor command around `work`; `work` reports the gesture it uses. */
+/** Records one executor command around `work`; `work` reports the gesture and dispatches input through `dispatch`. */
 export type PlaywrightCommandRecorder = (
   command: PlaywrightRecordedCommand,
-  work: (gesture: (value: string) => void) => Promise<void>
+  work: (gesture: (value: string) => void, dispatch?: (action: () => Promise<void>) => Promise<void>) => Promise<void>
 ) => Promise<void>;
 
 /** Where the pointer rests in one page, kept across transitions as a real pointer is. */
@@ -51,9 +54,44 @@ export type PlaywrightStepPerformerOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
+type InputDispatch = (action: () => Promise<void>) => Promise<void>;
+const directDispatch: InputDispatch = (action) => action();
+
 /** Whether this executor performs transitions through the modality. */
 export function playwrightPerformsModality(modalityId: string): boolean {
   return performedModalities.includes(modalityId);
+}
+
+/** Validate one materialization's steps when this executor handles its modality. */
+export function validatePlaywrightMaterialization(materialization: ResolvedTransitionMaterialization, keyboard: PlaywrightKeyboard): void {
+  const modality = materialization.modality.id;
+  if (!playwrightPerformsModality(modality)) return;
+  if (materialization.startLocator) validatePlaywrightLocator(materialization.startLocator);
+  for (const step of materialization.steps) {
+    const where = stepLabel(materialization, step);
+    if (step.locator) validatePlaywrightLocator(step.locator);
+    if (step.kind === "move") {
+      validatePlaywrightMoveStep(step, modality, keyboard, where);
+    } else if (modality === keyboardTextEntryInputModalityId) {
+      throw new Error(`${where}: a text-entry materialization only reaches the field with focus moves; ${step.kind} steps are not supported`);
+    } else if (step.kind === "shortcut") {
+      if (modality !== keyboardInputModalityId) throw new Error(`${where}: Playwright performs ShortcutSteps only through ${keyboardInputModalityId}`);
+      if (!step.locator && !shortcutHint(step, where)) {
+        throw new Error(`${where}: a ShortcutStep needs an object that exposes its shortcut (stepLocatorRef) or a ${playwrightShortcutExtension} extension`);
+      }
+    }
+  }
+}
+
+function validatePlaywrightMoveStep(step: ResolvedMaterializationStep, modality: string, keyboard: PlaywrightKeyboard, where: string): void {
+  if (!step.moveKind) throw new Error(`${where}: a MoveStep without stepMoveKindRef cannot be performed`);
+  if (modality === pointerInputModalityId) {
+    if (step.moveKind.id !== pointAtMoveKindId) throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}`);
+    if (!step.locator) throw new Error(`${where}: an operability:pointAt MoveStep must name its object with stepLocatorRef`);
+    return;
+  }
+  if (step.moveKind.type !== "focus") throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}; only focus moves are performed`);
+  if (!Object.hasOwn(keyboard.moves, step.moveKind.id)) throw new Error(`${where}: no key for ${step.moveKind.id}; set executors.<name>.options.keyboard.moves["${step.moveKind.id}"]`);
 }
 
 /**
@@ -61,30 +99,9 @@ export function playwrightPerformsModality(modalityId: string): boolean {
  * performable here. Materializations through other modalities belong to other executors.
  */
 export function validatePlaywrightMaterializations(operation: TransitionPlanOperation, keyboard: PlaywrightKeyboard): void {
-  for (const materialization of operation.materializations ?? []) {
-    const modality = materialization.modality.id;
-    if (!playwrightPerformsModality(modality)) continue;
-    if (materialization.startLocator) validatePlaywrightLocator(materialization.startLocator);
-    for (const step of materialization.steps) {
-      const where = stepLabel(materialization, step);
-      if (step.locator) validatePlaywrightLocator(step.locator);
-      if (step.kind === "move") {
-        if (!step.moveKind) throw new Error(`${where}: a MoveStep without stepMoveKindRef cannot be performed`);
-        if (modality === pointerInputModalityId) {
-          if (step.moveKind.id !== pointAtMoveKindId) throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}`);
-          if (!step.locator) throw new Error(`${where}: an operability:pointAt MoveStep must name its object with stepLocatorRef`);
-        } else {
-          if (step.moveKind.type !== "focus") throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}; only focus moves are performed`);
-          if (!Object.hasOwn(keyboard.moves, step.moveKind.id)) throw new Error(`${where}: no key for ${step.moveKind.id}; set executors.<name>.options.keyboard.moves["${step.moveKind.id}"]`);
-        }
-      } else if (modality === keyboardTextEntryInputModalityId) {
-        throw new Error(`${where}: a text-entry materialization only reaches the field with focus moves; ${step.kind} steps are not supported`);
-      } else if (step.kind === "shortcut") {
-        if (modality !== keyboardInputModalityId) throw new Error(`${where}: Playwright performs ShortcutSteps only through ${keyboardInputModalityId}`);
-        const hint = shortcutHint(step, where);
-        if (!step.locator && !hint) throw new Error(`${where}: a ShortcutStep needs an object that exposes its shortcut (stepLocatorRef) or a ${playwrightShortcutExtension} extension`);
-      }
-    }
+  if (operation.interaction.kind !== "input") return;
+  for (const materialization of operation.interaction.materializations) {
+    validatePlaywrightMaterialization(materialization, keyboard);
   }
 }
 
@@ -104,24 +121,34 @@ export class PlaywrightStepPerformer {
       this.options.signal?.throwIfAborted();
       const where = stepLabel(materialization, step);
       const command: PlaywrightStepCommand = step.kind === "move" ? "move" : step.kind === "activation" ? "activate" : "shortcut";
-      await this.options.record({ command, materializationId: materialization.id, stepId: step.id }, async (gesture) => {
-        if (step.kind === "move") return pointer ? this.pointAt(step, where, gesture) : this.moveFocus(step, where, gesture);
-        if (step.kind === "activation") return pointer ? this.pointerActivate(step, where, gesture) : this.keyboardActivate(step, where, gesture);
-        return this.shortcut(step, where, gesture);
-      });
+      await this.recordStep(
+        { command, materializationId: materialization.id, stepId: step.id, ...(step.locator ? { locator: step.locator } : {}) },
+        async (gesture, dispatch) => {
+          if (step.kind === "move") return pointer ? this.pointAt(step, where, gesture, dispatch) : this.moveFocus(step, where, gesture, dispatch);
+          if (step.kind === "activation") return pointer ? this.pointerActivate(step, where, gesture, dispatch) : this.keyboardActivate(step, where, gesture, dispatch);
+          return this.shortcut(step, where, gesture, dispatch);
+        }
+      );
     }
   }
 
   /** Type at the focused object, which must be the transition's bound field. Never moves focus itself. */
   async typeAtFocus(field: Locator, text: string, where: string, materializationId?: string): Promise<void> {
-    await this.options.record({ command: "text-entry", ...(materializationId ? { materializationId } : {}) }, async (gesture) => {
+    await this.recordStep({ command: "text-entry", ...(materializationId ? { materializationId } : {}) }, async (gesture, dispatch) => {
       await this.poll(
         `${where}: text entry types at the focused object, which must match the transition's ObservationBinding; declare focus moves that reach the field`,
         async () => await this.focus.focusMatches(field, "dom") ? "ok" : `focus is at ${await this.focus.describeFocus("dom")}`
       );
       gesture("type");
-      await this.options.page.keyboard.type(text);
+      await dispatch(() => this.options.page.keyboard.type(text));
     });
+  }
+
+  private recordStep(
+    command: PlaywrightRecordedCommand,
+    work: (gesture: (value: string) => void, dispatch: InputDispatch) => Promise<void>
+  ): Promise<void> {
+    return this.options.record(command, (gesture, dispatch = directDispatch) => work(gesture, dispatch));
   }
 
   /**
@@ -146,7 +173,7 @@ export class PlaywrightStepPerformer {
       : await this.focus.focusMatches(target) ? "ok" : `focus is at ${await this.focus.describeFocus()}`);
   }
 
-  private async moveFocus(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
+  private async moveFocus(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void, dispatch: InputDispatch): Promise<void> {
     const { page } = this.options;
     const kind = step.moveKind!.id;
     const key = await this.focus.keyFor(this.options.keyboard.moves[kind], `moves["${kind}"]`, where);
@@ -154,7 +181,7 @@ export class PlaywrightStepPerformer {
     gesture(key);
     const before = await page.evaluateHandle(focusedObject);
     try {
-      await page.keyboard.press(key);
+      await dispatch(() => page.keyboard.press(key));
       const target = step.locator ? await toPlaywrightLocator(page, step.locator) : undefined;
       await this.poll(`${where} (MoveStep ${kind} via ${key} from ${from})`, async () => {
         if (await this.focus.focusIs(before)) return "focus did not move";
@@ -166,7 +193,7 @@ export class PlaywrightStepPerformer {
     }
   }
 
-  private async keyboardActivate(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
+  private async keyboardActivate(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void, dispatch: InputDispatch): Promise<void> {
     if (step.locator) {
       const target = await toPlaywrightLocator(this.options.page, step.locator);
       await this.poll(`${where} (ActivationStep): the user must be at ${step.locator.id}`, async () => await this.focus.focusMatches(target) ? "ok" : `focus is at ${await this.focus.describeFocus()}`);
@@ -175,10 +202,10 @@ export class PlaywrightStepPerformer {
     }
     const key = await this.focus.keyFor(this.options.keyboard.activation, "activation", where);
     gesture(key);
-    await this.options.page.keyboard.press(key);
+    await dispatch(() => this.options.page.keyboard.press(key));
   }
 
-  private async pointAt(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
+  private async pointAt(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void, dispatch: InputDispatch): Promise<void> {
     const { page, pointer } = this.options;
     const locator = step.locator!;
     const target = await toPlaywrightLocator(page, locator);
@@ -191,23 +218,25 @@ export class PlaywrightStepPerformer {
     if (!box) throw new Error(`${where} (MoveStep ${pointAtMoveKindId}): ${locator.id} has no box to point at`);
     const position = Object.freeze({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
     gesture("pointer-move");
-    await page.mouse.move(position.x, position.y);
+    await dispatch(() => page.mouse.move(position.x, position.y));
     pointer.position = position;
     await this.poll(`${where} (MoveStep ${pointAtMoveKindId}): the pointer must be at ${locator.id}`, async () => await this.pointerMatches(target) ? "ok" : `pointer is at ${await this.describePointer()}`);
   }
 
-  private async pointerActivate(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
+  private async pointerActivate(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void, dispatch: InputDispatch): Promise<void> {
     if (!this.options.pointer.position) throw new Error(`${where} (ActivationStep): the pointer position is unknown; reach the object with an operability:pointAt MoveStep first`);
     if (step.locator) {
       const target = await toPlaywrightLocator(this.options.page, step.locator);
       await this.poll(`${where} (ActivationStep): the pointer must be at ${step.locator.id}`, async () => await this.pointerMatches(target) ? "ok" : `pointer is at ${await this.describePointer()}`);
     }
     gesture("pointer-press");
-    await this.options.page.mouse.down();
-    await this.options.page.mouse.up();
+    await dispatch(async () => {
+      await this.options.page.mouse.down();
+      await this.options.page.mouse.up();
+    });
   }
 
-  private async shortcut(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void): Promise<void> {
+  private async shortcut(step: ResolvedMaterializationStep, where: string, gesture: (value: string) => void, dispatch: InputDispatch): Promise<void> {
     let keys = shortcutHint(step, where);
     if (step.locator) {
       const target = await toPlaywrightLocator(this.options.page, step.locator);
@@ -220,7 +249,7 @@ export class PlaywrightStepPerformer {
     }
     if (!keys) throw new Error(`${where} (ShortcutStep): ${step.locator?.id ?? "the step"} exposes no aria-keyshortcuts and the step has no ${playwrightShortcutExtension} extension`);
     gesture(keys);
-    await this.options.page.keyboard.press(keys);
+    await dispatch(() => this.options.page.keyboard.press(keys));
   }
 
   /**

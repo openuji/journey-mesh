@@ -11,8 +11,11 @@ const activation: ResolvedMaterializationStep = { id: "urn:step:activate", kind:
 
 const operation = (modality: string, steps: readonly ResolvedMaterializationStep[]) => ({
   kind: "transition", transition: { id: "urn:transition:select-drafts" },
-  activation: { requiredInputModalityProfiles: [] },
-  materializations: [{ id: "urn:material", transitionId: "urn:transition:select-drafts", modality: { id: modality }, steps }]
+  interaction: {
+    kind: "input",
+    requiredInputModalityProfiles: [],
+    materializations: [{ id: "urn:material", transitionId: "urn:transition:select-drafts", modality: { id: modality }, steps }]
+  }
 }) as unknown as TransitionPlanOperation;
 
 const rejects = (modality: string, steps: readonly ResolvedMaterializationStep[], message: RegExp, keyboard = defaultPlaywrightKeyboard) =>
