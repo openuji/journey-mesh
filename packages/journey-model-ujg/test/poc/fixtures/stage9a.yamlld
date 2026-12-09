@@ -1,0 +1,74 @@
+# Stage 9a reference experience for the lifecycle-delta proof of concept: Account invokes Settings. Save and Cancel
+# reach own JourneyExits; Escape is the Cancel Transition performed through a keyboard ShortcutStep, not a Graph
+# movement of its own. Sign out is an OutgoingTransition to Account's signed-out entry. Help, invoked from Settings,
+# exists for hand-built nested configurations only: the binding does not support nested invocations.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+id: urn:poc:stage9a
+type: UJGDocument
+nodes:
+  - id: urn:j:account
+    type: Journey
+    defaultEntry: urn:e:signed-in
+    entries:
+      - { id: urn:e:signed-in, type: JourneyEntry, state: urn:s:signed-in }
+      - { id: urn:e:signed-out, type: JourneyEntry, state: urn:s:signed-out }
+    states:
+      - id: urn:s:signed-in
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:settings, type: InvokingTransition, toEntry: urn:e:settings, command: urn:c:open-settings }
+      - { id: urn:s:signed-out, type: State }
+
+  - id: urn:j:settings
+    type: Journey
+    defaultEntry: urn:e:settings
+    entries:
+      - { id: urn:e:settings, type: JourneyEntry, state: urn:s:general }
+    states:
+      - id: urn:s:general
+        type: State
+        toEntryTransitions:
+          - { id: urn:out:sign-out, type: OutgoingTransition, toEntry: urn:e:signed-out, command: urn:c:sign-out }
+          - { id: urn:inv:help, type: InvokingTransition, toEntry: urn:e:help, command: urn:c:open-help }
+      - { id: urn:s:privacy, type: State }
+    exits:
+      - { id: urn:x:saved, type: JourneyExit }
+      - { id: urn:x:dismissed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:save, type: Transition, from: urn:s:general, to: urn:x:saved, command: urn:c:save }
+      - { id: urn:t:cancel, type: Transition, from: urn:s:general, to: urn:x:dismissed, command: urn:c:cancel }
+      - { id: urn:t:privacy, type: Transition, from: urn:s:general, to: urn:s:privacy, command: urn:c:privacy }
+
+  - id: urn:j:help
+    type: Journey
+    defaultEntry: urn:e:help
+    entries:
+      - { id: urn:e:help, type: JourneyEntry, state: urn:s:topics }
+    states:
+      - id: urn:s:topics
+        type: State
+        toEntryTransitions: [urn:out:sign-out]
+    exits:
+      - { id: urn:x:help-closed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:close-help, type: Transition, from: urn:s:topics, to: urn:x:help-closed, command: urn:c:close-help }
+
+  - { id: urn:c:open-settings, type: Command }
+  - { id: urn:c:sign-out, type: Command }
+  - { id: urn:c:open-help, type: Command }
+  - { id: urn:c:save, type: Command }
+  - { id: urn:c:cancel, type: Command }
+  - { id: urn:c:privacy, type: Command }
+  - { id: urn:c:close-help, type: Command }
+
+  - { id: urn:l:cancel, type: AccessibleLocator, role: button }
+  - id: urn:m:escape
+    type: TransitionMaterialization
+    materializationTransition: urn:t:cancel
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - { id: urn:m:escape:shortcut, type: ShortcutStep, stepLocator: urn:l:cancel }
