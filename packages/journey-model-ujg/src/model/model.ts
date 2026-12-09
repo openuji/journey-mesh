@@ -96,3 +96,24 @@ export type UjgModel = Readonly<{
   /** Source documents of each node, for provenance. */
   nodeSources: Readonly<Record<Id, readonly string[]>>;
 }>;
+
+export type MaterializationQuery = Readonly<{
+  direction?: ModelMaterialization["direction"];
+  sourceStates?: readonly Id[];
+}>;
+
+/**
+ * Declared TransitionMaterializations matching `transition`, optional crossing `direction`, and active `sourceStates`.
+ * Fails closed: when `sourceStates` is absent, source-specific materializations never match.
+ */
+export function matchingMaterializations(
+  model: UjgModel,
+  transition: Id,
+  query: MaterializationQuery = {}
+): readonly ModelMaterialization[] {
+  return [...model.materializations.values()].filter((item) =>
+    item.transition === transition
+    && item.direction === query.direction
+    && (item.sourceState === undefined || (query.sourceStates !== undefined && query.sourceStates.includes(item.sourceState)))
+  );
+}

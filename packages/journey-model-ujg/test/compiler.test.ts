@@ -115,7 +115,7 @@ test("a declared TransitionMaterialization lowers to interaction kind input even
   assert.deepEqual(transition.interaction.materializations.map((item) => item.id), ["urn:mat:keyboard"]);
 });
 
-test("Stage 8a preserves the UJG supported subset: commandless Transition and AdjacentTransition remain unsupported", async () => {
+test("Stage 8b enables materialized AdjacentTransition while commandless Transition and unmaterialized AdjacentTransition remain unsupported", async () => {
   const withCommandlessTransition = structuredClone(document);
   const commandlessJourney = withCommandlessTransition.nodes.find((node) => node["@id"] === "urn:journey")!;
   commandlessJourney.states = ["urn:state", "urn:done"];
@@ -144,7 +144,20 @@ test("Stage 8a preserves the UJG supported subset: commandless Transition and Ad
     { "@id": "urn:step:move", "@type": "MoveStep", stepMoveKind: "ujgoperability:nextStop" },
     { "@id": "urn:mat:forward", "@type": "TransitionMaterialization", materializationTransition: "urn:adj:pages", materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:step:move"] }
   );
-  await assert.rejects(compileUjgJourneyPlan(withAdjacent), /unsupported-feature.*AdjacentTransition/i);
+  const plan = await compileUjgJourneyPlan(withAdjacent);
+  assert.deepEqual(plan.operations.map((operation) => operation.kind), ["state", "transition", "state"]);
+  const transition = plan.operations[1];
+  assert.ok(transition?.kind === "transition");
+  assert.deepEqual([transition.from.id, transition.to.id], ["urn:state", "urn:page-2"]);
+  assert.equal("observation" in transition, false);
+  assert.deepEqual(transition.effects, []);
+  assert.equal(transition.interaction.kind, "input");
+  assert.deepEqual(transition.interaction.requiredInputModalityProfiles, []);
+  assert.deepEqual(transition.interaction.materializations.map((item) => item.id), ["urn:mat:forward"]);
+
+  const withoutMaterialization = structuredClone(withAdjacent);
+  withoutMaterialization.nodes = withoutMaterialization.nodes.filter((node) => node["@id"] !== "urn:mat:forward" && node["@id"] !== "urn:step:move");
+  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization), /unsupported-feature.*AdjacentTransition.*no applicable TransitionMaterialization/i);
 });
 
 test("the journey map is projected from the executed JSON-LD: nested journeys, surfaces, phases and steps", async () => {

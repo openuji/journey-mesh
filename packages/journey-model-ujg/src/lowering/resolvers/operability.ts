@@ -1,15 +1,19 @@
 import type { EntryBindingRef, EntryOpening, ResolvedTransitionMaterialization } from "@openuji/journey-execution-model";
 
 import { unsupported } from "../../document.js";
-import type { Id, ModelMaterialization, UjgModel } from "../../model/model.js";
+import { matchingMaterializations, type Id, type MaterializationQuery, type ModelMaterialization, type UjgModel } from "../../model/model.js";
 import { entryRef, labeledRef, required } from "../refs.js";
 import { resolveAccessibleLocator, resolveInputModality } from "./observability.js";
 
 type ResolvedStep = ResolvedTransitionMaterialization["steps"][number];
 
-/** Every TransitionMaterialization of a transition, with its steps in `previousStep` order. */
-export function resolveMaterializations(model: UjgModel, transitionId: Id): ResolvedTransitionMaterialization[] {
-  return [...model.materializations.values()].filter((item) => item.transition === transitionId).map((item) => resolveMaterialization(model, item));
+/** Declared TransitionMaterializations of a transition matching optional direction and active source States. */
+export function resolveMaterializations(
+  model: UjgModel,
+  transitionId: Id,
+  query?: MaterializationQuery
+): ResolvedTransitionMaterialization[] {
+  return matchingMaterializations(model, transitionId, query).map((item) => resolveMaterialization(model, item));
 }
 
 function resolveMaterialization(model: UjgModel, item: ModelMaterialization): ResolvedTransitionMaterialization {

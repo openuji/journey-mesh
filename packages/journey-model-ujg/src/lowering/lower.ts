@@ -12,7 +12,7 @@ import type {
 
 import { invalid, unsupported } from "../document.js";
 import type { Instruction } from "../instruction.js";
-import type { Id, UjgModel } from "../model/model.js";
+import type { Id, ModelTransition, ModelVertex, UjgModel } from "../model/model.js";
 import { controlFlowTransitionRef, entryRef, graphVertexRef, labeledRef, operationId, required, transitionRef, type Movement } from "./refs.js";
 import { resolveTransitionEffects } from "./resolvers/effect.js";
 import { resolveCommandObservation, resolveStateObservationTarget, stateObservationProblem, surfaceRef } from "./resolvers/observability.js";
@@ -45,7 +45,7 @@ export function lowerStep(model: UjgModel, instruction: LowerInstruction, contex
     ...(entryBinding ? { entryBinding } : {})
   };
   if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
-  if (instruction.kind === "transition") return lowerTransition(model, instruction.transition, base);
+  if (instruction.kind === "transition") return lowerTransition(model, instruction, base);
   if (instruction.kind === "entry-transition") return lowerEntryTransition(model, instruction, base);
   return lowerControlFlow(model, instruction, base);
 }
@@ -59,12 +59,41 @@ function lowerState(model: UjgModel, vertex: Id, base: Base, where: string | und
   return { ...base, kind: "state", state: labeledRef(state), surface: surfaceRef(model, vertex), target: resolveStateObservationTarget(model, vertex) };
 }
 
-function lowerTransition(model: UjgModel, id: Id, base: Base): TransitionPlanOperation {
-  const transition = required(model.transitions, id, "Transition");
-  if (transition.kind !== "transition" || transition.command === undefined) {
+function lowerTransition(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "transition" }>, base: Base): TransitionPlanOperation {
+  const transition = required(model.transitions, instruction.transition, "Transition");
+  if (transition.kind === "adjacent") return lowerAdjacentTransition(model, transition, instruction, base);
+  if (instruction.direction !== undefined || instruction.sourceStates !== undefined) {
+    invalid(`${transition.id}: Transition instruction cannot specify adjacency direction or sourceStates`);
+  }
+  if (transition.command === undefined) {
     unsupported(`${transition.id}: this lowering subset requires a Command Surface`);
   }
-  return lowerMovement(model, transition, transition.command, resolveMaterializations(model, id), base);
+  const from = required(model.vertices, transition.from, "State");
+  if (from.kind !== "state") invalid(`Expected ${transition.from} to be State`);
+  return lowerMovement(model, transition, from, resolveMaterializations(model, transition.id), base, transition.command);
+}
+
+function lowerAdjacentTransition(
+  model: UjgModel,
+  transition: ModelTransition,
+  instruction: Extract<LowerInstruction, { kind: "transition" }>,
+  base: Base
+): TransitionPlanOperation {
+  const direction = instruction.direction;
+  if (direction !== "operability:forward" && direction !== "operability:backward") {
+    invalid(`${transition.id}: AdjacentTransition instruction requires direction operability:forward or operability:backward`);
+  }
+  const [fromId, toId] = direction === "operability:forward" ? [transition.from, transition.to] : [transition.to, transition.from];
+  const from = required(model.vertices, fromId, "State or CompositeState");
+  if (from.kind !== "state" && from.kind !== "composite") invalid(`Expected ${fromId} to be State or CompositeState`);
+  if (from.kind === "composite" && instruction.sourceStates === undefined) {
+    invalid(`${transition.id}: AdjacentTransition leaving CompositeState ${fromId} requires active sourceStates`);
+  }
+  const materializations = resolveMaterializations(model, transition.id, { direction, sourceStates: instruction.sourceStates });
+  if (!materializations.length) {
+    unsupported(`AdjacentTransition ${transition.id} (${direction}) has no applicable TransitionMaterialization`);
+  }
+  return lowerMovement(model, { id: transition.id, label: transition.label, from: fromId, to: toId }, from, materializations, base);
 }
 
 /**
@@ -74,36 +103,37 @@ function lowerTransition(model: UjgModel, id: Id, base: Base): TransitionPlanOpe
 function lowerEntryTransition(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "entry-transition" }>, base: Base): TransitionPlanOperation {
   const edge = required(model.entryTransitions, instruction.transition, "EntryTransition");
   if (edge.command === undefined) unsupported(`${edge.id}: this lowering subset requires a Command Surface`);
+  const from = required(model.vertices, instruction.source, "State");
+  if (from.kind !== "state") invalid(`Expected ${instruction.source} to be State`);
   const target = required(model.entries, instruction.toEntry, "JourneyEntry").state;
   const movement = { id: edge.id, label: edge.label, command: edge.command, from: instruction.source, to: target, effect: edge.effect };
-  const materializations = resolveMaterializations(model, edge.id)
-    .filter((item) => item.sourceStateId === undefined || item.sourceStateId === instruction.source);
-  return lowerMovement(model, movement, edge.command, materializations, base);
+  const materializations = resolveMaterializations(model, edge.id, { sourceStates: [instruction.source] });
+  return lowerMovement(model, movement, from, materializations, base, edge.command);
 }
 
 /**
- * Lower a supported Command-backed Graph movement: Graph endpoints come from `model.vertices`,
- * Command Surface observation from Observability, and user input requirements from either
- * event-level InputModalityProfiles or declared TransitionMaterializations.
+ * Lower a supported Graph movement: Graph endpoints come from `model.vertices`, optional Command Surface observation
+ * from Observability, and user input requirements from event-level InputModalityProfiles or declared materializations.
  */
 function lowerMovement(
   model: UjgModel,
   movement: Movement,
-  command: Id,
+  from: ModelVertex,
   materializations: readonly ResolvedTransitionMaterialization[],
-  base: Base
+  base: Base,
+  command?: Id
 ): TransitionPlanOperation {
-  const from = required(model.vertices, movement.from, "State");
-  if (from.kind !== "state") invalid(`Expected ${movement.from} to be State`);
   const to = required(model.vertices, movement.to, "State, CompositeState, or JourneyExit");
-  const { observation, requiredInputModalityProfiles } = resolveCommandObservation(model, command);
+  const resolved = command === undefined ? undefined : resolveCommandObservation(model, command);
+  const requiredInputModalityProfiles = resolved?.requiredInputModalityProfiles ?? [];
   const interaction: TransitionInteraction = requiredInputModalityProfiles.length || materializations.length
     ? { kind: "input", requiredInputModalityProfiles, materializations }
     : { kind: "none" };
   return {
     ...base, kind: "transition", transition: transitionRef(movement),
     from: graphVertexRef(from), to: graphVertexRef(to),
-    effects: resolveTransitionEffects(model, movement.effect), interaction, observation
+    effects: resolveTransitionEffects(model, movement.effect), interaction,
+    ...(resolved ? { observation: resolved.observation } : {})
   };
 }
 

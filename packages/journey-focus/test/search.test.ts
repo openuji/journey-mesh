@@ -199,3 +199,66 @@ test("blockers name unsupported candidates with the kernel's reason and denied o
   assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:t:footer-step at urn:j:site / urn:j:footer"]);
   assert.ok(denied.every((item) => /^not permitted in this configuration \(pending: .+\)$/.test(item.detail)));
 });
+
+test("structural path search traverses AdjacentTransitions in both directions, including across invocations, and reports unmaterialized directions as blockers", async () => {
+  const mat = (id: string, transition: string, direction: "ujgoperability:forward" | "ujgoperability:backward"): Node => ({
+    id, type: "TransitionMaterialization", materializationTransition: transition, materializationDirection: direction,
+    materializationModality: "ujgobservability:keyboard",
+    materializationSteps: [{ id: `${id}:step`, type: "MoveStep", stepMoveKind: direction === "ujgoperability:forward" ? "ujgoperability:nextStop" : "ujgoperability:previousStop" }]
+  });
+  const doc = {
+    "@context": ["core", "graph", "operability"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
+    id: "urn:search:adj",
+    type: "UJGDocument",
+    nodes: [
+      {
+        id: "urn:j:pages", type: "Journey", defaultEntry: "urn:e:page-b",
+        entries: [
+          { id: "urn:e:page-a", type: "JourneyEntry", state: "urn:s:a" },
+          { id: "urn:e:page-b", type: "JourneyEntry", state: "urn:s:b" }
+        ],
+        states: [
+          {
+            id: "urn:s:a", type: "State",
+            toEntryTransitions: [{ id: "urn:inv:dlg", type: "InvokingTransition", toEntry: "urn:e:dlg", command: "urn:c:go" }]
+          },
+          { id: "urn:s:b", type: "State" },
+          { id: "urn:s:c", type: "State" }
+        ],
+        transitions: [
+          { id: "urn:adj:ab", type: "AdjacentTransition", from: "urn:s:a", to: "urn:s:b" },
+          { id: "urn:adj:bc", type: "AdjacentTransition", from: "urn:s:b", to: "urn:s:c" }
+        ]
+      },
+      {
+        id: "urn:j:dlg", type: "Journey", defaultEntry: "urn:e:dlg",
+        entries: [{ id: "urn:e:dlg", type: "JourneyEntry", state: "urn:s:d1" }],
+        states: [{ id: "urn:s:d1", type: "State" }, { id: "urn:s:d2", type: "State" }],
+        exits: [{ id: "urn:x:dlg", type: "JourneyExit" }],
+        transitions: [
+          { id: "urn:adj:dlg", type: "AdjacentTransition", from: "urn:s:d1", to: "urn:s:d2" },
+          { id: "urn:t:dlg-close", type: "Transition", from: "urn:s:d2", to: "urn:x:dlg", command: "urn:c:go" }
+        ]
+      },
+      command("urn:c:go"),
+      // urn:adj:ab materialized in both directions; urn:adj:bc materialized backward-only (forward B -> C unsupported); urn:adj:dlg forward-only.
+      mat("urn:mat:ab:fwd", "urn:adj:ab", "ujgoperability:forward"),
+      mat("urn:mat:ab:bwd", "urn:adj:ab", "ujgoperability:backward"),
+      mat("urn:mat:bc:bwd", "urn:adj:bc", "ujgoperability:backward"),
+      mat("urn:mat:dlg:fwd", "urn:adj:dlg", "ujgoperability:forward")
+    ]
+  } as unknown as UjgDocument;
+  const frame = await frameOf(doc);
+
+  // Starting at B: crosses adj:ab BACKWARD to A, invokes dialog, crosses adj:dlg FORWARD inside dialog, closes & returns to A.
+  const found = search(frame, { entry: "urn:e:page-b" }, returns("urn:inv:dlg", "urn:t:dlg-close"));
+  assert.deepEqual(witnessOf(found), ["urn:adj:ab", "urn:inv:dlg", "urn:adj:dlg", "urn:t:dlg-close"]);
+  assert.ok("found" in found);
+  const firstMove = found.found[1];
+  assert.ok(firstMove && "move" in firstMove && firstMove.move.direction === "backward");
+
+  // Starting at B: trying to reach C fails because adj:bc has no forward materialization, reported as an unsupported blocker.
+  const missed = missOf(search(frame, { entry: "urn:e:page-b" }, enters("urn:s:c")));
+  assert.deepEqual(missed.truncated, []);
+  assert.ok(missed.blocked.some((item) => item.edge === "urn:adj:bc" && item.kind === "unsupported" && /operability:forward/.test(item.detail)));
+});

@@ -16,12 +16,13 @@ import { maxDepth } from "../../../semantics/scope.js";
 import { conditionContextFor, emptyConditionContext, evaluateEligibility, type ConditionContext } from "../../conditions.js";
 import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
 import { stepCandidates, stepProvenance, subjectArrivals, type ScenarioAuthority } from "../../authority.js";
-import { occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
+import { incomingCrossings, occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
 import { roundRobin, type FootprintReader, type Scheduling } from "./scheduling.js";
 
 /**
  * The policy functions a walk runs with. Each reads history only through which current vertex occurrences have moved
- * optionally and which Journey path moved last: the walk's cycle check relies on it.
+ * optionally, any incoming bidirectional crossing that entered a live vertex occurrence, and which Journey path moved
+ * last: the walk's cycle check relies on it.
  */
 export type WalkPolicies = Readonly<{ progression: Progression; scheduling: Scheduling }>;
 
@@ -196,14 +197,20 @@ function optionalMove(
 
 /**
  * What the policies decide from: the configuration by Journey path, whether each current vertex occurrence has moved
- * optionally in this Step, and the Journey path that moved last. Occurrence identities are no progress.
+ * optionally in this Step, any incoming bidirectional crossing (edge and direction) that entered that vertex
+ * occurrence, and the Journey path that moved last. Occurrence identities are no progress.
  */
 function resolutionState(configuration: Configuration, history: readonly TakenMove[]): string {
   const optional = history.filter((move) => !move.required);
   const moved = new Set(optional.map((move) => move.candidate.sourceVertex));
+  const incoming = incomingCrossings(configuration, history);
   const last = optional.at(-1);
   const journeys = [...configuration.journeys.values()]
-    .map((item) => `${journeyPath(configuration, item.id)}=${item.vertex}:${item.entry}:${item.status}:${moved.has(item.vertexOccurrence)}`).sort();
+    .map((item) => {
+      const crossed = incoming.get(item.vertexOccurrence);
+      const via = crossed ? `${crossed.edge}\u0000${crossed.direction}` : "";
+      return `${journeyPath(configuration, item.id)}=${item.vertex}:${item.entry}:${item.status}:${moved.has(item.vertexOccurrence)}:${via}`;
+    }).sort();
   return [...journeys, `last=${last ? journeyPath(last.before, last.candidate.source) : ""}`].join("\n");
 }
 

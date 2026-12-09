@@ -21,7 +21,11 @@ import { stringify } from "yaml";
 import { defaultPlaywrightKeyboard, playwrightExecutor, playwrightShortcutExtension, type PlaywrightKeyboard } from "../../journey-executor-playwright/src/index.js";
 import { journeyMeshPlugin as focusExtension } from "../../journey-focus/src/extension.js";
 import { focusRestoreObserver } from "../../journey-focus/src/observer.js";
+import { keyboardOnlyModalitySelector } from "../../journey-modality-selectors/src/index.js";
+import { candidateRef, type ProposedStep, type Resolver } from "../../journey-model-ujg/src/extension.js";
+import { compileUjgJourneyPlan } from "../../journey-model-ujg/src/index.js";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
+import { operabilityObserver } from "../../journey-observer-operability/src/index.js";
 import { runSuite } from "../src/index.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
 
@@ -37,6 +41,8 @@ let dialog: JourneyPlan;
 let dialogChecked: JourneyPlan;
 let dialogsChecked: JourneyPlan;
 let guardedChecked: JourneyPlan;
+let adjacentPages: JourneyPlan;
+let adjacentRoundTrip: JourneyPlan;
 before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.JOURNEY_MESH_CHROMIUM ? { executablePath: process.env.JOURNEY_MESH_CHROMIUM } : {}) });
   directory = await mkdtemp(join(tmpdir(), "ujg-ed-browser-"));
@@ -53,6 +59,25 @@ before(async () => {
   const invocations = { resolver: { use: "focus/invocations" }, checks: ["focus/restore"] };
   dialogsChecked = await compiler.compile(fixture("dialogs.yamlld"), "urn:journey:app", invocations);
   guardedChecked = await compiler.compile(fixture("guarded-dialog.yamlld"), "urn:journey:app", invocations);
+  adjacentPages = await compiler.compile(fixture("adjacent-pages.yamlld"), "urn:scenario:checkout-pages");
+  const roundTripResolver: Resolver = {
+    name: "round-trip",
+    resolve({ kernel }) {
+      const open = { entry: "urn:entry:app", session: { personaId: "urn:persona:shopper", touchpointId: "urn:touchpoint:web" } };
+      let config = kernel.open(open);
+      const steps: ProposedStep[] = [{ open }];
+      for (const direction of ["forward", "backward"] as const) {
+        const move = kernel.candidates(config).find((c) => c.edge === "urn:adjacent:summary-delivery" && c.direction === direction)!;
+        steps.push({ move: candidateRef(move), session: open.session });
+        config = kernel.apply(config, move);
+      }
+      return [{ name: "round-trip", steps }];
+    }
+  };
+  adjacentRoundTrip = await compileUjgJourneyPlan(fixture("adjacent-pages.yamlld"), {
+    resolver: { use: "round-trip" },
+    resolvers: { "round-trip": roundTripResolver }
+  });
 });
 after(async () => {
   await browser?.close();
@@ -819,4 +844,115 @@ $("done").addEventListener("click", () => {
   assert.match(outcome.kind === "failed" ? outcome.error.message : "", /urn:effect:reject expected "Settings rejected", the application reported "Settings applied"/);
   assert.deepEqual(checkStatuses(guardedChecked, run.output), ["passed", undefined]);
   assert.equal(run.ok, false);
+});
+
+const adjacentPagesHtml = (options: Readonly<{ switchOnFocusB?: boolean; switchOnFocusA?: boolean }> = {}) => {
+  const switchB = options.switchOnFocusB ?? true;
+  const switchA = options.switchOnFocusA ?? true;
+  return `<title>Checkout</title>
+<style>
+  main { display: flex; gap: 16px; }
+  section { flex: 1; min-height: 80px; border: 1px solid #999; padding: 12px; }
+</style>
+<main>
+  <section id="page-a" role="region" aria-label="Order summary" tabindex="0">
+    <div id="content-a">
+      <h2>Order summary</h2>
+      <p>2 items &mdash; Total: $48.00</p>
+    </div>
+  </section>
+  <section id="page-b" role="region" aria-label="Delivery information" tabindex="0">
+    <div id="content-b" hidden>
+      <h2>Delivery information</h2>
+      <p>Standard shipping to 14 River Lane</p>
+    </div>
+  </section>
+</main>
+<script>
+  const pageA = document.getElementById("page-a");
+  const pageB = document.getElementById("page-b");
+  const contentA = document.getElementById("content-a");
+  const contentB = document.getElementById("content-b");
+  const show = (which) => { contentA.hidden = which !== "a"; contentB.hidden = which !== "b"; };
+  pageA.addEventListener("focus", () => { ${switchA ? 'show("a");' : ""} });
+  pageB.addEventListener("focus", () => { ${switchB ? 'show("b");' : ""} });
+  pageA.focus();
+</script>`;
+};
+
+async function runAdjacent(name: string, plan: JourneyPlan, html: string) {
+  const file = join(directory, `${name}.html`);
+  await writeFile(file, html);
+  const opened: string[] = [];
+  const ready: Record<string, unknown>[] = [];
+  const operability = operabilityObserver({ id: "operability" });
+  const client = Object.freeze({
+    name: "local-page",
+    resolveEntry(operation: Parameters<typeof entryOpeningOf>[0]) {
+      opened.push(entryOpeningOf(operation)!.entryBinding.value);
+      return Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href });
+    },
+    resolveTransitionValue: () => undefined
+  });
+  const result = await runJourney({
+    runId: name,
+    plan,
+    inputModes: [keyboardOnlyModalitySelector()],
+    executor: playwrightExecutor({
+      client,
+      browser,
+      assertionTimeoutMs: 1_500,
+      executionObservers: [
+        operability,
+        {
+          name: "ready-probe",
+          observeOperation(observation) {
+            if (observation.stage === "transition-ready") ready.push(observation as unknown as Record<string, unknown>);
+          }
+        }
+      ]
+    })
+  });
+  return { result, opened, ready, evidence: operability.output(result).evidence };
+}
+
+test("AdjacentTransition in Chromium: movement-only forward crossing opens once, records only move actions, and independently verifies destination State", async () => {
+  const { result, opened, ready, evidence } = await runAdjacent("adjacent-forward", adjacentPages, adjacentPagesHtml());
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.checkout-pages"]);
+  assert.equal(ready.length, 1);
+  assert.equal("locator" in ready[0]!, false, "commandless AdjacentTransition has no Command locator");
+  assert.deepEqual(evidence.decisions.map((d) => [d.modalityId, d.materializationId, d.inputModalityProfileId]), [
+    ["observability:keyboard", "urn:material:summary-to-delivery:keyboard", undefined]
+  ]);
+  assert.deepEqual(evidence.actions.map((a) => [a.command, a.gesture, a.status, a.materializationId, a.stepId]), [
+    ["move", "Tab", "completed", "urn:material:summary-to-delivery:keyboard", "urn:step:summary-to-delivery:1"]
+  ]);
+});
+
+test("AdjacentTransition in Chromium: deliberate A -> B -> A round-trip runs forward and backward movement-only materializations with one initial opening", async () => {
+  const { result, opened, evidence } = await runAdjacent("adjacent-round-trip", adjacentRoundTrip, adjacentPagesHtml());
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.checkout-pages"]);
+  assert.deepEqual(evidence.actions.map((a) => [a.command, a.gesture, a.status, a.materializationId]), [
+    ["move", "Tab", "completed", "urn:material:summary-to-delivery:keyboard"],
+    ["move", "Shift+Tab", "completed", "urn:material:delivery-to-summary:keyboard"]
+  ]);
+});
+
+test("AdjacentTransition in Chromium negative fixture: focus movement completes successfully before failing independent destination State verification", async () => {
+  const { result, opened, evidence } = await runAdjacent(
+    "adjacent-no-experience-change",
+    adjacentPages,
+    adjacentPagesHtml({ switchOnFocusB: false })
+  );
+  assert.equal(result.ok, false);
+  assert.deepEqual(opened, ["site.checkout-pages"]);
+  const executionOps = result.evidence.executions[0]!.operations;
+  const crossingOp = executionOps.find((op) => op.source?.references?.graphNodeId === "urn:adjacent:summary-delivery");
+  assert.equal(crossingOp?.outcome.kind, "passed", "physical focus movement must complete before destination verification");
+  assert.deepEqual(evidence.actions.map((a) => [a.command, a.gesture, a.status, a.materializationId]), [
+    ["move", "Tab", "completed", "urn:material:summary-to-delivery:keyboard"]
+  ]);
+  assert.equal(failedAt(result), "urn:state:delivery-info");
 });

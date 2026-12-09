@@ -17,25 +17,6 @@ export const entryTransitionRule: DiscoveryMoveRule = {
   footprint: localFootprint
 };
 
-/** AdjacentTransitions in both directions from a current vertex. */
-export const adjacencyRule: DiscoveryMoveRule = {
-  rule: "adjacent",
-  executable: false,
-  candidates(model, configuration) {
-    return activeJourneys(configuration).flatMap((occurrence) => model.journeys.get(occurrence.journey)!.transitions.flatMap((edge): UnsupportedCandidate[] => {
-      const transition = model.transitions.get(edge)!;
-      if (transition.kind !== "adjacent") return [];
-      const directions = ([["forward", transition.from], ["backward", transition.to]] as const).filter(([, vertex]) => vertex === occurrence.vertex).map(([direction]) => direction);
-      return directions.map((direction): UnsupportedCandidate => ({
-        rule: "adjacent", edge, ...sourceFields(occurrence), direction,
-        target: direction === "forward" ? transition.to : transition.from, conditionSets: [], required: false, supported: false,
-        reason: "AdjacentTransition execution is not implemented yet"
-      }));
-    }));
-  },
-  footprint: localFootprint
-};
-
 /** Member transitions of a StateCollection whose member is current. */
 export const stateCollectionRule: DiscoveryMoveRule = {
   rule: "state-collection",
