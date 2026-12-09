@@ -3,10 +3,10 @@ import test from "node:test";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildReport, compareRuns } from "@openuji/journey-reporter";
+import { buildReport, compareRuns } from "@journey-mesh/reporter";
 import { renderMarkdown } from "../cli/markdown.js";
-import { collectivesTest } from "../../../packages/journey-reporter/test/collectives-fixture.js";
-import { fixtureConfig, savedTest, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { collectivesTest } from "../../../packages/reporter/test/collectives-fixture.js";
+import { fixtureConfig, savedTest, suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 
 const reader = (directory: string) => (href: string) => readFile(join(directory, href), "utf8");
 

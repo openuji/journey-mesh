@@ -18,8 +18,8 @@ jobs:
     timeout-minutes: 40
     env:
       ANDROID_UDID: emulator-5554
-      ANDROID_DEVICE_PROVIDER: "@openuji/journey-service-android/external"
-      ANDROID_APPIUM_PROVIDER: "@openuji/journey-executor-appium/external"
+      ANDROID_DEVICE_PROVIDER: "@journey-mesh/service-android/external"
+      ANDROID_APPIUM_PROVIDER: "@journey-mesh/executor-appium/external"
       APPIUM_HOME: ${{ github.workspace }}/.tmp/appium
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -44,12 +44,12 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check Android runtime manifest
         id: android-runtime
-        run: pnpm --filter @openuji/example-nextcloud-filesharing android:check --github-output
+        run: pnpm --filter @journey-mesh/example-nextcloud-filesharing android:check --github-output
       - name: Build and prepare tooling
         run: |
           pnpm build
-          pnpm --filter @openuji/journey-executor-playwright exec playwright install --with-deps chromium
-          pnpm --filter @openuji/journey-executor-appium exec journey-executor-appium appium ensure-driver
+          pnpm --filter @journey-mesh/executor-playwright exec playwright install --with-deps chromium
+          pnpm --filter @journey-mesh/executor-appium exec journey-executor-appium appium ensure-driver
       - name: Configure native stack host
         run: |
           stack_host=$(docker network inspect bridge --format '{{(index .IPAM.Config 0).Gateway}}')

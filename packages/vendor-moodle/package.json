@@ -1,0 +1,65 @@
+{
+  "name": "@journey-mesh/vendor-moodle",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./web": "./src/web/client.ts",
+    "./web/plugin": "./src/web/plugin.ts",
+    "./build/service": "./src/services/build/plugin.ts",
+    "./stack/service": "./src/services/stack/plugin.ts",
+    "./user-tours/service": "./src/services/user-tours/plugin.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./web": {
+        "types": "./dist/web/client.d.ts",
+        "default": "./dist/web/client.js"
+      },
+      "./web/plugin": {
+        "types": "./dist/web/plugin.d.ts",
+        "default": "./dist/web/plugin.js"
+      },
+      "./build/service": {
+        "types": "./dist/services/build/plugin.d.ts",
+        "default": "./dist/services/build/plugin.js"
+      },
+      "./stack/service": {
+        "types": "./dist/services/stack/plugin.d.ts",
+        "default": "./dist/services/stack/plugin.js"
+      },
+      "./user-tours/service": {
+        "types": "./dist/services/user-tours/plugin.d.ts",
+        "default": "./dist/services/user-tours/plugin.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/platform-web": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/service-docker": "workspace:*",
+    "@journey-mesh/service-git": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

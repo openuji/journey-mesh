@@ -1,7 +1,7 @@
 Usage:
-  pnpm --filter @openuji/report-renderer serve <run-directory> [--port <number>]
-  pnpm --filter @openuji/report-renderer site <run-directory> --out <directory> [--max-file-size-mib <number>]
-  pnpm --filter @openuji/report-renderer markdown <run-directory> [--output <file.md>]
+  pnpm --filter @journey-mesh/report-renderer serve <run-directory> [--port <number>]
+  pnpm --filter @journey-mesh/report-renderer site <run-directory> --out <directory> [--max-file-size-mib <number>]
+  pnpm --filter @journey-mesh/report-renderer markdown <run-directory> [--output <file.md>]
 
 Commands:
   serve     Serve the interactive viewer for a run or comparison directory on 127.0.0.1,

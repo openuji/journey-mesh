@@ -1,0 +1,48 @@
+{
+  "name": "@journey-mesh/model-ujg",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts",
+    "./extension": "./src/extension.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./plugin": {
+        "types": "./dist/plugin.d.ts",
+        "default": "./dist/plugin.js"
+      },
+      "./extension": {
+        "types": "./dist/extension.d.ts",
+        "default": "./dist/extension.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/core": "workspace:*",
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

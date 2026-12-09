@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { LoadedReport, InputModeModel, TestModel, TestSummary } from "@openuji/journey-reporter/model";
+import type { LoadedReport, InputModeModel, TestModel, TestSummary } from "@journey-mesh/reporter/model";
 import { JourneyMap, MetricsLegend } from "./JourneyMap.js";
 import { DataPage } from "./providers/index.js";
 import { dataHash, display, Errors, fileUrl, hashParams, Status, testHash } from "./ui.js";

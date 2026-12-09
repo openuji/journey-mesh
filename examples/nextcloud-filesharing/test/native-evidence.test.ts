@@ -4,16 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runSuite } from "@openuji/journey-host";
-import { buildReport, parseReportConfig } from "@openuji/journey-reporter";
-import type { AndroidAccessibilityReport } from "@openuji/journey-report-android";
+import { runSuite } from "@journey-mesh/host";
+import { buildReport, parseReportConfig } from "@journey-mesh/reporter";
+import type { AndroidAccessibilityReport } from "@journey-mesh/report-android";
 
 test("two Android executors publish independent captures and rebuild reports for their own operations", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "android-evidence-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const modulePath = (name: string) => fileURLToPath(import.meta.resolve(name));
   const observer = (reportId: string) => ({
-    use: modulePath("@openuji/journey-observer-android-accessibility/plugin"), options: { reportId }
+    use: modulePath("@journey-mesh/observer-android-accessibility/plugin"), options: { reportId }
   });
   const executor = (udid: string, ids: string[]) => ({
     use: fileURLToPath(new URL("./fixtures/android-executor.mjs", import.meta.url)), options: { udid }, observers: ids.map(observer)
@@ -21,9 +21,9 @@ test("two Android executors publish independent captures and rebuild reports for
   const source = fileURLToPath(new URL("../ujg/setup.android.ujg.yamlld", import.meta.url));
   const journeys = ["first", "second"].map((id) => ({ id, executor: id, source, select: "urn:scenario:bob-android-setup" }));
   const config = {
-    kind: "suite", outputDir: "run", model: { use: modulePath("@openuji/journey-model-ujg/plugin") },
+    kind: "suite", outputDir: "run", model: { use: modulePath("@journey-mesh/model-ujg/plugin") },
     executors: { first: executor("one", ["one-a", "one-b"]), second: executor("two", ["two"]) },
-    modalitySelectors: { touch: { use: modulePath("@openuji/journey-modality-selectors/plugin"), options: {
+    modalitySelectors: { touch: { use: modulePath("@journey-mesh/modality-selectors/plugin"), options: {
       id: "touch", requireMaterialization: false, modalityPreference: ["urn:openuji:input-modality:keyboard-text-entry", "urn:openuji:input:touch-tap"]
     } } },
     tests: { sharing: { journeys, inputModes: [{ id: "touch", journeys: { first: "touch", second: "touch" } }] } }
@@ -34,7 +34,7 @@ test("two Android executors publish independent captures and rebuild reports for
   const [record] = run.tests;
   assert.equal(run.ok, true, JSON.stringify(record.result.errors));
   const output = join(directory, "run");
-  const report = await buildReport(output, { config: parseReportConfig({ report: { interpreters: [{ use: modulePath("@openuji/journey-report-android") }] } }) });
+  const report = await buildReport(output, { config: parseReportConfig({ report: { interpreters: [{ use: modulePath("@journey-mesh/report-android") }] } }) });
   assert.equal(report.tests[0].data.length, 3);
 
   for (const contentType of ["application/xml", "image/png"]) {

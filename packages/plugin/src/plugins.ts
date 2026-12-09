@@ -1,0 +1,194 @@
+import type { JourneyObserverOutput } from "@journey-mesh/core";
+import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
+import type { JourneyArtifactStore } from "./artifacts.js";
+import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, JourneyRunMode } from "./discovery.js";
+import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
+
+/**
+ * A named compatibility contract between plugins. Preflight checks `id` equality;
+ * a contract may optionally supply `parse()` to validate values or capabilities at runtime.
+ */
+export type Contract<T> = Readonly<{ id: string; readonly __type?: T; parse?(value: unknown): T }>;
+export function contract<T>(id: string, parse?: (value: unknown) => T): Contract<T> {
+  if (typeof id !== "string" || !id.trim()) throw new Error("Contract id must be a nonempty string");
+  if (parse !== undefined && typeof parse !== "function") throw new Error(`Contract ${id} parse must be a function`);
+  return Object.freeze(parse ? { id, parse } : { id });
+}
+
+/** Configuration-only context. Parsing cannot write evidence or access runtime inputs. */
+export type JourneyConfigContext = {
+  readonly configPath: string;
+  readonly testId: string;
+  readonly operations: readonly JourneyPlanOperation[];
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /**
+   * `discovery` in a run of `journey-mesh discover`, where transitions may lack declared steps
+   * because the executor finds them. A manual walkthrough uses `manual` during preparation and setup.
+   */
+  readonly mode?: JourneyRunMode;
+  resolvePath(path: string): string;
+  resolveOperation(reference: string): JourneyPlanOperation;
+};
+
+/** Runtime ports belong to the component being constructed, never to input lookup. */
+export type JourneyPluginContext = JourneyConfigContext & {
+  readonly artifacts: JourneyArtifactStore;
+  /** The single publishing channel for runtime observations, under this component's host-assigned source. */
+  readonly observations: ObservationPublisher;
+  /** Stable component identity within a configuration. */
+  readonly componentId: string;
+};
+export type InputDeclarations = {
+  readonly inputs?: Readonly<Record<string, Contract<unknown>>>;
+  readonly optionalInputs?: Readonly<Record<string, Contract<unknown>>>;
+};
+type ContractValue<C> = C extends Contract<infer T> ? T : never;
+export type ResolvedInputs<R extends Record<string, Contract<unknown>> = Record<string, Contract<unknown>>, O extends Record<string, Contract<unknown>> = {}> =
+  Readonly<{ [K in keyof R]: ContractValue<R[K]> } & { [K in keyof O]?: ContractValue<O[K]> }>;
+export type InputMetadata = Readonly<{ names: readonly string[] }>;
+export type ServiceDependencies<I = ResolvedInputs> = Readonly<{ inputs: I }>;
+
+/** Runtime values for graph consumers. Only provenance is persisted in the run record. */
+export type ServiceBinding = Readonly<{
+  outputs: Readonly<Record<string, unknown>>;
+  provenance?: unknown;
+  /** Public connection details explicitly selected for an interactive walkthrough. */
+  access?: readonly string[];
+}>;
+export type ServiceAcquisition = ServiceBinding & Readonly<{ release(): Promise<void> }>;
+export type ServiceRequest = Readonly<{ signal?: AbortSignal; cleanupTimeoutMs?: number }>;
+export type BindingService = Readonly<{ name: string; resolve(input: ServiceRequest): Promise<ServiceBinding> }>;
+export type ManagedService = Readonly<{ name: string; acquire(input: ServiceRequest): Promise<ServiceAcquisition> }>;
+export type JourneyService = BindingService | ManagedService;
+
+/** A snapshot of the model document behind a journey source (e.g. format `journey-map`), recorded with the run. */
+export type JourneyModelView = Readonly<{ format: string; document: unknown }>;
+
+/**
+ * A journey item's resolver: the model's name for the component that proposes its paths, and that component's named
+ * policies by slot. The model validates both; the host forwards them unchanged.
+ */
+export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
+/** What a journey item asks of compilation besides its source and selection. */
+export type ModelCompileRequest = Readonly<{
+  resolver?: ResolverSelection;
+  checks?: readonly string[];
+  /** Configured test identifier when compiled as part of a suite; optional for standalone callers. */
+  testId?: string;
+  /** Configured journey item identifier within the test; optional for standalone callers. */
+  segment?: string;
+}>;
+
+export type JourneyModelCompiler = {
+  compile(source: string, selection: string, request?: ModelCompileRequest): Promise<JourneyPlan>;
+  resolveOperation(plan: Pick<JourneyPlan, "id" | "operations">, selector: string): JourneyPlanOperation;
+  /** The model document behind `source`, if the model has one, so consumers need no model sources. Read-only; called during preparation. */
+  view?(source: string): Promise<JourneyModelView | undefined>;
+  /**
+   * Declare reviewed discovery findings in the model document at `source` (`journey-mesh discover --apply`).
+   * Returns the rewritten document instead of writing it. A model without it cannot take discovered steps.
+   */
+  declareMaterializations?(source: string, found: readonly DiscoveredMaterialization[]): Promise<DeclaredMaterializations>;
+};
+
+export type JourneyObserverComponent<O = unknown> = {
+  observer: O;
+  output(input: { result: RunResult }): JourneyObserverOutput | Promise<JourneyObserverOutput>;
+};
+
+export type ExecutorDependencies<C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{ client?: C; observers: readonly O[]; inputs: I }>;
+
+/**
+ * `parse` validates raw options into settings; `create` builds the component from them.
+ * Parsing and operation validation run before startup. Construction is resource-free and receives resolved inputs only at runtime.
+ */
+type Plugin<K extends string, S, T, D = undefined> = {
+  readonly kind: K;
+  parse(options: Record<string, unknown>, context: JourneyConfigContext, metadata?: InputMetadata): S | Promise<S>;
+  create: D extends undefined ? (settings: S, context: JourneyPluginContext) => T | Promise<T> : (settings: S, context: JourneyPluginContext, dependencies: D) => T | Promise<T>;
+};
+
+/**
+ * An executor's discovery mode, built only in a run of `journey-mesh discover` and never in a test run.
+ * It takes the executor's own settings, so a suite's executor options apply unchanged; executor observers
+ * are not attached. Only executors that can find paths declare one: today the Playwright (Web) executor.
+ */
+export type ExecutorDiscovery<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{
+  create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>, discovery: ExecutorDiscoveryInput): JourneyExecutor | Promise<JourneyExecutor>;
+}>;
+
+/** One canonical transition decision chosen by an applicable input mode during preflight. */
+export type TransitionSelection = Readonly<{
+  operation: TransitionPlanOperation;
+  decision: InputModalityDecision;
+}>;
+
+export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Plugin<"executor", S, JourneyExecutor, ExecutorDependencies<C, O, I>> & InputDeclarations & {
+  /** The observation contract this executor publishes; its executor observers must declare the same one. */
+  readonly observationContract: Contract<O>;
+  /**
+   * Preflight validation of owned operations and applicable input-mode selections before any
+   * service or session starts. `context.operations` is an immutable plugin-context snapshot;
+   * validate each selection by structure/value rather than assuming reference equality with
+   * `context.operations`.
+   */
+  validateOperations?(
+    settings: S,
+    context: JourneyConfigContext,
+    dependencies: Readonly<{ client?: C; selections?: readonly TransitionSelection[] }>
+  ): void;
+  /** Clients must declare the same contract; omitted when the executor needs no client. */
+  readonly clientContract?: Contract<C>;
+  /** Omitted by executors that cannot find paths; `journey-mesh discover` rejects tests that use them. */
+  readonly discovery?: ExecutorDiscovery<S, C, O, I>;
+};
+export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & { readonly clientContract: Contract<C> };
+/** Attached to an executor; implements the observation contract that executor publishes. */
+export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & {
+  readonly observationContract: Contract<O>;
+  /** Plan check kinds this observer verifies for the parsed settings. Omitted means none (fail closed). */
+  verifiedChecks?(settings: S): Iterable<string>;
+};
+export type RuntimeObserverPlugin<S = unknown> = Plugin<"runtime-observer", S, RuntimeObserver>;
+/** A model's extensions by configured id, each implementing the extension contract the model declares. */
+export type ModelDependencies<E = unknown> = Readonly<{ extensions: Readonly<Record<string, E>> }>;
+export type ModelPlugin<S = unknown, E = unknown> = Plugin<"model", S, JourneyModelCompiler, ModelDependencies<E>> & {
+  /** The contract its extensions implement; a model without one takes no extensions. */
+  readonly extensionContract?: Contract<E>;
+};
+/** Adds to a model what the model's extension contract defines, such as resolvers and check providers; it implements that contract. */
+export type ModelExtensionPlugin<S = unknown, E = unknown> = Plugin<"model-extension", S, E> & { readonly extensionContract: Contract<E> };
+/**
+ * Selects model-defined input modalities and declared materializations for transitions.
+ * Selectors must be pure and deterministic; the host constructs fresh instances per input mode assignment.
+ */
+export type ModalitySelectorPlugin<S = unknown> = Plugin<"modality-selector", S, JourneyInputMode>;
+export type EnvironmentPlugin<S = unknown, I = ResolvedInputs> = Plugin<"environment", S, JourneyEnvironment, ServiceDependencies<I>> & InputDeclarations & {
+  /** Modeled effect IDs this environment verifies for the parsed settings. Omitted means none (fail closed). */
+  verifiedEffects?(settings: S): Iterable<string>;
+};
+export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & {
+  readonly outputs?: Readonly<Record<string, Contract<unknown>>>;
+};
+
+/** What a module exports as `journeyMeshPlugin`. */
+export type JourneyMeshPlugin = ExecutorPlugin | ClientPlugin | ExecutorObserverPlugin | RuntimeObserverPlugin | ModelPlugin | ModelExtensionPlugin | ModalitySelectorPlugin | EnvironmentPlugin | ServicePlugin;
+export type JourneyPluginKind = JourneyMeshPlugin["kind"];
+export type PluginOfKind<K extends JourneyPluginKind> = Extract<JourneyMeshPlugin, { kind: K }>;
+
+type Contracts = Record<string, Contract<unknown>>;
+type DeclaredInputs<R extends Contracts, O extends Contracts> = { readonly inputs?: R; readonly optionalInputs?: O };
+export const defineExecutorPlugin = <S, C = unknown, Observer = unknown, R extends Contracts = {}, O extends Contracts = {}>(
+  plugin: Omit<ExecutorPlugin<S, C, Observer, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>
+) => plugin;
+export const defineClientPlugin = <S, C>(plugin: ClientPlugin<S, C>) => plugin;
+export const defineExecutorObserverPlugin = <S, O>(plugin: ExecutorObserverPlugin<S, O>) => plugin;
+export const defineRuntimeObserverPlugin = <S>(plugin: RuntimeObserverPlugin<S>) => plugin;
+export const defineModelPlugin = <S, E = unknown>(plugin: ModelPlugin<S, E>) => plugin;
+export const defineModelExtensionPlugin = <S, E>(plugin: ModelExtensionPlugin<S, E>) => plugin;
+export const defineModalitySelectorPlugin = <S>(plugin: ModalitySelectorPlugin<S>) => plugin;
+export const defineEnvironmentPlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(plugin: Omit<EnvironmentPlugin<S, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>) => plugin;
+export const defineServicePlugin = <S, R extends Contracts = {}, O extends Contracts = {}>(
+  plugin: Omit<ServicePlugin<S, ResolvedInputs<R, O>>, "inputs" | "optionalInputs"> & DeclaredInputs<R, O>
+) => plugin;

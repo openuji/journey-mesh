@@ -1,5 +1,5 @@
-import type { IosAccessibilityReport } from "@openuji/journey-report-ios";
-import type { LoadedReport } from "@openuji/journey-reporter/model";
+import type { IosAccessibilityReport } from "@journey-mesh/report-ios";
+import type { LoadedReport } from "@journey-mesh/reporter/model";
 import { fileUrl } from "../ui.js";
 
 /** Native iOS hierarchy evidence per operation (format `journey-mesh/ios-accessibility`). */

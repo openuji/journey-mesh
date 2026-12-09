@@ -1,8 +1,8 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { publishAtomically } from "@openuji/journey-run-record/node";
-import { CliUsageError } from "@openuji/journey-plugin/cli";
+import { publishAtomically } from "@journey-mesh/run-record/node";
+import { CliUsageError } from "@journey-mesh/plugin/cli";
 import { fromInvocation, reportDirectory, runScript } from "./args.js";
 import { defaultMaxFileBytes, ReportFileSizeError, reportFileLimit, writeJsonDocument } from "./json-document.js";
 

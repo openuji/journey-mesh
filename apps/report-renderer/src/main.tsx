@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { loadReportModel, type LoadedReport } from "@openuji/journey-reporter/model";
+import { loadReportModel, type LoadedReport } from "@journey-mesh/reporter/model";
 import { readJson } from "./json-document.js";
 import { Report } from "./Report.js";
 import { hrefToUrl } from "./ui.js";
@@ -26,7 +26,7 @@ function App() {
       return request;
     };
     loadReportModel((href) => readJson(read, href)).then(setReport).catch((reason) => {
-      if (!controller.signal.aborted) setError(location.protocol === "file:" ? "Serve this directory over HTTP (pnpm --filter @openuji/report-renderer serve <run-directory>) to load its data." : reason.message);
+      if (!controller.signal.aborted) setError(location.protocol === "file:" ? "Serve this directory over HTTP (pnpm --filter @journey-mesh/report-renderer serve <run-directory>) to load its data." : reason.message);
     });
     return () => controller.abort();
   }, [attempt]);

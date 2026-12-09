@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { buildReport, compareRuns } from "@openuji/journey-reporter";
-import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
-import { loadUjgDocument, toJourneyMapDocument } from "@openuji/journey-model-ujg";
-import { fixtureConfig, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { buildReport, compareRuns } from "@journey-mesh/reporter";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@journey-mesh/run-record";
+import { loadUjgDocument, toJourneyMapDocument } from "@journey-mesh/model-ujg";
+import { fixtureConfig, suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
 /** The journey map is projected from the real, executed UJG document. */

@@ -1,0 +1,48 @@
+{
+  "name": "@journey-mesh/observer-ios-accessibility",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts",
+    "./evidence": "./src/evidence-entry.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./plugin": {
+        "types": "./dist/plugin.d.ts",
+        "default": "./dist/plugin.js"
+      },
+      "./evidence": {
+        "types": "./dist/evidence-entry.d.ts",
+        "default": "./dist/evidence-entry.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/executor-appium": "workspace:*",
+    "fast-xml-parser": "5.3.0",
+    "@journey-mesh/core": "workspace:*",
+    "@journey-mesh/observer-native-accessibility": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

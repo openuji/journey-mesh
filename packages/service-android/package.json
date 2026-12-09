@@ -1,0 +1,60 @@
+{
+  "name": "@journey-mesh/service-android",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./emulator/service": "./src/emulator/plugin.ts",
+    "./apk-build/service": "./src/apk-build/plugin.ts",
+    "./external": "./src/external.ts",
+    "./install": "./src/install.ts",
+    "./pinned-apk": "./src/pinned-apk.ts"
+  },
+  "bin": {
+    "journey-service-android": "./bin/journey-service-android.mjs"
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./emulator/service": {
+        "types": "./dist/emulator/plugin.d.ts",
+        "default": "./dist/emulator/plugin.js"
+      },
+      "./apk-build/service": {
+        "types": "./dist/apk-build/plugin.d.ts",
+        "default": "./dist/apk-build/plugin.js"
+      },
+      "./external": {
+        "types": "./dist/external.d.ts",
+        "default": "./dist/external.js"
+      },
+      "./install": {
+        "types": "./dist/install.d.ts",
+        "default": "./dist/install.js"
+      },
+      "./pinned-apk": {
+        "types": "./dist/pinned-apk.d.ts",
+        "default": "./dist/pinned-apk.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@journey-mesh/host": "workspace:*",
+    "@journey-mesh/platform-android": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/toolkit-android": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

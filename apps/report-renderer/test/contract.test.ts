@@ -29,7 +29,7 @@ test("--help matches contract/report-renderer.help.txt for every script (UPDATE_
 
 test("exit 2: argument errors and a directory without a report are named before anything is served or written", async () => {
   const empty = await mkdtemp(join(tmpdir(), "renderer-contract-"));
-  await fails("serve", [], /^Missing arguments for serve\.\nUsage: pnpm --filter @openuji\/report-renderer serve <run-directory>/);
+  await fails("serve", [], /^Missing arguments for serve\.\nUsage: pnpm --filter @journey-mesh\/report-renderer serve <run-directory>/);
   await fails("serve", [empty, "--prot", "9324"], /^Unknown option --prot for serve\./);
   await fails("serve", [empty, "--port", "99999"], /^--port must be a TCP port/);
   await fails("serve", [empty], /^No report model in .* \(no report\/report\.json\)\. Build it with journey-mesh report\./);

@@ -1,0 +1,48 @@
+{
+  "name": "@journey-mesh/observer-ux",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts",
+    "./playwright": "./src/playwright.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./plugin": {
+        "types": "./dist/plugin.d.ts",
+        "default": "./dist/plugin.js"
+      },
+      "./playwright": {
+        "types": "./dist/playwright.d.ts",
+        "default": "./dist/playwright.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/runner": "workspace:*",
+    "@journey-mesh/executor-playwright": "workspace:*",
+    "@journey-mesh/core": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3",
+    "playwright": "^1.61.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:browser": "node --import tsx --test test/*.test.mts"
+  }
+}

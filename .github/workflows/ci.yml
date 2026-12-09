@@ -43,19 +43,19 @@ jobs:
         run: pnpm test
 
       - name: Install report browser
-        run: pnpm --filter @openuji/report-renderer exec playwright install --with-deps chromium
+        run: pnpm --filter @journey-mesh/report-renderer exec playwright install --with-deps chromium
 
       - name: Test report renderer in browser
-        run: pnpm --filter @openuji/report-renderer test:browser
+        run: pnpm --filter @journey-mesh/report-renderer test:browser
 
       - name: Install executor browser
-        run: pnpm --filter @openuji/journey-executor-playwright exec playwright install --with-deps chromium
+        run: pnpm --filter @journey-mesh/executor-playwright exec playwright install --with-deps chromium
 
       - name: Test Operability step execution in browser
-        run: pnpm --filter @openuji/journey-executor-playwright test:browser
+        run: pnpm --filter @journey-mesh/executor-playwright test:browser
 
       - name: Test UX observer expectations in browser
-        run: pnpm --filter @openuji/journey-observer-ux test:browser
+        run: pnpm --filter @journey-mesh/observer-ux test:browser
 
       - name: Test UJG editor's-draft execution in browser
-        run: pnpm --filter @openuji/journey-host test:browser
+        run: pnpm --filter @journey-mesh/host test:browser

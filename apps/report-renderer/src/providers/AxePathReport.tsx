@@ -1,5 +1,5 @@
-import type { AxePathAuditItem, AxePathAuditReport, AxePathAuditSummary } from "@openuji/journey-report-axe";
-import type { LoadedReport } from "@openuji/journey-reporter/model";
+import type { AxePathAuditItem, AxePathAuditReport, AxePathAuditSummary } from "@journey-mesh/report-axe";
+import type { LoadedReport } from "@journey-mesh/reporter/model";
 import { dataHash, fileUrl, MetadataTable } from "../ui.js";
 import { axeNodeAnchor } from "./AxeAuditReport.js";
 

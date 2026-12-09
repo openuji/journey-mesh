@@ -22,7 +22,7 @@ jobs:
     runs-on: macos-26-intel
     timeout-minutes: 180
     env:
-      IOS_DEVICE_PROVIDER: "@openuji/journey-service-ios/external"
+      IOS_DEVICE_PROVIDER: "@journey-mesh/service-ios/external"
       APPIUM_HOME: ${{ github.workspace }}/.tmp/appium
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -69,7 +69,7 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Check iOS runtime target
         id: ios-runtime
-        run: pnpm --filter @openuji/example-nextcloud-filesharing ios:check --github-output
+        run: pnpm --filter @journey-mesh/example-nextcloud-filesharing ios:check --github-output
       # A fresh simulator's first boot migrates its data and is slow on a hosted runner. Do that while the runner
       # is idle, where a failure costs minutes, not an hour. Then shut it down: a running simulator competes with
       # the Docker VM. The job boots this same UDID again for execution.
@@ -120,8 +120,8 @@ jobs:
       - name: Build and prepare tooling
         run: |
           pnpm build
-          pnpm --filter @openuji/journey-executor-playwright exec playwright install chromium
-          pnpm --filter @openuji/journey-executor-appium exec journey-executor-appium appium ensure-driver --driver xcuitest
+          pnpm --filter @journey-mesh/executor-playwright exec playwright install chromium
+          pnpm --filter @journey-mesh/executor-appium exec journey-executor-appium appium ensure-driver --driver xcuitest
       # The driver ships @appium/coresim with an Apple Silicon binary only, and installing the driver does not compile
       # it for Intel. Without it Appium reports every simulator as "Unknown device or simulator UDID". Listing the
       # simulators proves the addon loads, before the slow part of the job starts.
@@ -137,7 +137,7 @@ jobs:
           resource_pid=$!
           trap 'kill "$resource_pid" 2>/dev/null || true' EXIT
           xcrun simctl bootstatus "$IOS_UDID" -b
-          pnpm --filter @openuji/example-nextcloud-filesharing e2e:ios
+          pnpm --filter @journey-mesh/example-nextcloud-filesharing e2e:ios
       - name: Check for a usable iOS build
         id: ios-app
         if: always()

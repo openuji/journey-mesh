@@ -1,0 +1,125 @@
+{
+  "name": "@journey-mesh/vendor-nextcloud",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./service": "./src/shared/ocs.ts",
+    "./web": "./src/web/client.ts",
+    "./web/plugin": "./src/web/plugin.ts",
+    "./android": "./src/android/client.ts",
+    "./android/plugin": "./src/android/plugin.ts",
+    "./ios": "./src/ios/client.ts",
+    "./ios/plugin": "./src/ios/plugin.ts",
+    "./federated-sharing": "./src/environments/federated-sharing/environment.ts",
+    "./federated-sharing/android/plugin": "./src/environments/federated-sharing/android-plugin.ts",
+    "./federated-sharing/plugin": "./src/environments/federated-sharing/plugin.ts",
+    "./stack": "./src/services/stack/stack.ts",
+    "./stack/service": "./src/services/stack/plugin.ts",
+    "./app-build/service": "./src/services/app-build/plugin.ts",
+    "./server-build/service": "./src/services/server-build/plugin.ts",
+    "./app-install/service": "./src/services/app-install/plugin.ts",
+    "./stack-built/service": "./src/services/stack-built/plugin.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./service": {
+        "types": "./dist/shared/ocs.d.ts",
+        "default": "./dist/shared/ocs.js"
+      },
+      "./web": {
+        "types": "./dist/web/client.d.ts",
+        "default": "./dist/web/client.js"
+      },
+      "./web/plugin": {
+        "types": "./dist/web/plugin.d.ts",
+        "default": "./dist/web/plugin.js"
+      },
+      "./android": {
+        "types": "./dist/android/client.d.ts",
+        "default": "./dist/android/client.js"
+      },
+      "./android/plugin": {
+        "types": "./dist/android/plugin.d.ts",
+        "default": "./dist/android/plugin.js"
+      },
+      "./ios": {
+        "types": "./dist/ios/client.d.ts",
+        "default": "./dist/ios/client.js"
+      },
+      "./ios/plugin": {
+        "types": "./dist/ios/plugin.d.ts",
+        "default": "./dist/ios/plugin.js"
+      },
+      "./federated-sharing": {
+        "types": "./dist/environments/federated-sharing/environment.d.ts",
+        "default": "./dist/environments/federated-sharing/environment.js"
+      },
+      "./federated-sharing/android/plugin": {
+        "types": "./dist/environments/federated-sharing/android-plugin.d.ts",
+        "default": "./dist/environments/federated-sharing/android-plugin.js"
+      },
+      "./federated-sharing/plugin": {
+        "types": "./dist/environments/federated-sharing/plugin.d.ts",
+        "default": "./dist/environments/federated-sharing/plugin.js"
+      },
+      "./stack": {
+        "types": "./dist/services/stack/stack.d.ts",
+        "default": "./dist/services/stack/stack.js"
+      },
+      "./stack/service": {
+        "types": "./dist/services/stack/plugin.d.ts",
+        "default": "./dist/services/stack/plugin.js"
+      },
+      "./app-build/service": {
+        "types": "./dist/services/app-build/plugin.d.ts",
+        "default": "./dist/services/app-build/plugin.js"
+      },
+      "./server-build/service": {
+        "types": "./dist/services/server-build/plugin.d.ts",
+        "default": "./dist/services/server-build/plugin.js"
+      },
+      "./app-install/service": {
+        "types": "./dist/services/app-install/plugin.d.ts",
+        "default": "./dist/services/app-install/plugin.js"
+      },
+      "./stack-built/service": {
+        "types": "./dist/services/stack-built/plugin.d.ts",
+        "default": "./dist/services/stack-built/plugin.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/service-docker": "workspace:*",
+    "@journey-mesh/platform-web": "workspace:*",
+    "@journey-mesh/toolkit-android": "workspace:*",
+    "@journey-mesh/platform-android": "workspace:*",
+    "@journey-mesh/platform-ios": "workspace:*",
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/runner": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/service-git": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "@journey-mesh/run-record": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

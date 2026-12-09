@@ -1,0 +1,55 @@
+{
+  "name": "@journey-mesh/service-ios",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./simulator/service": "./src/simulator/plugin.ts",
+    "./app-build/service": "./src/app-build/plugin.ts",
+    "./external": "./src/external.ts",
+    "./install": "./src/install.ts"
+  },
+  "bin": {
+    "journey-service-ios": "./bin/journey-service-ios.mjs"
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      "./simulator/service": {
+        "types": "./dist/simulator/plugin.d.ts",
+        "default": "./dist/simulator/plugin.js"
+      },
+      "./app-build/service": {
+        "types": "./dist/app-build/plugin.d.ts",
+        "default": "./dist/app-build/plugin.js"
+      },
+      "./external": {
+        "types": "./dist/external.d.ts",
+        "default": "./dist/external.js"
+      },
+      "./install": {
+        "types": "./dist/install.d.ts",
+        "default": "./dist/install.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@journey-mesh/host": "workspace:*",
+    "@journey-mesh/platform-ios": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/toolkit-ios": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

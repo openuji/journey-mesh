@@ -4,10 +4,10 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { operabilityObserver } from "@openuji/journey-observer-operability";
-import { buildReport, parseReportConfig } from "@openuji/journey-reporter";
-import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
-import { suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { operabilityObserver } from "@journey-mesh/observer-operability";
+import { buildReport, parseReportConfig } from "@journey-mesh/reporter";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@journey-mesh/run-record";
+import { suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
 const keyboard = { id: "observability:keyboard" };
@@ -76,7 +76,7 @@ function recordedTest(): TestRecord {
 test("the Input steps page shows each declared step with its key and where it failed", async () => {
   const root = await mkdtemp(join(tmpdir(), "operability-report-"));
   const directory = await writeRun(join(root, "results"), suiteRun([recordedTest()]));
-  await buildReport(directory, { config: parseReportConfig({ report: { interpreters: [{ use: "@openuji/journey-report-operability" }] } }) });
+  await buildReport(directory, { config: parseReportConfig({ report: { interpreters: [{ use: "@journey-mesh/report-operability" }] } }) });
   const server = await serveSite(directory, join(root, "site"));
   const browser = await chromium.launch({ headless: true });
   try {

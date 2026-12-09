@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
-import { compileUjgJourneyPlan } from "@openuji/journey-model-ujg";
-import { validateSuite } from "@openuji/journey-host";
+import { compileUjgJourneyPlan } from "@journey-mesh/model-ujg";
+import { validateSuite } from "@journey-mesh/host";
 
 const example = new URL("../", import.meta.url);
 const model = new URL("ujg/usertour.ujg.yamlld", example);

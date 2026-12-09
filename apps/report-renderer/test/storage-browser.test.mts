@@ -4,8 +4,8 @@ import { mkdtemp, readFile, rename, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { buildReport } from "@openuji/journey-reporter";
-import { fixtureConfig, savedTest, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { buildReport } from "@journey-mesh/reporter";
+import { fixtureConfig, savedTest, suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
 test("data split into chunks by a size-limited site loads in the data view, and a missing test model can be retried", async () => {

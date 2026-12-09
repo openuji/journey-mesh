@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runSuite } from "@openuji/journey-host";
+import { runSuite } from "@journey-mesh/host";
 
 const plugin = (name: string) => fileURLToPath(import.meta.resolve(name));
-const fixture = (name: string) => fileURLToPath(new URL(`../../../packages/journey-host/test/fixtures/${name}.mjs`, import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../../../packages/host/test/fixtures/${name}.mjs`, import.meta.url));
 const sha256 = (data: string) => createHash("sha256").update(data).digest("hex");
 
 async function failedInstallation(root: string, services: Record<string, unknown>, env: NodeJS.ProcessEnv, platform: string, udid: string) {
@@ -49,11 +49,11 @@ test("Android binds, installs and verifies on the same ADB server and publishes 
   const udid = "emulator-5554";
   const socket = "tcp:fixture:5038";
   const services = {
-    devices: { use: plugin("@openuji/journey-service-android/external"), options: { udid } },
-    app: { use: plugin("@openuji/journey-service-android/pinned-apk"), options: {
+    devices: { use: plugin("@journey-mesh/service-android/external"), options: { udid } },
+    app: { use: plugin("@journey-mesh/service-android/pinned-apk"), options: {
       path: "expected.apk", url: "https://example.invalid/fixture.apk", sha256: sha256("expected")
     } },
-    install: { use: plugin("@openuji/journey-service-android/install"), inputs: {
+    install: { use: plugin("@journey-mesh/service-android/install"), inputs: {
       application: { service: "app", output: "apk" }, devices: { service: "devices", output: "devices" }
     } }
   };
@@ -87,7 +87,7 @@ test("iOS publishes both bundle identities when installation fails verification 
       application: { path: join(root, "expected.app"), ...expected },
       devices: { default: { udid, simulator: "fixture", deviceType: "iPhone", runtime: "iOS", platformVersion: "26.0" } }
     } },
-    install: { use: plugin("@openuji/journey-service-ios/install"), inputs: {
+    install: { use: plugin("@journey-mesh/service-ios/install"), inputs: {
       application: { service: "fixture", output: "application" }, devices: { service: "fixture", output: "devices" }
     } }
   };

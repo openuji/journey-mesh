@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { JourneyPath, Registry, type UJGDocument } from "@openuji/journey-path";
-import type { LoadedReport, InputModeModel, TestModel } from "@openuji/journey-reporter/model";
+import { JourneyPath, Registry, type UJGDocument } from "@journey-mesh/journey-path";
+import type { LoadedReport, InputModeModel, TestModel } from "@journey-mesh/reporter/model";
 import { projectJourneyPath, type PathGraph } from "./journey-path.js";
 import { fileUrl } from "./ui.js";
 

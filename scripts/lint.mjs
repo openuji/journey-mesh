@@ -8,7 +8,7 @@
  * 1. Execution packages never depend on, or import, a reporting package (dev dependencies and tests included).
  * 2. Reporting packages never depend on the host, the CLI, platforms, toolkits, vendors, executors, environments,
  *    services, or observer capture code; from observers they import only the `./evidence` entry.
- * 3. Only composition roots (journey-cli, apps/*, examples/*) depend on both sides.
+ * 3. Only composition roots (cli, apps/*, examples/*) depend on both sides.
  * 4. Nothing under packages/ renders: no .tsx, no React, no HTML.
  * 5. Observer `./evidence` entries load no browser or device runtime.
  *
@@ -18,7 +18,7 @@
  * 8. Executor packages depend on no vendor package.
  * 9. Observer packages import an executor only through its `./observation` entry; every executor declares one,
  *    and it loads no browser or device runtime.
- * 10. journey-runner depends on no platform, vendor or executor package.
+ * 10. runner depends on no platform, vendor or executor package.
  * 11. Toolkit packages depend on no vendor, executor or observer package.
  *
  * Command-line contract:
@@ -38,27 +38,27 @@ import { checkComplexity, complexityLimits } from "./complexity.mjs";
 import { vocabularyViolations } from "./vocabulary.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const scope = "@openuji/";
+const scope = "@journey-mesh/";
 const layerOf = (name) => {
-  if (name === "journey-cli") return "composition";
-  if (name === "journey-reporter" || name.startsWith("journey-report-")) return "reporting";
-  if (["journey-core", "journey-execution-model", "journey-runner", "journey-plugin", "journey-run-record", "journey-modality-selectors", "journey-model-ujg", "journey-focus", "journey-host"].includes(name)
-    || /^journey-(platform|toolkit|vendor|executor|observer|environment|service)-/.test(name)) return "execution";
+  if (name === "cli") return "composition";
+  if (name === "reporter" || name.startsWith("report-")) return "reporting";
+  if (["core", "execution-model", "runner", "plugin", "run-record", "modality-selectors", "model-ujg", "focus", "host"].includes(name)
+    || /^(platform|toolkit|vendor|executor|observer|environment|service)-/.test(name)) return "execution";
   return undefined;
 };
 /** Execution packages reporting must not use at runtime or in tests. */
-const forbiddenForReporting = (name) => name === "journey-host" || name === "journey-cli" || name === "journey-focus" || /^journey-(platform|toolkit|vendor|executor|environment|service)-/.test(name);
+const forbiddenForReporting = (name) => name === "host" || name === "cli" || name === "focus" || /^(platform|toolkit|vendor|executor|environment|service)-/.test(name);
 /** Browser and device runtimes. */
 const deviceRuntime = /^(playwright|playwright-core|@axe-core\/|appium|webdriverio)/;
 /** What an observer `./evidence` entry must not load: device runtimes and the packages that wrap them. */
-const runtimeOfDevices = new RegExp(`${deviceRuntime.source}|^@openuji\\/journey-(executor|platform|toolkit|vendor)-`);
+const runtimeOfDevices = new RegExp(`${deviceRuntime.source}|^@journey-mesh\\/(executor|platform|toolkit|vendor)-`);
 /** Rules 6, 7, 8, 10 and 11: which packages a package of each kind must not depend on or import. */
 const forbiddenDependencies = [
-  { rule: 6, from: /^journey-platform-/, to: /^journey-(toolkit|service|executor|vendor|observer)-/, kind: "platform" },
-  { rule: 7, from: /^journey-vendor-/, to: /^journey-(executor|observer)-/, kind: "vendor" },
-  { rule: 8, from: /^journey-executor-/, to: /^journey-vendor-/, kind: "executor" },
-  { rule: 10, from: /^journey-runner$/, to: /^journey-(platform|vendor|executor)-/, kind: "runner" },
-  { rule: 11, from: /^journey-toolkit-/, to: /^journey-(vendor|executor|observer)-/, kind: "toolkit" }
+  { rule: 6, from: /^platform-/, to: /^(toolkit|service|executor|vendor|observer)-/, kind: "platform" },
+  { rule: 7, from: /^vendor-/, to: /^(executor|observer)-/, kind: "vendor" },
+  { rule: 8, from: /^executor-/, to: /^vendor-/, kind: "executor" },
+  { rule: 10, from: /^runner$/, to: /^(platform|vendor|executor)-/, kind: "runner" },
+  { rule: 11, from: /^toolkit-/, to: /^(vendor|executor|observer)-/, kind: "toolkit" }
 ];
 const sourceExtensions = /\.(ts|mts|mjs|js|tsx)$/;
 const errors = [];
@@ -83,7 +83,10 @@ function imports(source) {
   for (const match of source.matchAll(/(?<![\w.])import\(\s*["']([^"']+)["']\s*\)/g)) found.push({ specifier: match[1], typeOnly: false });
   return found;
 }
-const packageName = (specifier) => specifier.startsWith(scope) ? specifier.slice(scope.length).split("/")[0] : undefined;
+const packageName = (specifier) => {
+  if (specifier === "journey-mesh" || specifier.startsWith("journey-mesh/")) return "cli";
+  return specifier.startsWith(scope) ? specifier.slice(scope.length).split("/")[0] : undefined;
+};
 
 /** Follow the runtime (non-type) imports of an entry through its own package and report every forbidden specifier. */
 async function assertEntryLoadsNo(forbidden, entryFile, message) {
@@ -133,9 +136,9 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
       if (!target) continue;
       if (layer === "execution" && (layerOf(target) === "reporting" || target === "report-renderer")) fail(file, `rule 1: execution code imports ${specifier}`);
       if (layer === "reporting" && forbiddenForReporting(target)) fail(file, `rule 2: reporting code imports ${specifier}`);
-      if (layer === "reporting" && /^journey-observer-/.test(target) && !specifier.endsWith("/evidence")) fail(file, `rule 2: reporting code imports observer capture code ${specifier}; use its ./evidence entry`);
+      if (layer === "reporting" && /^observer-/.test(target) && !specifier.endsWith("/evidence")) fail(file, `rule 2: reporting code imports observer capture code ${specifier}; use its ./evidence entry`);
       for (const { rule, to, kind } of forbidden) if (to.test(target)) fail(file, `rule ${rule}: ${kind} code imports ${specifier}`);
-      if ((/^journey-observer-/.test(name) || name === "journey-focus") && /^journey-executor-/.test(target) && specifier !== `${scope}${target}/observation`) {
+      if ((/^observer-/.test(name) || name === "focus") && /^executor-/.test(target) && specifier !== `${scope}${target}/observation`) {
         fail(file, `rule 9: observer code imports ${specifier}; import the executor only through its ./observation entry`);
       }
     }
@@ -144,12 +147,12 @@ for (const name of (await readdir(packagesDirectory, { withFileTypes: true })).f
   const evidenceEntry = manifest.exports?.["./evidence"];
   if (layer === "execution" && typeof evidenceEntry === "string") await assertEntryLoadsNo(runtimeOfDevices, resolve(directory, evidenceEntry), "rule 5: the ./evidence entry loads");
   // Rule 9: every executor publishes a pure observation entry; bundled extension/observer entries load no device runtime.
-  if (/^journey-executor-/.test(name)) {
+  if (/^executor-/.test(name)) {
     const observationEntry = manifest.exports?.["./observation"];
     if (typeof observationEntry !== "string") fail(manifestPath, "rule 9: executor package declares no ./observation entry");
     else await assertEntryLoadsNo(deviceRuntime, resolve(directory, observationEntry), "rule 9: the ./observation entry loads");
   }
-  if (name === "journey-focus") {
+  if (name === "focus") {
     for (const key of ["./extension", "./observer"]) {
       const entry = manifest.exports?.[key];
       if (typeof entry === "string") await assertEntryLoadsNo(deviceRuntime, resolve(directory, entry), `rule 9: the ${key} entry loads`);

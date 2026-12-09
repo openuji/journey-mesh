@@ -1,4 +1,4 @@
-import type { AxeAuditReport as Audit, AxeAuditScanId, AxeAuditSummary, AxeResults } from "@openuji/journey-observer-axe/evidence";
+import type { AxeAuditReport as Audit, AxeAuditScanId, AxeAuditSummary, AxeResults } from "@journey-mesh/observer-axe/evidence";
 import { MetadataTable } from "../ui.js";
 
 const segment = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "-");

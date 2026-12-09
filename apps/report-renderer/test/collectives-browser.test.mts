@@ -4,9 +4,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { buildReport } from "@openuji/journey-reporter";
-import { collectivesTest } from "../../../packages/journey-reporter/test/collectives-fixture.js";
-import { fixtureConfig, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { buildReport } from "@journey-mesh/reporter";
+import { collectivesTest } from "../../../packages/reporter/test/collectives-fixture.js";
+import { fixtureConfig, suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
 test("Collectives mixed document shows the UJG map, chips, responsive layout and exact saved axe metrics", async () => {

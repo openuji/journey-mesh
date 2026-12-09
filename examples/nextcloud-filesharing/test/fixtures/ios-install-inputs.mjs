@@ -1,4 +1,4 @@
-import { iosAppContract, iosDevicesContract } from "@openuji/journey-platform-ios";
+import { iosAppContract, iosDevicesContract } from "@journey-mesh/platform-ios";
 
 export const journeyMeshPlugin = {
   kind: "service",

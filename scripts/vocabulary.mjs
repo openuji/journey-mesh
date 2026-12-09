@@ -1,8 +1,8 @@
 /** Executions use input modes; only model InputModalityProfiles and Android deviceProfile use “profile”. */
 const migrationLiterals = {
-  "packages/journey-host/src/config/schema.ts": ['"profiles"'],
-  "packages/journey-host/src/plugins/loader.ts": ['"profile"'],
-  "packages/journey-toolkit-android/src/sdk.ts": ['"profile"', '"android target `profile` was renamed to `deviceProfile`"']
+  "packages/host/src/config/schema.ts": ['"profiles"'],
+  "packages/host/src/plugins/loader.ts": ['"profile"'],
+  "packages/toolkit-android/src/sdk.ts": ['"profile"', '"android target `profile` was renamed to `deviceProfile`"']
 };
 
 /** Inspect source, including comments and CSS, without exempting entire migration files. */

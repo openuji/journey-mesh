@@ -3,12 +3,12 @@ import test from "node:test";
 import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { buildReport, loadReportModel } from "@openuji/journey-reporter";
-import { runReader } from "@openuji/journey-run-record/node";
+import { buildReport, loadReportModel } from "@journey-mesh/reporter";
+import { runReader } from "@journey-mesh/run-record/node";
 import { defaultMaxFileBytes, reportFileLimit, ReportFileSizeError, writeJsonDocument } from "../cli/json-document.js";
 import { publishSite } from "../cli/site.js";
 import { readJson } from "../src/json-document.js";
-import { fixtureConfig, savedTest, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { fixtureConfig, savedTest, suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 
 async function temporary(t: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "site-"));

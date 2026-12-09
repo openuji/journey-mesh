@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { LoadedReport, Outcome } from "@openuji/journey-reporter/model";
+import type { LoadedReport, Outcome } from "@journey-mesh/reporter/model";
 
 /** Hrefs are file paths: every segment is percent-encoded to form a URL path. */
 export const hrefToUrl = (href: string) => href.split("/").map(encodeURIComponent).join("/");

@@ -1,12 +1,12 @@
 import { access } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { CliUsageError, runCommand, type CliDefinition, type ParsedCommand } from "@openuji/journey-plugin/cli";
+import { CliUsageError, runCommand, type CliDefinition, type ParsedCommand } from "@journey-mesh/plugin/cli";
 import { defaultMaxFileBytes } from "./json-document.js";
 
 /** The command-line contract of the renderer's scripts; its help is committed as contract/report-renderer.help.txt. */
 export const cli: CliDefinition = {
-  program: "pnpm --filter @openuji/report-renderer",
+  program: "pnpm --filter @journey-mesh/report-renderer",
   commands: {
     serve: {
       arguments: ["<run-directory>"], options: { "--port": { value: "<number>", default: "9323" } },
@@ -26,7 +26,7 @@ export const cli: CliDefinition = {
 };
 
 /**
- * `pnpm --filter @openuji/report-renderer <script> <args>` runs scripts in this package's directory;
+ * `pnpm --filter @journey-mesh/report-renderer <script> <args>` runs scripts in this package's directory;
  * paths resolve against the directory pnpm was started from (INIT_CWD).
  */
 export const fromInvocation = (path: string) => resolve(process.env.INIT_CWD ?? process.cwd(), path);
