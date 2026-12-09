@@ -42,9 +42,9 @@ adb -s "$ANDROID_UDID" shell getprop > "$log_dir/device-properties.txt"
 # A fresh Google APIs image can leave a launcher ANR dialog above the app.
 # Clear that launcher before the journey, keeping Nextcloud errors visible.
 adb -s "$ANDROID_UDID" shell am force-stop com.google.android.apps.nexuslauncher
-pnpm --filter @openuji/example-nextcloud-filesharing android:check
+pnpm --filter @journey-mesh/example-nextcloud-filesharing android:check
 journey_args=(test mesh.yaml)
 if [ -n "${JOURNEY_MESH_TEST-native-recipient-sharing}" ]; then
   journey_args+=(--test "${JOURNEY_MESH_TEST-native-recipient-sharing}")
 fi
-pnpm --filter @openuji/example-nextcloud-filesharing exec journey-mesh "${journey_args[@]}"
+pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh "${journey_args[@]}"

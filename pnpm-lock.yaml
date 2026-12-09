@@ -8,102 +8,102 @@ importers:
 
   .:
     devDependencies:
-      '@openuji/journey-cli':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:packages/journey-cli
-      '@openuji/journey-core':
+        version: link:packages/core
+      '@journey-mesh/environment-http':
         specifier: workspace:*
-        version: link:packages/journey-core
-      '@openuji/journey-environment-http':
+        version: link:packages/environment-http
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:packages/journey-environment-http
-      '@openuji/journey-execution-model':
+        version: link:packages/execution-model
+      '@journey-mesh/executor-appium':
         specifier: workspace:*
-        version: link:packages/journey-execution-model
-      '@openuji/journey-executor-appium':
+        version: link:packages/executor-appium
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:packages/journey-executor-appium
-      '@openuji/journey-executor-playwright':
+        version: link:packages/executor-playwright
+      '@journey-mesh/focus':
         specifier: workspace:*
-        version: link:packages/journey-executor-playwright
-      '@openuji/journey-focus':
+        version: link:packages/focus
+      '@journey-mesh/host':
         specifier: workspace:*
-        version: link:packages/journey-focus
-      '@openuji/journey-host':
+        version: link:packages/host
+      '@journey-mesh/modality-selectors':
         specifier: workspace:*
-        version: link:packages/journey-host
-      '@openuji/journey-modality-selectors':
+        version: link:packages/modality-selectors
+      '@journey-mesh/model-ujg':
         specifier: workspace:*
-        version: link:packages/journey-modality-selectors
-      '@openuji/journey-model-ujg':
+        version: link:packages/model-ujg
+      '@journey-mesh/observer-android-accessibility':
         specifier: workspace:*
-        version: link:packages/journey-model-ujg
-      '@openuji/journey-observer-android-accessibility':
+        version: link:packages/observer-android-accessibility
+      '@journey-mesh/observer-axe':
         specifier: workspace:*
-        version: link:packages/journey-observer-android-accessibility
-      '@openuji/journey-observer-axe':
+        version: link:packages/observer-axe
+      '@journey-mesh/observer-ios-accessibility':
         specifier: workspace:*
-        version: link:packages/journey-observer-axe
-      '@openuji/journey-observer-ios-accessibility':
+        version: link:packages/observer-ios-accessibility
+      '@journey-mesh/platform-android':
         specifier: workspace:*
-        version: link:packages/journey-observer-ios-accessibility
-      '@openuji/journey-platform-android':
+        version: link:packages/platform-android
+      '@journey-mesh/platform-ios':
         specifier: workspace:*
-        version: link:packages/journey-platform-android
-      '@openuji/journey-platform-ios':
+        version: link:packages/platform-ios
+      '@journey-mesh/platform-web':
         specifier: workspace:*
-        version: link:packages/journey-platform-ios
-      '@openuji/journey-platform-web':
+        version: link:packages/platform-web
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:packages/journey-platform-web
-      '@openuji/journey-plugin':
+        version: link:packages/plugin
+      '@journey-mesh/report-android':
         specifier: workspace:*
-        version: link:packages/journey-plugin
-      '@openuji/journey-report-android':
+        version: link:packages/report-android
+      '@journey-mesh/report-axe':
         specifier: workspace:*
-        version: link:packages/journey-report-android
-      '@openuji/journey-report-axe':
+        version: link:packages/report-axe
+      '@journey-mesh/report-ios':
         specifier: workspace:*
-        version: link:packages/journey-report-axe
-      '@openuji/journey-report-ios':
+        version: link:packages/report-ios
+      '@journey-mesh/reporter':
         specifier: workspace:*
-        version: link:packages/journey-report-ios
-      '@openuji/journey-reporter':
+        version: link:packages/reporter
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:packages/journey-reporter
-      '@openuji/journey-run-record':
+        version: link:packages/run-record
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:packages/journey-run-record
-      '@openuji/journey-runner':
+        version: link:packages/runner
+      '@journey-mesh/service-android':
         specifier: workspace:*
-        version: link:packages/journey-runner
-      '@openuji/journey-service-android':
+        version: link:packages/service-android
+      '@journey-mesh/service-git':
         specifier: workspace:*
-        version: link:packages/journey-service-android
-      '@openuji/journey-service-git':
+        version: link:packages/service-git
+      '@journey-mesh/service-ios':
         specifier: workspace:*
-        version: link:packages/journey-service-git
-      '@openuji/journey-service-ios':
+        version: link:packages/service-ios
+      '@journey-mesh/toolkit-android':
         specifier: workspace:*
-        version: link:packages/journey-service-ios
-      '@openuji/journey-toolkit-android':
+        version: link:packages/toolkit-android
+      '@journey-mesh/toolkit-ios':
         specifier: workspace:*
-        version: link:packages/journey-toolkit-android
-      '@openuji/journey-toolkit-ios':
+        version: link:packages/toolkit-ios
+      '@journey-mesh/vendor-moodle':
         specifier: workspace:*
-        version: link:packages/journey-toolkit-ios
-      '@openuji/journey-vendor-moodle':
+        version: link:packages/vendor-moodle
+      '@journey-mesh/vendor-nextcloud':
         specifier: workspace:*
-        version: link:packages/journey-vendor-moodle
-      '@openuji/journey-vendor-nextcloud':
-        specifier: workspace:*
-        version: link:packages/journey-vendor-nextcloud
+        version: link:packages/vendor-nextcloud
       '@types/node':
         specifier: ^22.13.14
         version: 22.20.1
       '@xmldom/xmldom':
         specifier: 0.9.12
         version: 0.9.12
+      journey-mesh:
+        specifier: workspace:*
+        version: link:packages/cli
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
@@ -119,15 +119,15 @@ importers:
 
   apps/report-renderer:
     dependencies:
-      '@openuji/journey-path':
+      '@journey-mesh/journey-path':
         specifier: workspace:*
         version: link:../../vendor/journey-path
-      '@openuji/journey-reporter':
+      '@journey-mesh/reporter':
         specifier: workspace:*
-        version: link:../../packages/journey-reporter
-      '@openuji/journey-run-record':
+        version: link:../../packages/reporter
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../../packages/journey-run-record
+        version: link:../../packages/run-record
       react:
         specifier: ^19.2.7
         version: 19.3.1
@@ -138,45 +138,45 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
     devDependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../../packages/journey-core
-      '@openuji/journey-execution-model':
+        version: link:../../packages/core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../../packages/journey-execution-model
-      '@openuji/journey-model-ujg':
+        version: link:../../packages/execution-model
+      '@journey-mesh/model-ujg':
         specifier: workspace:*
-        version: link:../../packages/journey-model-ujg
-      '@openuji/journey-observer-android-accessibility':
+        version: link:../../packages/model-ujg
+      '@journey-mesh/observer-android-accessibility':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-android-accessibility
-      '@openuji/journey-observer-axe':
+        version: link:../../packages/observer-android-accessibility
+      '@journey-mesh/observer-axe':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-axe
-      '@openuji/journey-observer-ios-accessibility':
+        version: link:../../packages/observer-axe
+      '@journey-mesh/observer-ios-accessibility':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-ios-accessibility
-      '@openuji/journey-observer-operability':
+        version: link:../../packages/observer-ios-accessibility
+      '@journey-mesh/observer-operability':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-operability
-      '@openuji/journey-plugin':
+        version: link:../../packages/observer-operability
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../../packages/journey-plugin
-      '@openuji/journey-report-android':
+        version: link:../../packages/plugin
+      '@journey-mesh/report-android':
         specifier: workspace:*
-        version: link:../../packages/journey-report-android
-      '@openuji/journey-report-axe':
+        version: link:../../packages/report-android
+      '@journey-mesh/report-axe':
         specifier: workspace:*
-        version: link:../../packages/journey-report-axe
-      '@openuji/journey-report-ios':
+        version: link:../../packages/report-axe
+      '@journey-mesh/report-ios':
         specifier: workspace:*
-        version: link:../../packages/journey-report-ios
-      '@openuji/journey-report-operability':
+        version: link:../../packages/report-ios
+      '@journey-mesh/report-operability':
         specifier: workspace:*
-        version: link:../../packages/journey-report-operability
-      '@openuji/journey-runner':
+        version: link:../../packages/report-operability
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../../packages/journey-runner
+        version: link:../../packages/runner
       '@types/node':
         specifier: ^22.13.14
         version: 22.20.1
@@ -198,33 +198,33 @@ importers:
 
   examples/moodle-usertour-viewport:
     dependencies:
-      '@openuji/journey-cli':
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:../../packages/journey-cli
-      '@openuji/journey-executor-playwright':
+        version: link:../../packages/executor-playwright
+      '@journey-mesh/host':
         specifier: workspace:*
-        version: link:../../packages/journey-executor-playwright
-      '@openuji/journey-host':
+        version: link:../../packages/host
+      '@journey-mesh/modality-selectors':
         specifier: workspace:*
-        version: link:../../packages/journey-host
-      '@openuji/journey-modality-selectors':
+        version: link:../../packages/modality-selectors
+      '@journey-mesh/model-ujg':
         specifier: workspace:*
-        version: link:../../packages/journey-modality-selectors
-      '@openuji/journey-model-ujg':
+        version: link:../../packages/model-ujg
+      '@journey-mesh/observer-docker':
         specifier: workspace:*
-        version: link:../../packages/journey-model-ujg
-      '@openuji/journey-observer-docker':
+        version: link:../../packages/observer-docker
+      '@journey-mesh/observer-ux':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-docker
-      '@openuji/journey-observer-ux':
+        version: link:../../packages/observer-ux
+      '@journey-mesh/service-git':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-ux
-      '@openuji/journey-service-git':
+        version: link:../../packages/service-git
+      '@journey-mesh/vendor-moodle':
         specifier: workspace:*
-        version: link:../../packages/journey-service-git
-      '@openuji/journey-vendor-moodle':
+        version: link:../../packages/vendor-moodle
+      journey-mesh:
         specifier: workspace:*
-        version: link:../../packages/journey-vendor-moodle
+        version: link:../../packages/cli
     devDependencies:
       tsx:
         specifier: ^4.20.3
@@ -232,106 +232,106 @@ importers:
 
   examples/nextcloud-filesharing:
     dependencies:
-      '@openuji/journey-cli':
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../../packages/journey-cli
-      '@openuji/journey-execution-model':
+        version: link:../../packages/execution-model
+      '@journey-mesh/executor-appium':
         specifier: workspace:*
-        version: link:../../packages/journey-execution-model
-      '@openuji/journey-executor-appium':
+        version: link:../../packages/executor-appium
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:../../packages/journey-executor-appium
-      '@openuji/journey-executor-playwright':
+        version: link:../../packages/executor-playwright
+      '@journey-mesh/host':
         specifier: workspace:*
-        version: link:../../packages/journey-executor-playwright
-      '@openuji/journey-host':
+        version: link:../../packages/host
+      '@journey-mesh/modality-selectors':
         specifier: workspace:*
-        version: link:../../packages/journey-host
-      '@openuji/journey-modality-selectors':
+        version: link:../../packages/modality-selectors
+      '@journey-mesh/model-ujg':
         specifier: workspace:*
-        version: link:../../packages/journey-modality-selectors
-      '@openuji/journey-model-ujg':
+        version: link:../../packages/model-ujg
+      '@journey-mesh/observer-android-accessibility':
         specifier: workspace:*
-        version: link:../../packages/journey-model-ujg
-      '@openuji/journey-observer-android-accessibility':
+        version: link:../../packages/observer-android-accessibility
+      '@journey-mesh/observer-axe':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-android-accessibility
-      '@openuji/journey-observer-axe':
+        version: link:../../packages/observer-axe
+      '@journey-mesh/observer-docker':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-axe
-      '@openuji/journey-observer-docker':
+        version: link:../../packages/observer-docker
+      '@journey-mesh/observer-ios-accessibility':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-docker
-      '@openuji/journey-observer-ios-accessibility':
+        version: link:../../packages/observer-ios-accessibility
+      '@journey-mesh/observer-operability':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-ios-accessibility
-      '@openuji/journey-observer-operability':
+        version: link:../../packages/observer-operability
+      '@journey-mesh/observer-progress':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-operability
-      '@openuji/journey-observer-progress':
+        version: link:../../packages/observer-progress
+      '@journey-mesh/observer-ux':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-progress
-      '@openuji/journey-observer-ux':
+        version: link:../../packages/observer-ux
+      '@journey-mesh/platform-ios':
         specifier: workspace:*
-        version: link:../../packages/journey-observer-ux
-      '@openuji/journey-platform-ios':
+        version: link:../../packages/platform-ios
+      '@journey-mesh/platform-web':
         specifier: workspace:*
-        version: link:../../packages/journey-platform-ios
-      '@openuji/journey-platform-web':
+        version: link:../../packages/platform-web
+      '@journey-mesh/report-android':
         specifier: workspace:*
-        version: link:../../packages/journey-platform-web
-      '@openuji/journey-report-android':
+        version: link:../../packages/report-android
+      '@journey-mesh/report-axe':
         specifier: workspace:*
-        version: link:../../packages/journey-report-android
-      '@openuji/journey-report-axe':
+        version: link:../../packages/report-axe
+      '@journey-mesh/report-ios':
         specifier: workspace:*
-        version: link:../../packages/journey-report-axe
-      '@openuji/journey-report-ios':
+        version: link:../../packages/report-ios
+      '@journey-mesh/report-operability':
         specifier: workspace:*
-        version: link:../../packages/journey-report-ios
-      '@openuji/journey-report-operability':
+        version: link:../../packages/report-operability
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../../packages/journey-report-operability
-      '@openuji/journey-runner':
+        version: link:../../packages/runner
+      '@journey-mesh/service-android':
         specifier: workspace:*
-        version: link:../../packages/journey-runner
-      '@openuji/journey-service-android':
+        version: link:../../packages/service-android
+      '@journey-mesh/service-git':
         specifier: workspace:*
-        version: link:../../packages/journey-service-android
-      '@openuji/journey-service-git':
+        version: link:../../packages/service-git
+      '@journey-mesh/service-ios':
         specifier: workspace:*
-        version: link:../../packages/journey-service-git
-      '@openuji/journey-service-ios':
+        version: link:../../packages/service-ios
+      '@journey-mesh/vendor-nextcloud':
         specifier: workspace:*
-        version: link:../../packages/journey-service-ios
-      '@openuji/journey-vendor-nextcloud':
+        version: link:../../packages/vendor-nextcloud
+      journey-mesh:
         specifier: workspace:*
-        version: link:../../packages/journey-vendor-nextcloud
+        version: link:../../packages/cli
     devDependencies:
-      '@openuji/journey-reporter':
+      '@journey-mesh/reporter':
         specifier: workspace:*
-        version: link:../../packages/journey-reporter
+        version: link:../../packages/reporter
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-cli:
+  packages/cli:
     dependencies:
-      '@openuji/journey-host':
+      '@journey-mesh/host':
         specifier: workspace:*
-        version: link:../journey-host
-      '@openuji/journey-plugin':
+        version: link:../host
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-reporter':
+        version: link:../plugin
+      '@journey-mesh/reporter':
         specifier: workspace:*
-        version: link:../journey-reporter
-      '@openuji/journey-run-record':
+        version: link:../reporter
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
-      '@openuji/journey-runner':
+        version: link:../run-record
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
@@ -339,20 +339,20 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
-  packages/journey-core:
+  packages/core:
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-environment-http:
+  packages/environment-http:
     dependencies:
-      '@openuji/journey-plugin':
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
@@ -361,42 +361,42 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  packages/journey-execution-model:
+  packages/execution-model:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
+        version: link:../core
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-executor-appium:
+  packages/executor-appium:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-platform-android':
+        version: link:../execution-model
+      '@journey-mesh/platform-android':
         specifier: workspace:*
-        version: link:../journey-platform-android
-      '@openuji/journey-platform-ios':
+        version: link:../platform-android
+      '@journey-mesh/platform-ios':
         specifier: workspace:*
-        version: link:../journey-platform-ios
-      '@openuji/journey-plugin':
+        version: link:../platform-ios
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
-      '@openuji/journey-toolkit-android':
+        version: link:../runner
+      '@journey-mesh/toolkit-android':
         specifier: workspace:*
-        version: link:../journey-toolkit-android
-      '@openuji/journey-toolkit-ios':
+        version: link:../toolkit-android
+      '@journey-mesh/toolkit-ios':
         specifier: workspace:*
-        version: link:../journey-toolkit-ios
+        version: link:../toolkit-ios
       appium:
         specifier: 3.9.0
         version: 3.9.0(@types/node@22.20.1)
@@ -410,9 +410,9 @@ importers:
         specifier: 9.20.0
         version: 9.20.0
     devDependencies:
-      '@openuji/journey-run-record':
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
+        version: link:../run-record
       '@xmldom/xmldom':
         specifier: 0.9.12
         version: 0.9.12
@@ -426,23 +426,23 @@ importers:
         specifier: 2.9.1
         version: 2.9.1
 
-  packages/journey-executor-playwright:
+  packages/executor-playwright:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-platform-web':
+        version: link:../execution-model
+      '@journey-mesh/platform-web':
         specifier: workspace:*
-        version: link:../journey-platform-web
-      '@openuji/journey-plugin':
+        version: link:../platform-web
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
       playwright:
         specifier: ^1.61.1
         version: 1.62.0
@@ -451,48 +451,48 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-focus:
+  packages/focus:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-executor-playwright':
+        version: link:../execution-model
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:../journey-executor-playwright
-      '@openuji/journey-model-ujg':
+        version: link:../executor-playwright
+      '@journey-mesh/model-ujg':
         specifier: workspace:*
-        version: link:../journey-model-ujg
-      '@openuji/journey-plugin':
+        version: link:../model-ujg
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-host:
+  packages/host:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-run-record':
+        version: link:../plugin
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
-      '@openuji/journey-runner':
+        version: link:../run-record
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -501,33 +501,33 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-modality-selectors:
+  packages/modality-selectors:
     dependencies:
-      '@openuji/journey-execution-model':
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-model-ujg:
+  packages/model-ujg:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
+        version: link:../plugin
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -536,17 +536,17 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-android-accessibility:
+  packages/observer-android-accessibility:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-executor-appium':
+        version: link:../core
+      '@journey-mesh/executor-appium':
         specifier: workspace:*
-        version: link:../journey-executor-appium
-      '@openuji/journey-observer-native-accessibility':
+        version: link:../executor-appium
+      '@journey-mesh/observer-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-observer-native-accessibility
+        version: link:../observer-native-accessibility
       fast-xml-parser:
         specifier: 5.3.0
         version: 5.3.0
@@ -555,61 +555,61 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-axe:
+  packages/observer-axe:
     dependencies:
       '@axe-core/playwright':
         specifier: ^4.10.2
         version: 4.12.1(playwright-core@1.62.0)
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-executor-playwright':
+        version: link:../core
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:../journey-executor-playwright
-      '@openuji/journey-plugin':
+        version: link:../executor-playwright
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
       playwright:
         specifier: ^1.61.1
         version: 1.62.0
     devDependencies:
-      '@openuji/journey-run-record':
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
+        version: link:../run-record
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-docker:
+  packages/observer-docker:
     dependencies:
-      '@openuji/journey-plugin':
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-service-docker':
+        version: link:../plugin
+      '@journey-mesh/service-docker':
         specifier: workspace:*
-        version: link:../journey-service-docker
+        version: link:../service-docker
     devDependencies:
-      '@openuji/journey-run-record':
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
+        version: link:../run-record
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-ios-accessibility:
+  packages/observer-ios-accessibility:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-executor-appium':
+        version: link:../core
+      '@journey-mesh/executor-appium':
         specifier: workspace:*
-        version: link:../journey-executor-appium
-      '@openuji/journey-observer-native-accessibility':
+        version: link:../executor-appium
+      '@journey-mesh/observer-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-observer-native-accessibility
+        version: link:../observer-native-accessibility
       fast-xml-parser:
         specifier: 5.3.0
         version: 5.3.0
@@ -618,77 +618,77 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-native-accessibility:
+  packages/observer-native-accessibility:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-plugin':
+        version: link:../core
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
-      '@openuji/journey-run-record':
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
+        version: link:../run-record
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-operability:
+  packages/observer-operability:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-executor-appium':
+        version: link:../execution-model
+      '@journey-mesh/executor-appium':
         specifier: workspace:*
-        version: link:../journey-executor-appium
-      '@openuji/journey-executor-playwright':
+        version: link:../executor-appium
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:../journey-executor-playwright
-      '@openuji/journey-plugin':
+        version: link:../executor-playwright
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
-    devDependencies:
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-observer-progress:
-    dependencies:
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-observer-ux:
+  packages/observer-progress:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../plugin
+    devDependencies:
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/observer-ux:
+    dependencies:
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-executor-playwright':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-executor-playwright
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/executor-playwright':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../executor-playwright
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../plugin
+      '@journey-mesh/runner':
+        specifier: workspace:*
+        version: link:../runner
     devDependencies:
       playwright:
         specifier: ^1.61.1
@@ -697,198 +697,198 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-platform-android:
+  packages/platform-android:
     dependencies:
-      '@openuji/journey-execution-model':
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
+        version: link:../plugin
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-platform-ios:
+  packages/platform-ios:
     dependencies:
-      '@openuji/journey-execution-model':
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
+        version: link:../plugin
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-platform-web:
+  packages/platform-web:
     dependencies:
-      '@openuji/journey-execution-model':
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
+        version: link:../plugin
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-plugin:
+  packages/plugin:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-runner':
+        version: link:../execution-model
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-report-android:
+  packages/report-android:
     dependencies:
-      '@openuji/journey-observer-android-accessibility':
+      '@journey-mesh/observer-android-accessibility':
         specifier: workspace:*
-        version: link:../journey-observer-android-accessibility
-      '@openuji/journey-report-native-accessibility':
+        version: link:../observer-android-accessibility
+      '@journey-mesh/report-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-report-native-accessibility
+        version: link:../report-native-accessibility
     devDependencies:
-      '@openuji/journey-run-record':
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
+        version: link:../run-record
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-report-axe:
+  packages/report-axe:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-observer-axe':
+        version: link:../core
+      '@journey-mesh/observer-axe':
         specifier: workspace:*
-        version: link:../journey-observer-axe
-      '@openuji/journey-plugin':
+        version: link:../observer-axe
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-reporter':
+        version: link:../plugin
+      '@journey-mesh/reporter':
         specifier: workspace:*
-        version: link:../journey-reporter
-      '@openuji/journey-run-record':
+        version: link:../reporter
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
-      '@openuji/journey-runner':
+        version: link:../run-record
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
-    devDependencies:
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-report-ios:
-    dependencies:
-      '@openuji/journey-observer-ios-accessibility':
-        specifier: workspace:*
-        version: link:../journey-observer-ios-accessibility
-      '@openuji/journey-report-native-accessibility':
-        specifier: workspace:*
-        version: link:../journey-report-native-accessibility
-    devDependencies:
-      '@openuji/journey-run-record':
-        specifier: workspace:*
-        version: link:../journey-run-record
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-report-native-accessibility:
-    dependencies:
-      '@openuji/journey-core':
-        specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-observer-native-accessibility':
-        specifier: workspace:*
-        version: link:../journey-observer-native-accessibility
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-reporter':
-        specifier: workspace:*
-        version: link:../journey-reporter
-      '@openuji/journey-runner':
-        specifier: workspace:*
-        version: link:../journey-runner
-    devDependencies:
-      '@openuji/journey-run-record':
-        specifier: workspace:*
-        version: link:../journey-run-record
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-report-operability:
-    dependencies:
-      '@openuji/journey-core':
-        specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
-        specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-observer-operability':
-        specifier: workspace:*
-        version: link:../journey-observer-operability
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-reporter':
-        specifier: workspace:*
-        version: link:../journey-reporter
-      '@openuji/journey-run-record':
-        specifier: workspace:*
-        version: link:../journey-run-record
-      '@openuji/journey-runner':
-        specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-reporter:
+  packages/report-ios:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/observer-ios-accessibility':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../observer-ios-accessibility
+      '@journey-mesh/report-native-accessibility':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-path':
+        version: link:../report-native-accessibility
+    devDependencies:
+      '@journey-mesh/run-record':
+        specifier: workspace:*
+        version: link:../run-record
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/report-native-accessibility:
+    dependencies:
+      '@journey-mesh/core':
+        specifier: workspace:*
+        version: link:../core
+      '@journey-mesh/observer-native-accessibility':
+        specifier: workspace:*
+        version: link:../observer-native-accessibility
+      '@journey-mesh/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@journey-mesh/reporter':
+        specifier: workspace:*
+        version: link:../reporter
+      '@journey-mesh/runner':
+        specifier: workspace:*
+        version: link:../runner
+    devDependencies:
+      '@journey-mesh/run-record':
+        specifier: workspace:*
+        version: link:../run-record
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/report-operability:
+    dependencies:
+      '@journey-mesh/core':
+        specifier: workspace:*
+        version: link:../core
+      '@journey-mesh/execution-model':
+        specifier: workspace:*
+        version: link:../execution-model
+      '@journey-mesh/observer-operability':
+        specifier: workspace:*
+        version: link:../observer-operability
+      '@journey-mesh/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@journey-mesh/reporter':
+        specifier: workspace:*
+        version: link:../reporter
+      '@journey-mesh/run-record':
+        specifier: workspace:*
+        version: link:../run-record
+      '@journey-mesh/runner':
+        specifier: workspace:*
+        version: link:../runner
+    devDependencies:
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/reporter:
+    dependencies:
+      '@journey-mesh/core':
+        specifier: workspace:*
+        version: link:../core
+      '@journey-mesh/execution-model':
+        specifier: workspace:*
+        version: link:../execution-model
+      '@journey-mesh/journey-path':
         specifier: workspace:*
         version: link:../../vendor/journey-path
-      '@openuji/journey-plugin':
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-run-record':
+        version: link:../plugin
+      '@journey-mesh/run-record':
         specifier: workspace:*
-        version: link:../journey-run-record
-      '@openuji/journey-runner':
+        version: link:../run-record
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
       yaml:
         specifier: 2.9.1
         version: 2.9.1
     devDependencies:
-      '@openuji/journey-model-ujg':
+      '@journey-mesh/model-ujg':
         specifier: workspace:*
-        version: link:../journey-model-ujg
+        version: link:../model-ujg
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
@@ -899,76 +899,34 @@ importers:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-run-record:
+  packages/run-record:
     dependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      '@openuji/journey-execution-model':
+        version: link:../core
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-plugin':
+        version: link:../execution-model
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
+        version: link:../plugin
+      '@journey-mesh/runner':
         specifier: workspace:*
-        version: link:../journey-runner
+        version: link:../runner
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-runner:
+  packages/runner:
     dependencies:
-      '@openuji/journey-execution-model':
+      '@journey-mesh/execution-model':
         specifier: workspace:*
-        version: link:../journey-execution-model
+        version: link:../execution-model
     devDependencies:
-      '@openuji/journey-core':
+      '@journey-mesh/core':
         specifier: workspace:*
-        version: link:../journey-core
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-      typescript:
-        specifier: ^5.8.3
-        version: 5.9.3
-
-  packages/journey-service-android:
-    dependencies:
-      '@openuji/journey-host':
-        specifier: workspace:*
-        version: link:../journey-host
-      '@openuji/journey-platform-android':
-        specifier: workspace:*
-        version: link:../journey-platform-android
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-toolkit-android':
-        specifier: workspace:*
-        version: link:../journey-toolkit-android
-    devDependencies:
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-service-docker:
-    dependencies:
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-    devDependencies:
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-service-git:
-    dependencies:
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-    devDependencies:
+        version: link:../core
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
@@ -976,68 +934,40 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  packages/journey-service-ios:
+  packages/service-android:
     dependencies:
-      '@openuji/journey-host':
+      '@journey-mesh/host':
         specifier: workspace:*
-        version: link:../journey-host
-      '@openuji/journey-platform-ios':
+        version: link:../host
+      '@journey-mesh/platform-android':
         specifier: workspace:*
-        version: link:../journey-platform-ios
-      '@openuji/journey-plugin':
+        version: link:../platform-android
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-toolkit-ios':
+        version: link:../plugin
+      '@journey-mesh/toolkit-android':
         specifier: workspace:*
-        version: link:../journey-toolkit-ios
+        version: link:../toolkit-android
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-toolkit-android:
+  packages/service-docker:
     dependencies:
-      '@openuji/journey-platform-android':
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-platform-android
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
+        version: link:../plugin
     devDependencies:
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
 
-  packages/journey-toolkit-ios:
+  packages/service-git:
     dependencies:
-      '@openuji/journey-platform-ios':
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-platform-ios
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-    devDependencies:
-      tsx:
-        specifier: ^4.20.3
-        version: 4.23.1
-
-  packages/journey-vendor-moodle:
-    dependencies:
-      '@openuji/journey-execution-model':
-        specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-platform-web':
-        specifier: workspace:*
-        version: link:../journey-platform-web
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-service-docker':
-        specifier: workspace:*
-        version: link:../journey-service-docker
-      '@openuji/journey-service-git':
-        specifier: workspace:*
-        version: link:../journey-service-git
+        version: link:../plugin
     devDependencies:
       tsx:
         specifier: ^4.20.3
@@ -1046,39 +976,109 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  packages/journey-vendor-nextcloud:
+  packages/service-ios:
     dependencies:
-      '@openuji/journey-execution-model':
+      '@journey-mesh/host':
         specifier: workspace:*
-        version: link:../journey-execution-model
-      '@openuji/journey-platform-android':
+        version: link:../host
+      '@journey-mesh/platform-ios':
         specifier: workspace:*
-        version: link:../journey-platform-android
-      '@openuji/journey-platform-ios':
+        version: link:../platform-ios
+      '@journey-mesh/plugin':
         specifier: workspace:*
-        version: link:../journey-platform-ios
-      '@openuji/journey-platform-web':
+        version: link:../plugin
+      '@journey-mesh/toolkit-ios':
         specifier: workspace:*
-        version: link:../journey-platform-web
-      '@openuji/journey-plugin':
-        specifier: workspace:*
-        version: link:../journey-plugin
-      '@openuji/journey-runner':
-        specifier: workspace:*
-        version: link:../journey-runner
-      '@openuji/journey-service-docker':
-        specifier: workspace:*
-        version: link:../journey-service-docker
-      '@openuji/journey-service-git':
-        specifier: workspace:*
-        version: link:../journey-service-git
-      '@openuji/journey-toolkit-android':
-        specifier: workspace:*
-        version: link:../journey-toolkit-android
+        version: link:../toolkit-ios
     devDependencies:
-      '@openuji/journey-run-record':
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/toolkit-android:
+    dependencies:
+      '@journey-mesh/platform-android':
         specifier: workspace:*
-        version: link:../journey-run-record
+        version: link:../platform-android
+      '@journey-mesh/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+    devDependencies:
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/toolkit-ios:
+    dependencies:
+      '@journey-mesh/platform-ios':
+        specifier: workspace:*
+        version: link:../platform-ios
+      '@journey-mesh/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+    devDependencies:
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+
+  packages/vendor-moodle:
+    dependencies:
+      '@journey-mesh/execution-model':
+        specifier: workspace:*
+        version: link:../execution-model
+      '@journey-mesh/platform-web':
+        specifier: workspace:*
+        version: link:../platform-web
+      '@journey-mesh/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@journey-mesh/service-docker':
+        specifier: workspace:*
+        version: link:../service-docker
+      '@journey-mesh/service-git':
+        specifier: workspace:*
+        version: link:../service-git
+    devDependencies:
+      tsx:
+        specifier: ^4.20.3
+        version: 4.23.1
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  packages/vendor-nextcloud:
+    dependencies:
+      '@journey-mesh/execution-model':
+        specifier: workspace:*
+        version: link:../execution-model
+      '@journey-mesh/platform-android':
+        specifier: workspace:*
+        version: link:../platform-android
+      '@journey-mesh/platform-ios':
+        specifier: workspace:*
+        version: link:../platform-ios
+      '@journey-mesh/platform-web':
+        specifier: workspace:*
+        version: link:../platform-web
+      '@journey-mesh/plugin':
+        specifier: workspace:*
+        version: link:../plugin
+      '@journey-mesh/runner':
+        specifier: workspace:*
+        version: link:../runner
+      '@journey-mesh/service-docker':
+        specifier: workspace:*
+        version: link:../service-docker
+      '@journey-mesh/service-git':
+        specifier: workspace:*
+        version: link:../service-git
+      '@journey-mesh/toolkit-android':
+        specifier: workspace:*
+        version: link:../toolkit-android
+    devDependencies:
+      '@journey-mesh/run-record':
+        specifier: workspace:*
+        version: link:../run-record
       tsx:
         specifier: ^4.20.3
         version: 4.23.1
@@ -2441,6 +2441,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}

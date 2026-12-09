@@ -6,13 +6,13 @@ report:
     - urn:scenario:bob-android-setup
     - urn:scenario:bob-ios-setup
   interpreters:
-    - use: "@openuji/journey-report-axe"
-    - use: "@openuji/journey-report-android"
-    - use: "@openuji/journey-report-ios"
-    - use: "@openuji/journey-report-operability"
+    - use: "@journey-mesh/report-axe"
+    - use: "@journey-mesh/report-android"
+    - use: "@journey-mesh/report-ios"
+    - use: "@journey-mesh/report-operability"
 outputDir: ./test-results
 runtimeObservers:
-  - use: "@openuji/journey-observer-docker/plugin"
+  - use: "@journey-mesh/observer-docker/plugin"
     options:
       containerLogs: true
       progress: true
@@ -21,10 +21,10 @@ runtimeObservers:
       files:
         - name: nextcloud
           path: /var/www/html/data/nextcloud.log
-  - use: "@openuji/journey-observer-progress/plugin"
+  - use: "@journey-mesh/observer-progress/plugin"
 services:
   web-stack:
-    use: "@openuji/journey-vendor-nextcloud/stack/service"
+    use: "@journey-mesh/vendor-nextcloud/stack/service"
     options:
       project: ${NEXTCLOUD_WEB_STACK_PROJECT:-journey-mesh-filesharing-web}
       composeFiles: &compose-files
@@ -63,7 +63,7 @@ services:
         - federation
         - files_sharing
   android-stack:
-    use: "@openuji/journey-vendor-nextcloud/stack/service"
+    use: "@journey-mesh/vendor-nextcloud/stack/service"
     options:
       project: ${NEXTCLOUD_ANDROID_STACK_PROJECT:-journey-mesh-filesharing-android}
       composeFiles: *compose-files
@@ -99,7 +99,7 @@ services:
           password: *bob-password
       enabledApps: *enabled-apps
   ios-stack:
-    use: "@openuji/journey-vendor-nextcloud/stack/service"
+    use: "@journey-mesh/vendor-nextcloud/stack/service"
     options:
       project: ${NEXTCLOUD_IOS_STACK_PROJECT:-journey-mesh-filesharing-ios}
       composeFiles: *compose-files
@@ -135,7 +135,7 @@ services:
           password: *bob-password
       enabledApps: *enabled-apps
   android:
-    use: "${ANDROID_DEVICE_PROVIDER:-@openuji/journey-service-android/emulator/service}"
+    use: "${ANDROID_DEVICE_PROVIDER:-@journey-mesh/service-android/emulator/service}"
     options:
       api: 35
       avd: ${ANDROID_AVD_NAME:-journey-mesh-api35}
@@ -149,35 +149,35 @@ services:
       requiredPackages:
         - com.android.chrome
   appium:
-    use: "${ANDROID_APPIUM_PROVIDER:-@openuji/journey-executor-appium/service}"
+    use: "${ANDROID_APPIUM_PROVIDER:-@journey-mesh/executor-appium/service}"
     inputs:
       devices: { service: android, output: devices }
     options:
       port: ${APPIUM_PORT:-4723}
   android-apk:
-    use: "@openuji/journey-service-android/pinned-apk"
+    use: "@journey-mesh/service-android/pinned-apk"
     options:
       path: ${NEXTCLOUD_ANDROID_APK:-./.android/nextcloud-350000290.apk}
       url: https://github.com/nextcloud/android/releases/download/stable-35.0.2/nextcloud-350000290.apk
       sha256: eef8552fb198851d12e357bf590644b45d2923f36c76fe760027a10d9956db7a
   android-install:
-    use: "@openuji/journey-service-android/install"
+    use: "@journey-mesh/service-android/install"
     inputs:
       application: { service: android-apk, output: apk }
       devices: { service: android, output: devices }
   ios-install:
-    use: "@openuji/journey-service-ios/install"
+    use: "@journey-mesh/service-ios/install"
     inputs:
       application: { service: ios-app, output: app }
       devices: { service: ios, output: devices }
   ios-source:
-    use: "@openuji/journey-service-git/plugin"
+    use: "@journey-mesh/service-git/plugin"
     options:
       repository: https://github.com/nextcloud/ios.git
       directory: ./.runtime/sources
       sha: ${NEXTCLOUD_IOS_SHA:-8104883d62b98f078b34479d9ebecdfa16b56cd7}
   ios-app:
-    use: "@openuji/journey-service-ios/app-build/service"
+    use: "@journey-mesh/service-ios/app-build/service"
     inputs:
       source:
         service: ios-source
@@ -192,14 +192,14 @@ services:
       files:
         GoogleService-Info.plist: ./deployment/fixtures/mock-GoogleService-Info.plist
   ios:
-    use: "${IOS_DEVICE_PROVIDER:-@openuji/journey-service-ios/simulator/service}"
+    use: "${IOS_DEVICE_PROVIDER:-@journey-mesh/service-ios/simulator/service}"
     options:
       simulator: ${IOS_SIMULATOR_NAME:-journey-mesh-ios}
       deviceType: ${IOS_DEVICE_TYPE:-iPhone 17}
       runtime: ${IOS_RUNTIME:-26.4}
       locale: en-US
   appium-ios:
-    use: "${IOS_APPIUM_PROVIDER:-@openuji/journey-executor-appium/ios/service}"
+    use: "${IOS_APPIUM_PROVIDER:-@journey-mesh/executor-appium/ios/service}"
     inputs:
       devices:
         service: ios
@@ -211,7 +211,7 @@ envFiles:
   - path: ./deployment/.env
     optional: true
 model:
-  use: "@openuji/journey-model-ujg/plugin"
+  use: "@journey-mesh/model-ujg/plugin"
 tests:
   browser-sharing:
     services:
@@ -248,7 +248,7 @@ tests:
           alice-offers: keyboard
           bob-accepts: keyboard
     environment:
-      use: "@openuji/journey-vendor-nextcloud/federated-sharing/plugin"
+      use: "@journey-mesh/vendor-nextcloud/federated-sharing/plugin"
       options:
         sharerTouchpoint: &web-alice
           baseURL: *web-alice-url
@@ -274,7 +274,7 @@ tests:
       - android-install
     timeoutMs: ${UJG_EXAMPLE_TIMEOUT_MS:-900000}
     environment:
-      use: "@openuji/journey-vendor-nextcloud/federated-sharing/android/plugin"
+      use: "@journey-mesh/vendor-nextcloud/federated-sharing/android/plugin"
       dependsOn: [android-stack]
       inputs:
         devices: { service: android, output: devices }
@@ -329,7 +329,7 @@ tests:
     # Fixed, because .env.example sets UJG_EXAMPLE_TIMEOUT_MS to 15 minutes. Both input modes share this limit.
     timeoutMs: 3600000
     environment:
-      use: "@openuji/journey-vendor-nextcloud/federated-sharing/plugin"
+      use: "@journey-mesh/vendor-nextcloud/federated-sharing/plugin"
       options:
         sharerTouchpoint: &ios-alice
           baseURL: *ios-alice-url
@@ -377,7 +377,7 @@ tests:
           bob-accepts: touch
 executors:
   web:
-    use: "@openuji/journey-executor-playwright/plugin"
+    use: "@journey-mesh/executor-playwright/plugin"
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
@@ -389,7 +389,7 @@ executors:
           urlFilter: "**/ocs/v2.php/apps/files_sharing/api/v1/shares**"
           content: embed
     client:
-      use: "@openuji/journey-vendor-nextcloud/web/plugin"
+      use: "@journey-mesh/vendor-nextcloud/web/plugin"
       options:
         touchpoints:
           urn:touchpoint:nextcloud-a: *web-alice
@@ -412,10 +412,10 @@ executors:
             source: user.password
           urn:transition:alice-enters-remote-bob: ${NEXTCLOUD_BOB_USER}@http://${NEXTCLOUD_WEB_STACK_HOST:-host.docker.internal}:${NEXTCLOUD_WEB_BOB_PORT:-18082}
     observers:
-      - use: "@openuji/journey-observer-operability/plugin"
+      - use: "@journey-mesh/observer-operability/plugin"
         options:
           id: input-steps
-      - use: "@openuji/journey-observer-axe/plugin"
+      - use: "@journey-mesh/observer-axe/plugin"
         options:
           reportId: nextcloud-filesharing.axe-path
           strict: ${AXE_STRICT:-false}
@@ -426,7 +426,7 @@ executors:
             - urn:scenario:alice-web-setup
             - urn:scenario:bob-web-setup
   web-native:
-    use: "@openuji/journey-executor-playwright/plugin"
+    use: "@journey-mesh/executor-playwright/plugin"
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
@@ -434,7 +434,7 @@ executors:
       navigationTimeoutMs: 30000
       contextOptions: *sharing-browser-context
     client:
-      use: "@openuji/journey-vendor-nextcloud/web/plugin"
+      use: "@journey-mesh/vendor-nextcloud/web/plugin"
       options:
         touchpoints: &android-touchpoints
           urn:touchpoint:nextcloud-a: *android-alice
@@ -455,10 +455,10 @@ executors:
             source: user.password
           urn:transition:alice-enters-remote-bob: ${NEXTCLOUD_BOB_USER}@http://${NEXTCLOUD_ANDROID_STACK_HOST}:${NEXTCLOUD_ANDROID_BOB_PORT:-18084}
     observers:
-      - use: "@openuji/journey-observer-operability/plugin"
+      - use: "@journey-mesh/observer-operability/plugin"
         options:
           id: input-steps
-      - use: "@openuji/journey-observer-axe/plugin"
+      - use: "@journey-mesh/observer-axe/plugin"
         options:
           reportId: nextcloud-filesharing.axe-path
           strict: ${AXE_STRICT:-false}
@@ -468,7 +468,7 @@ executors:
           excludedPhaseIds:
             - urn:scenario:alice-web-setup
   web-ios:
-    use: "@openuji/journey-executor-playwright/plugin"
+    use: "@journey-mesh/executor-playwright/plugin"
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
@@ -478,7 +478,7 @@ executors:
       navigationTimeoutMs: 180000
       contextOptions: *sharing-browser-context
     client:
-      use: "@openuji/journey-vendor-nextcloud/web/plugin"
+      use: "@journey-mesh/vendor-nextcloud/web/plugin"
       options:
         touchpoints: &ios-touchpoints
           urn:touchpoint:nextcloud-a: *ios-alice
@@ -499,10 +499,10 @@ executors:
             source: user.password
           urn:transition:alice-enters-remote-bob: ${NEXTCLOUD_BOB_USER}@http://${NEXTCLOUD_IOS_STACK_HOST:-host.docker.internal}:${NEXTCLOUD_IOS_BOB_PORT:-18086}
     observers:
-      - use: "@openuji/journey-observer-operability/plugin"
+      - use: "@journey-mesh/observer-operability/plugin"
         options:
           id: input-steps
-      - use: "@openuji/journey-observer-axe/plugin"
+      - use: "@journey-mesh/observer-axe/plugin"
         options:
           reportId: nextcloud-filesharing.axe-path
           strict: ${AXE_STRICT:-false}
@@ -512,7 +512,7 @@ executors:
           excludedPhaseIds:
             - urn:scenario:alice-web-setup
   android:
-    use: "@openuji/journey-executor-appium/plugin"
+    use: "@journey-mesh/executor-appium/plugin"
     inputs:
       application: { service: android-apk, output: apk }
       devices: { service: android, output: devices }
@@ -526,7 +526,7 @@ executors:
         urn:touchpoint:nextcloud-b:
           device: default
     client:
-      use: "@openuji/journey-vendor-nextcloud/android/plugin"
+      use: "@journey-mesh/vendor-nextcloud/android/plugin"
       options:
         touchpoints: *android-touchpoints
         users: *users
@@ -545,7 +545,7 @@ executors:
           urn:transition:android-enters-password:
             source: user.password
     observers:
-      - use: "@openuji/journey-observer-android-accessibility/plugin"
+      - use: "@journey-mesh/observer-android-accessibility/plugin"
         options:
           reportId: nextcloud-filesharing.android-accessibility
           screenshots: true
@@ -553,7 +553,7 @@ executors:
           excludedPhaseIds:
             - urn:scenario:bob-android-setup
   ios:
-    use: "@openuji/journey-executor-appium/ios/plugin"
+    use: "@journey-mesh/executor-appium/ios/plugin"
     inputs:
       application:
         service: ios-app
@@ -578,7 +578,7 @@ executors:
             # Appium otherwise restarts a simulator booted without a window, to show one. HEADLESS=false keeps the window.
             appium:isHeadless: ${HEADLESS:-true}
     client:
-      use: "@openuji/journey-vendor-nextcloud/ios/plugin"
+      use: "@journey-mesh/vendor-nextcloud/ios/plugin"
       options:
         touchpoints: *ios-touchpoints
         users: *users
@@ -595,10 +595,10 @@ executors:
           urn:transition:ios-enters-password:
             source: user.password
     observers:
-      - use: "@openuji/journey-observer-operability/ios/plugin"
+      - use: "@journey-mesh/observer-operability/ios/plugin"
         options:
           id: ios-input-steps
-      - use: "@openuji/journey-observer-ios-accessibility/plugin"
+      - use: "@journey-mesh/observer-ios-accessibility/plugin"
         options:
           reportId: nextcloud-filesharing.ios-accessibility
           screenshots: true
@@ -607,15 +607,15 @@ executors:
             - urn:scenario:bob-ios-setup
 modalitySelectors:
   default:
-    use: "@openuji/journey-modality-selectors/plugin"
+    use: "@journey-mesh/modality-selectors/plugin"
     options:
       preset: default
   keyboard:
-    use: "@openuji/journey-modality-selectors/plugin"
+    use: "@journey-mesh/modality-selectors/plugin"
     options:
       preset: keyboard-only
   touch:
-    use: "@openuji/journey-modality-selectors/plugin"
+    use: "@journey-mesh/modality-selectors/plugin"
     options:
       id: touch
       # Unmaterialized touch-tap transitions tap the bound object; urn:openuji:input:touch transitions declare steps.

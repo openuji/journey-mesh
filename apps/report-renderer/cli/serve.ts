@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { CliUsageError } from "@openuji/journey-plugin/cli";
+import { CliUsageError } from "@journey-mesh/plugin/cli";
 import { reportDirectory, runScript } from "./args.js";
 import { viewerDirectory } from "./site.js";
 const types: Record<string, string> = {

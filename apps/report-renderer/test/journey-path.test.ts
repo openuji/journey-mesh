@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildTestModel } from "@openuji/journey-reporter";
+import { buildTestModel } from "@journey-mesh/reporter";
 import { projectJourneyPath } from "../src/journey-path.js";
-import { savedTest } from "../../../packages/journey-reporter/test/fixtures.js";
+import { savedTest } from "../../../packages/reporter/test/fixtures.js";
 
 const model = (record = savedTest()) => buildTestModel({ test: record, excludedPhaseIds: [], views: {}, interpreted: [] });
 

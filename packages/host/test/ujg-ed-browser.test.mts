@@ -1,0 +1,1016 @@
+// Editor's-draft CompositionTransitions against real local pages in Chromium. The sticky header opens a body category
+// through its keyboard materialization, by a custom resolver from a model extension, while the header and the footer
+// stay; a page that shows the wrong body, or loses the header, fails. The website, with the default Scenario resolver
+// and no configuration, opens a category from its retained Header and submits the category's form. Set
+// JOURNEY_MESH_CHROMIUM to use an installed Chromium executable.
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { after, before } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { entryOpeningOf, pointAtMoveKindId, pointerInputModalityId, type JourneyPlan, type TransitionPlanOperation } from "@journey-mesh/execution-model";
+import { testPassed } from "@journey-mesh/run-record";
+import { readRunRecord } from "@journey-mesh/run-record/node";
+import { runJourney, type JourneyEnvironment, type RunResult } from "@journey-mesh/runner";
+import type { Browser } from "playwright";
+import { stringify } from "yaml";
+import { defaultPlaywrightKeyboard, playwrightExecutor, playwrightShortcutExtension, type PlaywrightKeyboard } from "../../executor-playwright/src/index.js";
+import { journeyMeshPlugin as focusExtension } from "../../focus/src/extension.js";
+import { focusRestoreObserver } from "../../focus/src/observer.js";
+import { keyboardOnlyModalitySelector } from "../../modality-selectors/src/index.js";
+import { candidateRef, type ProposedStep, type Resolver } from "../../model-ujg/src/extension.js";
+import { compileUjgJourneyPlan } from "../../model-ujg/src/index.js";
+import { journeyMeshPlugin } from "../../model-ujg/src/plugin.js";
+import { isOperabilityOutput, operabilityObserver } from "../../observer-operability/src/index.js";
+import { runSuite } from "../src/index.js";
+import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
+
+const { chromium } = createRequire(new URL("../../executor-playwright/package.json", import.meta.url))("playwright") as typeof import("playwright");
+const packages = fileURLToPath(new URL("../../", import.meta.url));
+const fixture = (name: string) => fileURLToPath(new URL(`../../model-ujg/test/fixtures/ed/executable/${name}`, import.meta.url));
+
+let browser: Browser;
+let directory: string;
+let header: JourneyPlan;
+let website: JourneyPlan;
+let dialog: JourneyPlan;
+let dialogChecked: JourneyPlan;
+let dialogsChecked: JourneyPlan;
+let guardedChecked: JourneyPlan;
+let adjacentPages: JourneyPlan;
+let adjacentRoundTrip: JourneyPlan;
+before(async () => {
+  browser = await chromium.launch({ headless: true, ...(process.env.JOURNEY_MESH_CHROMIUM ? { executablePath: process.env.JOURNEY_MESH_CHROMIUM } : {}) });
+  directory = await mkdtemp(join(tmpdir(), "ujg-ed-browser-"));
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, {
+    extensions: {
+      test: await websiteExtension.create(undefined, {} as never),
+      focus: await focusExtension.create(undefined, {} as never)
+    }
+  });
+  header = await compiler.compile(fixture("header.yamlld"), "urn:scenario:browse", { resolver: { use: "test/open-category" } });
+  website = await compiler.compile(fixture("website.yamlld"), "urn:scenario:website");
+  dialog = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share");
+  dialogChecked = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share", { checks: ["focus/restore"] });
+  const invocations = { resolver: { use: "focus/invocations" }, checks: ["focus/restore"] };
+  dialogsChecked = await compiler.compile(fixture("dialogs.yamlld"), "urn:journey:app", invocations);
+  guardedChecked = await compiler.compile(fixture("guarded-dialog.yamlld"), "urn:journey:app", invocations);
+  adjacentPages = await compiler.compile(fixture("adjacent-pages.yamlld"), "urn:scenario:checkout-pages");
+  const roundTripResolver: Resolver = {
+    name: "round-trip",
+    resolve({ kernel }) {
+      const open = { entry: "urn:entry:app", session: { personaId: "urn:persona:shopper", touchpointId: "urn:touchpoint:web" } };
+      let config = kernel.open(open);
+      const steps: ProposedStep[] = [{ open }];
+      for (const direction of ["forward", "backward"] as const) {
+        const move = kernel.candidates(config).find((c) => c.edge === "urn:adjacent:summary-delivery" && c.direction === direction)!;
+        steps.push({ move: candidateRef(move), session: open.session });
+        config = kernel.apply(config, move);
+      }
+      return [{ name: "round-trip", steps }];
+    }
+  };
+  adjacentRoundTrip = await compileUjgJourneyPlan(fixture("adjacent-pages.yamlld"), {
+    resolver: { use: "round-trip" },
+    resolvers: { "round-trip": roundTripResolver }
+  });
+});
+after(async () => {
+  await browser?.close();
+  if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+const headerPage = (onOpen: string) => `<title>Site</title>
+<section role="region" aria-label="Header navigation" id="header"><button id="open">Open category</button> <button>Back to overview</button></section>
+<section role="region" aria-label="Overview" id="overview"><p>All categories</p></section>
+<section role="region" aria-label="Category" id="category" hidden><p>One category</p></section>
+<section role="region" aria-label="Footer"><p>Imprint</p></section>
+<script>document.getElementById("open").addEventListener("click", () => { ${onOpen} });</script>`;
+
+const websitePage = (onSubmit: string) => `<title>Website</title>
+<section role="region" aria-label="Header navigation" id="header"><button id="open">Open category</button></section>
+<section role="region" aria-label="Overview" id="overview"><p>All categories</p></section>
+<section role="region" aria-label="Category" id="category" hidden><form><button type="button" id="submit">Submit form</button></form></section>
+<section role="region" aria-label="Form sent" id="sent" hidden><p>Thank you</p></section>
+<script>
+document.getElementById("open").addEventListener("click", () => { overview.hidden = true; category.hidden = false; });
+document.getElementById("submit").addEventListener("click", () => { ${onSubmit} });
+</script>`;
+
+const dialogPage = (onOpen: string, onClose: string) => `<title>Share page</title>
+<section role="region" aria-label="Share page" id="page"><button id="share">Share</button></section>
+<dialog aria-label="Share dialog" id="shareDialog"><p>Share this page</p><button id="close">Close</button></dialog>
+<script>
+document.getElementById("share").addEventListener("click", () => { ${onOpen} });
+document.getElementById("close").addEventListener("click", () => { ${onClose} });
+</script>`;
+
+function selectInputModality(operation: TransitionPlanOperation) {
+  if (operation.interaction.kind !== "input") throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  const inputModalityProfile = operation.interaction.requiredInputModalityProfiles?.[0];
+  if (!inputModalityProfile) throw new Error(`Transition ${operation.transition.id} has no required InputModalityProfile`);
+  const modality = inputModalityProfile.modalities[0]!;
+  const materialization = operation.interaction.materializations.find((item) => item.modality.id === modality.id);
+  return { inputModeId: "keyboard", inputModalityProfile, modality, ...(materialization ? { materialization } : {}) };
+}
+
+/** The Graph node of the operation that failed. */
+const failedAt = (result: RunResult) =>
+  result.evidence.executions[0]!.operations.find((operation) => operation.outcome.kind === "failed")?.source?.references?.graphNodeId;
+
+async function run(name: string, plan: JourneyPlan, html: string) {
+  const file = join(directory, `${name}.html`);
+  await writeFile(file, html);
+  const opened: string[] = [];
+  const client = Object.freeze({
+    name: "local-page",
+    resolveEntry(operation: Parameters<typeof entryOpeningOf>[0]) {
+      opened.push(entryOpeningOf(operation)!.entryBinding.value);
+      return Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href });
+    },
+    resolveTransitionValue: () => undefined
+  });
+  const result = await runJourney({ runId: name, plan, inputModes: [{ id: "keyboard", selectInputModality }], executor: playwrightExecutor({ client, browser, assertionTimeoutMs: 1_500 }) });
+  return { result, opened };
+}
+
+test("the header opens a category through its keyboard path; header and footer stay", async () => {
+  const { result, opened } = await run("correct", header, headerPage("overview.hidden = true; category.hidden = false;"));
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.page"]);
+});
+
+test("a page that keeps the wrong body fails at the destination check", async () => {
+  const { result } = await run("wrong-target", header, headerPage(""));
+  assert.equal(result.ok, false);
+  assert.equal(failedAt(result), "urn:state:category");
+});
+
+test("a page that loses the retained header fails at the retention check", async () => {
+  const { result } = await run("lost-header", header, headerPage("overview.hidden = true; category.hidden = false; header.hidden = true;"));
+  assert.equal(result.ok, false);
+  assert.equal(failedAt(result), "urn:state:header");
+});
+
+test("the website with no configuration opens a category from the retained Header and submits its form", async () => {
+  const { result, opened } = await run("website", website, websitePage("category.hidden = true; sent.hidden = false;"));
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.website"]);
+});
+
+test("a website whose form does not send fails at the state after Submit", async () => {
+  const { result } = await run("website-unsent", website, websitePage(""));
+  assert.equal(result.ok, false);
+  assert.equal(failedAt(result), "urn:state:sent");
+});
+
+test("a modal dialog invocation opens once, observes the dialog without observing the suspended page, closes and observes the page again", async () => {
+  const nodes = dialog.operations.map((operation) => operation.source?.references?.graphNodeId);
+  const invokeAt = nodes.indexOf("urn:inv:open-share");
+  const closeAt = nodes.indexOf("urn:t:close");
+  assert.ok(invokeAt > 0 && closeAt > invokeAt);
+  assert.ok(!nodes.slice(invokeAt + 1, closeAt).includes("urn:state:page"), "suspended source must not be observed while invocation runs");
+  const { result, opened } = await run("dialog-ok", dialog, dialogPage("shareDialog.showModal();", "shareDialog.close();"));
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.dialog-page"]);
+});
+
+test("a broken modal dialog fails explicitly at the missing dialog or missing post-close page state", async () => {
+  const unopened = await run("dialog-unopened", dialog, dialogPage("", "shareDialog.close();"));
+  assert.equal(unopened.result.ok, false);
+  assert.equal(failedAt(unopened.result), "urn:state:dialog");
+  const brokenClose = await run("dialog-broken-close", dialog, dialogPage("shareDialog.showModal();", "shareDialog.close(); page.hidden = true;"));
+  assert.equal(brokenClose.result.ok, false);
+  assert.equal(failedAt(brokenClose.result), "urn:state:page");
+});
+
+type CheckedRunOptions = Readonly<{ selectModality?: typeof selectInputModality; keyboard?: PlaywrightKeyboard; environment?: JourneyEnvironment }>;
+
+/** Runs `plan` with the focus-restore observer against the page every entry opens at `url`, and derives the verdict. */
+async function runChecked(name: string, plan: JourneyPlan, url: string, options: CheckedRunOptions = {}) {
+  const client = Object.freeze({
+    name: "local-page",
+    resolveEntry: () => Object.freeze({ kind: "url" as const, url }),
+    resolveTransitionValue: () => undefined
+  });
+  const observer = focusRestoreObserver();
+  const result = await runJourney({
+    runId: name,
+    plan,
+    inputModes: [{ id: "mode", selectInputModality: options.selectModality ?? selectInputModality }],
+    executor: playwrightExecutor({
+      client, browser, executionObservers: [observer], assertionTimeoutMs: 1_500,
+      ...(options.keyboard ? { keyboard: options.keyboard } : {})
+    }),
+    ...(options.environment ? { environment: options.environment } : {})
+  });
+  const output = observer.output(result);
+  const checkObservers = Object.fromEntries((plan.checks ?? []).map((check) => [check.id, output.id]));
+  const ok = testPassed({ plan, checkObservers, result, observers: [output], observerErrors: result.observerErrors ?? [] });
+  return { result, output, ok, check: output.checks?.[0] };
+}
+
+async function runCheckedBrowser(name: string, plan: JourneyPlan, html: string, options: CheckedRunOptions = {}) {
+  const file = join(directory, `${name}.html`);
+  await writeFile(file, html);
+  return runChecked(name, plan, pathToFileURL(file).href, options);
+}
+
+const shareDialogHtml = (title: string, body: string, script: string, sectionStyle = "") => `<title>${title}</title>
+<section role="region" aria-label="Share page"${sectionStyle ? ` style="${sectionStyle}"` : ""}>${body}</section>
+<dialog aria-label="Share dialog" id="shareDialog"><button id="close">Close</button></dialog>
+<script>${script}</script>`;
+
+function assertCheckFailed(
+  run: Awaited<ReturnType<typeof runCheckedBrowser>>,
+  message: RegExp,
+  label = ""
+): void {
+  const prefix = label ? `${label}: ` : "";
+  assert.equal(run.result.ok, true, `${prefix}${JSON.stringify(run.result.errors)}`);
+  assert.equal(run.ok, false, `${prefix}expected check failure to fail the test`);
+  assert.equal(run.check?.status, "failed", `${prefix}expected check status "failed"`);
+  assert.match(run.check?.message ?? "", message, `${prefix}unexpected check failure message`);
+}
+
+function pointerDialogPlan(moveToUnrelated = false): JourneyPlan {
+  const pointerModality = { id: pointerInputModalityId };
+  const cloned = structuredClone(dialogChecked) as JourneyPlan;
+  const invoke = cloned.operations[1] as TransitionPlanOperation;
+  const shareLocator = invoke.observation!.bindings[0]!.locators[0]!;
+  const unrelatedLocator = { ...shareLocator, id: "urn:loc:other", role: "button", accessibleName: "Other" };
+  const close = cloned.operations[3] as TransitionPlanOperation;
+  const closeLocator = close.observation!.bindings[0]!.locators[0]!;
+  const pointerProfile = { id: "urn:profile:pointer", modalities: [pointerModality] };
+  (invoke as { interaction: unknown }).interaction = {
+    kind: "input",
+    requiredInputModalityProfiles: [pointerProfile],
+    materializations: [{
+      id: "urn:mat:pointer-share", transitionId: invoke.transition.id, modality: pointerModality,
+      steps: [
+        { id: "move-share", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: moveToUnrelated ? unrelatedLocator : shareLocator },
+        { id: "act-share", kind: "activation", ...(moveToUnrelated ? {} : { locator: shareLocator }) }
+      ]
+    }]
+  };
+  (close as { interaction: unknown }).interaction = {
+    kind: "input",
+    requiredInputModalityProfiles: [pointerProfile],
+    materializations: [{
+      id: "urn:mat:pointer-close", transitionId: close.transition.id, modality: pointerModality,
+      steps: [
+        { id: "move-close", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: closeLocator },
+        { id: "act-close", kind: "activation", locator: closeLocator }
+      ]
+    }]
+  };
+  return cloned;
+}
+
+/**
+ * A host-managed suite run (`runSuite` with real plugins and Chromium) of one journey item against local pages. The
+ * client opens every entry at `url` and appends the binding of each opening it resolves to `openings`; `observers`
+ * are further executor observer plugins.
+ */
+type HostSuite = Readonly<{ url: string; source: string; select: string; openings?: string; focus?: boolean; observers?: readonly Readonly<{ use: string; options?: Record<string, unknown> }>[] }>;
+
+async function runHostSuite(name: string, suite: HostSuite) {
+  const clientPlugin = join(directory, "local-file-client.mjs");
+  await writeFile(clientPlugin, `
+import { appendFileSync } from "node:fs";
+import { webClientContract } from ${JSON.stringify(import.meta.resolve("@journey-mesh/platform-web"))};
+export const journeyMeshPlugin = {
+  kind: "client",
+  clientContract: webClientContract,
+  parse(options) { return options; },
+  create(options) {
+    return {
+      name: "local-file",
+      resolveEntry(operation) {
+        if (options.openings) appendFileSync(options.openings, (operation.entryOpening ?? operation).entryBinding.value + "\\n");
+        return { kind: "url", url: options.url };
+      },
+      resolveTransitionValue: () => undefined
+    };
+  }
+};
+`);
+  const configPath = join(directory, `${name}.yaml`);
+  const outputDir = join(directory, `out-${name}`);
+  const focus = suite.focus === true;
+  const observers = [...(focus ? [{ use: join(packages, "focus/src/observer.ts") }] : []), ...(suite.observers ?? [])];
+  await writeFile(configPath, stringify({
+    kind: "suite", outputDir,
+    model: { use: join(packages, "model-ujg/src/plugin.ts"), ...(focus ? { extensions: [{ id: "focus", use: join(packages, "focus/src/extension.ts") }] } : {}) },
+    modalitySelectors: { keyboard: { use: join(packages, "modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
+    executors: {
+      web: {
+        use: join(packages, "executor-playwright/src/plugin.ts"),
+        options: {
+          headless: true, assertionTimeoutMs: 1_500,
+          ...(process.env.JOURNEY_MESH_CHROMIUM ? { launchOptions: { executablePath: process.env.JOURNEY_MESH_CHROMIUM } } : {})
+        },
+        client: { use: clientPlugin, options: { url: suite.url, ...(suite.openings ? { openings: suite.openings } : {}) } },
+        ...(observers.length ? { observers } : {})
+      }
+    },
+    tests: {
+      [name]: {
+        journeys: [{ id: "pages", source: suite.source, select: suite.select, ...(focus ? { checks: ["focus/restore"] } : {}), executor: "web" }],
+        inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }]
+      }
+    }
+  }));
+  const runResult = await runSuite(configPath);
+  const saved = await readRunRecord(outputDir);
+  assert.equal(saved.ok, runResult.ok);
+  return { runResult, saved };
+}
+
+test("end-to-end host runSuite with @journey-mesh/focus verifies restoring dialog passes and focus left on body fails", async () => {
+  const runDialogSuite = async (name: string, html: string) => {
+    const htmlPath = join(directory, `${name}.html`);
+    await writeFile(htmlPath, html);
+    return runHostSuite(name, { url: pathToFileURL(htmlPath).href, source: fixture("dialog.yamlld"), select: "urn:scenario:share", focus: true });
+  };
+
+  // Restoring dialog passes end to end.
+  const restoring = await runDialogSuite("suite-restore-ok", dialogPage("shareDialog.showModal();", "shareDialog.close(); document.getElementById('share').focus();"));
+  assert.equal(restoring.runResult.ok, true, JSON.stringify(restoring.runResult.tests[0]));
+  assert.equal(restoring.saved.tests[0]!.observers[0]!.checks?.[0]?.status, "passed");
+
+  // Focus left on document.body fails the check and test while execution passes.
+  const bodyFocus = await runDialogSuite(
+    "suite-restore-body",
+    dialogPage("shareDialog.showModal();", "shareDialog.close(); document.activeElement?.blur?.();")
+  );
+  assert.equal(bodyFocus.runResult.tests[0]!.result.ok, true, "functional journey passes");
+  assert.equal(bodyFocus.runResult.ok, false, "focus left on body must fail the test");
+  assert.equal(bodyFocus.saved.tests[0]!.observers[0]!.checks?.[0]?.status, "failed");
+  assert.match(bodyFocus.saved.tests[0]!.observers[0]!.checks?.[0]?.message ?? "", /no object has focus/);
+});
+
+test("OutgoingTransition in a host-managed suite: Checkout really navigates from catalog.html to checkout.html after one opening, and a link that stays fails at the destination", async () => {
+  const page = (title: string, body: string) => `<title>${title}</title>\n<section role="region" aria-label="${title}"><h1>${title}</h1>${body}</section>`;
+  await writeFile(join(directory, "checkout.html"), page("Checkout", "<p>Pay for your order</p>"));
+  const runCatalog = async (name: string, href: string) => {
+    const catalog = join(directory, `${name}.html`);
+    const openings = join(directory, `${name}.openings`);
+    await writeFile(catalog, page("Catalog", `<a href="${href}">Checkout</a>`));
+    await writeFile(openings, "");
+    const run = await runHostSuite(name, {
+      url: pathToFileURL(catalog).href, source: fixture("outgoing-navigation.yamlld"), select: "urn:scenario:checkout", openings,
+      observers: [{ use: join(packages, "observer-operability/src/plugin.ts"), options: { id: "operability" } }]
+    });
+    const operations = run.saved.tests[0]!.result.evidence.executions[0]!.operations;
+    const operability = run.saved.tests[0]!.observers.find(isOperabilityOutput);
+    assert.ok(operability, "the run record carries Operability evidence");
+    return { ...run, operations, operability: operability.evidence, openings: (await readFile(openings, "utf8")).split("\n").filter(Boolean) };
+  };
+
+  const navigated = await runCatalog("outgoing-catalog", "checkout.html");
+  assert.equal(navigated.runResult.ok, true, JSON.stringify(navigated.runResult.tests[0]));
+  assert.deepEqual(navigated.openings, ["site.catalog"], "exactly one entry is opened, never the bound checkout entry");
+  assert.deepEqual(navigated.operations.map((operation) => [operation.source?.references?.graphNodeId, operation.outcome.kind]), [
+    ["urn:state:catalog-page", "passed"], ["urn:out:checkout", "passed"], ["urn:state:checkout-page", "passed"]
+  ]);
+  // Operability evidence: the source-specific keyboard materialization ran its declared MoveStep, then its ActivationStep.
+  const checkout = navigated.operations[1]!.operationId;
+  assert.deepEqual(navigated.operability.decisions.map((d) => [d.operationId, d.modalityId, d.materializationId]), [[checkout, "observability:keyboard", "urn:material:checkout"]]);
+  const declaredInput = [
+    [checkout, "move", "Tab", "completed", "urn:material:checkout", "urn:material:checkout:tab"],
+    [checkout, "activate", "Enter", "completed", "urn:material:checkout", "urn:material:checkout:activate"]
+  ];
+  const actions = (run: typeof navigated) => run.operability.actions.map((a) => [a.operationId, a.command, a.gesture, a.status, a.materializationId, a.stepId]);
+  assert.deepEqual(actions(navigated), declaredInput);
+
+  const stayed = await runCatalog("outgoing-catalog-broken", "#");
+  assert.equal(stayed.runResult.ok, false);
+  assert.deepEqual(stayed.openings, ["site.catalog"]);
+  assert.deepEqual(actions(stayed), declaredInput, "the declared input completes; only the destination check fails");
+  assert.equal(stayed.operations.find((operation) => operation.outcome.kind === "failed")?.source?.references?.graphNodeId, "urn:state:checkout-page");
+});
+
+test("focus inside target control, shadow DOM, and aria-activedescendant pass consistently with focusedObject", async () => {
+  // 1a. Retained keydown-only custom widget (no click): functional execution still succeeds,
+  // while activation evidence fails closed as unknown because synchronous keydown focus movement
+  // without a confirming click cannot be distinguished from a focus redirect before keyup.
+  const insideKeydown = await runCheckedBrowser("focus-inside-keydown", dialogChecked, shareDialogHtml(
+    "Inside Keydown",
+    `<div role="button" tabindex="0" id="share">Share <span tabindex="0" id="inner">options</span></div>`,
+    `document.getElementById("share").addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); shareDialog.showModal(); } });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("inner").focus(); });`
+  ));
+  assertCheckFailed(insideKeydown, /keyboard activation target changed before keyup/, "focus-inside-keydown (Stage 6a functional execution must remain unchanged)");
+
+  // 1b. WAI-ARIA Space-on-keyup custom widget: focus returns to a focusable descendant inside the activated control.
+  const insideKeyup = await runCheckedBrowser("focus-inside-keyup", dialogChecked, shareDialogHtml(
+    "Inside Keyup",
+    `<div role="button" tabindex="0" id="share">Share <span tabindex="0" id="inner">options</span></div>`,
+    `const share = document.getElementById("share");
+share.addEventListener("keydown", (e) => { if (e.key === " ") e.preventDefault(); });
+share.addEventListener("keyup", (e) => { if (e.key === " ") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("inner").focus(); });`
+  ));
+  assert.equal(insideKeyup.ok, true, JSON.stringify(insideKeyup.check));
+
+  // 2. Shadow DOM invoking control.
+  const shadow = await runCheckedBrowser("focus-shadow", dialogChecked, shareDialogHtml(
+    "Shadow",
+    `<share-host id="host"></share-host>`,
+    `const root = document.getElementById("host").attachShadow({ mode: "open" });
+const btn = document.createElement("button");
+btn.textContent = "Share";
+root.appendChild(btn);
+btn.addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); btn.focus(); });`
+  ));
+  assert.equal(shadow.ok, true, JSON.stringify(shadow.check));
+
+  // 3a. Retained keydown-only aria-activedescendant widget (no click): functional execution succeeds,
+  // check evidence conservatively reports unknown.
+  const activeDescKeydown = await runCheckedBrowser("focus-activedesc-keydown", dialogChecked, shareDialogHtml(
+    "ActiveDesc Keydown",
+    `<div id="combo" tabindex="0" aria-activedescendant="opt-share"><span role="button" id="opt-share">Share</span></div>`,
+    `document.getElementById("combo").addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); shareDialog.showModal(); } });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("combo").focus(); });`
+  ));
+  assertCheckFailed(activeDescKeydown, /keyboard activation target changed before keyup/, "focus-activedesc-keydown (Stage 6a functional execution must remain unchanged)");
+
+  // 3b. WAI-ARIA keyup aria-activedescendant widget: DOM event receiver (#combo) stays distinct from
+  // accessibility-focused object (#opt-share) and verifies cleanly.
+  const activeDescKeyup = await runCheckedBrowser("focus-activedesc-keyup", dialogChecked, shareDialogHtml(
+    "ActiveDesc Keyup",
+    `<div id="combo" tabindex="0" aria-activedescendant="opt-share"><span role="button" id="opt-share">Share</span></div>`,
+    `const combo = document.getElementById("combo");
+combo.addEventListener("keydown", (e) => { if (e.key === " ") e.preventDefault(); });
+combo.addEventListener("keyup", (e) => { if (e.key === " ") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); combo.focus(); });`
+  ));
+  assert.equal(activeDescKeyup.ok, true, JSON.stringify(activeDescKeyup.check));
+});
+
+test("identity: two elements match the locator (right passes, wrong fails) and re-rendered control fails with reason", async () => {
+  const twoButtonsHtml = (focusId: string) => shareDialogHtml(
+    "Two",
+    `<button id="share-1">Share</button><button id="share-2" hidden>Share</button>`,
+    `document.getElementById("share-1").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => {
+  shareDialog.close();
+  document.getElementById("share-2").hidden = false;
+  document.getElementById(${JSON.stringify(focusId)}).focus();
+});`
+  );
+
+  const right = await runCheckedBrowser("two-right", dialogChecked, twoButtonsHtml("share-1"));
+  assert.equal(right.ok, true, JSON.stringify(right.check));
+
+  const wrong = await runCheckedBrowser("two-wrong", dialogChecked, twoButtonsHtml("share-2"));
+  assertCheckFailed(wrong, /Focus did not return to the control/, "two-wrong");
+
+  // Re-rendered control in the exact same DOM position with focus on the replacement clone fails as detached/unknown.
+  const rerendered = await runCheckedBrowser("rerendered", dialogChecked, shareDialogHtml(
+    "Rerender",
+    `<button id="share">Share</button>`,
+    `document.getElementById("share").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => {
+  shareDialog.close();
+  const original = document.getElementById("share");
+  const clone = original.cloneNode(true);
+  original.replaceWith(clone);
+  clone.focus();
+});`
+  ));
+  assertCheckFailed(rerendered, /no longer in the document/, "rerendered");
+});
+
+test("pointer activation captures ancestor control of clicked span, while unrelated overlay hit fails closed (F1)", async () => {
+  // Clicking inner <span> inside <button id="share"> captures <button id="share">.
+  const nestedSpan = await runCheckedBrowser("pointer-span", pointerDialogPlan(false), shareDialogHtml(
+    "Pointer",
+    `<button id="share"><span id="lbl">Share</span></button>`,
+    `document.getElementById("share").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+  ));
+  assert.equal(nestedSpan.ok, true, JSON.stringify(nestedSpan.check));
+
+  // Pointer presses an unrelated element (#other) while the transition's activation control is #share:
+  // even when close focuses #other, the unrelated hit must fail closed as unknown (never accepted as valid evidence).
+  const unrelatedHit = await runCheckedBrowser("pointer-unrelated", pointerDialogPlan(true), shareDialogHtml(
+    "Unrelated",
+    `<button id="share">Share</button><button id="other">Other</button>`,
+    `document.getElementById("other").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("other").focus(); });`
+  ));
+  assertCheckFailed(unrelatedHit, /did not hit the transition's activation control/, "pointer-unrelated");
+});
+
+test("shortcut, multiple activation steps, and destroyed execution context fail closed with explicit reasons (F1)", async () => {
+  // 1. ShortcutStep performed the invoking transition.
+  const shortcutPlan = structuredClone(dialogChecked) as JourneyPlan;
+  const shortcutInvoke = shortcutPlan.operations[1] as TransitionPlanOperation;
+  if (shortcutInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
+  (shortcutInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [{
+    id: "urn:step:shortcut-share", kind: "shortcut",
+    extensions: { [playwrightShortcutExtension]: { keys: "Control+Shift+S" } }
+  }];
+  const shortcutRun = await runCheckedBrowser("shortcut-open", shortcutPlan, shareDialogHtml(
+    "Shortcut",
+    `<button id="share">Share</button>`,
+    `window.addEventListener("keydown", (e) => { if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "s") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+  ));
+  assertCheckFailed(shortcutRun, /performed by a shortcut/, "shortcut-open");
+
+  // 2. Multiple ActivationSteps in one materialization fail closed as ambiguous.
+  const multiActPlan = structuredClone(dialogChecked) as JourneyPlan;
+  const multiInvoke = multiActPlan.operations[1] as TransitionPlanOperation;
+  if (multiInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
+  const origSteps = multiInvoke.interaction.materializations[0]!.steps;
+  (multiInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
+  const multiActRun = await runCheckedBrowser("multi-activation", multiActPlan, shareDialogHtml(
+    "Multi",
+    `<button id="share">Share</button>`,
+    `let clicks = 0;
+document.getElementById("share").addEventListener("click", () => { if (++clicks === 2) shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+  ));
+  assertCheckFailed(multiActRun, /multiple activation steps; activation target is ambiguous/, "multi-activation");
+
+  // 3. Full page navigation destroys the original execution context between activation and check.
+  const afterNavFile = join(directory, "nav-after.html");
+  await writeFile(afterNavFile, `<title>After Nav</title>
+<section role="region" aria-label="Share page"><button id="share">Share</button></section>
+<script>document.getElementById("share").focus();</script>`);
+  const navRun = await runCheckedBrowser("nav-destroyed", dialogChecked, shareDialogHtml(
+    "Before Nav",
+    `<button id="share">Share</button>`,
+    `document.getElementById("share").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { location.href = ${JSON.stringify(pathToFileURL(afterNavFile).href)}; });`
+  ));
+  assertCheckFailed(navRun, /execution context.*destroyed/, "nav-destroyed");
+  assert.equal(navRun.result.resourceDisposition.kind, "released");
+});
+
+test("interaction sequence changes before keyup, mouseup, or click fail closed without false passes (B1)", async () => {
+  const enterKeyboard: PlaywrightKeyboard = { ...defaultPlaywrightKeyboard, activation: "Enter" };
+  const unlocatedKbPlan = (tabCount: number): JourneyPlan => {
+    const cloned = structuredClone(dialogChecked) as JourneyPlan;
+    const invoke = cloned.operations[1] as TransitionPlanOperation;
+    if (invoke.interaction.kind !== "input") throw new Error("Expected input interaction");
+    const [moveStep, actStep] = invoke.interaction.materializations[0]!.steps;
+    const moves = Array.from({ length: tabCount }, (_, index) => ({
+      id: `${moveStep!.id}-${index}`, kind: "move" as const, moveKind: moveStep!.moveKind
+    }));
+    (invoke.interaction.materializations[0] as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
+    return cloned;
+  };
+
+  // 1. Native <button> + Enter: click confirms #share before keyup lands inside the modal dialog -> passes.
+  const enterNative = await runCheckedBrowser("b1-enter-native", dialogChecked, shareDialogHtml(
+    "Enter Native",
+    `<button id="share">Share</button>`,
+    `document.getElementById("share").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+  ), { keyboard: enterKeyboard });
+  assert.equal(enterNative.ok, true, `b1-enter-native: ${JSON.stringify(enterNative.check)}`);
+
+  // 2–9. Sequence redirects, target shifts, and DOM reparenting into the control fail closed without false passes.
+  const overlayStyle = "position:relative;width:120px;height:40px";
+  const failClosedCases: readonly Readonly<{
+    name: string;
+    plan: JourneyPlan;
+    html: string;
+    keyboard?: PlaywrightKeyboard;
+    expected: RegExp;
+  }>[] = [
+    {
+      // 2. Keyboard Space: keydown moves focus to #other which opens dialog on keyup; close restores #share.
+      name: "b1-kb-keyup-shift",
+      plan: dialogChecked,
+      html: shareDialogHtml(
+        "KB Keyup Shift",
+        `<button id="share">Share</button><button id="other">Other</button>`,
+        `document.getElementById("share").addEventListener("keydown", (e) => { e.preventDefault(); document.getElementById("other").focus(); });
+document.getElementById("other").addEventListener("keyup", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+      ),
+      expected: /keyboard activation target changed before keyup/
+    },
+    {
+      // 3. aria-activedescendant switches from opt-share to opt-other between keydown and keyup on same #combo.
+      name: "b1-activedesc-shift",
+      plan: dialogChecked,
+      html: shareDialogHtml(
+        "ActiveDesc Shift",
+        `<div id="combo" tabindex="0" aria-activedescendant="opt-share"><span role="button" id="opt-share">Share</span><span role="button" id="opt-other">Other</span></div>`,
+        `const combo = document.getElementById("combo");
+combo.addEventListener("keydown", (e) => { if (e.key === " ") { e.preventDefault(); combo.setAttribute("aria-activedescendant", "opt-other"); } });
+combo.addEventListener("keyup", (e) => { if (e.key === " ") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); combo.setAttribute("aria-activedescendant", "opt-share"); combo.focus(); });`
+      ),
+      expected: /keyboard activation target changed before keyup/
+    },
+    {
+      // 4. Keyboard Enter: keydown moves focus to #other (no preventDefault), native click fires on #share (no handler), then #other opens dialog on keyup.
+      name: "b1-enter-focus-shift",
+      plan: dialogChecked,
+      keyboard: enterKeyboard,
+      html: shareDialogHtml(
+        "Enter Focus Shift",
+        `<button id="share">Share</button><button id="other">Other</button>`,
+        `document.getElementById("share").addEventListener("keydown", () => { document.getElementById("other").focus(); });
+document.getElementById("other").addEventListener("keyup", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+      ),
+      expected: /keyboard activation target changed (before|during) click/
+    },
+    {
+      // 5. Keyboard click redirect: keyup on #share triggers other.click() which opens dialog; close restores #share.
+      name: "b1-kb-click-redirect",
+      plan: dialogChecked,
+      html: shareDialogHtml(
+        "KB Click Redirect",
+        `<div role="button" tabindex="0" id="share">Share</div><button id="other">Other</button>`,
+        `const share = document.getElementById("share");
+share.addEventListener("keydown", (e) => { if (e.key === " ") e.preventDefault(); });
+share.addEventListener("keyup", (e) => { if (e.key === " ") document.getElementById("other").click(); });
+document.getElementById("other").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); share.focus(); });`
+      ),
+      expected: /keyboard activation target changed during click/
+    },
+    {
+      // 6. Pointer mousedown hits #share, layout moves unrelated #other under pointer before mouseup.
+      name: "b1-ptr-mouseup-other",
+      plan: pointerDialogPlan(),
+      html: shareDialogHtml(
+        "Ptr MouseUp Other",
+        `<button id="share" style="position:absolute;inset:0">Share</button><button id="other" hidden style="position:absolute;inset:0;z-index:2">Other</button>`,
+        `const other = document.getElementById("other");
+document.getElementById("share").addEventListener("mousedown", () => { other.hidden = false; });
+other.addEventListener("mouseup", () => { other.hidden = true; shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`,
+        overlayStyle
+      ),
+      expected: /pointer activation target changed between mousedown and mouseup/
+    },
+    {
+      // 7. Pointer mousedown hits #share-1, layout shifts a second matching candidate #share-2 under pointer before mouseup.
+      name: "b1-ptr-mouseup-second",
+      plan: pointerDialogPlan(),
+      html: shareDialogHtml(
+        "Ptr MouseUp Second",
+        `<button id="share-1" style="position:absolute;inset:0">Share</button><button id="share-2" hidden style="position:absolute;inset:0;z-index:2">Share</button>`,
+        `const share2 = document.getElementById("share-2");
+document.getElementById("share-1").addEventListener("mousedown", () => { share2.hidden = false; });
+share2.addEventListener("mouseup", () => { share2.hidden = true; shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share-1").focus(); });`,
+        overlayStyle
+      ),
+      expected: /pointer activation target changed between mousedown and mouseup/
+    },
+    {
+      // 8. Pointer mousedown and mouseup hit #share, mouseup redirects via other.click().
+      name: "b1-ptr-click-redirect",
+      plan: pointerDialogPlan(),
+      html: shareDialogHtml(
+        "Ptr Click Redirect",
+        `<button id="share">Share</button><button id="other">Other</button>`,
+        `document.getElementById("share").addEventListener("mouseup", () => { document.getElementById("other").click(); });
+document.getElementById("other").addEventListener("click", () => shareDialog.showModal());
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); document.getElementById("share").focus(); });`
+      ),
+      expected: /pointer activation target changed during click/
+    },
+    {
+      // 9. DOM reparenting INTO the activation control during keydown cannot retrospectively forge evidence.
+      name: "b1-reparent-into",
+      plan: unlocatedKbPlan(1),
+      html: shareDialogHtml(
+        "Reparent Into",
+        `<span tabindex="0" id="outsider">Outside</span><div role="button" tabindex="0" id="share">Share</div>`,
+        `const outsider = document.getElementById("outsider");
+const share = document.getElementById("share");
+outsider.addEventListener("keydown", (e) => { if (e.key === "Enter") { share.appendChild(outsider); outsider.focus(); } });
+outsider.addEventListener("keyup", (e) => { if (e.key === "Enter") shareDialog.showModal(); });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); share.focus(); });`
+      ),
+      expected: /focused element at keyboard activation did not match/
+    }
+  ];
+  for (const scenario of failClosedCases) {
+    const outcome = await runCheckedBrowser(
+      scenario.name,
+      scenario.plan,
+      scenario.html,
+      scenario.keyboard ? { keyboard: scenario.keyboard } : {}
+    );
+    assertCheckFailed(outcome, scenario.expected, scenario.name);
+  }
+
+  // 10. DOM reparenting a focused descendant OUT OF the activation control during keyup cannot erase event-time evidence.
+  const reparentedOutOfControl = await runCheckedBrowser("b1-reparent-out", unlocatedKbPlan(2), shareDialogHtml(
+    "Reparent Out",
+    `<div role="button" tabindex="0" id="share">Share <span tabindex="0" id="inner">options</span></div><div id="outside"></div>`,
+    `const inner = document.getElementById("inner");
+const share = document.getElementById("share");
+const outside = document.getElementById("outside");
+inner.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+inner.addEventListener("keyup", (e) => { if (e.key === "Enter") { outside.appendChild(inner); shareDialog.showModal(); } });
+document.getElementById("close").addEventListener("click", () => { shareDialog.close(); share.focus(); });`
+  ));
+  assert.equal(reparentedOutOfControl.result.ok, true, `b1-reparent-out: ${JSON.stringify(reparentedOutOfControl.result.errors)}`);
+  assert.equal(reparentedOutOfControl.ok, true, `b1-reparent-out: ${JSON.stringify(reparentedOutOfControl.check)}`);
+});
+
+test("real Chromium login page verifies successful and expected-failure outcomes over the same Sign in button, failing on opposite outcomes", async () => {
+  const loginBase = "https://example.com/ujg/scenario/login#";
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
+  const successPlan = await compiler.compile(fixture("example-05.yamlld"), `${loginBase}successful-login`);
+  const failurePlan = await compiler.compile(fixture("example-05.yamlld"), `${loginBase}failed-login`);
+
+  const loginHtml = (outcome: "authenticated" | "error") => `<title>Login</title>
+<section role="region" aria-label="Enter credentials" id="creds"><button id="signin">Sign in</button></section>
+<section role="region" aria-label="Logged in" id="ok" hidden><p>Welcome</p></section>
+<section role="region" aria-label="Invalid credentials" id="err" hidden><p>Try again</p></section>
+<script>
+document.getElementById("signin").addEventListener("click", () => {
+  creds.hidden = true;
+  ${outcome === "authenticated" ? "ok.hidden = false;" : "err.hidden = false;"}
+});
+</script>`;
+
+  const okSuccess = await run("login-success-ok", successPlan, loginHtml("authenticated"));
+  assert.equal(okSuccess.result.ok, true, JSON.stringify(okSuccess.result.errors));
+  const badSuccess = await run("login-success-opposite", successPlan, loginHtml("error"));
+  assert.equal(badSuccess.result.ok, false);
+  assert.equal(failedAt(badSuccess.result), `${loginBase}authenticated`);
+
+  const okFailure = await run("login-failure-ok", failurePlan, loginHtml("error"));
+  assert.equal(okFailure.result.ok, true, JSON.stringify(okFailure.result.errors));
+  const badFailure = await run("login-failure-opposite", failurePlan, loginHtml("authenticated"));
+  assert.equal(badFailure.result.ok, false);
+  assert.equal(failedAt(badFailure.result), `${loginBase}login-error`);
+});
+
+test("real Chromium guarded invocation-return Scenario verifies restored focus passes and wrong focus fails with Stage 6b focus/restore", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const { readUjgText } = await import("../../model-ujg/src/text.js");
+  const raw = readUjgText(await readFile(fixture("dialog.yamlld"), "utf8")) as Record<string, unknown> & { nodes: Record<string, unknown>[] };
+  raw["@context"] = [...(raw["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
+  const dialogJourney = raw.nodes.find((node) => node.id === "urn:journey:dialog")!;
+  (dialogJourney.exits as Record<string, unknown>[]).push({ id: "urn:exit:dialog-cancelled", type: "JourneyExit" });
+  dialogJourney.transitions = [
+    { id: "urn:t:close", type: "Transition", from: "urn:state:dialog", to: "urn:exit:dialog-closed", command: "urn:command:close", condition: "urn:cond:confirm-close" },
+    { id: "urn:t:cancel", type: "Transition", from: "urn:state:dialog", to: "urn:exit:dialog-cancelled", command: "urn:command:close", condition: "urn:cond:cancel-close" }
+  ];
+  raw.nodes.push(
+    { id: "urn:cond:confirm-close", type: "Condition" },
+    { id: "urn:cond:cancel-close", type: "Condition" },
+    { id: "urn:set:dialog-close", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:close", "urn:t:cancel"] }
+  );
+  raw.nodes.find((node) => node.id === "urn:step:share")!.conditions = ["urn:cond:confirm-close"];
+  const guardedDialogPath = join(directory, "guarded-dialog.yamlld");
+  await writeFile(guardedDialogPath, stringify(raw));
+
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, {
+    extensions: { focus: await focusExtension.create(undefined, {} as never) }
+  });
+  const guardedChecked = await compiler.compile(guardedDialogPath, "urn:scenario:share", { checks: ["focus/restore"] });
+  assert.equal(guardedChecked.checks?.length, 1);
+  assert.equal(guardedChecked.checks![0]!.source?.references?.guardCondition, "urn:cond:confirm-close");
+  assert.equal(guardedChecked.checks![0]!.source?.references?.eligibilityBasis, "intended");
+
+  const passRun = await runCheckedBrowser(
+    "guarded-dialog-focus-pass",
+    guardedChecked,
+    dialogPage("shareDialog.showModal();", "shareDialog.close(); document.getElementById('share').focus();")
+  );
+  assert.equal(passRun.result.ok, true, JSON.stringify(passRun.result.errors));
+  assert.equal(passRun.ok, true, JSON.stringify(passRun.check));
+  assert.equal(passRun.check?.status, "passed");
+
+  const failRun = await runCheckedBrowser(
+    "guarded-dialog-focus-fail",
+    guardedChecked,
+    dialogPage("shareDialog.showModal();", "shareDialog.close(); document.activeElement?.blur?.();")
+  );
+  assertCheckFailed(failRun, /no object has focus/, "guarded-dialog-focus-fail");
+});
+
+/** Each check's status in plan order; a check the observer never reported has none. */
+const checkStatuses = (plan: JourneyPlan, output: Awaited<ReturnType<typeof runChecked>>["output"]) =>
+  (plan.checks ?? []).map((check) => output.checks?.find((item) => item.checkId === check.id)?.status);
+
+/**
+ * The dialogs.yamlld application. Each dialog focuses its first control when it opens; the Share dialog returns focus to
+ * Share, and the Settings dialog's Done does what `settingsDone` says after closing it.
+ */
+const dialogsPage = (settingsDone: string) => `<title>Dialogs</title>
+<section role="region" aria-label="Page" id="page"><button id="share">Share</button> <button id="open-details">Details</button></section>
+<section role="region" aria-label="Details" id="details" hidden><button id="settings">Settings</button></section>
+<dialog aria-labelledby="share-title" id="share-dialog"><h2 id="share-title">Share dialog</h2>
+<div id="share-main"><button id="close" autofocus>Close</button> <button id="save">Save</button> <button id="advanced">Advanced</button></div>
+<div id="share-more" hidden><button id="discard">Discard</button> <button id="back">Back</button></div></dialog>
+<dialog aria-label="Settings dialog" id="settings-dialog"><button id="done" autofocus>Done</button></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+const on = (id, handler) => $(id).addEventListener("click", handler);
+const shareView = (advanced) => { $("share-title").textContent = advanced ? "Advanced sharing" : "Share dialog"; $("share-main").hidden = advanced; $("share-more").hidden = !advanced; };
+const closeShare = () => { $("share-dialog").close(); $("share").focus(); };
+on("share", () => { shareView(false); $("share-dialog").showModal(); });
+on("open-details", () => { $("page").hidden = true; $("details").hidden = false; });
+on("settings", () => $("settings-dialog").showModal());
+on("close", closeShare);
+on("save", closeShare);
+on("discard", closeShare);
+on("advanced", () => { shareView(true); $("discard").focus(); });
+on("back", () => { shareView(false); $("close").focus(); });
+on("done", () => { $("settings-dialog").close(); ${settingsDone} });
+</script>`;
+
+test("focus/invocations in Chromium: a Settings dialog that drops focus fails its check while every Share return still runs and passes", async () => {
+  assert.deepEqual(dialogsChecked.source?.references?.proposals, [
+    "urn:inv:settings -> urn:t:settings-done", "urn:inv:share -> urn:t:share-close", "urn:inv:share -> urn:t:share-discard", "urn:inv:share -> urn:t:share-save"
+  ]);
+  const restoring = await runCheckedBrowser("invocations-restoring", dialogsChecked, dialogsPage(`$("settings").focus();`));
+  assert.equal(restoring.ok, true, JSON.stringify([restoring.result.errors, restoring.output.checks]));
+  assert.deepEqual(checkStatuses(dialogsChecked, restoring.output), ["passed", "passed", "passed", "passed"]);
+
+  const dropping = await runCheckedBrowser("invocations-settings-drops-focus", dialogsChecked, dialogsPage("document.activeElement?.blur?.();"));
+  assert.equal(dropping.result.ok, true, JSON.stringify(dropping.result.errors));
+  assert.equal(dropping.ok, false);
+  assert.deepEqual(checkStatuses(dialogsChecked, dropping.output), ["failed", "passed", "passed", "passed"]);
+});
+
+test("focus/invocations in Chromium: a Settings Done that navigates away fails the path at Details, and no later check claims to have run", async () => {
+  const leaving = await runCheckedBrowser("invocations-settings-leaves", dialogsChecked, dialogsPage(`location.replace("about:blank");`));
+  assert.equal(leaving.result.ok, false);
+  assert.equal(leaving.ok, false);
+  assert.equal(failedAt(leaving.result), "urn:state:details");
+  const operations = leaving.result.evidence.executions[0]!.operations;
+  assert.equal(operations.at(-1)!.outcome.kind, "failed");
+  assert.ok(operations.every((operation) => operation.source?.references?.proposal === "urn:inv:settings -> urn:t:settings-done"));
+  assert.deepEqual(checkStatuses(dialogsChecked, leaving.output), [undefined, undefined, undefined, undefined]);
+});
+
+test("guarded returns in Chromium: each declared Effect is verified, and the alternative the application did not take fails at its Effect with no focus result", async (t) => {
+  // The application is prepared so that Done applies the settings; it reports the Artifact it produced, synchronously.
+  const page = `<title>Settings</title>
+<section role="region" aria-label="Page"><button id="settings">Settings</button></section>
+<dialog aria-label="Settings dialog" id="settings-dialog"><button id="done" autofocus>Done</button></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+$("settings").addEventListener("click", () => $("settings-dialog").showModal());
+$("done").addEventListener("click", () => {
+  const report = new XMLHttpRequest();
+  report.open("POST", "/report", false);
+  report.send("Settings applied");
+  $("settings-dialog").close();
+  $("settings").focus();
+});
+</script>`;
+  // The page is served without a media type; Chromium sniffs it from its markup.
+  const reports: string[] = [];
+  const server = createServer((request, response) => {
+    if (request.method !== "POST") return void response.end(page);
+    let body = "";
+    request.setEncoding("utf8").on("data", (chunk: string) => { body += chunk; }).on("end", () => { reports.push(body); response.end(); });
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  // Read-only: each Effect is checked against the report of the Done it follows.
+  const verified: string[] = [];
+  const environment: JourneyEnvironment = {
+    verifyEffect({ effect }) {
+      const expected = effect.produced.map((artifact) => artifact.name).join(", ");
+      const reported = reports[verified.length];
+      verified.push(effect.id);
+      if (reported !== expected) throw new Error(`Effect ${effect.id} expected "${expected}", the application reported "${reported ?? "nothing"}"`);
+    }
+  };
+  const run = await runChecked("guarded-returns", guardedChecked, `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, { environment });
+  assert.deepEqual(guardedChecked.source?.references?.proposals, ["urn:inv:settings -> urn:t:settings-apply", "urn:inv:settings -> urn:t:settings-reject"]);
+  assert.deepEqual(reports, ["Settings applied", "Settings applied"]);
+  assert.deepEqual(verified, ["urn:effect:apply", "urn:effect:reject"]);
+  assert.equal(run.result.ok, false);
+  assert.equal(failedAt(run.result), "urn:t:settings-reject");
+  const outcome = run.result.executions[0]!.outcome;
+  assert.match(outcome.kind === "failed" ? outcome.error.message : "", /urn:effect:reject expected "Settings rejected", the application reported "Settings applied"/);
+  assert.deepEqual(checkStatuses(guardedChecked, run.output), ["passed", undefined]);
+  assert.equal(run.ok, false);
+});
+
+const adjacentPagesHtml = (switchOnFocusB = true) => `<title>Checkout</title>
+<style>
+  main { display: flex; gap: 16px; }
+  section { flex: 1; min-height: 80px; border: 1px solid #999; padding: 12px; }
+</style>
+<main>
+  <section id="page-a" role="region" aria-label="Order summary" tabindex="0">
+    <div id="content-a">
+      <h2>Order summary</h2>
+      <p>2 items &mdash; Total: $48.00</p>
+    </div>
+  </section>
+  <section id="page-b" role="region" aria-label="Delivery information" tabindex="0">
+    <div id="content-b" hidden>
+      <h2>Delivery information</h2>
+      <p>Standard shipping to 14 River Lane</p>
+    </div>
+  </section>
+</main>
+<script>
+  const pageA = document.getElementById("page-a");
+  const pageB = document.getElementById("page-b");
+  const contentA = document.getElementById("content-a");
+  const contentB = document.getElementById("content-b");
+  const show = (which) => { contentA.hidden = which !== "a"; contentB.hidden = which !== "b"; };
+  pageA.addEventListener("focus", () => { show("a"); });
+  pageB.addEventListener("focus", () => { ${switchOnFocusB ? 'show("b");' : ""} });
+  pageA.focus();
+</script>`;
+
+/** Direct-runner Chromium acceptance (runJourney + Playwright + keyboardOnlyModalitySelector, not host-managed runSuite). */
+async function runAdjacent(name: string, plan: JourneyPlan, html: string) {
+  const file = join(directory, `${name}.html`);
+  await writeFile(file, html);
+  const opened: string[] = [];
+  const ready: Record<string, unknown>[] = [];
+  const operability = operabilityObserver({ id: "operability" });
+  const client = Object.freeze({
+    name: "local-page",
+    resolveEntry(operation: Parameters<typeof entryOpeningOf>[0]) {
+      opened.push(entryOpeningOf(operation)!.entryBinding.value);
+      return Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href });
+    },
+    resolveTransitionValue: () => undefined
+  });
+  const result = await runJourney({
+    runId: name,
+    plan,
+    inputModes: [keyboardOnlyModalitySelector()],
+    executor: playwrightExecutor({
+      client,
+      browser,
+      assertionTimeoutMs: 1_500,
+      executionObservers: [
+        operability,
+        {
+          name: "ready-probe",
+          observeOperation(observation) {
+            if (observation.stage === "transition-ready") ready.push(observation as unknown as Record<string, unknown>);
+          }
+        }
+      ]
+    })
+  });
+  return { result, opened, ready, evidence: operability.output(result).evidence };
+}
+
+test("AdjacentTransition in Chromium: movement-only forward crossing opens once, records only move actions, and independently verifies destination State", async () => {
+  const { result, opened, ready, evidence } = await runAdjacent("adjacent-forward", adjacentPages, adjacentPagesHtml());
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.checkout-pages"]);
+  assert.equal(ready.length, 1);
+  assert.equal("locator" in ready[0]!, false, "commandless AdjacentTransition has no Command locator");
+  assert.deepEqual(evidence.decisions.map((d) => [d.modalityId, d.materializationId, d.inputModalityProfileId]), [
+    ["observability:keyboard", "urn:material:summary-to-delivery:keyboard", undefined]
+  ]);
+  assert.deepEqual(evidence.actions.map((a) => [a.command, a.gesture, a.status, a.materializationId, a.stepId]), [
+    ["move", "Tab", "completed", "urn:material:summary-to-delivery:keyboard", "urn:step:summary-to-delivery:1"]
+  ]);
+});
+
+test("AdjacentTransition in Chromium: deliberate A -> B -> A round-trip runs forward and backward movement-only materializations with one initial opening", async () => {
+  const { result, opened, evidence } = await runAdjacent("adjacent-round-trip", adjacentRoundTrip, adjacentPagesHtml());
+  assert.equal(result.ok, true, JSON.stringify(result.errors));
+  assert.deepEqual(opened, ["site.checkout-pages"]);
+  assert.deepEqual(evidence.actions.map((a) => [a.command, a.gesture, a.status, a.materializationId]), [
+    ["move", "Tab", "completed", "urn:material:summary-to-delivery:keyboard"],
+    ["move", "Shift+Tab", "completed", "urn:material:delivery-to-summary:keyboard"]
+  ]);
+});
+
+test("AdjacentTransition in Chromium negative fixture: focus movement completes successfully before failing independent destination State verification", async () => {
+  const { result, opened, evidence } = await runAdjacent(
+    "adjacent-no-experience-change",
+    adjacentPages,
+    adjacentPagesHtml(false)
+  );
+  assert.equal(result.ok, false);
+  assert.deepEqual(opened, ["site.checkout-pages"]);
+  const executionOps = result.evidence.executions[0]!.operations;
+  const crossingOp = executionOps.find((op) => op.source?.references?.graphNodeId === "urn:adjacent:summary-delivery");
+  assert.equal(crossingOp?.outcome.kind, "passed", "physical focus movement must complete before destination verification");
+  assert.deepEqual(evidence.actions.map((a) => [a.command, a.gesture, a.status, a.materializationId]), [
+    ["move", "Tab", "completed", "urn:material:summary-to-delivery:keyboard"]
+  ]);
+  assert.equal(failedAt(result), "urn:state:delivery-info");
+});

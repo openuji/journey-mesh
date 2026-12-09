@@ -81,14 +81,14 @@ error, and the stdout lines the help documents (for example `PASS <id>` and
 
 | CLI                       | Declaration                                                                                                  | Contract                                                                                                                  |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `journey-mesh`            | [`packages/journey-cli/src/index.ts`](packages/journey-cli/src/index.ts)                                     | [`contract/journey-mesh.help.txt`](packages/journey-cli/contract/journey-mesh.help.txt)                                   |
-| `journey-executor-appium` | [`packages/journey-executor-appium/src/runtime/cli.ts`](packages/journey-executor-appium/src/runtime/cli.ts) | [`contract/journey-executor-appium.help.txt`](packages/journey-executor-appium/contract/journey-executor-appium.help.txt) |
-| `journey-service-android` | [`packages/journey-service-android/src/cli.ts`](packages/journey-service-android/src/cli.ts)                 | [`contract/journey-service-android.help.txt`](packages/journey-service-android/contract/journey-service-android.help.txt) |
-| `journey-service-ios`     | [`packages/journey-service-ios/src/cli.ts`](packages/journey-service-ios/src/cli.ts)                         | [`contract/journey-service-ios.help.txt`](packages/journey-service-ios/contract/journey-service-ios.help.txt)             |
+| `journey-mesh`            | [`packages/cli/src/index.ts`](packages/cli/src/index.ts)                                     | [`contract/journey-mesh.help.txt`](packages/cli/contract/journey-mesh.help.txt)                                   |
+| `journey-executor-appium` | [`packages/executor-appium/src/runtime/cli.ts`](packages/executor-appium/src/runtime/cli.ts) | [`contract/journey-executor-appium.help.txt`](packages/executor-appium/contract/journey-executor-appium.help.txt) |
+| `journey-service-android` | [`packages/service-android/src/cli.ts`](packages/service-android/src/cli.ts)                 | [`contract/journey-service-android.help.txt`](packages/service-android/contract/journey-service-android.help.txt) |
+| `journey-service-ios`     | [`packages/service-ios/src/cli.ts`](packages/service-ios/src/cli.ts)                         | [`contract/journey-service-ios.help.txt`](packages/service-ios/contract/journey-service-ios.help.txt)             |
 | report renderer scripts   | [`apps/report-renderer/cli/args.ts`](apps/report-renderer/cli/args.ts)                                       | [`contract/report-renderer.help.txt`](apps/report-renderer/contract/report-renderer.help.txt)                             |
 
 Each CLI declares its commands once as a `CliDefinition` from
-`@openuji/journey-plugin/cli`. Parsing, defaults, usage lines, help and argument
+`@journey-mesh/plugin/cli`. Parsing, defaults, usage lines, help and argument
 errors are derived from it. Do not parse arguments or write help text by hand,
 and keep defaults the CLI owns in the declaration, not in code.
 

@@ -42,7 +42,7 @@ jobs:
         run: pnpm build
 
       - name: Install Playwright browsers
-        run: pnpm --filter @openuji/journey-executor-playwright exec playwright install --with-deps chromium
+        run: pnpm --filter @journey-mesh/executor-playwright exec playwright install --with-deps chromium
 
       - name: Run Nextcloud filesharing example
         env:
@@ -52,7 +52,7 @@ jobs:
           vmstat -w 5 > .tmp/ci-logs/resources.log &
           resource_pid=$!
           trap 'kill "$resource_pid" 2>/dev/null || true' EXIT
-          pnpm --filter @openuji/example-nextcloud-filesharing e2e
+          pnpm --filter @journey-mesh/example-nextcloud-filesharing e2e
 
       - name: Capture runner diagnostics
         if: always()
@@ -106,14 +106,14 @@ jobs:
         run: pnpm build
 
       - name: Install Playwright browsers
-        run: pnpm --filter @openuji/journey-executor-playwright exec playwright install --with-deps chromium
+        run: pnpm --filter @journey-mesh/executor-playwright exec playwright install --with-deps chromium
 
       - name: Run the fix (must pass)
-        run: pnpm --filter @openuji/example-moodle-usertour-viewport e2e:fix
+        run: pnpm --filter @journey-mesh/example-moodle-usertour-viewport e2e:fix
 
       - name: Run the baseline (must reproduce MDL-90255)
         run: |
-          if pnpm --filter @openuji/example-moodle-usertour-viewport e2e:baseline; then
+          if pnpm --filter @journey-mesh/example-moodle-usertour-viewport e2e:baseline; then
             echo "::error::The baseline passed, so MDL-90255 was not reproduced"
             exit 1
           fi
@@ -125,7 +125,7 @@ jobs:
       - name: Compare baseline and fix
         run: |
           # compare exits nonzero because its baseline fails; check the comparison itself instead.
-          pnpm --filter @openuji/example-moodle-usertour-viewport compare || true
+          pnpm --filter @journey-mesh/example-moodle-usertour-viewport compare || true
           jq -e '.comparison.subjects.baseline.ok == false and .comparison.subjects.candidate.ok == true' \
             examples/moodle-usertour-viewport/test-results/comparison/report/report.json
 

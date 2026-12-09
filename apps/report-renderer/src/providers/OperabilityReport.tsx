@@ -1,4 +1,4 @@
-import type { OperabilityReport as Report, OperabilityStepReport, OperabilityTransitionReport } from "@openuji/journey-report-operability";
+import type { OperabilityReport as Report, OperabilityStepReport, OperabilityTransitionReport } from "@journey-mesh/report-operability";
 import { MetadataTable } from "../ui.js";
 
 const kinds: Readonly<Record<string, string>> = { move: "Move", activation: "Activate", shortcut: "Shortcut", "text-entry": "Type text" };

@@ -1,107 +1,107 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/journey-service-docker" },
-    { "path": "packages/journey-observer-docker" },
-    { "path": "packages/journey-observer-progress" },
+    { "path": "packages/service-docker" },
+    { "path": "packages/observer-docker" },
+    { "path": "packages/observer-progress" },
     {
-      "path": "packages/journey-observer-ux/tsconfig.json"
+      "path": "packages/observer-ux/tsconfig.json"
     },
     {
-      "path": "packages/journey-core/tsconfig.json"
+      "path": "packages/core/tsconfig.json"
     },
     {
-      "path": "packages/journey-plugin/tsconfig.json"
+      "path": "packages/plugin/tsconfig.json"
     },
     {
-      "path": "packages/journey-execution-model/tsconfig.json"
+      "path": "packages/execution-model/tsconfig.json"
     },
     {
-      "path": "packages/journey-platform-web/tsconfig.json"
+      "path": "packages/platform-web/tsconfig.json"
     },
     {
-      "path": "packages/journey-platform-android/tsconfig.json"
+      "path": "packages/platform-android/tsconfig.json"
     },
     {
-      "path": "packages/journey-platform-ios/tsconfig.json"
+      "path": "packages/platform-ios/tsconfig.json"
     },
     {
-      "path": "packages/journey-toolkit-android/tsconfig.json"
+      "path": "packages/toolkit-android/tsconfig.json"
     },
     {
-      "path": "packages/journey-toolkit-ios/tsconfig.json"
+      "path": "packages/toolkit-ios/tsconfig.json"
     },
     {
-      "path": "packages/journey-service-android/tsconfig.json"
+      "path": "packages/service-android/tsconfig.json"
     },
     {
-      "path": "packages/journey-service-ios/tsconfig.json"
+      "path": "packages/service-ios/tsconfig.json"
     },
     {
-      "path": "packages/journey-runner/tsconfig.json"
+      "path": "packages/runner/tsconfig.json"
     },
     {
-      "path": "packages/journey-model-ujg/tsconfig.json"
+      "path": "packages/model-ujg/tsconfig.json"
     },
     {
-      "path": "packages/journey-modality-selectors/tsconfig.json"
+      "path": "packages/modality-selectors/tsconfig.json"
     },
     {
-      "path": "packages/journey-executor-playwright/tsconfig.json"
+      "path": "packages/executor-playwright/tsconfig.json"
     },
     {
-      "path": "packages/journey-vendor-nextcloud/tsconfig.json"
+      "path": "packages/vendor-nextcloud/tsconfig.json"
     },
     {
-      "path": "packages/journey-vendor-moodle/tsconfig.json"
+      "path": "packages/vendor-moodle/tsconfig.json"
     },
     {
-      "path": "packages/journey-observer-axe/tsconfig.json"
+      "path": "packages/observer-axe/tsconfig.json"
     },
     {
-      "path": "packages/journey-executor-appium/tsconfig.json"
+      "path": "packages/executor-appium/tsconfig.json"
     },
     {
-      "path": "packages/journey-observer-native-accessibility/tsconfig.json"
+      "path": "packages/observer-native-accessibility/tsconfig.json"
     },
     {
-      "path": "packages/journey-observer-android-accessibility/tsconfig.json"
+      "path": "packages/observer-android-accessibility/tsconfig.json"
     },
     {
-      "path": "packages/journey-observer-ios-accessibility/tsconfig.json"
+      "path": "packages/observer-ios-accessibility/tsconfig.json"
     },
     {
-      "path": "packages/journey-run-record/tsconfig.json"
+      "path": "packages/run-record/tsconfig.json"
     },
     {
-      "path": "packages/journey-host/tsconfig.json"
+      "path": "packages/host/tsconfig.json"
     },
     {
-      "path": "packages/journey-cli/tsconfig.json"
+      "path": "packages/cli/tsconfig.json"
     },
     {
-      "path": "packages/journey-reporter/tsconfig.json"
+      "path": "packages/reporter/tsconfig.json"
     },
     {
-      "path": "packages/journey-service-git"
+      "path": "packages/service-git"
     },
     {
-      "path": "packages/journey-environment-http"
+      "path": "packages/environment-http"
     },
     {
-      "path": "packages/journey-report-axe/tsconfig.json"
+      "path": "packages/report-axe/tsconfig.json"
     },
     {
-      "path": "packages/journey-report-native-accessibility/tsconfig.json"
+      "path": "packages/report-native-accessibility/tsconfig.json"
     },
     {
-      "path": "packages/journey-report-android/tsconfig.json"
+      "path": "packages/report-android/tsconfig.json"
     },
     {
-      "path": "packages/journey-report-ios/tsconfig.json"
+      "path": "packages/report-ios/tsconfig.json"
     },
-    { "path": "packages/journey-observer-operability" },
-    { "path": "packages/journey-report-operability" },
-    { "path": "packages/journey-focus" }
+    { "path": "packages/observer-operability" },
+    { "path": "packages/report-operability" },
+    { "path": "packages/focus" }
   ]
 }

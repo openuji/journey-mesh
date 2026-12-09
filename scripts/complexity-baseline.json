@@ -1,96 +1,96 @@
 {
-  "packages/journey-cli/src/index.ts#main": {
+  "packages/cli/src/index.ts#main": {
     "complexity": 36
   },
-  "packages/journey-environment-http/src/plugin.ts#parseSteps.<callback:map>": {
+  "packages/environment-http/src/plugin.ts#parseSteps.<callback:map>": {
     "complexity": 26
   },
-  "packages/journey-executor-playwright/src/discovery.ts#PlaywrightPathFinder.aroundCycle": {
+  "packages/executor-playwright/src/discovery.ts#PlaywrightPathFinder.aroundCycle": {
     "complexity": 13
   },
-  "packages/journey-executor-playwright/src/discovery.ts#discoverTransition": {
+  "packages/executor-playwright/src/discovery.ts#discoverTransition": {
     "complexity": 14
   },
-  "packages/journey-executor-playwright/src/transient.ts#parseObject": {
+  "packages/executor-playwright/src/transient.ts#parseObject": {
     "complexity": 19
   },
-  "packages/journey-host/src/config/load.ts#readEnvironment": {
+  "packages/host/src/config/load.ts#readEnvironment": {
     "complexity": 13
   },
-  "packages/journey-host/src/config/schema.ts#parseSuiteConfig": {
+  "packages/host/src/config/schema.ts#parseSuiteConfig": {
     "complexity": 15
   },
-  "packages/journey-model-ujg/src/imports.ts#loadGraph": {
+  "packages/model-ujg/src/imports.ts#loadGraph": {
     "complexity": 22
   },
-  "packages/journey-observer-android-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
+  "packages/observer-android-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
     "complexity": 14
   },
-  "packages/journey-observer-android-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
+  "packages/observer-android-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
     "complexity": 20
   },
-  "packages/journey-observer-ios-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
+  "packages/observer-ios-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
     "complexity": 15
   },
-  "packages/journey-observer-ios-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
+  "packages/observer-ios-accessibility/src/hierarchy.ts#visit.<callback:flatMap>": {
     "complexity": 15
   },
-  "packages/journey-observer-ux/src/index.ts#deriveUXOutput": {
+  "packages/observer-ux/src/index.ts#deriveUXOutput": {
     "complexity": 25
   },
-  "packages/journey-plugin/src/cli.ts#parseCommand": {
+  "packages/plugin/src/cli.ts#parseCommand": {
     "complexity": 23
   },
-  "packages/journey-plugin/src/client.ts#clientBindings": {
+  "packages/plugin/src/client.ts#clientBindings": {
     "complexity": 15
   },
-  "packages/journey-report-operability/src/index.ts#buildOperabilityReport.<callback:map>.<callback:map>": {
+  "packages/report-operability/src/index.ts#buildOperabilityReport.<callback:map>.<callback:map>": {
     "complexity": 14
   },
-  "packages/journey-reporter/src/comparison.ts#compareMeasurements": {
+  "packages/reporter/src/comparison.ts#compareMeasurements": {
     "complexity": 18
   },
-  "packages/journey-reporter/src/journey-maps.ts#selectJourneyMaps": {
+  "packages/reporter/src/journey-maps.ts#selectJourneyMaps": {
     "complexity": 14
   },
-  "packages/journey-reporter/src/model/build.ts#buildInputMode": {
+  "packages/reporter/src/model/build.ts#buildInputMode": {
     "complexity": 21,
     "reason": "An input mode model joins plan operations, applicability, outcomes, interpreter metrics and scoped evidence at the reporting boundary; this cohesive projection retains its existing complexity limit after the rename."
   },
-  "packages/journey-reporter/src/report.ts#interpret": {
+  "packages/reporter/src/report.ts#interpret": {
     "complexity": 14
   },
-  "packages/journey-service-android/src/apk-build/service.ts#resolve": {
+  "packages/service-android/src/apk-build/service.ts#resolve": {
     "complexity": 14,
     "reason": "Existing artifact or application verification runs as one binding resolution. The lifecycle migration preserves its build and identity checks."
   },
-  "packages/journey-service-ios/src/app-build/service.ts#resolve": {
+  "packages/service-ios/src/app-build/service.ts#resolve": {
     "complexity": 20,
     "reason": "Existing artifact or application verification runs as one binding resolution. The lifecycle migration preserves its build and identity checks."
   },
-  "packages/journey-service-ios/src/app-build/service.ts#validateIosAppBuild": {
+  "packages/service-ios/src/app-build/service.ts#validateIosAppBuild": {
     "complexity": 13
   },
-  "packages/journey-toolkit-android/src/sdk.ts#androidUp": {
+  "packages/toolkit-android/src/sdk.ts#androidUp": {
     "complexity": 28
   },
-  "packages/journey-toolkit-android/src/sdk.ts#parseAndroidTarget": {
+  "packages/toolkit-android/src/sdk.ts#parseAndroidTarget": {
     "complexity": 18
   },
-  "packages/journey-vendor-moodle/src/services/stack/stack.ts#validateMoodleStackOptions": {
+  "packages/vendor-moodle/src/services/stack/stack.ts#validateMoodleStackOptions": {
     "complexity": 13
   },
-  "packages/journey-vendor-nextcloud/src/services/app-install/app-install.ts#resolve": {
+  "packages/vendor-nextcloud/src/services/app-install/app-install.ts#resolve": {
     "complexity": 26,
     "reason": "Existing artifact or application verification runs as one binding resolution. The lifecycle migration preserves its build and identity checks."
   },
-  "packages/journey-vendor-nextcloud/src/services/build/build.ts#validateBuild": {
+  "packages/vendor-nextcloud/src/services/build/build.ts#validateBuild": {
     "complexity": 13
   },
-  "packages/journey-vendor-nextcloud/src/services/stack/plugin.ts#settings": {
+  "packages/vendor-nextcloud/src/services/stack/plugin.ts#settings": {
     "complexity": 13
   },
-  "packages/journey-vendor-nextcloud/src/services/stack/stack.ts#bootstrap": {
+  "packages/vendor-nextcloud/src/services/stack/stack.ts#bootstrap": {
     "complexity": 28
   }
 }

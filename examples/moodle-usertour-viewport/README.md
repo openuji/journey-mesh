@@ -33,10 +33,10 @@ Requires Docker. The first run clones Moodle and builds the image, which takes
 several minutes.
 
 ```sh
-pnpm --filter @openuji/example-moodle-usertour-viewport e2e:fix        # test-results/fix
-pnpm --filter @openuji/example-moodle-usertour-viewport e2e:baseline   # test-results/baseline, exits 1
-pnpm --filter @openuji/example-moodle-usertour-viewport compare        # test-results/comparison
-pnpm --filter @openuji/report-renderer serve examples/moodle-usertour-viewport/test-results/baseline
+pnpm --filter @journey-mesh/example-moodle-usertour-viewport e2e:fix        # test-results/fix
+pnpm --filter @journey-mesh/example-moodle-usertour-viewport e2e:baseline   # test-results/baseline, exits 1
+pnpm --filter @journey-mesh/example-moodle-usertour-viewport compare        # test-results/comparison
+pnpm --filter @journey-mesh/report-renderer serve examples/moodle-usertour-viewport/test-results/baseline
 ```
 
 A baseline run proves the bug only when it reached the orphaned step with the

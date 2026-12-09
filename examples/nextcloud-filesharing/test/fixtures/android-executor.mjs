@@ -1,5 +1,5 @@
-import { appiumExecutor } from "@openuji/journey-executor-appium";
-import { appiumAndroidObservationContract } from "@openuji/journey-executor-appium/observation";
+import { appiumExecutor } from "@journey-mesh/executor-appium";
+import { appiumAndroidObservationContract } from "@journey-mesh/executor-appium/observation";
 
 // Two one-pixel PNGs give successive captures different device output.
 const screenshots = ["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"];

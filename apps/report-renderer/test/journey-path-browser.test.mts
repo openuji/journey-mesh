@@ -4,8 +4,8 @@ import { mkdtemp } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium } from "playwright";
-import { buildReport } from "@openuji/journey-reporter";
-import { savedTest, suiteRun, writeRun } from "../../../packages/journey-reporter/test/fixtures.js";
+import { buildReport } from "@journey-mesh/reporter";
+import { savedTest, suiteRun, writeRun } from "../../../packages/reporter/test/fixtures.js";
 import { serveSite } from "./site-fixture.js";
 
 test("the viewer renders a test's journey path with recorded failures and screenshot previews", async () => {

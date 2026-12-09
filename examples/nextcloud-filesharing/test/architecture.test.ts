@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
-import { compileUjgJourneyPlan } from "@openuji/journey-model-ujg";
-import { interpolate, loadSuiteConfig, validateSuite } from "@openuji/journey-host";
+import { compileUjgJourneyPlan } from "@journey-mesh/model-ujg";
+import { interpolate, loadSuiteConfig, validateSuite } from "@journey-mesh/host";
 
 const example = new URL("../", import.meta.url);
 
 test("example delegates Nextcloud mechanics and retains only scenario configuration", async () => {
   const config = await readFile(new URL("mesh.yaml", example), "utf8");
-  assert.match(config, /@openuji\/journey-vendor-nextcloud\/federated-sharing\/plugin/);
+  assert.match(config, /@journey-mesh\/vendor-nextcloud\/federated-sharing\/plugin/);
   assert.match(config, /shareCreated: urn:effect:alice-confirm-share/);
   assert.match(config, /shareAccepted: urn:effect:bob-accept-share/);
   assert.ok(!(await readdir(example)).includes("environment.ts"));
@@ -19,7 +19,7 @@ test("example pins its Nextcloud deployment image to a versioned digest", async 
   const compose = await readFile(new URL("deployment/compose.yaml", example), "utf8");
   const image = "nextcloud:34.0.2-apache@sha256:e93ccfc952c95f18175f3d297fb2f60c35070c05ca976050c250a9ddab793e75";
   for (const key of ["web-stack", "android-stack", "ios-stack"]) {
-    assert.equal(config.services[key].use, "@openuji/journey-vendor-nextcloud/stack/service");
+    assert.equal(config.services[key].use, "@journey-mesh/vendor-nextcloud/stack/service");
     assert.equal(config.services[key].options.image, image);
     assert.equal(config.services[key].options.expectedVersion, "34.0.2");
   }
@@ -199,10 +199,10 @@ test("example delegates Android/iOS/Appium infrastructure lifecycle to the ownin
   assert.ok(!("appium-uiautomator2-client" in allDependencies));
   assert.ok(!("appium-xcuitest-driver" in allDependencies));
   assert.ok(!("playwright" in allDependencies));
-  assert.ok("@openuji/journey-service-android" in packageJson.dependencies);
-  assert.ok("@openuji/journey-service-ios" in packageJson.dependencies);
-  assert.ok("@openuji/journey-service-git" in packageJson.dependencies);
-  assert.ok("@openuji/journey-executor-appium" in packageJson.dependencies);
+  assert.ok("@journey-mesh/service-android" in packageJson.dependencies);
+  assert.ok("@journey-mesh/service-ios" in packageJson.dependencies);
+  assert.ok("@journey-mesh/service-git" in packageJson.dependencies);
+  assert.ok("@journey-mesh/executor-appium" in packageJson.dependencies);
   assert.equal(packageJson.scripts["android:apk"], undefined);
   await assert.rejects(readdir(new URL("android/", example)), /ENOENT/);
   await assert.rejects(readdir(new URL("ios/", example)), /ENOENT/);
@@ -238,8 +238,8 @@ test("Android and iOS device pins and Nextcloud application configs live in mesh
 
 test("every journey a mesh runs is drawn on the report's journey map from the States it plans", async () => {
   const { dirname, resolve } = await import("node:path");
-  const { loadUjgDocumentGraph, toJourneyMapDocument } = await import("@openuji/journey-model-ujg");
-  const { selectJourneyMaps } = await import("@openuji/journey-reporter");
+  const { loadUjgDocumentGraph, toJourneyMapDocument } = await import("@journey-mesh/model-ujg");
+  const { selectJourneyMaps } = await import("@journey-mesh/reporter");
   const path = new URL("mesh.yaml", example).pathname;
   for (const item of (await loadSuiteConfig(path, {})).config.tests.flatMap((test) => test.journeys)) {
     const graph = await loadUjgDocumentGraph(resolve(dirname(path), item.source));
@@ -255,7 +255,7 @@ test("every journey a mesh runs is drawn on the report's journey map from the St
 });
 
 test("every bundled UJG document compiles its root Scenario without requiring execution support", async () => {
-  const { loadUjgDocumentGraph } = await import("@openuji/journey-model-ujg");
+  const { loadUjgDocumentGraph } = await import("@journey-mesh/model-ujg");
   const files = (await readdir(new URL("ujg/", example), { recursive: true })).filter((file) => file.endsWith(".ujg.yamlld"));
   assert.ok(files.includes("comparison/nc34.ujg.yamlld"));
   for (const file of files) {

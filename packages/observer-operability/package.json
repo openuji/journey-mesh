@@ -1,0 +1,60 @@
+{
+  "name": "@journey-mesh/observer-operability",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./plugin": "./src/plugin.ts",
+    "./ios/plugin": "./src/ios-plugin.ts",
+    "./android/plugin": "./src/android-plugin.ts",
+    "./evidence": "./src/evidence.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./plugin": {
+        "types": "./dist/plugin.d.ts",
+        "default": "./dist/plugin.js"
+      },
+      "./ios/plugin": {
+        "types": "./dist/ios-plugin.d.ts",
+        "default": "./dist/ios-plugin.js"
+      },
+      "./android/plugin": {
+        "types": "./dist/android-plugin.d.ts",
+        "default": "./dist/android-plugin.js"
+      },
+      "./evidence": {
+        "types": "./dist/evidence.d.ts",
+        "default": "./dist/evidence.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/executor-appium": "workspace:*",
+    "@journey-mesh/executor-playwright": "workspace:*",
+    "@journey-mesh/core": "workspace:*",
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/runner": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

@@ -1,4 +1,4 @@
-import type { InputModeModel, StepOutcome } from "@openuji/journey-reporter/model";
+import type { InputModeModel, StepOutcome } from "@journey-mesh/reporter/model";
 
 export type PathState = { id: string; journeyRef: string; type: "State"; label: string };
 export type PathDocument = { journey: { id: string; label: string; entries: Record<string, { stateRef: string; label: string }>; defaultEntryRef: string; states: Record<string, PathState>; transitions: { id: string; label: string; from: string; to: string }[] } };

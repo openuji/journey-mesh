@@ -1,5 +1,5 @@
-import type { AndroidAccessibilityReport } from "@openuji/journey-report-android";
-import type { LoadedReport } from "@openuji/journey-reporter/model";
+import type { AndroidAccessibilityReport } from "@journey-mesh/report-android";
+import type { LoadedReport } from "@journey-mesh/reporter/model";
 import { fileUrl } from "../ui.js";
 
 /** Native hierarchy evidence per operation (format `journey-mesh/android-accessibility`). */

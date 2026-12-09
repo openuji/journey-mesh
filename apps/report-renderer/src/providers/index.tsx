@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react";
-import type { LoadedReport } from "@openuji/journey-reporter/model";
+import type { LoadedReport } from "@journey-mesh/reporter/model";
 import { fileUrl, subjectOf } from "../ui.js";
 import { AndroidReport } from "./AndroidReport.js";
 import { AxeAuditReport } from "./AxeAuditReport.js";

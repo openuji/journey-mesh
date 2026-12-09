@@ -3,8 +3,8 @@
  * JSON files (type-only imports, no library at runtime): any stack can consume the model the same way.
  */
 import { writeFile } from "node:fs/promises";
-import { runReader } from "@openuji/journey-run-record/node";
-import type { ReportModel, TestModel } from "@openuji/journey-reporter/model";
+import { runReader } from "@journey-mesh/run-record/node";
+import type { ReportModel, TestModel } from "@journey-mesh/reporter/model";
 import { fromInvocation, reportDirectory, runScript } from "./args.js";
 
 /** Reads a UTF-8 file of the directory; `href` is relative to it. */

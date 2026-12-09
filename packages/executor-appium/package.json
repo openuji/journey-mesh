@@ -1,0 +1,94 @@
+{
+  "name": "@journey-mesh/executor-appium",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ios": "./src/ios.ts",
+    "./observation": "./src/observation.ts",
+    "./plugin": "./src/plugin.ts",
+    "./ios/plugin": "./src/ios-plugin.ts",
+    "./service": "./src/runtime/plugin.ts",
+    "./ios/service": "./src/runtime/ios-plugin.ts",
+    "./external": "./src/runtime/external.ts",
+    "./ios/external": "./src/runtime/ios-external.ts"
+  },
+  "types": "./src/index.ts",
+  "bin": {
+    "journey-executor-appium": "./bin/journey-executor-appium.mjs"
+  },
+  "files": [
+    "dist",
+    "bin"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./ios": {
+        "types": "./dist/ios.d.ts",
+        "default": "./dist/ios.js"
+      },
+      "./observation": {
+        "types": "./dist/observation.d.ts",
+        "default": "./dist/observation.js"
+      },
+      "./plugin": {
+        "types": "./dist/plugin.d.ts",
+        "default": "./dist/plugin.js"
+      },
+      "./ios/plugin": {
+        "types": "./dist/ios-plugin.d.ts",
+        "default": "./dist/ios-plugin.js"
+      },
+      "./service": {
+        "types": "./dist/runtime/plugin.d.ts",
+        "default": "./dist/runtime/plugin.js"
+      },
+      "./ios/service": {
+        "types": "./dist/runtime/ios-plugin.d.ts",
+        "default": "./dist/runtime/ios-plugin.js"
+      },
+      "./external": {
+        "types": "./dist/runtime/external.d.ts",
+        "default": "./dist/runtime/external.js"
+      },
+      "./ios/external": {
+        "types": "./dist/runtime/ios-external.d.ts",
+        "default": "./dist/runtime/ios-external.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/core": "workspace:*",
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/platform-android": "workspace:*",
+    "@journey-mesh/platform-ios": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/runner": "workspace:*",
+    "@journey-mesh/toolkit-android": "workspace:*",
+    "@journey-mesh/toolkit-ios": "workspace:*",
+    "appium": "3.9.0",
+    "appium-uiautomator2-driver": "8.7.3",
+    "appium-xcuitest-driver": "12.22.8",
+    "webdriverio": "9.20.0"
+  },
+  "devDependencies": {
+    "@journey-mesh/run-record": "workspace:*",
+    "@xmldom/xmldom": "0.9.12",
+    "tsx": "^4.20.3",
+    "xpath": "0.0.34",
+    "yaml": "2.9.1"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  }
+}

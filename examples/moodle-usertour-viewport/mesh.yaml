@@ -14,9 +14,9 @@ envFiles:
   - path: ./deployment/.env
     optional: true
 model:
-  use: "@openuji/journey-model-ujg/plugin"
+  use: "@journey-mesh/model-ujg/plugin"
 runtimeObservers:
-  - use: "@openuji/journey-observer-docker/plugin"
+  - use: "@journey-mesh/observer-docker/plugin"
     options:
       containerLogs: true
       tail: 5000
@@ -24,13 +24,13 @@ runtimeObservers:
 
 services:
   source:
-    use: "@openuji/journey-service-git/plugin"
+    use: "@journey-mesh/service-git/plugin"
     options:
       repository: https://github.com/zavalit/moodle.git
       sha: ${MOODLE_SOURCE_SHA:-b5b1675c7967fea1df5f1bd4961710c33a74ea43}
       directory: ./.runtime/sources
   build:
-    use: "@openuji/journey-vendor-moodle/build/service"
+    use: "@journey-mesh/vendor-moodle/build/service"
     inputs:
       source: { service: source, output: source }
     options:
@@ -42,7 +42,7 @@ services:
         # The compiled tour code MDL-90255 changes; the running site must serve exactly these bytes.
         - public/admin/tool/usertours/amd/build/tour.min.js
   stack:
-    use: "@openuji/journey-vendor-moodle/stack/service"
+    use: "@journey-mesh/vendor-moodle/stack/service"
     inputs:
       image: { service: build, output: image }
     options:
@@ -74,7 +74,7 @@ services:
         defaulthomepage: "1"
         theme: boost
   tours:
-    use: "@openuji/journey-vendor-moodle/user-tours/service"
+    use: "@journey-mesh/vendor-moodle/user-tours/service"
     inputs:
       stack: { service: stack, output: stack }
     options:
@@ -108,14 +108,14 @@ tests:
 
 executors:
   web:
-    use: "@openuji/journey-executor-playwright/plugin"
+    use: "@journey-mesh/executor-playwright/plugin"
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
       contextOptions:
         viewport: { width: 1024, height: 768 }
     client:
-      use: "@openuji/journey-vendor-moodle/web/plugin"
+      use: "@journey-mesh/vendor-moodle/web/plugin"
       options:
         touchpoints:
           urn:touchpoint:moodle: { baseURL: *site }
@@ -130,7 +130,7 @@ executors:
           urn:transition:admin-enters-username: { source: user.username }
           urn:transition:admin-enters-password: { source: user.password }
     observers:
-      - use: "@openuji/journey-observer-ux/plugin"
+      - use: "@journey-mesh/observer-ux/plugin"
         options:
           id: user-tour
           probes:
@@ -150,6 +150,6 @@ executors:
 
 modalitySelectors:
   default:
-    use: "@openuji/journey-modality-selectors/plugin"
+    use: "@journey-mesh/modality-selectors/plugin"
     options:
       preset: default

@@ -1,0 +1,51 @@
+import { spawn } from "node:child_process";
+import { defaultAppiumHome, ensureAutomationDriver, isAutomationDriver, resolveAppiumEntry } from "./appium-server.js";
+import { defaultCapture, defaultForeground } from "./process.js";
+import { runCommand, type CliDefinition } from "@journey-mesh/plugin/cli";
+
+/** The command-line contract; its help is committed as contract/journey-executor-appium.help.txt. */
+export const cli: CliDefinition = {
+  program: "journey-executor-appium",
+  commands: {
+    "appium serve": {
+      arguments: [], options: { "--address": { value: "<addr>", default: "127.0.0.1" }, "--port": { value: "<port>", default: "4723" }, "--log": { value: "<path>" } },
+      description: ["Run the Appium server in the foreground, for a caller that owns its process lifecycle, such as CI. With --log, debug output goes to that file."]
+    },
+    "appium ensure-driver": {
+      arguments: [], options: { "--driver": { value: "<uiautomator2|xcuitest>", default: "uiautomator2" } },
+      description: ["Install the pinned UiAutomator2 or XCUITest driver into APPIUM_HOME (default: a driver-specific, version-keyed directory under .tmp/) if it is missing."]
+    }
+  },
+  exits: { 0: "Success.", 1: "The command failed.", 2: "Invalid arguments." }
+};
+
+async function serve(options: Readonly<Record<string, string>>): Promise<void> {
+  const appium = resolveAppiumEntry();
+  const address = options["--address"];
+  const port = options["--port"];
+  const args = [appium, "--address", address, "--port", port, "--log-level", options["--log"] ? "warn:debug" : "warn", ...(options["--log"] ? ["--log", options["--log"]] : [])];
+  await new Promise<void>((done, reject) => {
+    const child = spawn(process.execPath, args, { stdio: "inherit", env: process.env });
+    let stopping = false;
+    const forward = (signal: NodeJS.Signals) => { stopping = true; child.kill(signal); };
+    process.once("SIGTERM", () => forward("SIGTERM"));
+    process.once("SIGINT", () => forward("SIGINT"));
+    child.once("error", reject);
+    child.once("exit", (code, signal) => (code === 0 || stopping) ? done() : reject(new Error(`appium exited with ${code ?? signal}`)));
+  });
+}
+
+async function ensureDriver(options: Readonly<Record<string, string>>): Promise<void> {
+  const driver = options["--driver"];
+  if (!isAutomationDriver(driver)) throw new Error(`Unsupported Appium driver ${driver}; expected uiautomator2 or xcuitest`);
+  const appiumHome = process.env.APPIUM_HOME ?? await defaultAppiumHome(process.cwd(), driver);
+  const env = { ...process.env, APPIUM_HOME: appiumHome };
+  await ensureAutomationDriver(driver, { appiumHome, capture: defaultCapture(env, process.cwd()), foreground: defaultForeground(env, process.cwd()) });
+}
+
+export async function main(args: readonly string[]): Promise<number> {
+  return runCommand(cli, args, async ({ name, options }) => {
+    if (name === "appium serve") await serve(options);
+    else await ensureDriver(options);
+  });
+}

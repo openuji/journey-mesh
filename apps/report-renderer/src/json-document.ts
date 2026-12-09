@@ -1,4 +1,4 @@
-import { validateHref } from "@openuji/journey-run-record";
+import { validateHref } from "@journey-mesh/run-record";
 
 /** Reads bytes of a file of the served directory; `href` is relative to it. */
 export type ByteReader = (href: string) => Promise<Uint8Array>;

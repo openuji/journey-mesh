@@ -1,0 +1,56 @@
+{
+  "name": "@journey-mesh/reporter",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./model": "./src/model/index.ts",
+    "./interpreter": "./src/interpreter.ts"
+  },
+  "types": "./src/index.ts",
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./model": {
+        "types": "./dist/model/index.d.ts",
+        "default": "./dist/model/index.js"
+      },
+      "./interpreter": {
+        "types": "./dist/interpreter.d.ts",
+        "default": "./dist/interpreter.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "dependencies": {
+    "@journey-mesh/core": "workspace:*",
+    "@journey-mesh/execution-model": "workspace:*",
+    "@journey-mesh/runner": "workspace:*",
+    "@journey-mesh/plugin": "workspace:*",
+    "@journey-mesh/run-record": "workspace:*",
+    "@journey-mesh/journey-path": "workspace:*",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.3",
+    "ajv": "^8.17.1",
+    "ts-json-schema-generator": "2.4.0",
+    "@journey-mesh/model-ujg": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "schema": "ts-json-schema-generator --path src/model/types.ts --tsconfig tsconfig.json --type ReportModelDocument --no-type-check --out schema/report-model.schema.json"
+  }
+}
