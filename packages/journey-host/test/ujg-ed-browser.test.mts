@@ -846,10 +846,7 @@ $("done").addEventListener("click", () => {
   assert.equal(run.ok, false);
 });
 
-const adjacentPagesHtml = (options: Readonly<{ switchOnFocusB?: boolean; switchOnFocusA?: boolean }> = {}) => {
-  const switchB = options.switchOnFocusB ?? true;
-  const switchA = options.switchOnFocusA ?? true;
-  return `<title>Checkout</title>
+const adjacentPagesHtml = (switchOnFocusB = true) => `<title>Checkout</title>
 <style>
   main { display: flex; gap: 16px; }
   section { flex: 1; min-height: 80px; border: 1px solid #999; padding: 12px; }
@@ -874,12 +871,12 @@ const adjacentPagesHtml = (options: Readonly<{ switchOnFocusB?: boolean; switchO
   const contentA = document.getElementById("content-a");
   const contentB = document.getElementById("content-b");
   const show = (which) => { contentA.hidden = which !== "a"; contentB.hidden = which !== "b"; };
-  pageA.addEventListener("focus", () => { ${switchA ? 'show("a");' : ""} });
-  pageB.addEventListener("focus", () => { ${switchB ? 'show("b");' : ""} });
+  pageA.addEventListener("focus", () => { show("a"); });
+  pageB.addEventListener("focus", () => { ${switchOnFocusB ? 'show("b");' : ""} });
   pageA.focus();
 </script>`;
-};
 
+/** Direct-runner Chromium acceptance (runJourney + Playwright + keyboardOnlyModalitySelector, not host-managed runSuite). */
 async function runAdjacent(name: string, plan: JourneyPlan, html: string) {
   const file = join(directory, `${name}.html`);
   await writeFile(file, html);
@@ -944,7 +941,7 @@ test("AdjacentTransition in Chromium negative fixture: focus movement completes 
   const { result, opened, evidence } = await runAdjacent(
     "adjacent-no-experience-change",
     adjacentPages,
-    adjacentPagesHtml({ switchOnFocusB: false })
+    adjacentPagesHtml(false)
   );
   assert.equal(result.ok, false);
   assert.deepEqual(opened, ["site.checkout-pages"]);

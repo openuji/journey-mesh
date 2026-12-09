@@ -70,7 +70,7 @@ function lowerTransition(model: UjgModel, instruction: Extract<LowerInstruction,
   }
   const from = required(model.vertices, transition.from, "State");
   if (from.kind !== "state") invalid(`Expected ${transition.from} to be State`);
-  return lowerMovement(model, transition, from, resolveMaterializations(model, transition.id), base, transition.command);
+  return lowerMovement(model, transition, from, resolveMaterializations(model, transition.id), base);
 }
 
 function lowerAdjacentTransition(
@@ -79,17 +79,17 @@ function lowerAdjacentTransition(
   instruction: Extract<LowerInstruction, { kind: "transition" }>,
   base: Base
 ): TransitionPlanOperation {
-  const direction = instruction.direction;
+  const { direction, sourceStates } = instruction;
   if (direction !== "operability:forward" && direction !== "operability:backward") {
     invalid(`${transition.id}: AdjacentTransition instruction requires direction operability:forward or operability:backward`);
   }
   const [fromId, toId] = direction === "operability:forward" ? [transition.from, transition.to] : [transition.to, transition.from];
   const from = required(model.vertices, fromId, "State or CompositeState");
   if (from.kind !== "state" && from.kind !== "composite") invalid(`Expected ${fromId} to be State or CompositeState`);
-  if (from.kind === "composite" && instruction.sourceStates === undefined) {
+  if (from.kind === "composite" && sourceStates === undefined) {
     invalid(`${transition.id}: AdjacentTransition leaving CompositeState ${fromId} requires active sourceStates`);
   }
-  const materializations = resolveMaterializations(model, transition.id, { direction, sourceStates: instruction.sourceStates });
+  const materializations = resolveMaterializations(model, transition.id, { direction, sourceStates });
   if (!materializations.length) {
     unsupported(`AdjacentTransition ${transition.id} (${direction}) has no applicable TransitionMaterialization`);
   }
@@ -108,7 +108,7 @@ function lowerEntryTransition(model: UjgModel, instruction: Extract<LowerInstruc
   const target = required(model.entries, instruction.toEntry, "JourneyEntry").state;
   const movement = { id: edge.id, label: edge.label, command: edge.command, from: instruction.source, to: target, effect: edge.effect };
   const materializations = resolveMaterializations(model, edge.id, { sourceStates: [instruction.source] });
-  return lowerMovement(model, movement, from, materializations, base, edge.command);
+  return lowerMovement(model, movement, from, materializations, base);
 }
 
 /**
@@ -120,11 +120,10 @@ function lowerMovement(
   movement: Movement,
   from: ModelVertex,
   materializations: readonly ResolvedTransitionMaterialization[],
-  base: Base,
-  command?: Id
+  base: Base
 ): TransitionPlanOperation {
   const to = required(model.vertices, movement.to, "State, CompositeState, or JourneyExit");
-  const resolved = command === undefined ? undefined : resolveCommandObservation(model, command);
+  const resolved = movement.command === undefined ? undefined : resolveCommandObservation(model, movement.command);
   const requiredInputModalityProfiles = resolved?.requiredInputModalityProfiles ?? [];
   const interaction: TransitionInteraction = requiredInputModalityProfiles.length || materializations.length
     ? { kind: "input", requiredInputModalityProfiles, materializations }

@@ -2,12 +2,12 @@
 // simulates a frontend: each entry binding shows a set of States, each transition changes it, and an assertion fails
 // on a State that is not shown.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import type { TransitionPlanOperation } from "@openuji/journey-execution-model";
 import type { ModelCompileRequest } from "@openuji/journey-plugin";
 import { runJourney, type JourneyExecutor, type RunResult } from "@openuji/journey-runner";
@@ -615,63 +615,33 @@ test("composed login Scenario + focus/invocations: every invocation return runs 
 });
 
 test("CompositeState AdjacentTransition with multiple active nested source-state keyboard materializations preserves modality ambiguity handling", async () => {
-  const ctx = (module: string) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`;
-  const stateObs = (id: string) => [
-    { id: `${id}#surface`, type: "Surface", graphNode: id },
-    { id: `${id}#binding`, type: "ObservationBinding", observeSurface: `${id}#surface`, observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:loc:region"] }
-  ];
-  const doc = {
-    "@context": ["core", "graph", "surface", "observability", "operability", "scenario"].map(ctx),
-    id: "urn:doc:comp-ambig-mat",
-    type: "UJGDocument",
-    nodes: [
-      {
-        id: "urn:j:app", type: "Journey", defaultEntry: "urn:e:app",
-        entries: [{ id: "urn:e:app", type: "JourneyEntry", state: "urn:s:frame" }],
-        states: [{ id: "urn:s:frame", type: "CompositeState", label: "Frame", subjourneys: ["urn:j:pages"] }]
-      },
-      {
-        id: "urn:j:pages", type: "Journey", defaultEntry: "urn:e:comp",
-        entries: [{ id: "urn:e:comp", type: "JourneyEntry", state: "urn:s:comp" }],
-        states: [
-          { id: "urn:s:comp", type: "CompositeState", label: "Comp", subjourneys: ["urn:j:left", "urn:j:right"] },
-          { id: "urn:s:next", type: "State" }
-        ],
-        transitions: [{ id: "urn:adj:leave", type: "AdjacentTransition", from: "urn:s:comp", to: "urn:s:next" }]
-      },
-      { id: "urn:j:left", type: "Journey", entries: [{ id: "urn:e:l1", type: "JourneyEntry", state: "urn:s:l1" }], states: [{ id: "urn:s:l1", type: "State" }] },
-      { id: "urn:j:right", type: "Journey", entries: [{ id: "urn:e:r1", type: "JourneyEntry", state: "urn:s:r1" }], states: [{ id: "urn:s:r1", type: "State" }] },
-      { id: "urn:scenario:s", type: "Scenario" },
-      { id: "urn:step:s", type: "Step", scenario: "urn:scenario:s", subject: "urn:s:frame" },
-      { id: "urn:tp:web", type: "Touchpoint", journeys: ["urn:j:app"] },
-      { id: "urn:p:user", type: "Persona", touchpoints: ["urn:tp:web"] },
-      { id: "urn:observation-event:presence", type: "ObservationEvent" },
-      { id: "urn:loc:region", type: "AccessibleLocator", role: "region" },
-      ...stateObs("urn:s:l1"), ...stateObs("urn:s:r1"), ...stateObs("urn:s:next"),
-      {
-        id: "urn:mat:from-l1", type: "TransitionMaterialization", materializationTransition: "urn:adj:leave",
-        materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard",
-        materializationSourceState: "urn:s:l1",
-        materializationSteps: [{ id: "urn:step:l1", type: "MoveStep", stepMoveKind: "ujgoperability:nextStop" }]
-      },
-      {
-        id: "urn:mat:from-r1", type: "TransitionMaterialization", materializationTransition: "urn:adj:leave",
-        materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard",
-        materializationSourceState: "urn:s:r1",
-        materializationSteps: [{ id: "urn:step:r1", type: "MoveStep", stepMoveKind: "ujgoperability:nextStop" }]
-      }
-    ]
-  } as unknown as UjgDocument;
-  const plan = await compileUjgJourneyPlan(doc);
+  const doc = parse(await readFile(executable("frame.yamlld"), "utf8")) as { "@context": string[]; nodes: Record<string, unknown>[] };
+  doc["@context"].push("https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld");
+  const frame = doc.nodes.find((node) => node.id === "urn:j:frame")!;
+  (frame.states as Record<string, unknown>[]).push({ id: "urn:s:next", type: "State" });
+  frame.transitions = [{ id: "urn:adj:leave", type: "AdjacentTransition", from: "urn:s:page", to: "urn:s:next" }];
+  doc.nodes.find((node) => node.id === "urn:step:page")!.subject = "urn:s:outer";
+  doc.nodes.push(
+    { id: "urn:s:outer", type: "CompositeState", label: "Outer", subjourneys: ["urn:j:frame"] },
+    { id: "urn:s:next-surface", type: "Surface", graphNode: "urn:s:next" },
+    { id: "urn:s:next-binding", type: "ObservationBinding", observeSurface: "urn:s:next-surface", observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:s:left-locator"] },
+    ...["left", "right"].map((child) => ({
+      id: `urn:mat:from-${child}`, type: "TransitionMaterialization", materializationTransition: "urn:adj:leave",
+      materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard",
+      materializationSourceState: `urn:s:${child}`,
+      materializationSteps: [{ id: `urn:step:${child}`, type: "MoveStep", stepMoveKind: "ujgoperability:nextStop" }]
+    }))
+  );
+  const plan = await compileUjgJourneyPlan(doc as unknown as UjgDocument);
   const transition = plan.operations.find((op): op is TransitionPlanOperation => op.kind === "transition")!;
   assert.ok(transition.interaction.kind === "input");
-  assert.deepEqual(transition.interaction.materializations.map((m) => m.id).sort(), ["urn:mat:from-l1", "urn:mat:from-r1"]);
+  assert.deepEqual(transition.interaction.materializations.map((m) => m.id).sort(), ["urn:mat:from-left", "urn:mat:from-right"]);
 
   assert.throws(
     () => keyboardOnlyModalitySelector().selectInputModality!(transition, {} as never),
-    /declares 2 TransitionMaterializations through observability:keyboard \(urn:mat:from-l1, urn:mat:from-r1\); list the one to run/
+    /declares 2 TransitionMaterializations through observability:keyboard \(urn:mat:from-left, urn:mat:from-right\); list the one to run/
   );
-  const preferred = await keyboardOnlyModalitySelector({ materializationPreference: ["urn:mat:from-r1"] }).selectInputModality!(transition, {} as never);
-  assert.equal(preferred.materialization?.id, "urn:mat:from-r1");
+  const preferred = await keyboardOnlyModalitySelector({ materializationPreference: ["urn:mat:from-right"] }).selectInputModality!(transition, {} as never);
+  assert.equal(preferred.materialization?.id, "urn:mat:from-right");
   assert.equal(preferred.inputModalityProfile, undefined);
 });
