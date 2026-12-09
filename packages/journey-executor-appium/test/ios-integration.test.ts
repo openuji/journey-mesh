@@ -11,7 +11,7 @@ import {
   touchTapInputModalityId,
   validateAppiumIosOperation
 } from "../src/ios.js";
-import { runJourney, type TransitionPlanOperation } from "@openuji/journey-runner";
+import { runJourney, type ActivationBackedTransitionPlanOperation } from "@openuji/journey-runner";
 import { inputModalityProfile, locator, NativeSession, plan, state, transition } from "./native-harness.js";
 
 const client = Object.freeze({
@@ -190,7 +190,7 @@ test("declared materializations are refused for unmaterialized modalities on iOS
       { id: "urn:step:refresh:2", kind: "activation" as const, locator }
     ]
   };
-  const touchOperation: TransitionPlanOperation = {
+  const touchOperation: ActivationBackedTransitionPlanOperation = {
     ...transition,
     activation: { ...transition.activation, requiredInputModalityProfiles: [touchInputModalityProfile] },
     materializations: [touchMaterialization]

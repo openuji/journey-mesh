@@ -12,7 +12,7 @@
     "complexity": 14
   },
   "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
-    "complexity": 22
+    "complexity": 20
   },
   "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
     "complexity": 19
@@ -50,11 +50,8 @@
   "packages/journey-plugin/src/client.ts#clientBindings": {
     "complexity": 15
   },
-  "packages/journey-report-axe/src/path-report.ts#projectPathItem": {
-    "complexity": 13
-  },
   "packages/journey-report-operability/src/index.ts#buildOperabilityReport.<callback:map>.<callback:map>": {
-    "complexity": 17
+    "complexity": 14
   },
   "packages/journey-reporter/src/comparison.ts#compareMeasurements": {
     "complexity": 18

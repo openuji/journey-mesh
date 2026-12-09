@@ -103,6 +103,7 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
   // InvokingTransition lowers its Command and source-specific materialization only.
   const invokeOp = plan.operations[1];
   assert.equal(invokeOp.kind, "transition");
+  assert.ok(invokeOp.activation);
   assert.deepEqual([invokeOp.from.id, invokeOp.to.id, invokeOp.surface.id], ["urn:state:page", "urn:state:dialog", "urn:command:share-surface"]);
   assert.deepEqual(invokeOp.materializations!.map((item) => item.id), ["urn:material:open-share"]);
 });

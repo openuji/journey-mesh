@@ -1,6 +1,9 @@
 import { immutableJourneyPlan } from "@openuji/journey-execution-model";
 import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
-import { declaredEffectIds, declaredInputModalityDecision, routedExecutor, type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode } from "@openuji/journey-runner";
+import {
+  declaredEffectIds, declaredInputModalityDecision, operationAsSelected, requiresInputModalityDecision, routedExecutor,
+  type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode
+} from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
 import type { ServiceUsage } from "./services.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
@@ -111,12 +114,14 @@ async function prepareExecutor(
   name: string,
   test: TestConfig,
   compiled: CompiledTest,
+  selected: readonly JourneyPlanOperation[],
   loaded: LoadedSuiteConfig,
   plugins: PluginLoader,
   contextFor: ContextFactory,
   discovery?: SuiteDiscovery
 ): Promise<ExecutorRecipe> {
-  const operations = Object.freeze(compiled.plan.operations.filter((operation) => segmentOf(compiled, operation).executor === name));
+  const ownedBy = (operation: JourneyPlanOperation) => segmentOf(compiled, operation).executor === name;
+  const operations = Object.freeze(compiled.plan.operations.filter(ownedBy));
   const context = contextFor(operations);
   const definition = loaded.config.executors[name];
   const component = await plugins.loadExecutor(definition, `executors.${name}`, context, Object.keys(definition.inputs));
@@ -129,7 +134,9 @@ async function prepareExecutor(
   const preflightClient = client
     ? validateCapability(await client.create(context), client.plugin.clientContract, component.plugin.clientContract!, clientLabel)
     : undefined;
-  component.validate(preflightClient);
+  component.validate(operations, preflightClient);
+  // Declared is not performable: each materialization an input mode selected must be one this executor performs.
+  component.validate(selected.filter(ownedBy), preflightClient);
   const observers: LoadedExecutorObserver[] = [];
   if (!discovery) {
     for (const [index, observer] of definition.observers.entries()) {
@@ -185,9 +192,14 @@ async function buildInputModes(
   return inputModes;
 }
 
-/** Modality selection is resource-free; verify applicable combinations, and that each choice is declared by the model, before any service starts. */
-async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<JourneyInputMode[]> {
+/**
+ * Modality selection is resource-free; verify applicable combinations, and that each choice is declared by the model,
+ * before any service starts. Returns the applicable modes and each transition without Command activation as selected,
+ * for its executor to validate.
+ */
+async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<{ applicable: JourneyInputMode[]; selected: JourneyPlanOperation[] }> {
   const applicableModes: JourneyInputMode[] = [];
+  const selected: JourneyPlanOperation[] = [];
   for (const inputMode of inputModes) {
     const preflight = { runId: "preflight", executionId: "preflight", plan, inputMode };
     let applicable = true;
@@ -197,12 +209,13 @@ async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyI
     if (!applicable) continue;
     applicableModes.push(inputMode);
     for (const operation of plan.operations) {
-      if (operation.kind === "transition" && operation.activation.requiredInputModalityProfiles.length) {
-        declaredInputModalityDecision(operation, await inputMode.selectInputModality!(operation, preflight), inputMode.id);
-      }
+      if (operation.kind !== "transition" || !requiresInputModalityDecision(operation)) continue;
+      const decision = declaredInputModalityDecision(operation, await inputMode.selectInputModality!(operation, preflight), inputMode.id);
+      const asSelected = operationAsSelected(operation, decision);
+      if (asSelected) selected.push(asSelected);
     }
   }
-  return applicableModes;
+  return { applicable: applicableModes, selected };
 }
 
 async function assembleExecutors(
@@ -305,14 +318,15 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   const common = { configPath: loaded.path, env: loaded.env, testId: test.id, segments: compiled.segments, mode: modeOf(discovery) };
   const contextFor: ContextFactory = (operations) => pluginContext({ ...common, operations, artifacts });
 
+  // Selection comes first: executors validate the materializations it selects. Both are resource-free.
+  const fixtures = await prepareFixtures(test, compiled, loaded, plugins, contextFor(compiled.plan.operations));
+  const { selectorRecipes } = fixtures;
   const executorRecipes: ExecutorRecipe[] = [];
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
-    executorRecipes.push(await prepareExecutor(name, test, compiled, loaded, plugins, contextFor, discovery));
+    executorRecipes.push(await prepareExecutor(name, test, compiled, fixtures.selected, loaded, plugins, contextFor, discovery));
   }
   const checkObservers = discovery ? new Map<string, CheckObserverAssignment>() : resolveCheckObservers(test, compiled, executorRecipes);
   const executionPlan = discovery ? withoutChecks(compiled.plan) : compiled.plan;
-  const fixtures = await prepareFixtures(test, compiled, loaded, plugins, contextFor(compiled.plan.operations));
-  const { selectorRecipes } = fixtures;
   const services = requiredServices(test, loaded);
 
   return Object.freeze({
@@ -351,14 +365,14 @@ export async function prepareFixtures(test: TestConfig, compiled: CompiledTest, 
   requireEffectVerifier(test, compiled.plan);
   const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, plugins, context);
   const modes = await buildInputModes(compiled, test.inputModes, selectorRecipes, () => context);
-  const applicable = await verifyInputModes(compiled.plan, modes);
+  const { applicable, selected } = await verifyInputModes(compiled.plan, modes);
   const label = `tests.${test.id}.environment`;
   const refs = test.environment?.inputs ?? {};
   const environmentRecipe = test.environment
     ? await plugins.loadEnvironment(test.environment, label, context, Object.keys(refs))
     : undefined;
   return {
-    selectorRecipes, applicable,
+    selectorRecipes, applicable, selected,
     async createEnvironment(values: ServiceValues, usage: ServiceUsage, contextForEnvironment: () => JourneyPluginContext) {
       if (!environmentRecipe) return;
       const dependencies = environmentServices(test);

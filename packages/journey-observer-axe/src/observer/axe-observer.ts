@@ -67,7 +67,8 @@ function expectsAxeAudit(item: ObservedOperation<AxeOperationEvidence>, excluded
   const phaseId = item.operation.source?.references?.phaseId;
   if (typeof phaseId === "string" && excludedPhaseIds.includes(phaseId)) return false;
   if (item.operation.kind === "control-flow") return false;
-  if (item.operation.kind === "transition") return item.operation.activation.requiredInputModalityProfiles.length > 0;
+  // Command audit applicability is the operation's own: no Command, no audit expected, reached or not.
+  if (item.operation.kind === "transition") return !!item.operation.activation && item.operation.activation.requiredInputModalityProfiles.length > 0;
   return item.operation.target.expectedMatchCount === 1;
 }
 

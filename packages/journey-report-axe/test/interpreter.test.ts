@@ -7,8 +7,9 @@ import { fileURLToPath } from "node:url";
 import { runRecordVersion, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { writeRunRecord } from "@openuji/journey-run-record/node";
 import { buildReport, parseReportConfig, type TestModel } from "@openuji/journey-reporter";
-import type { AxeAuditReport, AxeObserverOutput, AxeResults, LinkedAxeFact } from "@openuji/journey-observer-axe/evidence";
-import { accessibilitySummaryFormat, axePathFormat, type AxeAccessibilitySummaryReport, type AxePathAuditReport } from "../src/index.js";
+import type { AxeAuditReport, AxeEvidence, AxeObserverOutput, AxeResults, LinkedAxeFact } from "@openuji/journey-observer-axe/evidence";
+import type { RunResult } from "@openuji/journey-runner";
+import { accessibilitySummaryFormat, axePathFormat, buildAxeObservedPathReport, type AxeAccessibilitySummaryReport, type AxePathAuditReport } from "../src/index.js";
 
 const interpreter = fileURLToPath(new URL("../src/index.ts", import.meta.url));
 const config = parseReportConfig({ report: { interpreters: [{ use: interpreter }] } });
@@ -108,4 +109,45 @@ test("308 audits keep all 153252 passing nodes in raw evidence; the derived repo
   assert.equal(passingNodes, 153_252);
   assert.equal(reportNodes, 0);
   t.diagnostic(`308 audits, 616 scans, ${passingNodes} passing nodes kept once in raw evidence.`);
+});
+
+test("a transition without a Command is not applicable in the path report, reached or not, and is never counted as skipped", () => {
+  const state = (index: number) => ({
+    id: `state-${index}`, sequence: index * 2, kind: "state" as const, actorId: "actor", touchpointId: "app", segment: "task",
+    entry: { id: "entry", stateId: "state-0" }, state: { id: `state-${index}` }, surface: { id: "surface" },
+    target: { expectedMatchCount: 1, bindings: [], observation: { stateId: `state-${index}`, surfaceId: "surface", expectedMatchCount: 1, bindings: [] } }
+  });
+  const crossing = (id: string, sequence: number, from: number, to: number) => ({
+    id, sequence, kind: "transition" as const, actorId: "actor", touchpointId: "app", segment: "task", entry: { id: "entry", stateId: "state-0" },
+    transition: { id, from: `state-${from}`, to: `state-${to}` }, from: { id: `state-${from}`, type: "State" }, to: { id: `state-${to}`, type: "State" }, effects: [],
+    materializations: [{ id: `${id}-keyboard`, transitionId: id, modality: { id: "observability:keyboard" }, steps: [] }]
+  });
+  const operations = [state(0), crossing("cross", 1, 0, 1), state(1), crossing("cross-back", 3, 1, 0)];
+  const plan = { id: "plan", operations };
+  const reason = (id: string) => `Transition ${id} is performed without a Command activation; there is no Command Surface to audit.`;
+  const observed = (operation: (typeof operations)[number], fields: Record<string, unknown>) =>
+    ({ kind: "operation-observed", evidence: { runId: "run", executionId: "keyboard", inputModeId: "keyboard", operation, ...fields } }) as unknown as AxeEvidence;
+  const audited = (operation: (typeof operations)[number]) => observed(operation, {
+    stage: "state-asserted", expectedMatchCount: 1, screenshot: { kind: "not-requested" },
+    audit: { kind: "completed", report: audit(operation.id, { pageState: results(0), matchedSurface: results(0) }) }
+  });
+  const journal: AxeEvidence[] = [
+    { kind: "execution-started", execution: { runId: "run", executionId: "keyboard", plan, inputMode: { id: "keyboard" } } } as AxeEvidence,
+    audited(operations[0]!),
+    observed(operations[1]!, { stage: "transition-ready", notApplicable: { reason: reason("cross") } }),
+    audited(operations[2]!)
+  ];
+  const result: RunResult = {
+    resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [{ kind: "applicable", inputMode: { id: "keyboard" } }],
+    executions: [{ executionId: "keyboard", inputModeId: "keyboard", outcome: { kind: "passed" } }],
+    evidence: { executions: [{ executionId: "keyboard", inputModeId: "keyboard", operations: operations.slice(0, 3).map((operation) => ({ operationId: operation.id, operationKind: operation.kind, outcome: { kind: "passed" as const } })) }] }
+  };
+  const report = buildAxeObservedPathReport({ reportId: "axe-path", createdAt: "now", result, evidence: journal, wcagTags: [] });
+  assert.deepEqual(report.items.map((item) => [item.itemId, item.status, item.status === "audited" ? undefined : item.reason]), [
+    ["keyboard-000-state-0", "audited", undefined],
+    ["keyboard-001-cross", "not-applicable", reason("cross")],
+    ["keyboard-002-state-1", "audited", undefined],
+    ["keyboard-003-cross-back", "not-applicable", reason("cross-back")]
+  ]);
+  assert.deepEqual([report.summary.audited, report.summary.notApplicable, report.summary.skipped], [2, 2, 0]);
 });

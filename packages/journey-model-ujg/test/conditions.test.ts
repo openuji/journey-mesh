@@ -77,6 +77,7 @@ test("example-05 compiles both successful and expected-failure login Scenarios o
   const failedMove = failed.operations[1]!;
   assert.equal(successMove.kind, "transition");
   assert.equal(failedMove.kind, "transition");
+  assert.ok(successMove.activation && failedMove.activation);
   assert.equal(successMove.surface.id, `${loginBase}submit-credentials-surface`);
   assert.equal(failedMove.surface.id, `${loginBase}submit-credentials-surface`);
 

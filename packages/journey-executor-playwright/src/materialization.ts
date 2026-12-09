@@ -63,6 +63,15 @@ export function playwrightPerformsModality(modalityId: string): boolean {
 }
 
 /**
+ * Whether this executor performs `materialization` for a transition without Command activation. Text entry types the
+ * transition's value at a focus that must match the Command's ObservationBinding, so it needs a Command; keyboard
+ * and pointer steps do not.
+ */
+export function playwrightPerformsWithoutActivation(materialization: ResolvedTransitionMaterialization): boolean {
+  return playwrightPerformsModality(materialization.modality.id) && materialization.modality.id !== keyboardTextEntryInputModalityId;
+}
+
+/**
  * Preflight: every materialization this executor could be asked to perform must be
  * performable here. Materializations through other modalities belong to other executors.
  */

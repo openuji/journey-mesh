@@ -260,3 +260,47 @@ test("plan check verdicts enforce responsible observer, uniqueness, known refere
   await writeFile(testPath, JSON.stringify(rawTest));
   await assert.rejects(readRunRecord(dir), /invalid check result/);
 });
+
+const vertex = { id: "state", type: "State" } as const;
+const transitionBase = {
+  sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
+  entry: { id: "entry", stateId: "state" }, entryBinding: { id: "binding", value: "value" },
+  from: vertex, to: vertex, effects: []
+} as const;
+const keyboard = { id: "observability:keyboard" };
+/** A plan with a transition performed by activating its Command and one performed only through a materialization. */
+const bothShapes: TestRecord["plan"] = {
+  id: "plan-1",
+  operations: [
+    { ...transitionBase, id: "activate", transition: { id: "activate", from: "state", to: "state" }, surface: { id: "surface" },
+      activation: { transitionId: "activate", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] } },
+    { ...transitionBase, id: "move", sequence: 1, transition: { id: "move", from: "state", to: "state" },
+      materializations: [{ id: "by-keyboard", transitionId: "move", modality: keyboard, steps: [{ id: "next", kind: "move", moveKind: { id: "operability:nextStop", type: "focus" as const } }] }] }
+  ]
+};
+
+test("a run record round-trips plans with and without Command activation at the current version", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "run-record-shapes-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: bothShapes }]));
+  const stored = JSON.parse(await readFile(join(dir, "tests/task/run.json"), "utf8")) as { version: number };
+  assert.equal(stored.version, 6);
+  const read = await readRunRecord(dir);
+  assert.deepEqual(read.tests[0]!.plan, bothShapes);
+});
+
+test("a recorded transition that is neither activation-backed nor materialization-only is refused, on write and on read", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "run-record-malformed-transition-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const [activated, moved] = bothShapes.operations;
+  const malformed = { ...bothShapes, operations: [activated!, { ...moved!, materializations: [] }] } as TestRecord["plan"];
+  const expected = /Test record task: Transition operation move has neither a Command activation nor a declared materialization/;
+  await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: malformed }])), expected);
+
+  await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: bothShapes }]));
+  const testPath = join(dir, "tests/task/run.json");
+  const saved = JSON.parse(await readFile(testPath, "utf8")) as { plan: { operations: Record<string, unknown>[] } };
+  saved.plan.operations[0]!.activation = null;
+  await writeFile(testPath, JSON.stringify(saved));
+  await assert.rejects(readRunRecord(dir), /Test record task: Transition operation activate has a null Surface or activation/);
+});

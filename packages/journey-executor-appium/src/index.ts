@@ -4,7 +4,7 @@ import type { JourneyExecutor, JourneyPlanOperation } from "@openuji/journey-run
 import type { AppiumPlatform, NativeAppiumExecutorOptions } from "./appium-platform.js";
 import type { AppiumApplicationConfig, AppiumSession } from "./contracts.js";
 import { nativeAppiumExecutor } from "./execution.js";
-import { appiumObservationQuery, appiumSupportsModality, touchInputModalityId } from "./queries.js";
+import { appiumObservationQuery, appiumSupportsModality, commandActivated, touchInputModalityId } from "./queries.js";
 import { guardedAndroidSession } from "./guarded-session.js";
 import { createWebdriverIoSession } from "./session.js";
 
@@ -33,9 +33,10 @@ export function validateAppiumOperation(operation: JourneyPlanOperation): void {
     if (!Number.isInteger(operation.target.expectedMatchCount) || operation.target.expectedMatchCount < 0) throw new Error(`Invalid native match count ${operation.target.expectedMatchCount}`);
     appiumObservationQuery(operation.target.bindings);
   } else if (operation.kind === "transition") {
-    if (operation.activation.requiredInputModalityProfiles.length > 0) {
-      appiumObservationQuery(operation.activation.bindings);
-      const allTouchOnly = operation.activation.requiredInputModalityProfiles.every((inputModalityProfile) =>
+    const { activation } = commandActivated(operation, "Appium");
+    if (activation.requiredInputModalityProfiles.length > 0) {
+      appiumObservationQuery(activation.bindings);
+      const allTouchOnly = activation.requiredInputModalityProfiles.every((inputModalityProfile) =>
         inputModalityProfile.modalities.every((modality) => modality.id === touchInputModalityId)
       );
       if (allTouchOnly) {

@@ -213,7 +213,8 @@ export type ResolvedMaterializationStep = LabeledRef & {
   extensions?: Readonly<Record<string, unknown>>;
 };
 
-export type TransitionPlanOperation = JourneyPlanOperationBase<"transition"> & {
+/** What every transition operation declares, however it is performed. */
+type TransitionPlanOperationBase = JourneyPlanOperationBase<"transition"> & {
   transition: LabeledRef & {
     from: string;
     to: string;
@@ -221,6 +222,11 @@ export type TransitionPlanOperation = JourneyPlanOperationBase<"transition"> & {
   };
   from: GraphVertexRef;
   to: GraphVertexRef;
+  effects: readonly ResolvedEffect[];
+};
+
+/** A transition performed by activating its Command: the Command's Surface and activation event. */
+export type ActivationBackedTransitionPlanOperation = TransitionPlanOperationBase & {
   surface: LabeledRef;
   activation: ResolvedTransitionActivation;
   /**
@@ -228,8 +234,21 @@ export type TransitionPlanOperation = JourneyPlanOperationBase<"transition"> & {
    * in the InputModalityDecision; executors perform only that chain and never derive missing steps.
    */
   materializations?: readonly ResolvedTransitionMaterialization[];
-  effects: readonly ResolvedEffect[];
 };
+
+/**
+ * A transition without a Command, performed only through one of its declared materializations. It has no
+ * Surface, activation event, binding or InputModalityProfile, and nothing stands in for them.
+ */
+export type MaterializationOnlyTransitionPlanOperation = TransitionPlanOperationBase & {
+  surface?: never;
+  activation?: never;
+  /** Declared alternatives; a modality selector chooses exactly one, and executors perform only that chain. */
+  materializations: readonly [ResolvedTransitionMaterialization, ...ResolvedTransitionMaterialization[]];
+};
+
+/** A transition is performed either by activating its Command or, without one, through a declared materialization only. */
+export type TransitionPlanOperation = ActivationBackedTransitionPlanOperation | MaterializationOnlyTransitionPlanOperation;
 
 export type ControlFlowPlanOperation = JourneyPlanOperationBase<"control-flow"> & {
   transition: LabeledRef & {
@@ -339,13 +358,25 @@ export function immutableJourneyPlan<T extends JourneyPlan>(plan: T): T {
   return immutableSnapshot(plan) as T;
 }
 
-export type InputModalityDecision = {
+type InputModalityDecisionBase = {
   inputModeId: string;
-  inputModalityProfile: ResolvedInputModalityProfile;
   modality: ResolvedInputModality;
+};
+
+/** The input for an activation-backed transition: a modality of one InputModalityProfile its activation event requires. */
+export type ActivationBackedInputModalityDecision = InputModalityDecisionBase & {
+  inputModalityProfile: ResolvedInputModalityProfile;
   /**
    * The declared TransitionMaterialization to perform through `modality`. Absent only when the
    * modality selector allows unmaterialized transitions, or for producer text entry, which types at the current focus.
    */
   materialization?: ResolvedTransitionMaterialization;
 };
+
+/** The input for a materialization-only transition: one of its declared materializations, through its own modality, and no InputModalityProfile. */
+export type MaterializationOnlyInputModalityDecision = InputModalityDecisionBase & {
+  inputModalityProfile?: never;
+  materialization: ResolvedTransitionMaterialization;
+};
+
+export type InputModalityDecision = ActivationBackedInputModalityDecision | MaterializationOnlyInputModalityDecision;

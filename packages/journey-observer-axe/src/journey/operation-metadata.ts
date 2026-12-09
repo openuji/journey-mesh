@@ -82,21 +82,32 @@ function transitionOperationMetadata(
   metadata.transitionId = operation.transition.id;
   metadata.fromStateId = operation.transition.from;
   metadata.toStateId = operation.transition.to;
-  metadata.surfaceId = operation.surface.id;
-  metadata.eventId = operation.activation.eventId;
-  metadata.bindingIds = operation.activation.bindings.map((binding) => binding.id);
-  metadata.locatorIds = locatorIds(operation.activation.bindings);
-  metadata.bindings = operation.activation.bindings.map(bindingMetadata);
   metadata.effects = operation.effects.map(effectMetadata);
   metadata.effectIds = operation.effects.map((effect) => effect.id);
   metadata.artifactIds = unique(
     operation.effects.flatMap((effect) => [...effect.producedRefs, ...effect.consumedRefs])
   );
   addOptional(metadata, "transitionLabel", operation.transition.label);
-  addOptional(metadata, "surfaceLabel", operation.surface.label);
-  addOptional(metadata, "eventLabel", operation.activation.eventLabel);
   addOptional(metadata, "effectRef", operation.transition.effectRef);
+  // A transition without Command activation has no Surface, event or binding to describe.
+  if (operation.activation) {
+    metadata.surfaceId = operation.surface.id;
+    metadata.eventId = operation.activation.eventId;
+    metadata.bindingIds = operation.activation.bindings.map((binding) => binding.id);
+    metadata.locatorIds = locatorIds(operation.activation.bindings);
+    metadata.bindings = operation.activation.bindings.map(bindingMetadata);
+    addOptional(metadata, "surfaceLabel", operation.surface.label);
+    addOptional(metadata, "eventLabel", operation.activation.eventLabel);
+  }
   return metadata;
+}
+
+/**
+ * Why the axe observer audits no Command for `operation`, if it audits none: a transition without Command
+ * activation has no Command Surface. This is a property of the operation, whether or not the run reached it.
+ */
+export function commandAuditInapplicability(operation: Immutable<TransitionPlanOperation>): string | undefined {
+  return operation.activation ? undefined : `Transition ${operation.transition.id} is performed without a Command activation; there is no Command Surface to audit.`;
 }
 
 function controlFlowOperationMetadata(

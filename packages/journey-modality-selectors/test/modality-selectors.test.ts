@@ -112,3 +112,32 @@ test("modality selectors snapshot preferences and publish frozen decisions", asy
   assert.ok(Object.isFrozen(composite));
   assert.ok(Object.isFrozen(decision));
 });
+
+/** A transition without Command activation: no InputModalityProfile, only its declared materializations. */
+const withoutActivation = (...materializations: ReturnType<typeof materialization>[]) => ({
+  transition: Object.freeze({ id: "move" }), touchpointId: "touchpoint", materializations
+});
+
+test("without Command activation, the first preferred modality that declares a materialization is selected", async () => {
+  const inputMode = modalityPreferenceSelector({ id: "prefers-pointer", modalityPreference: ["observability:pointer", "observability:keyboard"] });
+  const byKeyboard = materialization("urn:material:next", "observability:keyboard");
+  const decision = await inputMode.selectInputModality!(withoutActivation(byKeyboard) as never, { inputMode } as never);
+  assert.deepEqual(decision, { inputModeId: "prefers-pointer", modality: byKeyboard.modality, materialization: byKeyboard });
+  assert.equal(Object.hasOwn(decision, "inputModalityProfile"), false);
+});
+
+test("without Command activation, materializationPreference breaks a tie and an unbroken tie is rejected", async () => {
+  const first = materialization("urn:material:first", "observability:keyboard");
+  const second = materialization("urn:material:second", "observability:keyboard");
+  const tied = withoutActivation(first, second);
+  const preferring = modalityPreferenceSelector({ id: "keyboard", modalityPreference: ["observability:keyboard"], materializationPreference: ["urn:material:second"] });
+  assert.equal((await preferring.selectInputModality!(tied as never, { inputMode: preferring } as never)).materialization, second);
+  const guessing = modalityPreferenceSelector({ id: "keyboard", modalityPreference: ["observability:keyboard"] });
+  await assert.rejects(async () => guessing.selectInputModality!(tied as never, { inputMode: guessing } as never), /declares 2 TransitionMaterializations through observability:keyboard/);
+});
+
+test("without Command activation, no materialization in a preferred modality is rejected even when materializations are optional", async () => {
+  const inputMode = modalityPreferenceSelector({ id: "keyboard", modalityPreference: ["observability:keyboard"], requireMaterialization: false });
+  const pointerOnly = withoutActivation(materialization("urn:material:click", "observability:pointer"));
+  await assert.rejects(async () => inputMode.selectInputModality!(pointerOnly as never, { inputMode } as never), /No supported input modality for move in input mode keyboard/);
+});

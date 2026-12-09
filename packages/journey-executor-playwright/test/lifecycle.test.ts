@@ -186,7 +186,7 @@ test("Playwright exact-name features disambiguate partial accessible names", asy
 });
 
 test("keyboard and pointer transitions without a selected materialization are rejected before any input", async () => {
-  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
+  const transition: import("@openuji/journey-runner").ActivationBackedTransitionPlanOperation = {
     ...operation, id: "activate", kind: "transition", transition: { id: "source-action", from: "state", to: "state" },
     from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
     activation: { transitionId: "source-action", eventId: "activate", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [...operation.target.bindings] }
@@ -380,7 +380,7 @@ test("Playwright observation exposes only read capabilities and revokes synchron
   const result = await runJourney({ plan, inputModes: [{ id: "default" }], executor: playwrightExecutor({
     client, browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
     executionObservers: [{ name: "reader", async observeOperation(obs) {
-      if (!("page" in obs)) return;
+      if (!("locator" in obs)) return;
       for (const name of ["context", "keyboard", "mouse", "goto", "close", "evaluateHandle"]) assert.equal(name in obs.page, false);
       for (const name of ["page", "click", "fill", "elementHandle"]) assert.equal(name in obs.locator, false);
       retained.push(obs.page.locator("main"), obs.locator.first(), obs.locator.nth(0), ...await obs.locator.all());
@@ -406,7 +406,7 @@ test("trusted Playwright audit owns temporary instrumentation through timeout an
     observerTimeoutMs: 20, inputModes: [{ id: "default" }], executor: playwrightExecutor({ client,
       browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
       executionObservers: [{ name: "trusted-audit", async observeOperation(obs) {
-        if (!("page" in obs)) return;
+        if (!("locator" in obs)) return;
         await withTrustedPlaywrightAudit(obs.page, obs.locator, async (nativePage) => {
           assert.equal(nativePage, page);
           instrumented = true;
@@ -425,7 +425,7 @@ test("trusted Playwright audit owns temporary instrumentation through timeout an
 function checkedTransitionFixture(planId: string) {
   const modality = { id: "observability:keyboard" };
   const input = { id: "input", modalities: [modality] };
-  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
+  const transition: import("@openuji/journey-runner").ActivationBackedTransitionPlanOperation = {
     ...operation, id: "tx-open", sequence: 0, kind: "transition",
     transition: { id: "urn:inv:open", from: "state", to: "state" },
     from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],

@@ -2,7 +2,7 @@ import { immutableSnapshot } from "@openuji/journey-core";
 import { dirname, relative, resolve, sep } from "node:path";
 import { immutableJourneyPlan, planCheckProblem, type JourneySourceReferences, type PlanCheck } from "@openuji/journey-execution-model";
 import type { JourneyModelCompiler, JourneyModelView, ModelCompileRequest } from "@openuji/journey-plugin";
-import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-runner";
+import { planTransitionProblem, type JourneyPlan, type JourneyPlanOperation } from "@openuji/journey-runner";
 import { interpolate, type Environment } from "./config/load.js";
 import type { JourneyItemConfig, TestConfig } from "./config/schema.js";
 
@@ -50,7 +50,7 @@ function compileRequest(testId: string, item: JourneyItemConfig): ModelCompileRe
 }
 
 function appendPrefixedChecks(checks: PlanCheck[], child: JourneyPlan, itemId: string, prefix: string): void {
-  const problem = planCheckProblem(child);
+  const problem = planTransitionProblem(child) ?? planCheckProblem(child);
   if (problem) throw new Error(`Journey ${itemId}: ${problem}`);
   for (const check of child.checks ?? []) {
     checks.push({

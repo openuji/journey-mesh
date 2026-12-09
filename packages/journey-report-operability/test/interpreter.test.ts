@@ -170,3 +170,29 @@ test("executor-scoped operationIds omit transitions of other executors and prese
   }]);
   assert.deepEqual(report.summary, { transitions: 1, materialized: 1, steps: 1, failedSteps: 0 });
 });
+
+test("a version 2 decision without an InputModalityProfile shows the materialization it ran", () => {
+  const arrow = { id: "urn:material:arrow", label: "Arrow to the next tab", transitionId: "urn:transition:next-tab", modality: keyboard,
+    steps: [{ id: "urn:step:a1", kind: "move", moveKind: { id: "operability:nextItem", type: "focus" }, locator: tab }] };
+  const nextTab = {
+    id: "next-tab", sequence: 0, kind: "transition", segment: "pages", actorId: "owner", touchpointId: "web", entry: { id: "entry", stateId: "start" },
+    transition: { id: "urn:transition:next-tab", from: "a", to: "b" }, from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [], materializations: [arrow]
+  } as unknown as JourneyPlanOperation;
+  const run = {
+    resourceDisposition: { kind: "released" }, runId: "run", plan: { id: "plan" }, ok: true, assessments: [], errors: [],
+    executions: [{ executionId: "keyboard-only", inputModeId: "keyboard-only" }],
+    evidence: { executions: [{ executionId: "keyboard-only", inputModeId: "keyboard-only", operations: [{ operationId: "next-tab", operationKind: "transition", outcome: { kind: "passed" } }] }] }
+  } as never;
+  // The record the observer writes for such a decision (journey-observer-operability's observer test).
+  const recorded = {
+    format: operabilityEvidenceFormat as typeof operabilityEvidenceFormat, version: 2 as const,
+    decisions: [{ runId: "run", executionId: "keyboard-only", inputModeId: "keyboard-only", operationId: "next-tab", modalityId: keyboard.id, materializationId: arrow.id }],
+    actions: [action("keyboard-only", "next-tab", "k/0", "completed", { stepId: "urn:step:a1", gesture: "ArrowRight" })]
+  };
+  const report = buildOperabilityReport({ observerId: "input-steps", test: { plan: { id: "plan", operations: [nextTab] } as never, result: run }, evidence: recorded, excludedPhaseIds: [] });
+  const [crossed] = report.executions[0]!.transitions;
+  assert.equal(crossed!.label, "urn:transition:next-tab");
+  assert.equal(crossed!.outcome, "passed");
+  assert.deepEqual(crossed!.input, { modalityId: keyboard.id, materialization: { id: arrow.id, label: arrow.label } });
+  assert.deepEqual(crossed!.steps.map((step) => [step.kind, step.moveKindId, step.gesture, step.status]), [["move", "operability:nextItem", "ArrowRight", "completed"]]);
+});

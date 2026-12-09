@@ -16,6 +16,7 @@ import type { TestRecord } from "@openuji/journey-run-record";
 import {
   isOperabilityOutput,
   operabilityObserverKind,
+  type OperabilityDecisionRecord,
   type OperabilityEvidence
 } from "@openuji/journey-observer-operability/evidence";
 
@@ -45,7 +46,8 @@ export type OperabilityStepReport = Readonly<{
 export type OperabilityInput = Readonly<{
   modalityId: string;
   modalityLabel?: string;
-  inputModalityProfileId: string;
+  /** Absent for a transition without Command activation, which is performed only through its `materialization`. */
+  inputModalityProfileId?: string;
   materialization?: Readonly<{ id: string; label?: string }>;
 }>;
 
@@ -80,6 +82,18 @@ export type OperabilityReport = Readonly<{
   executions: readonly OperabilityExecutionReport[];
 }>;
 
+
+/** The input a decision records: its modality, its InputModalityProfile when it names one, and the materialization it ran. */
+function operabilityInput(decision: OperabilityDecisionRecord, materialization: Readonly<{ label?: string }> | undefined): OperabilityInput {
+  return {
+    modalityId: decision.modalityId,
+    ...(decision.modalityLabel ? { modalityLabel: decision.modalityLabel } : {}),
+    ...(decision.inputModalityProfileId ? { inputModalityProfileId: decision.inputModalityProfileId } : {}),
+    ...(decision.materializationId ? {
+      materialization: { id: decision.materializationId, ...(materialization?.label ? { label: materialization.label } : {}) }
+    } : {})
+  };
+}
 export function buildOperabilityReport(input: Readonly<{
   observerId: string;
   test: Pick<TestRecord, "plan" | "result">;
@@ -129,21 +143,12 @@ export function buildOperabilityReport(input: Readonly<{
           operationId: operation.id,
           sequence: operation.sequence,
           transitionId: operation.transition.id,
-          label: operation.transition.label ?? operation.activation.transitionLabel ?? operation.transition.id,
+          label: operation.transition.label ?? operation.activation?.transitionLabel ?? operation.transition.id,
           ...(operation.segment ? { segment: operation.segment } : {}),
           ...(phaseId ? { phaseId } : {}),
           outcome: recorded ? recorded.outcome.kind : "not-executed",
           ...(recorded?.outcome.kind === "failed" ? { error: recorded.outcome.error.message } : {}),
-          ...(decision ? {
-            input: {
-              modalityId: decision.modalityId,
-              ...(decision.modalityLabel ? { modalityLabel: decision.modalityLabel } : {}),
-              inputModalityProfileId: decision.inputModalityProfileId,
-              ...(decision.materializationId ? {
-                materialization: { id: decision.materializationId, ...(materialization?.label ? { label: materialization.label } : {}) }
-              } : {})
-            }
-          } : {}),
+          ...(decision ? { input: operabilityInput(decision, materialization) } : {}),
           steps
         };
       })

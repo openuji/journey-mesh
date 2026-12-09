@@ -36,7 +36,7 @@ type ScopedHandle<T> = Readonly<{ raw: T; guard: InvocationGuard }>;
 const pages = new WeakMap<object, ScopedHandle<Page>>();
 const locators = new WeakMap<object, ScopedHandle<Locator>>();
 
-export function observationCapabilities(page: Page, locator: Locator, guard: InvocationGuard) {
+export function observationCapabilities(page: Page, locator: Locator | undefined, guard: InvocationGuard) {
   const read = <T>(name: string, work: () => Promise<T>): Promise<T> => {
     guard.assertActive(name);
     return guard.track(work());
@@ -84,7 +84,7 @@ export function observationCapabilities(page: Page, locator: Locator, guard: Inv
     url: () => query("url", () => page.url())
   });
   pages.set(scopedPage, { raw: page, guard });
-  return Object.freeze({ page: scopedPage, locator: wrap(locator) });
+  return Object.freeze({ page: scopedPage, ...(locator ? { locator: wrap(locator) } : {}) });
 }
 
 /** Scope a read-only target-focus query to one observer invocation so expired observers cannot read retained handles. */

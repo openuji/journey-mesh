@@ -1,6 +1,6 @@
 import { checkResultKey, checkResultProblem, type JourneyCheckResult } from "@openuji/journey-core";
 import { planCheckProblem, type JourneyPlan, type PlanCheck } from "@openuji/journey-execution-model";
-import { runResultPassed, type JourneyRunError } from "@openuji/journey-runner";
+import { planTransitionProblem, runResultPassed, type JourneyRunError } from "@openuji/journey-runner";
 import type { RunRecord, TestRecord } from "./types.js";
 
 type Verdict = Pick<TestRecord, "plan" | "result" | "observers" | "observerErrors" | "checkObservers">;
@@ -189,6 +189,7 @@ type TestVerdict = Verdict & Pick<TestRecord, "id" | "ok">;
 export function checkTestVerdict(test: TestVerdict): void {
   const invalidPlan = planProblem(test.plan);
   const structureProblem = invalidPlan
+    ?? planTransitionProblem(test.plan)
     ?? inspectCheckObservers(test.checkObservers, new Set((test.plan.checks ?? []).map((check) => check.id))).problems[0]
     ?? observerStructureProblem(test.observers);
   if (structureProblem) throw new Error(`Test record ${test.id}: ${structureProblem}`);

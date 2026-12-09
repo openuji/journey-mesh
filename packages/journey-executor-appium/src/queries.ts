@@ -3,7 +3,12 @@ import {
   swipeDownMoveKindId,
   touchInputModalityId
 } from "@openuji/journey-execution-model";
-import type { ResolvedAccessibleLocator, ResolvedObservationBinding } from "@openuji/journey-runner";
+import type {
+  ActivationBackedTransitionPlanOperation,
+  ResolvedAccessibleLocator,
+  ResolvedObservationBinding,
+  TransitionPlanOperation
+} from "@openuji/journey-runner";
 import { nativeQueryCompiler, xpathLiteral } from "./query-compiler.js";
 
 export { swipeDownMoveKindId, touchInputModalityId };
@@ -29,6 +34,12 @@ const android = nativeQueryCompiler({
   booleanFeatures: ["clickable", "enabled", "selected", "checked"],
   visibleAttribute: "displayed"
 });
+
+/** Appium acts on a transition's Command-bound object, so it performs only transitions with a Command activation. */
+export function commandActivated(operation: TransitionPlanOperation, label: string): ActivationBackedTransitionPlanOperation {
+  if (!operation.activation) throw new Error(`Transition ${operation.transition.id}: ${label} does not perform transitions without a Command activation`);
+  return operation;
+}
 
 export const touchTapInputModalityId = "urn:openuji:input:touch-tap";
 export type AppiumInteractionCommand = "tap" | "type";

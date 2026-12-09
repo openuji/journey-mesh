@@ -1,10 +1,10 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
 import type {
+  ActivationBackedInputModalityDecision,
+  ActivationBackedTransitionPlanOperation,
   ControlFlowPlanOperation,
-  InputModalityDecision,
   JourneyExecutionDescriptor,
-  StatePlanOperation,
-  TransitionPlanOperation
+  StatePlanOperation
 } from "@openuji/journey-runner";
 
 export type AppiumElement = Readonly<{ elementId: string }>;
@@ -57,13 +57,13 @@ export type AppiumObservationOf<Session> = Readonly<{
 }> & (
   | Readonly<{
       stage: "state-asserted" | "transition-ready";
-      operation: StatePlanOperation | TransitionPlanOperation;
+      operation: StatePlanOperation | ActivationBackedTransitionPlanOperation;
       session: Session;
       targets: readonly AppiumElement[];
       expectedMatchCount: number;
-      decision?: InputModalityDecision;
+      decision?: ActivationBackedInputModalityDecision;
     }>
-  | Readonly<{ stage: "transition-completed"; operation: TransitionPlanOperation }>
+  | Readonly<{ stage: "transition-completed"; operation: ActivationBackedTransitionPlanOperation }>
   | Readonly<{ stage: "control-flow-recorded"; operation: ControlFlowPlanOperation }>
 );
 

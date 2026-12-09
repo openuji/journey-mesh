@@ -15,6 +15,7 @@ import {
   type JourneyPluginKind,
   type PluginOfKind
 } from "@openuji/journey-plugin";
+import type { JourneyPlanOperation } from "@openuji/journey-runner";
 import { configContext } from "./context.js";
 import { interpolate, type Environment } from "../config/load.js";
 import type { ComponentConfig, ModelConfig } from "../config/schema.js";
@@ -40,8 +41,8 @@ export type LoadedEnvironment = Readonly<{
 }>;
 export type LoadedExecutor = Readonly<{
   plugin: ExecutorPlugin;
-  /** Preflight check of the executor's operations, with the preflight client when it has one. */
-  validate(client?: unknown): void;
+  /** Preflight check of `operations`, the executor's own or as an input mode selected them, with the preflight client when it has one. */
+  validate(operations: readonly JourneyPlanOperation[], client?: unknown): void;
   create(dependencies: ExecutorDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
   /** The executor's discovery mode, for `journey-mesh discover` only. */
   createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
@@ -233,7 +234,8 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
       const settings = await settingsOf(plugin, component, label, context, inputNames);
       return Object.freeze({
         plugin,
-        validate: (client?: unknown) => plugin.validateOperations?.(settings, configContext(context), { client }),
+        validate: (operations: readonly JourneyPlanOperation[], client?: unknown) =>
+          plugin.validateOperations?.(settings, Object.freeze({ ...configContext(context), operations }), { client }),
         create: async (dependencies: ExecutorDependencies, runtimeContext = context) =>
           checkedComponent("executor", label, await plugin.create(settings, runtimeContext, dependencies)),
         async createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext = context) {

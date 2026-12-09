@@ -1,8 +1,11 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
 import type {
+  ActivationBackedInputModalityDecision,
+  ActivationBackedTransitionPlanOperation,
   ControlFlowPlanOperation,
-  InputModalityDecision,
   JourneyExecutionDescriptor,
+  MaterializationOnlyInputModalityDecision,
+  MaterializationOnlyTransitionPlanOperation,
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-runner";
@@ -26,13 +29,27 @@ export type PlaywrightOperationObservation =
       readonly signal?: AbortSignal;
     }
   | {
+      /** An activation-backed transition is about to be performed; `locator` is its Command's bound object. */
       readonly stage: "transition-ready";
       readonly execution: JourneyExecutionDescriptor;
-      readonly operation: TransitionPlanOperation;
+      readonly operation: ActivationBackedTransitionPlanOperation;
       readonly page: PlaywrightObservationPage;
       readonly locator: PlaywrightObservationLocator;
       readonly expectedMatchCount: 1;
-      readonly decision: InputModalityDecision;
+      readonly decision: ActivationBackedInputModalityDecision;
+      /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+      readonly signal?: AbortSignal;
+    }
+  | {
+      /**
+       * A transition without Command activation is about to be performed through its selected materialization. It
+       * has no Command, so there is no bound object to observe.
+       */
+      readonly stage: "transition-ready";
+      readonly execution: JourneyExecutionDescriptor;
+      readonly operation: MaterializationOnlyTransitionPlanOperation;
+      readonly page: PlaywrightObservationPage;
+      readonly decision: MaterializationOnlyInputModalityDecision;
       /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
       readonly signal?: AbortSignal;
     }

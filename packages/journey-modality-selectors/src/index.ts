@@ -2,7 +2,9 @@ import {
   keyboardInputModalityId,
   keyboardTextEntryInputModalityId,
   pointerInputModalityId,
+  type ActivationBackedTransitionPlanOperation,
   type InputModalityDecision,
+  type MaterializationOnlyTransitionPlanOperation,
   type ResolvedInputModality,
   type ResolvedInputModalityProfile,
   type ResolvedTransitionMaterialization,
@@ -22,7 +24,8 @@ export type MaterializationSelectionOptions = {
   /**
    * When true (the default), a transition without a materialization through the selected
    * modality is rejected. Producer text entry is exempt: it types at the current focus, and its
-   * materialization only declares the focus moves that reach the field.
+   * materialization only declares the focus moves that reach the field. A transition without Command activation
+   * is performed only through a materialization, so a modality applies to it only where it declares one.
    */
   requireMaterialization?: boolean;
 };
@@ -110,17 +113,43 @@ function selectDecision(
   selection: Required<MaterializationSelectionOptions>
 ): InputModalityDecision {
   for (const modalityId of modalityPreference) {
-    const match = findInputModalityProfileWithSingleModality(operation.activation.requiredInputModalityProfiles, modalityId);
-    if (!match) continue;
-    const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
-    return Object.freeze({
-      inputModeId,
-      inputModalityProfile: match.inputModalityProfile,
-      modality: match.modality,
-      ...(materialization ? { materialization } : {})
-    });
+    const decision = operation.activation
+      ? activationBackedDecision(inputModeId, operation, modalityId, selection)
+      : materializationOnlyDecision(inputModeId, operation, modalityId, selection);
+    if (decision) return decision;
   }
   throw new Error(`No supported input modality for ${operation.transition.id} in input mode ${inputModeId}`);
+}
+
+function activationBackedDecision(
+  inputModeId: string,
+  operation: ActivationBackedTransitionPlanOperation,
+  modalityId: string,
+  selection: Required<MaterializationSelectionOptions>
+): InputModalityDecision | undefined {
+  const match = findInputModalityProfileWithSingleModality(operation.activation.requiredInputModalityProfiles, modalityId);
+  if (!match) return undefined;
+  const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
+  return Object.freeze({
+    inputModeId,
+    inputModalityProfile: match.inputModalityProfile,
+    modality: match.modality,
+    ...(materialization ? { materialization } : {})
+  });
+}
+
+/** Without Command activation there is no InputModalityProfile: a modality applies only through a materialization declared in it. */
+function materializationOnlyDecision(
+  inputModeId: string,
+  operation: MaterializationOnlyTransitionPlanOperation,
+  modalityId: string,
+  selection: Required<MaterializationSelectionOptions>
+): InputModalityDecision | undefined {
+  const declared = operation.materializations.find((candidate) => candidate.modality.id === modalityId);
+  if (!declared) return undefined;
+  // At least one candidate is declared, so the choice is made or ambiguity is rejected; never none.
+  const materialization = selectMaterialization(inputModeId, operation, declared.modality, selection)!;
+  return Object.freeze({ inputModeId, modality: materialization.modality, materialization });
 }
 
 /** Choose the one declared materialization to perform; never guess among alternatives. */

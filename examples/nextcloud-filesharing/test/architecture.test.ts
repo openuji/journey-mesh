@@ -53,6 +53,7 @@ test("native Android and iOS scenarios enter Files explicitly and model notifica
   assert.equal(refresh?.kind, "transition");
   assert.equal(refresh?.materializations?.[0]?.modality.id, "urn:openuji:input:touch");
   assert.equal(refresh?.materializations?.[0]?.steps[0]?.moveKind?.id, "urn:openuji:move:swipe-down");
+  assert.ok(refresh?.kind === "transition" && refresh.activation);
   assert.equal(refresh?.activation.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab");
   assert.equal(refresh?.materializations?.[0]?.steps[0]?.locator?.id, "urn:locator:ios-files-collection");
 });

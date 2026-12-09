@@ -54,7 +54,10 @@ export class PlaywrightObserverDispatcher {
 }
 
 type NativeObservation = PlaywrightOperationObservation extends infer O
-  ? O extends { page: unknown } ? Omit<O, "page" | "locator"> & { page: Page; locator: Locator } : O : never;
+  ? O extends { page: unknown }
+    ? Omit<O, "page" | "locator"> & { page: Page } & (O extends { locator: unknown } ? { locator: Locator } : unknown)
+    : O
+  : never;
 
 function scopedObservation(
   observation: NativeObservation,
@@ -66,7 +69,7 @@ function scopedObservation(
       : {};
     return Object.freeze({
       ...observation,
-      ...observationCapabilities(observation.page, observation.locator, guard),
+      ...observationCapabilities(observation.page, "locator" in observation ? observation.locator : undefined, guard),
       ...targetFocus,
       signal: guard.signal
     });

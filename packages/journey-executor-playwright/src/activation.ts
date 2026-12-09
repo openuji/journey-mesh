@@ -28,11 +28,15 @@ const nonElementCommandReasons: Readonly<Record<"shortcut" | "text-entry", strin
   "text-entry": "the target operation was performed by text entry"
 };
 
+const unidentifiedActivationReason =
+  "the activation step names no object, and a transition without Command activation has no binding to identify the activated element";
+
 export type ObserveActivationCommandInput = Readonly<{
   operationId: string;
   modalityId: string;
   page: Page;
-  activationLocator: Locator;
+  /** The Command's bound object; absent for a transition without Command activation. */
+  activationLocator?: Locator;
   command: PlaywrightRecordedCommand;
 }>;
 
@@ -73,6 +77,11 @@ export class PlaywrightActivationTracker {
     const candidateLocator = input.command.locator
       ? await toPlaywrightLocator(input.page, input.command.locator)
       : input.activationLocator;
+    if (!candidateLocator) {
+      await action();
+      await this.recordTarget(input.operationId, input.page, { kind: "unknown", reason: unidentifiedActivationReason });
+      return;
+    }
     const captured = await withActivationCapture(input.page, mode, candidateLocator, this.input.signal, action);
     await this.recordTarget(input.operationId, input.page, captured);
   }

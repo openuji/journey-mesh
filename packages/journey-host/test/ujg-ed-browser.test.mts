@@ -85,6 +85,7 @@ document.getElementById("close").addEventListener("click", () => { ${onClose} })
 </script>`;
 
 function selectInputModality(operation: TransitionPlanOperation) {
+  if (!operation.activation) throw new Error(`Transition ${operation.transition.id} has no Command activation to select an InputModalityProfile for`);
   const inputModalityProfile = operation.activation.requiredInputModalityProfiles[0]!;
   const modality = inputModalityProfile.modalities[0]!;
   const materialization = (operation.materializations ?? []).find((item) => item.modality.id === modality.id);

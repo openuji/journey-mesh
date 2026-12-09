@@ -1,5 +1,5 @@
 import { immutableSnapshot, type JourneyInputAction, type JourneyMeasurement, type JourneyObserverOutput } from "@openuji/journey-core";
-import type { JourneyPlanOperation } from "@openuji/journey-execution-model";
+import type { JourneyPlanOperation, ResolvedObservationBinding } from "@openuji/journey-execution-model";
 import type { RunResult } from "@openuji/journey-runner";
 
 export { immutableSnapshot } from "@openuji/journey-core";
@@ -48,6 +48,15 @@ export type UXConfiguration = Readonly<{
   counters: readonly UXCounter[]; checkpoints: readonly UXCheckpoint[]; probes: readonly UXProbe[];
 }>;
 
+/**
+ * What a probe observes on its target: a State's bindings, or the bindings of an activation-backed transition's
+ * Command. Undefined when the target has nothing to observe: control flow, or a transition without Command activation.
+ */
+export function probeTargetBindings(operation: JourneyPlanOperation): readonly ResolvedObservationBinding[] | undefined {
+  if (operation.kind === "state") return operation.target.bindings;
+  return operation.kind === "transition" ? operation.activation?.bindings : undefined;
+}
+
 export function validateUXConfiguration(config: UXConfiguration): void {
   const ids = new Set<string>();
   const operation = (id: string) => {
@@ -65,7 +74,7 @@ export function validateUXConfiguration(config: UXConfiguration): void {
   }
   config.checkpoints.forEach((checkpoint) => operation(checkpoint.operation));
   for (const probe of config.probes) {
-    if (operation(probe.at).kind !== "state" || operation(probe.target).kind === "control-flow") throw new Error(`Probe ${probe.id} requires a state and an observable target`);
+    if (operation(probe.at).kind !== "state" || !probeTargetBindings(operation(probe.target))) throw new Error(`Probe ${probe.id} requires a state and an observable target`);
     for (const expectation of probe.expect ?? []) {
       if (!uxExpectations.includes(expectation)) throw new Error(`Probe ${probe.id} has unknown expectation ${expectation}; use ${uxExpectations.join(", ")}`);
     }

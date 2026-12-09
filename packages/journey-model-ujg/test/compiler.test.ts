@@ -79,6 +79,7 @@ test("command surfaces supply activation without changing the UJG transition or 
   const transition = plan.operations[1];
   assert.equal(transition.kind, "transition");
   if (transition.kind !== "transition") throw new Error("Expected transition");
+  assert.ok(transition.activation);
   assert.equal(transition.surface.id, "urn:command-surface");
   assert.equal(transition.transition.id, "urn:transition");
   assert.deepEqual(transition.effects.map((effect) => effect.id), ["urn:effect"]);

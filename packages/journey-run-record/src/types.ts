@@ -5,8 +5,11 @@ import type { JourneyArtifact, SourceIdentity } from "@openuji/journey-plugin";
 
 export const runRecordFormat = "journey-mesh/run";
 export const testRecordFormat = "journey-mesh/run/test";
-/** The format version written and accepted today. Readers reject older, newer, or mixed-version records. */
-export const runRecordVersion = 5;
+/**
+ * The format version written and accepted today. Readers reject older, newer, or mixed-version records. Version 6:
+ * a recorded transition may be performed without Command activation, which a version 5 reader cannot represent.
+ */
+export const runRecordVersion = 6;
 
 /** A file registered during a run. `href` is relative to the run directory. */
 export type EvidenceFile = JourneyArtifact;

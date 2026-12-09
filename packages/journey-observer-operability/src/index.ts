@@ -6,6 +6,7 @@ import { immutableSnapshot, type JourneyInputAction } from "@openuji/journey-cor
 import type { InputModalityDecision, JourneyExecutionDescriptor, RunResult } from "@openuji/journey-runner";
 import {
   operabilityEvidenceFormat,
+  operabilityEvidenceVersion,
   operabilityObserverKind,
   type OperabilityDecisionRecord,
   type OperabilityObserverOutput
@@ -50,22 +51,24 @@ export function operabilityObserver(options: OperabilityObserverOptions): Operab
     observeOperation(observation: OperabilityOperationObservation) {
       if (observation.stage !== "transition-ready" || !observation.decision) return;
       const { decision, execution, operation } = observation;
-      decisions = Object.freeze([...decisions, immutableSnapshot({
+      const record: OperabilityDecisionRecord = {
         runId: execution.runId,
         executionId: execution.executionId,
         inputModeId: execution.inputMode.id,
         operationId: operation.id,
-        inputModalityProfileId: decision.inputModalityProfile.id,
         modalityId: decision.modality.id,
         ...(decision.modality.label ? { modalityLabel: decision.modality.label } : {}),
-        ...(decision.materialization ? { materializationId: decision.materialization.id } : {})
-      })]);
+        ...(decision.inputModalityProfile
+          ? { inputModalityProfileId: decision.inputModalityProfile.id, ...(decision.materialization ? { materializationId: decision.materialization.id } : {}) }
+          : { materializationId: decision.materialization.id })
+      };
+      decisions = Object.freeze([...decisions, immutableSnapshot(record)]);
     },
     output(result: RunResult): OperabilityObserverOutput {
       return immutableSnapshot({
         id, kind: operabilityObserverKind, measurements: [], errors: [],
         evidence: {
-          format: operabilityEvidenceFormat, version: 1,
+          format: operabilityEvidenceFormat, version: operabilityEvidenceVersion,
           ...(operationIds ? { operationIds } : {}),
           decisions: decisions.filter((decision) => decision.runId === result.runId),
           actions: latestActions(actions.filter((action) => action.runId === result.runId))

@@ -8,6 +8,7 @@ import { appiumIosExecutorName } from "./name.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
 import {
   appiumSupportsModality,
+  commandActivated,
   swipeDownMoveKindId,
   touchInputModalityId,
   touchTapInputModalityId,
@@ -38,8 +39,9 @@ export function validateAppiumIosOperation(operation: JourneyPlanOperation): voi
     }
     appiumIosObservationQuery(operation.target.bindings);
   } else if (operation.kind === "transition") {
-    if (operation.activation.requiredInputModalityProfiles.length > 0) {
-      appiumIosObservationQuery(operation.activation.bindings);
+    const { activation } = commandActivated(operation, "Appium iOS");
+    if (activation.requiredInputModalityProfiles.length > 0) {
+      appiumIosObservationQuery(activation.bindings);
     }
     const materializations = operation.materializations ?? [];
     for (const materialization of materializations) {
@@ -49,7 +51,7 @@ export function validateAppiumIosOperation(operation: JourneyPlanOperation): voi
         throw new Error(`Transition ${operation.transition.id}: Appium iOS does not perform TransitionMaterialization ${materialization.id} (${materialization.modality.id}) yet`);
       }
     }
-    const allowsTouch = operation.activation.requiredInputModalityProfiles.some((inputModalityProfile) =>
+    const allowsTouch = activation.requiredInputModalityProfiles.some((inputModalityProfile) =>
       inputModalityProfile.modalities.some((modality) => modality.id === touchInputModalityId)
     );
     if (allowsTouch && !materializations.some((materialization) => materialization.modality.id === touchInputModalityId)) {
