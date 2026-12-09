@@ -126,6 +126,22 @@ test("Conditions: only Steps declare them, each names a Condition, and condition
   await invalid(await edit("scenario-example-04.yamlld", (document) => { find(document, "#checkout").conditions = ["#billing-required"]; }), /conditions is on the wrong node type/);
   await invalid(await edit("scenario-example-05.yamlld", (document) => { delete find(document, "#reject-credentials").condition; }), /must have exactly one condition/);
   await invalid(await edit("scenario-example-05.yamlld", (document) => { find(document, "#reject-credentials").from = "#login-error"; }), /share a common source State/);
+  await invalid(await edit("condition-example-06.yamlld", (document) => {
+    const cart = find(document, "urn:ujg:state:cart");
+    find(document, "urn:ujg:state:payment").toEntryTransitions = cart.toEntryTransitions;
+    delete cart.toEntryTransitions;
+  }), /share a common source State/);
+  await invalid(await edit("condition-example-07.yamlld", (document) => {
+    const article = find(document, "urn:ujg:state:article");
+    const [invoking, outgoing] = article.toEntryTransitions as Json[];
+    article.toEntryTransitions = [invoking];
+    (find(document, "urn:ujg:journey:reading").states as Json[]).push({ id: "urn:ujg:state:other", type: "State", toEntryTransitions: [outgoing] });
+  }), /share a common source State/);
+  await load(await edit("condition-example-07.yamlld", (document) => {
+    (document["@context"] as string[]).push(edContext("effect"));
+    document.nodes.push({ id: "urn:ujg:effect:open-privacy", type: "Effect" });
+    find(document, "urn:ujg:it:adjust-privacy-settings").effect = "urn:ujg:effect:open-privacy";
+  }));
 });
 
 test("CompositionTransition: listed by a State, owned by one composite, targeting a distinct sibling", async () => {

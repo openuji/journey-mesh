@@ -4,7 +4,7 @@
 // and no configuration, opens a category from its retained Header and submits the category's form. Set
 // JOURNEY_MESH_CHROMIUM to use an installed Chromium executable.
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -271,51 +271,69 @@ function pointerDialogPlan(moveToUnrelated = false): JourneyPlan {
   return cloned;
 }
 
-test("end-to-end host runSuite with @openuji/journey-focus verifies restoring dialog passes and focus left on body fails", async () => {
-  const webPlatform = import.meta.resolve("@openuji/journey-platform-web");
+/**
+ * A host-managed suite run (`runSuite` with real plugins and Chromium) of one journey item against local pages. The
+ * client opens every entry at `url` and appends the binding of each opening it resolves to `openings`.
+ */
+type HostSuite = Readonly<{ url: string; source: string; select: string; openings?: string; focus?: boolean }>;
+
+async function runHostSuite(name: string, suite: HostSuite) {
   const clientPlugin = join(directory, "local-file-client.mjs");
   await writeFile(clientPlugin, `
-import { webClientContract } from ${JSON.stringify(webPlatform)};
+import { appendFileSync } from "node:fs";
+import { webClientContract } from ${JSON.stringify(import.meta.resolve("@openuji/journey-platform-web"))};
 export const journeyMeshPlugin = {
   kind: "client",
   clientContract: webClientContract,
   parse(options) { return options; },
   create(options) {
-    return { name: "local-file", resolveEntry: () => ({ kind: "url", url: options.url }), resolveTransitionValue: () => undefined };
+    return {
+      name: "local-file",
+      resolveEntry(operation) {
+        if (options.openings) appendFileSync(options.openings, (operation.entryOpening ?? operation).entryBinding.value + "\\n");
+        return { kind: "url", url: options.url };
+      },
+      resolveTransitionValue: () => undefined
+    };
   }
 };
 `);
+  const configPath = join(directory, `${name}.yaml`);
+  const outputDir = join(directory, `out-${name}`);
+  const focus = suite.focus === true;
+  await writeFile(configPath, stringify({
+    kind: "suite", outputDir,
+    model: { use: join(packages, "journey-model-ujg/src/plugin.ts"), ...(focus ? { extensions: [{ id: "focus", use: join(packages, "journey-focus/src/extension.ts") }] } : {}) },
+    modalitySelectors: { keyboard: { use: join(packages, "journey-modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
+    executors: {
+      web: {
+        use: join(packages, "journey-executor-playwright/src/plugin.ts"),
+        options: {
+          headless: true, assertionTimeoutMs: 1_500,
+          ...(process.env.JOURNEY_MESH_CHROMIUM ? { launchOptions: { executablePath: process.env.JOURNEY_MESH_CHROMIUM } } : {})
+        },
+        client: { use: clientPlugin, options: { url: suite.url, ...(suite.openings ? { openings: suite.openings } : {}) } },
+        ...(focus ? { observers: [{ use: join(packages, "journey-focus/src/observer.ts") }] } : {})
+      }
+    },
+    tests: {
+      [name]: {
+        journeys: [{ id: "pages", source: suite.source, select: suite.select, ...(focus ? { checks: ["focus/restore"] } : {}), executor: "web" }],
+        inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }]
+      }
+    }
+  }));
+  const runResult = await runSuite(configPath);
+  const saved = await readRunRecord(outputDir);
+  assert.equal(saved.ok, runResult.ok);
+  return { runResult, saved };
+}
+
+test("end-to-end host runSuite with @openuji/journey-focus verifies restoring dialog passes and focus left on body fails", async () => {
   const runDialogSuite = async (name: string, html: string) => {
     const htmlPath = join(directory, `${name}.html`);
-    const configPath = join(directory, `${name}.yaml`);
-    const outputDir = join(directory, `out-${name}`);
     await writeFile(htmlPath, html);
-    await writeFile(configPath, stringify({
-      kind: "suite", outputDir,
-      model: { use: join(packages, "journey-model-ujg/src/plugin.ts"), extensions: [{ id: "focus", use: join(packages, "journey-focus/src/extension.ts") }] },
-      modalitySelectors: { keyboard: { use: join(packages, "journey-modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
-      executors: {
-        web: {
-          use: join(packages, "journey-executor-playwright/src/plugin.ts"),
-          options: {
-            headless: true, assertionTimeoutMs: 1_500,
-            ...(process.env.JOURNEY_MESH_CHROMIUM ? { launchOptions: { executablePath: process.env.JOURNEY_MESH_CHROMIUM } } : {})
-          },
-          client: { use: clientPlugin, options: { url: pathToFileURL(htmlPath).href } },
-          observers: [{ use: join(packages, "journey-focus/src/observer.ts") }]
-        }
-      },
-      tests: {
-        dialog: {
-          journeys: [{ id: "pages", source: fixture("dialog.yamlld"), select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }],
-          inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }]
-        }
-      }
-    }));
-    const runResult = await runSuite(configPath);
-    const saved = await readRunRecord(outputDir);
-    assert.equal(saved.ok, runResult.ok);
-    return { runResult, saved };
+    return runHostSuite(name, { url: pathToFileURL(htmlPath).href, source: fixture("dialog.yamlld"), select: "urn:scenario:share", focus: true });
   };
 
   // Restoring dialog passes end to end.
@@ -332,6 +350,32 @@ export const journeyMeshPlugin = {
   assert.equal(bodyFocus.runResult.ok, false, "focus left on body must fail the test");
   assert.equal(bodyFocus.saved.tests[0]!.observers[0]!.checks?.[0]?.status, "failed");
   assert.match(bodyFocus.saved.tests[0]!.observers[0]!.checks?.[0]?.message ?? "", /no object has focus/);
+});
+
+test("OutgoingTransition in a host-managed suite: Checkout really navigates from catalog.html to checkout.html after one opening, and a link that stays fails at the destination", async () => {
+  const page = (title: string, body: string) => `<title>${title}</title>\n<section role="region" aria-label="${title}"><h1>${title}</h1>${body}</section>`;
+  await writeFile(join(directory, "checkout.html"), page("Checkout", "<p>Pay for your order</p>"));
+  const runCatalog = async (name: string, href: string) => {
+    const catalog = join(directory, `${name}.html`);
+    const openings = join(directory, `${name}.openings`);
+    await writeFile(catalog, page("Catalog", `<a href="${href}">Checkout</a>`));
+    await writeFile(openings, "");
+    const run = await runHostSuite(name, { url: pathToFileURL(catalog).href, source: fixture("outgoing-navigation.yamlld"), select: "urn:scenario:checkout", openings });
+    const operations = run.saved.tests[0]!.result.evidence.executions[0]!.operations;
+    return { ...run, operations, openings: (await readFile(openings, "utf8")).split("\n").filter(Boolean) };
+  };
+
+  const navigated = await runCatalog("outgoing-catalog", "checkout.html");
+  assert.equal(navigated.runResult.ok, true, JSON.stringify(navigated.runResult.tests[0]));
+  assert.deepEqual(navigated.openings, ["site.catalog"], "exactly one entry is opened, never the bound checkout entry");
+  assert.deepEqual(navigated.operations.map((operation) => [operation.source?.references?.graphNodeId, operation.outcome.kind]), [
+    ["urn:state:catalog-page", "passed"], ["urn:out:checkout", "passed"], ["urn:state:checkout-page", "passed"]
+  ]);
+
+  const stayed = await runCatalog("outgoing-catalog-broken", "#");
+  assert.equal(stayed.runResult.ok, false);
+  assert.deepEqual(stayed.openings, ["site.catalog"]);
+  assert.equal(stayed.operations.find((operation) => operation.outcome.kind === "failed")?.source?.references?.graphNodeId, "urn:state:checkout-page");
 });
 
 test("focus inside target control, shadow DOM, and aria-activedescendant pass consistently with focusedObject", async () => {

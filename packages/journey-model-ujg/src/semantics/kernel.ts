@@ -7,14 +7,16 @@ import { currentLeaves, emptyConfiguration, withinScope, type Configuration, typ
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { adjacencyRule } from "./rules/adjacency.js";
 import { compositionRule } from "./rules/composition.js";
-import { entryTransitionRule, stateCollectionRule } from "./rules/discovery.js";
+import { stateCollectionRule } from "./rules/discovery.js";
 import { exitContinuationRule } from "./rules/exit-continuation.js";
 import { invocationRule } from "./rules/invocation.js";
+import { outgoingRule } from "./rules/outgoing.js";
 import { transitionRule } from "./rules/transition.js";
 import { activateComposite, activateRoot } from "./scope.js";
+import { returnedInvocation } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
-  transitionRule, exitContinuationRule, compositionRule, invocationRule, entryTransitionRule, adjacencyRule, stateCollectionRule
+  transitionRule, exitContinuationRule, compositionRule, invocationRule, outgoingRule, adjacencyRule, stateCollectionRule
 ]);
 
 /** Why a configuration cannot cleanly end, open or arrive yet: a pending required movement or active scope constraint. */
@@ -145,6 +147,37 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
   return { offered, permitted, denials, ...(blocker ? { blocker } : {}) };
 }
 
+const sameRetainedSource = (suspended: JourneyOccurrence, after: JourneyOccurrence | undefined) =>
+  after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active";
+
+const sameInvocation = (invoked: JourneyOccurrence, after: JourneyOccurrence) =>
+  after.journey === invoked.journey && after.status === "active"
+    && after.invokedFrom?.edge === invoked.invokedFrom!.edge && after.invokedFrom?.source === invoked.invokedFrom!.source;
+
+/** How a movement from `before` to `after` breaks one active invocation, if it does. */
+function invocationBreach(model: UjgModel, before: Configuration, after: Configuration, invoked: JourneyOccurrence, candidate: Candidate): string | undefined {
+  const name = `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`;
+  const source = [...before.journeys.values()].find((item) => item.vertexOccurrence === invoked.invokedFrom!.source);
+  if (!source || !sameRetainedSource(source, after.journeys.get(source.id))) return `would leave or replace the retained source ${invoked.invokedFrom!.source} of ${name}`;
+  const kept = after.journeys.get(invoked.id);
+  if (kept) return sameInvocation(invoked, kept) ? undefined : `would alter ${name}`;
+  const completed = candidate.source === invoked.id && returnedInvocation(model, candidate, before, after) !== undefined;
+  return completed ? undefined : `would end ${name} without one of its own JourneyExits`;
+}
+
+/**
+ * D10, checked where every movement is applied: an active invocation stays intact, and its retained source exactly as
+ * suspended, until the invoked Journey itself reaches one of its own JourneyExits.
+ */
+function assertInvocationsPreserved(model: UjgModel, before: Configuration, after: Configuration, candidate: Candidate): Configuration {
+  for (const invoked of before.journeys.values()) {
+    if (invoked.invokedFrom === undefined) continue;
+    const breach = invocationBreach(model, before, after, invoked, candidate);
+    if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}; invocation cancellation is not supported`);
+  }
+  return after;
+}
+
 function checkMove(state: Evaluation, candidate: Candidate): MoveCheck {
   const key = candidateKey(candidate);
   const canonical = state.offered.find((item) => candidateKey(item) === key);
@@ -199,7 +232,7 @@ export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defau
       if (!checked.ok) throw new Error(denialMessage(candidate, checked.denial));
       const rule = ruleFor(rules, checked.candidate);
       if (!rule.executable) throw new Error(`No executable rule applies ${checked.candidate.rule} candidates`);
-      return rule.apply(model, configuration, checked.candidate);
+      return assertInvocationsPreserved(model, configuration, rule.apply(model, configuration, checked.candidate), checked.candidate);
     },
     instruction(configuration: Configuration, candidate: Candidate) {
       const rule = ruleFor(rules, candidate);

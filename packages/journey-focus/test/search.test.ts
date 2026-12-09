@@ -262,3 +262,30 @@ test("structural path search traverses AdjacentTransitions in both directions, i
   assert.deepEqual(missed.truncated, []);
   assert.ok(missed.blocked.some((item) => item.edge === "urn:adj:bc" && item.kind === "unsupported" && /operability:forward/.test(item.detail)));
 });
+
+test("structural path search takes supported and guarded OutgoingTransitions as fresh roots and reports unsupported ones as blockers", async () => {
+  const outgoing = (id: string, toEntry: string, extra: Node = {}) => ({ id, type: "OutgoingTransition", toEntry, command: "urn:c:go", ...extra });
+  const frame = await frameOf({
+    "@context": ["core", "graph", "condition"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
+    id: "urn:search:outgoing", type: "UJGDocument",
+    nodes: [
+      flow("urn:j:shop", "urn:e:shop", [state("urn:s:cart", { toEntryTransitions: [
+        outgoing("urn:out:sign-in", "urn:e:sign-in", { condition: "urn:cond:signed-out" }),
+        { id: "urn:out:help", type: "OutgoingTransition", toEntry: "urn:e:help" }
+      ] })]),
+      flow("urn:j:sign-in", "urn:e:sign-in", [state("urn:s:sign-in", { toEntryTransitions: [outgoing("urn:out:account", "urn:e:account")] })]),
+      flow("urn:j:account", "urn:e:account", [state("urn:s:account")]),
+      flow("urn:j:help", "urn:e:help", [state("urn:s:help")]),
+      command("urn:c:go"),
+      { id: "urn:cond:signed-out", type: "Condition" }
+    ]
+  } as unknown as UjgDocument);
+
+  // The guard is not interpreted (D19): the guarded edge is one more structural move.
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:shop" }, enters("urn:s:account"))), ["urn:out:sign-in", "urn:out:account"]);
+
+  const reason = frame.kernel.candidates(frame.kernel.open({ entry: "urn:e:shop" })).find((item) => item.edge === "urn:out:help")!.reason;
+  assert.match(reason ?? "", /^urn:out:help at o\d+: an OutgoingTransition without a Command is not supported$/);
+  const missed = missOf(search(frame, { entry: "urn:e:shop" }, enters("urn:s:help")));
+  assert.deepEqual(missed.blocked, [{ edge: "urn:out:help", source: "urn:j:shop", kind: "unsupported", detail: reason }]);
+});

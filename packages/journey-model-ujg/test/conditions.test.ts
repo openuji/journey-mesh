@@ -40,8 +40,6 @@ const movesOf = (plan: JourneyPlan) => plan.operations.filter((op) => op.kind !=
 const statesOf = (plan: JourneyPlan) => plan.operations.filter((op) => op.kind === "state").map((op) => op.state.id);
 const unsupported = (pattern: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && pattern.test(error.message);
-const invalid = (pattern: RegExp) => (error: unknown) =>
-  error instanceof UjgCompileError && error.code === "invalid-document" && pattern.test(error.message);
 
 const loginBase = "https://example.com/ujg/scenario/login#";
 const reuseBase = "https://example.com/ujg/scenario/reuse#";
@@ -863,14 +861,19 @@ test("extension resolvers receive unchanged ResolveInput, propose structural gua
 // 10. Stage 6a/6b interaction: guarded invocation, returns & focus checks
 // ---------------------------------------------------------------------------
 
-test("Stage 6a/6b interaction: ED forbids condition on InvokingTransition; guarded invocation paths preserve lifecycle and focus-restore checks", async () => {
-  // 1. Pinned ED forbids `condition` directly on InvokingTransition -> invalid-document.
-  const badInv = await readExecutable("dialog.yamlld");
-  badInv["@context"] = [...(badInv["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
-  badInv.nodes.push({ id: "urn:cond:open", type: "Condition" });
-  const pageState = (badInv.nodes.find((n) => n.id === "urn:journey:page")!.states as Json[])[0]!;
+test("Stage 6a/6b interaction: a guarded InvokingTransition is valid ED but unsupported; guarded invocation paths preserve lifecycle and focus-restore checks", async () => {
+  // 1. The pinned ED allows `condition` on InvokingTransition: the document is valid UJG, yet this binding does not
+  //    execute a guarded invocation, even under a true premise (unsupported-feature, not invalid-document).
+  const guardedInv = await readExecutable("dialog.yamlld");
+  guardedInv["@context"] = [...(guardedInv["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
+  guardedInv.nodes.push({ id: "urn:cond:open", type: "Condition" });
+  const pageState = (guardedInv.nodes.find((n) => n.id === "urn:journey:page")!.states as Json[])[0]!;
   ((pageState.toEntryTransitions as Json[])[0]!).condition = "urn:cond:open";
-  await assert.rejects(loadUjgDocumentGraph(badInv as unknown as UjgDocument), invalid(/\.condition is on the wrong node type/));
+  await loadUjgDocumentGraph(guardedInv as unknown as UjgDocument);
+  await assert.rejects(
+    compileDoc(guardedInv, { journeyId: "urn:scenario:share", conditionAssumptions: { conditions: { "urn:cond:open": true } } }),
+    unsupported(/urn:inv:open-share: guarded movement selection needs Condition resolution/)
+  );
 
   // 2. Guarded branch leading into invocation vs guarded bypass branch, plus guarded exits inside invoked dialog.
   const doc = await readExecutable("dialog.yamlld");

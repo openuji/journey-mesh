@@ -2,9 +2,11 @@
 import { invalid, type UjgNode } from "../../../document.js";
 import { has, node, refs, type EdGraph, type GraphRule } from "../graph.js";
 
-/** The States a transition leaves from: a Transition's `from`, or the States listing a CompositionTransition. */
+const entryTransitionClasses = ["CompositionTransition", "OutgoingTransition", "InvokingTransition"] as const;
+
+/** The States a transition leaves from: a Transition's `from`, or the States listing an entry transition. */
 export function sourcesOf(graph: EdGraph, transition: UjgNode): string[] {
-  if (has(transition, "CompositionTransition")) {
+  if (entryTransitionClasses.some((type) => has(transition, type))) {
     return graph.ofType("State").filter((state) => refs(state.toEntryTransitions).includes(transition["@id"])).map((state) => state["@id"]);
   }
   return refs(transition.from);

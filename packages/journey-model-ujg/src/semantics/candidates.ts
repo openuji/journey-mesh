@@ -1,6 +1,6 @@
 import type { Instruction } from "../instruction.js";
 import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
-import { journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { activeJourneys, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
@@ -114,6 +114,25 @@ export function entryTransitionsAt(model: UjgModel, occurrence: JourneyOccurrenc
   const vertex = model.vertices.get(occurrence.vertex);
   if (vertex?.kind !== "state") return [];
   return vertex.toEntryTransitions.map((id) => model.entryTransitions.get(id)!).filter((item) => item.kind === kind);
+}
+
+/**
+ * Candidates for the entry transitions of one kind at every current State, each targeting the State of its fixed entry
+ * when it has one. `unsupportedReason` says why this binding cannot perform one, if it cannot.
+ */
+export function entryCandidates(
+  model: UjgModel,
+  configuration: Configuration,
+  kind: ModelEntryTransition["kind"],
+  rule: CandidateRule,
+  unsupportedReason: (source: JourneyOccurrence, edge: ModelEntryTransition) => string | undefined
+): Candidate[] {
+  return activeJourneys(configuration).flatMap((source) => entryTransitionsAt(model, source, kind).map((edge): Candidate => {
+    const entry = edge.toEntry === undefined ? undefined : model.entries.get(edge.toEntry);
+    const draft = { rule, ...sourceFields(source), ...(entry ? { target: entry.state } : {}), ...edgeFields(model, edge), required: false };
+    const reason = unsupportedReason(source, edge);
+    return reason === undefined ? { ...draft, supported: true } : { ...draft, supported: false, reason };
+  }));
 }
 
 /** The Transitions of `journey` that continue from its CompositeState `composite` once a child reaches `exit`. */

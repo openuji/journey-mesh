@@ -187,6 +187,25 @@ test("invocation path fails if the dialog never opens or if the page is not obse
   assert.equal(missingPageAfterClose.events.at(-1)!.id, "urn:state:page");
 });
 
+const checkout: Frontend = {
+  entries: { "site.catalog": ["urn:state:catalog-page"], "site.checkout": ["urn:state:checkout-page"] },
+  transitions: { "urn:out:checkout": { remove: ["urn:state:catalog-page"], add: ["urn:state:checkout-page"] } }
+};
+
+test("OutgoingTransition: opens the catalog once, navigates to checkout without opening its bound entry, and observes only the checkout page", async () => {
+  const { run, events, opened } = await runFixture("outgoing-navigation.yamlld", "urn:scenario:checkout", checkout);
+  assert.deepEqual(outcome(run), ["passed"], JSON.stringify(run));
+  assert.deepEqual(opened, ["urn:persona:shopper site.catalog"]);
+  assert.deepEqual(events.map((event) => `${event.event} ${event.id}`), [
+    "open urn:entry:catalog", "state urn:state:catalog-page", "transition urn:out:checkout", "state urn:state:checkout-page"
+  ]);
+  assert.equal(events.find((event) => event.event === "transition")!.materialization, "urn:material:checkout");
+
+  const stayed = await runFixture("outgoing-navigation.yamlld", "urn:scenario:checkout", { ...checkout, transitions: { "urn:out:checkout": {} } });
+  assert.deepEqual(outcome(stayed.run), ["failed"]);
+  assert.equal(stayed.events.at(-1)!.id, "urn:state:checkout-page");
+});
+
 const loginBase = "https://example.com/ujg/scenario/login#";
 const reuseBase = "https://example.com/ujg/scenario/reuse#";
 const packages = fileURLToPath(new URL("../../", import.meta.url));

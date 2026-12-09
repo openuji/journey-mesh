@@ -1,6 +1,6 @@
-// ED context term mappings, generated from the contexts of openuji/spec-ujg at f75d49099c532f484f2a06f92fc4ebacbd6ae170
+// ED context term mappings, generated from the contexts of openuji/spec-ujg at 2a54cc532112a6953c473a17b128ed9458b3d735
 // (specs/ed/**/<module>.context.jsonld). No remote context is fetched while compiling a document.
-export const specCommit = "f75d49099c532f484f2a06f92fc4ebacbd6ae170";
+export const specCommit = "2a54cc532112a6953c473a17b128ed9458b3d735";
 export const specVersion = "ed";
 export const contextRoot = "https://ujg.specs.openuji.org/ed/ns/";
 export type TermKind = "reference" | "literal" | "json" | "nodes";
@@ -32,15 +32,15 @@ export const terms: Readonly<Record<string, Term>> = {
   "candidateJourneys": { module: "graph", kind: "reference", set: true, domain: ["EntrySelector"], range: ["Journey"] },
   "channel": { module: "surface", kind: "literal", set: false, domain: ["Touchpoint"] },
   "command": { module: "graph", kind: "reference", set: false, domain: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"], range: ["Command"] },
-  "condition": { module: "condition", kind: "reference", set: false, domain: ["CompositionTransition", "Transition"], range: ["Condition"] },
-  "conditionTransitions": { module: "condition", kind: "reference", set: true, domain: ["ConditionalTransitionSet"], range: ["CompositionTransition", "Transition"] },
+  "condition": { module: "condition", kind: "reference", set: false, domain: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"], range: ["Condition"] },
+  "conditionTransitions": { module: "condition", kind: "reference", set: true, domain: ["ConditionalTransitionSet"], range: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"] },
   "conditions": { module: "scenario", kind: "reference", set: false, domain: ["Step"], range: ["Condition"] },
   "consumedResources": { module: "effect", kind: "reference", set: true, domain: ["Effect"], range: ["EffectResource"] },
   "contextLocators": { module: "observability", kind: "reference", set: true, domain: ["AccessibleLocator"], range: ["AccessibleLocator"] },
   "copy": { module: "l10n", kind: "reference", set: false, range: ["MessageMeta"] },
   "defaultEntry": { module: "graph", kind: "reference", set: false, domain: ["Journey"], range: ["JourneyEntry"] },
   "defaultLocale": { module: "l10n", kind: "reference", set: false, domain: ["MessageMeta"], range: ["Locale"] },
-  "effect": { module: "effect", kind: "reference", set: false, domain: ["CompositionTransition", "OutgoingTransition", "Transition"], range: ["Effect"] },
+  "effect": { module: "effect", kind: "reference", set: false, domain: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"], range: ["Effect"] },
   "entries": { module: "graph", kind: "reference", set: true, domain: ["Journey", "JourneyEntryIndex"], range: ["JourneyEntry"] },
   "entry": { module: "entry-binding", kind: "reference", set: false, domain: ["EntryBinding"], range: ["JourneyEntry"] },
   "entrySelector": { module: "graph", kind: "reference", set: false, domain: ["InvokingTransition", "OutgoingTransition"], range: ["EntrySelector"] },

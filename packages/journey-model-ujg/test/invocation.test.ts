@@ -19,6 +19,7 @@ import { apply, candidates, kernelView, observableLeaves, permittedMoves } from 
 import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
+import { edContext, find } from "./ed-fixtures.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -179,8 +180,8 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   const { after: outOpen } = take(outStart, "urn:inv:outgoing");
   const out = candidates(semantics, outOpen).find((item) => item.edge === "urn:out:escape")!;
   assert.equal(out.supported, false);
-  assert.match(out.reason!, /OutgoingTransition execution is not implemented/);
-  assert.throws(() => walkWith(semantics, outStart, outScope, defaults), unsupported(/urn:j:dialog \(o\d+\): urn:out:escape: OutgoingTransition execution is not implemented/));
+  assert.match(out.reason!, /urn:out:escape at o\d+: leaving active invocation urn:inv:outgoing \(o\d+\) would cancel it; invocation cancellation is not supported/);
+  assert.throws(() => walkWith(semantics, outStart, outScope, defaults), unsupported(/urn:j:dialog \(o\d+\): urn:out:escape: .*leaving active invocation urn:inv:outgoing \(o\d+\) would cancel it/));
 
   // 4. Invoking from inside an invoked Journey (directly and from a nested composite).
   const { configuration: nestedStart, pageScope: nestedScope } = page({ "urn:j:body": "urn:e:body-nested-inv" });
@@ -216,6 +217,30 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   const contLeave = candidates(semantics, footerExited).find((item) => item.edge === "urn:t:footer-left")!;
   assert.equal(contLeave.supported, false);
   assert.match(contLeave.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+});
+
+test("guarded and Effect-bearing InvokingTransitions are valid UJG at the pinned ED but stay unsupported for execution", async () => {
+  const example = readUjgText(await readFile(new URL("./fixtures/ed/spec/condition-example-07.yamlld", import.meta.url), "utf8")) as Document;
+  const invokingAt = async (document: Document) => {
+    const model = buildUjgModel(await loadUjgDocumentGraph(structuredClone(document) as UjgDocument));
+    const { configuration } = activateRoot(model, emptyConfiguration, "urn:ujg:entry:article");
+    return candidates(model, configuration).find((item) => item.edge === "urn:ujg:it:adjust-privacy-settings")!;
+  };
+
+  const guarded = await invokingAt(example);
+  assert.equal(guarded.supported, false);
+  assert.equal(guarded.reason, "guarded movement selection needs Condition resolution");
+
+  const effectful = structuredClone(example);
+  (effectful["@context"] as string[]).push(edContext("effect"));
+  effectful.nodes = effectful.nodes.filter((node) => node.type !== "ConditionalTransitionSet");
+  const invoking = find(effectful, "urn:ujg:it:adjust-privacy-settings");
+  delete invoking.condition;
+  invoking.effect = "urn:ujg:effect:open-privacy";
+  effectful.nodes.push({ id: "urn:ujg:effect:open-privacy", type: "Effect" });
+  const withEffect = await invokingAt(effectful);
+  assert.equal(withEffect.supported, false);
+  assert.match(withEffect.reason!, /^urn:ujg:it:adjust-privacy-settings at o\d+: InvokingTransition with Effect is not supported$/);
 });
 
 test("replay enforces the invocation path constraint: rejects sibling moves, other sessions, opening, arriving and ending", async () => {

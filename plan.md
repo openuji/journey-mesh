@@ -9,7 +9,7 @@ This is the consolidated plan for the UJG editor's-draft (ED) binding of journey
 ## How to read it
 
 - **Stage order:** 0, 1, 2, 3, 4a, 4b, 4c, 4d, 4e, 5, 5a, 6, 6a, 6b, 7, 7a, 8, 9. Each stage is one branch, stacked on the previous one.
-- **Pins:** spec `openuji/spec-ujg` ED at commit `f75d49099c532f484f2a06f92fc4ebacbd6ae170`; journey-mesh work starts from `c1d0ae20`. Main package: `packages/journey-model-ujg`.
+- **Pins:** spec `openuji/spec-ujg` ED at commit `2a54cc532112a6953c473a17b128ed9458b3d735` (moved from `f75d49099c532f484f2a06f92fc4ebacbd6ae170` before Stage 9, as a separately verified synchronization step); journey-mesh work starts from `c1d0ae20`. Main package: `packages/journey-model-ujg`.
 - **Status column:** each stage heading says whether it is implemented and on which branch. Implemented stages also note what the implementation decided where the plan left a choice.
 - **No spec change** is proposed anywhere in this plan.
 
@@ -678,9 +678,9 @@ Extend the proof to commandless movement: `AdjacentTransition` (for example, dis
 
 Tests: forward and backward crossings with their materializations; A ⇄ B with B → C walks A, B, C; an adjacent neighbour plus a forward Transition is ambiguous; a ring of three is ambiguous at the start; A ⇄ B, B → C, C → A ends in `Cycle detected`; history is occurrence-local across sibling moves; crossing out of a composite removes its subtree; a crossing without a matching materialization is `unsupported-feature`. Acceptance: an ED fixture with an adjacent pair runs end to end; the changed files match the list given in step 1.
 
-## Stage 9: OutgoingTransition (proposed)
+## Stage 9: OutgoingTransition (implemented on `stage-9/outgoing-transition`, stacked on `stage-8b/adjanceny` at `0fb284e`; awaiting review)
 
-Extend the supported Graph subset to command-backed OutgoingTransitions with explicit destination entries. Derive source departure, affected scopes and destination activation from the pinned ED Graph semantics (`openuji/spec-ujg` at the pin above). No spec change. This stage is separate from Stage 6a and follows Stage 8b; bring it forward as a separate stage only if a concrete outgoing experience requires it.
+Extend the supported Graph subset to command-backed OutgoingTransitions with explicit destination entries. Derive source departure, affected scopes and destination activation from the pinned ED Graph semantics (`openuji/spec-ujg` at the pin above). The pin moved to `2a54cc5` in a separate, independently verified synchronization step before Stage 9 code; no spec change is proposed. This stage is separate from Stage 6a and follows Stage 8b; bring it forward as a separate stage only if a concrete outgoing experience requires it.
 
 **Step 1, before code:** review the pinned Graph specification and examples to establish the exact departure and destination semantics, including nested source and target scopes, retained occurrences, existing active destinations, and assignment to a session. Identify the shared lifecycle operations that can implement them and the required test cases. Do not infer the real semantics from the synthetic Stage 6a test rule. Keep the supported subset explicit: unsupported entry selection, commandless variants, unsupported session changes and other unimplemented cases fail as `unsupported-feature`, not invalid UJG.
 
@@ -697,6 +697,91 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
 
 **Acceptance:** a real ED outgoing experience compiles and executes end to end. Existing invocation invariants remain intact across every newly supported movement. Existing behavioural assertions remain unchanged. Review the diff against the rule encapsulation and lifecycle requirements above. Run the full repository verification gate and applicable browser tests. No runner or executor changes unless a separately reviewed execution-contract requirement is demonstrated.
 
+**Specification synchronization (before Stage 9, verified on its own):**
+
+- `terms.ts` is pinned to `2a54cc5`. Between the pins no `*.context.jsonld` changed. The only ontology deltas are `condition`/`conditionTransitions` (now also on OutgoingTransition and InvokingTransition) and `effect` (now also on InvokingTransition), and `terms.ts` mirrors exactly these. `rules/condition.ts` derives the common source of a ConditionalTransitionSet from `toEntryTransitions` for all three entry-transition classes.
+- The Graph prose was reorganized (`2568869`). Structural requirements now live in the unchanged `graph.shape.ttl`. The OutgoingTransition, InvokingTransition-cancellation, CompositionTransition and CompositeState semantics this binding relies on are unchanged in substance.
+- Validity stays separate from support. A guarded or Effect-bearing InvokingTransition is valid UJG and stays `supported: false`; a guarded one stays unsupported even under a true premise.
+- Vendored examples: `graph-example-26` was removed upstream and deleted here; `condition-example-06` and `condition-example-07` were added. Every vendored file is a byte copy of the pinned source.
+- Tests: `ed.test.ts` covers common-source validation and an Effect-bearing InvokingTransition. A new `invocation.test.ts` test covers validity versus support.
+- One existing assertion contradicted the new pin: the first block of the `conditions.test.ts` Stage 6a/6b interaction test expected `invalid-document` for `condition` on an InvokingTransition. It was replaced, keeping its intent: the document is now valid, and the guarded invocation still compiles to `unsupported-feature`. **This replacement was not named in advance (ground rule 4) and needs maintainer acknowledgement.**
+- Gate on the synchronization tree alone: `pnpm build && pnpm typecheck && pnpm lint && pnpm test` passed. That was 851 tests in 41 packages, 0 complexity violations and 32 advisory warnings, the existing baseline.
+
+**What the implementation decided:**
+
+- **Binding restriction, not a general reading of Graph.** A supported OutgoingTransition does two things:
+  - It leaves the whole enclosing root scope of its source: the root Journey occurrence, or the unowned root CompositeState occurrence.
+  - It activates `toEntry` as a fresh root Journey occurrence, with recursive child activation, through `activateRoot`, as InvokingTransition does.
+
+  Unrelated root occurrences are preserved. Sibling work removed with the scope is recorded as `scopeLeft` by the existing replay evidence. Re-entering the departed root Journey (same State, other State or its CompositeState) is explicit re-entry with fresh identities (`continuity: "entered"`).
+- **Supported:**
+  - Command-backed with `toEntry`, from a root Journey or from inside an owned or unowned root CompositeState (one or several children).
+  - Guarded, alone or in a ConditionalTransitionSet with a Transition from the same State. Scenario-scoped eligibility comes from Stage 7; extension search stays structural (D19).
+  - With an Effect.
+- **Unsupported (`supported: false`, visible as a candidate, reason names the edge and occurrence):**
+  - EntrySelector.
+  - Commandless.
+  - A source inside an active invoked Journey, which would be cancellation.
+  - A destination Journey that already has any occurrence other than the departing root Journey occurrence: a nested child, a sibling, another root or an invoked occurrence.
+- **Denied:** a departure that would remove a suspended invocation source is denied by the invocation's `ScopeConstraint` and marked unsupported by `protectSuspended`.
+- **Rejected at replay:** a destination with a different `(Persona, Touchpoint)`, or none, by the existing `assertSessionAssignment` / `assignmentFor`.
+- **D10:**
+  - **Before application:** the rule refuses departures from inside an invocation. Its footprint names the whole root scope plus the invocation subtree, so `protectSuspended` and the scope constraint catch indirect removal.
+  - **After application:** `kernel.apply` runs a central `assertInvocationsPreserved` for every movement. For each active invocation it checks:
+    - Its identity, Journey, origin and `active` status are kept, or it was legitimately completed. That means the movement took the invoked occurrence itself into one of its own Journey's declared exits, as `walk.ts` `returnedInvocation` defines (now exported, so there is one definition).
+    - Its retained source keeps its occurrence id, Journey, vertex occurrence and `active` status.
+    - Violations fail as `unsupported-feature`.
+  - **No fixpoint closure:** a configuration holds at most one active invocation, because invoking from inside one is unsupported and its constraint denies everything outside it. So the invocation subtree is the complete closure, and no recursive cancellation machinery exists.
+- **Execution:**
+  - The shared `entry-transition` instruction and `lowerEntryTransition` lower the actual Command, its source State, the destination entry State, the source-specific materialization (per actual source) and the effects.
+  - A destination reached by movement is never opened, even when its entry is bound.
+  - The discovered-materialization writer still excludes OutgoingTransition: discovery has no source-State provenance, and declared materializations are enough.
+- **Files:** all production changes are in `packages/journey-model-ujg/src/`:
+  - `semantics/rules/outgoing.ts` is new.
+  - `kernel.ts` registers the rule and adds the D10 check.
+  - `rules/discovery.ts` loses the OutgoingTransition stub.
+  - The diff audit found two duplications, each fixed by sharing one source:
+    - `candidates.ts` gains `entryCandidates`, shared by the outgoing and invocation rules instead of a copied candidate builder;
+    - `walk.ts` exports `returnedInvocation`.
+
+  `CandidateRule` keeps `"entry-transition"`. No package outside `journey-model-ujg` changed in production, and no new public export, instruction kind or complexity-baseline entry was added.
+- **Replaced tests (ground rule 4, as named):**
+  - `invocation.test.ts`: the `urn:out:escape` reason and walk error now name invocation cancellation.
+  - `journey-focus/test/invocations.test.ts`: `urn:out:leave` is commandless, so it stays an unrelated unsupported move.
+- **Tests:**
+  - **`outgoing.test.ts`**, on the `outgoing-navigation.yamlld` fixture and the Stage 6a invocation fixture, using in-test edits only:
+    - supported topologies with exact before/after configurations;
+    - re-entry;
+    - unowned root scope and `scopeLeft`;
+    - every unsupported variant through candidates, `apply` and replay;
+    - required-continuation precedence;
+    - the guarded branch;
+    - lowering with source-specific materializations, Command observation, Effect, and no destination opening;
+    - session assignment;
+    - D10 before application;
+    - D10 after application. This uses a deliberately faulty rule with forced support and a source-only footprint. Its `apply` demonstrably runs, and the central invariant rejects it. Positive controls: own-exit completion, and the real Transition and exit-continuation returns.
+  - **`journey-focus/test/search.test.ts`:** structural `findPath` across supported, guarded and unsupported OutgoingTransitions.
+  - **`ujg-ed-execution.test.ts`:** simulated frontend, one opening, wrong destination fails.
+  - **`ujg-ed-browser.test.mts`:** host-managed `runSuite` in real Chromium. `catalog.html` really navigates to `checkout.html` by keyboard activation of the link. There is exactly one `resolveEntry` (`site.catalog`), the checkout State is verified, and a link that stays fails at `urn:state:checkout-page`. The focus suite test and this one share one local `runHostSuite` helper; the focus test's assertions are unchanged.
+- **Measured LOC (`git diff --numstat` plus `wc -l` for new files):**
+
+  | Part | Production | Test | Fixtures |
+  | :-- | :-- | :-- | :-- |
+  | Spec sync | +10/−7 | +53/−9 | +150/−89 |
+  | Stage 9 | +116/−37 (net +79) | +488/−36 | +115 |
+
+  The Stage 9 production additions break down as:
+  - `outgoing.ts` +52;
+  - `kernel.ts` +36/−3;
+  - `candidates.ts` +20/−1;
+  - `invocation.ts` refactor +5/−18;
+  - `walk.ts` +2/−1;
+  - `discovery.ts` +1/−14.
+- **Verification:**
+  - `node scripts/complexity.mjs --warnings`: 0 violations, 32 advisory warnings (unchanged; none in changed files).
+  - `pnpm build && pnpm typecheck && pnpm lint && pnpm test`: passed (863 tests in 41 packages).
+  - `pnpm --filter @openuji/journey-host run test:browser`: passed in real Chromium (22/22).
+
 ## Deviations and implementation notes
 
 These are choices the implementation made where the plan was open, or where it departs from the spec draft. Each is in the code and its tests.
@@ -712,6 +797,7 @@ These are choices the implementation made where the plan was open, or where it d
 | Presence event                                          | State observations use journey-mesh's presence-event IRIs                                                | The pinned ED defines no standard presence event                                                                                                                        |
 | Scenario IRIs in fixtures                               | The `collective-own` and compiler test Scenarios keep their Phase IRIs (`urn:phase:setup`)               | Each Phase held exactly one Step, so the one-to-one rename keeps `excludedPhaseIds` meaning the same                                                                    |
 | Generator scripts                                       | The scripts that produced `terms.ts`, the migration corpus and the executable fixtures are not committed | Their outputs are committed and reviewed as files                                                                                                                       |
+| OutgoingTransition departure | Leaves the whole enclosing root scope and activates the destination entry as a fresh root occurrence | Stage 9 binding restriction, not a general reading of Graph: it keeps the occurrence tree consistent where Graph leaves retention of an existing destination open |
 
 ## Out of scope
 
@@ -719,7 +805,7 @@ These are choices the implementation made where the plan was open, or where it d
 - General goal-directed search toward the next Scenario Step, search at run time, exhaustive interleavings, runtime alternatives and domain-effect inference.
 - Granular traversal control via configuration, including explicit path scripts, edge selection/exclusion and entry overrides. No independent public policy extension point, global policy registry, universal walk engine, policy lifecycle or arbitrary resolver options. Named resolver-owned policy functions are in scope.
 - Dynamic condition evaluation or an expression language; Condition-aware extension resolution or cross-item Condition-context transfer (deferred until a concrete objective cannot be served by structural exploration and journey composition).
-- StateCollection, EntrySelector and retained-occurrence arrival. OutgoingTransition is in scope only as Stage 9 describes; its remaining variants stay deferred. InvokingTransition is in scope only as Stage 6a describes; cancellation and nesting wait for a concrete path.
+- StateCollection, EntrySelector and retained-occurrence arrival. OutgoingTransition is in scope only as Stage 9 describes; its remaining variants stay deferred, and the discovered-materialization writer does not write OutgoingTransitions (discovery has no source-State provenance). Guarded and Effect-bearing InvokingTransitions are valid ED but not executed. InvokingTransition is in scope only as Stage 6a describes; cancellation and nesting wait for a concrete path.
 - Proving a check for every path or interleaving; moving other occurrences while an invocation runs; resetting application data between proposals.
 - Changes to existing observers; check kinds beyond the reference focus check; following a person through the model in manual mode.
 - A Scenario spanning touchpoints that need different executors in one journey item; renaming `phaseId`; replacing the renderer; a full coverage interpreter.
@@ -736,7 +822,7 @@ These are choices the implementation made where the plan was open, or where it d
 ## What comes after
 
 1. Bounded resolution toward the next Step; alternative resolver strategies without transition selection in Scenarios or configuration.
-2. OutgoingTransition variants beyond Stage 9, retained-occurrence arrival, invocation cancellation and nesting, StateCollection and EntrySelector.
+2. OutgoingTransition variants beyond Stage 9 and discovered OutgoingTransition materializations with source-State provenance, retained-occurrence arrival, invocation cancellation and nesting, guarded and Effect-bearing InvokingTransition execution, StateCollection and EntrySelector.
 3. Runtime alternatives and actual condition evaluation; deterministic replay of recorded choices. Consider Condition-aware extension resolution only if a concrete use case demonstrates the limits of structural path enumeration and composed Scenario setup.
 4. `phaseId` replaced by Scenario-path matching; richer observation evidence.
 5. A coverage interpreter over actual execution evidence; authoring-time Scenario suggestions reviewed by a person.

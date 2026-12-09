@@ -21,7 +21,8 @@ export type ResolvedMove = Readonly<{
   invocationReturn?: InvocationReturn;
 }>;
 
-function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
+/** The invocation `candidate` legitimately completed: its own invoked occurrence reached one of its Journey's exits and the source stay remains. */
+export function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
   const source = before.journeys.get(candidate.source);
   if (!source?.invokedFrom || after.journeys.has(source.id) || candidate.target === undefined) return undefined;
   if (!model.journeys.get(source.journey)?.exits.includes(candidate.target)) return undefined;

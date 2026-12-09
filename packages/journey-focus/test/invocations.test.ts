@@ -177,7 +177,7 @@ test("focus/invocations fails closed outside its coverage contract", async () =>
 
 test("an unrelated unsupported move and an invocation offered by two States change nothing", async () => {
   const outgoing = dialogsWith((_, node) => {
-    (node("urn:state:page").toEntryTransitions as unknown[]).push({ type: "OutgoingTransition", id: "urn:out:leave", toEntry: "urn:entry:settings", command: "urn:command:details" });
+    (node("urn:state:page").toEntryTransitions as unknown[]).push({ type: "OutgoingTransition", id: "urn:out:leave", toEntry: "urn:entry:settings" });
   });
   const kernel = createKernel(buildUjgModel(await loadUjgDocumentGraph(outgoing)));
   assert.equal(kernel.candidates(kernel.open({ entry: "urn:entry:app" })).find((item) => item.edge === "urn:out:leave")?.supported, false);
