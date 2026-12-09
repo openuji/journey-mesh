@@ -2,7 +2,7 @@
 
 Dec 7, 2026 · @Notyourbusiness
 
-Revision: Dec 8, 2026 — Stage 6a lifecycle clarification, Stage 9 (OutgoingTransition), and revised Stage 7/7a separation of Scenario Condition resolution from extension path exploration.
+Revision: Dec 9, 2026 — Stage 9 (OutgoingTransition) completed and accepted at `6652ce4`. Dec 8, 2026 — Stage 6a lifecycle clarification, Stage 9 (OutgoingTransition), and revised Stage 7/7a separation of Scenario Condition resolution from extension path exploration.
 
 This is the consolidated plan for the UJG editor's-draft (ED) binding of journey-mesh. A1 is retained; A2 is a proposed maintainer amendment responding to the Stage 5 review at journey-mesh commit `5aaeb42083389d3e5c44ec975bacfbb248c01276`. Stage 5a corrects path resolution before cutover, removes granular traversal configuration, and brings forward the resolver-selection portion of A1. This revision consolidates path resolution in resolver-specific modules. Named policies are simple functions configured under their resolver; no shared planning framework is introduced. Historical implementation descriptions of completed stages remain where useful and are marked superseded where applicable. A2 is a task specification, not an implementation or a claim that tests pass. This revision narrows Stage 7 to Scenario-scoped Condition resolution and revises Stage 7a to cover distinct invocation-return alternatives through structural path search. Journey composition, not Condition transfer between resolvers, establishes application preconditions.
 
@@ -33,7 +33,7 @@ This is the consolidated plan for the UJG editor's-draft (ED) binding of journey
 | 7a    | Bounded path search and invocation-return focus coverage    | Implemented on `stage-7a/path-search`, stacked on `stage-7/consolidation`; awaiting commit and review                  |
 | 8a    | Transitions performed without Command activation            | Implemented on `stage-8a/materialization-only-transitions`, stacked on `stage-7a/path-search`; awaiting review         |
 | 8b    | AdjacentTransition                                          | Implemented on `stage-8b/adjanceny` (stacked on `7802d59`); simplified after `23bdd2e`, awaiting review                |
-| 9     | OutgoingTransition                                          | Proposed; not started                                                                                                  |
+| 9     | OutgoingTransition                                          | Done, `stage-9/outgoing-transition` (accepted at `6652ce4`; CI passed)                                                 |
 
 ## Goal and approach
 
@@ -678,7 +678,7 @@ Extend the proof to commandless movement: `AdjacentTransition` (for example, dis
 
 Tests: forward and backward crossings with their materializations; A ⇄ B with B → C walks A, B, C; an adjacent neighbour plus a forward Transition is ambiguous; a ring of three is ambiguous at the start; A ⇄ B, B → C, C → A ends in `Cycle detected`; history is occurrence-local across sibling moves; crossing out of a composite removes its subtree; a crossing without a matching materialization is `unsupported-feature`. Acceptance: an ED fixture with an adjacent pair runs end to end; the changed files match the list given in step 1.
 
-## Stage 9: OutgoingTransition (implemented on `stage-9/outgoing-transition`, stacked on `stage-8b/adjanceny` at `0fb284e`; architecturally accepted at `b112331`, review correction awaiting approval)
+## Stage 9: OutgoingTransition (done on `stage-9/outgoing-transition`, stacked on `stage-8b/adjanceny` at `0fb284e`; accepted at `6652ce4`)
 
 Extend the supported Graph subset to command-backed OutgoingTransitions with explicit destination entries. Derive source departure, affected scopes and destination activation from the pinned ED Graph semantics (`openuji/spec-ujg` at the pin above). The pin moved to `2a54cc5` in a separate, independently verified synchronization step before Stage 9 code; no spec change is proposed. This stage is separate from Stage 6a and follows Stage 8b; bring it forward as a separate stage only if a concrete outgoing experience requires it.
 
@@ -704,7 +704,7 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
 - Validity stays separate from support. A guarded or Effect-bearing InvokingTransition is valid UJG and stays `supported: false`; a guarded one stays unsupported even under a true premise.
 - Vendored examples: `graph-example-26` was removed upstream and deleted here; `condition-example-06` and `condition-example-07` were added. Every vendored file is a byte copy of the pinned source.
 - Tests: `ed.test.ts` covers common-source validation and an Effect-bearing InvokingTransition. A new `invocation.test.ts` test covers validity versus support.
-- One existing assertion contradicted the new pin: the first block of the `conditions.test.ts` Stage 6a/6b interaction test expected `invalid-document` for `condition` on an InvokingTransition. It was replaced, keeping its intent: the document is now valid, and the guarded invocation still compiles to `unsupported-feature`. **This replacement was not named in advance (ground rule 4) and needs maintainer acknowledgement.**
+- One existing assertion contradicted the new pin: the first block of the `conditions.test.ts` Stage 6a/6b interaction test expected `invalid-document` for `condition` on an InvokingTransition. It was replaced, keeping its intent: the document is now valid, and the guarded invocation still compiles to `unsupported-feature`. It was not named in advance (ground rule 4); the maintainer approved it with the Stage 9 acceptance.
 - Gate on the synchronization tree alone: `pnpm build && pnpm typecheck && pnpm lint && pnpm test` passed. That was 851 tests in 41 packages, 0 complexity violations and 32 advisory warnings, the existing baseline.
 
 **What the implementation decided:**
@@ -745,7 +745,7 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
     - `walk.ts` exports `returnedInvocation`, which the review correction below strengthened.
 
   `CandidateRule` keeps `"entry-transition"`. No package outside `journey-model-ujg` changed in production, and no new public export, instruction kind or complexity-baseline entry was added.
-- **Replaced tests (ground rule 4, as named):**
+- **Replaced tests (ground rule 4, as named; approved with the Stage 9 acceptance):**
   - `invocation.test.ts`: the `urn:out:escape` reason and walk error now name invocation cancellation.
   - `journey-focus/test/invocations.test.ts`: `urn:out:leave` is commandless, so it stays an unrelated unsupported move.
 - **Tests:**
@@ -781,12 +781,18 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
   - `node scripts/complexity.mjs --warnings`: 0 violations, 32 advisory warnings (unchanged; none in changed files).
   - `pnpm build && pnpm typecheck && pnpm lint && pnpm test`: passed (863 tests in 41 packages).
   - `pnpm --filter @openuji/journey-host run test:browser`: passed in real Chromium (22/22).
-- **Review correction (after `b112331`, uncommitted, awaiting approval):**
+- **Review correction (`6652ce4`, after the architectural acceptance of `b112331`):**
   - **Defect:** `returnedInvocation` accepted a completion on the candidate's claimed target alone. A faulty OutgoingTransition candidate retargeted to the invoked Journey's own exit (`urn:x:dialog-closed`) therefore passed the central D10 check.
   - **Fix:** completion now also requires the candidate's edge to be a declared local Transition of the invoked Journey, from the invoked occurrence's current vertex to one of that Journey's exits, with the claimed target equal to that exit. The one shared predicate serves both `resolveMove` and the kernel check; no new validation code. The D10 message names the requirement: `would end invocation … without a declared Transition to one of its own JourneyExits`.
   - **Tests:** the retargeted faulty candidate is now rejected by the central invariant after its `apply` runs; the real Transition and exit-continuation returns still pass. The Chromium acceptance test asserts the Operability decision and action evidence. The coverage statements above now separate candidate and `apply` checks from replay.
   - **Measured LOC (`git diff --numstat` against `b112331`):** production +18/−6 (`walk.ts` +16/−4, `kernel.ts` +2/−2); test +29/−15 (`outgoing.test.ts` +6/−9, `ujg-ed-browser.test.mts` +23/−6); fixtures 0; documentation: this entry and eight corrected statements in this section.
   - **Verification:** `pnpm build && pnpm typecheck && pnpm lint && pnpm test` passed (863 tests in 41 packages, as before); complexity 0 violations and the same 32 advisory warnings; `test:browser` passed in real Chromium (22/22).
+
+- **Acceptance:** the maintainer accepted Stage 9 architecturally at `b112331` and the review correction at `6652ce4`. Approved with it:
+  - the implementation deviations: the OutgoingTransition departure restriction (see Deviations), and the production files touched beyond the implementation plan's unchanged list (`candidates.ts` `entryCandidates`, the `invocation.ts` refactor onto it, the `walk.ts` `returnedInvocation` export);
+  - all three test replacements: `conditions.test.ts` (spec synchronization), `invocation.test.ts` and `journey-focus/test/invocations.test.ts`.
+
+  Final CI on `6652ce4` passed every step, including build, typecheck, lint, test and the browser suites of the report renderer, the Playwright executor, the UX observer and the host UJG ED execution ([run 48307836803](https://github.com/openuji/journey-mesh/actions/runs/48307836803)). Stage 9 is complete.
 
 ## Deviations and implementation notes
 
