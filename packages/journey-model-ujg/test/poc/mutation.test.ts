@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { before, describe, it } from "node:test";
 
 import { sharedRules } from "./declarative/rules.js";
+import { attempt } from "./differential.js";
 import { buildCorpus, mismatchesOf, type FixtureCorpus } from "./harness.js";
 import { declarativeForm, typedForm, type Form } from "./scenarios.js";
 import { contextOf, suites, type Context } from "./suites.js";
@@ -15,11 +16,6 @@ before(async () => {
   context = await contextOf();
   corpus = await buildCorpus();
 });
-
-/** A mutant that throws fails its test as surely as one that answers wrongly. */
-function attempt(run: () => readonly string[]): readonly string[] {
-  try { return run(); } catch (error) { return [`throws: ${error instanceof Error ? error.message : String(error)}`]; }
-}
 
 /** The first suite a mutant fails, with its first failure. */
 function killedBy(form: Form): string | undefined {

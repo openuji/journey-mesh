@@ -85,6 +85,10 @@ export const invoked = configurationOf([account("o1", "o2"), settings("o3", "o4"
 export const twoTrees = configurationOf([account("o1", "o2"), settings("o3", "o4", "o2"), account("o5", "o6"), settings("o7", "o8", "o6")]);
 /** A second Account occurrence outside the departure set: Sign out's destination Journey is ambiguous. */
 export const otherAccount = configurationOf([account("o1", "o2"), settings("o3", "o4", "o2"), account("o5", "o6")]);
+/** An unrelated Home root beside the reference invocation: no Sign-out departure from o3 may leave it. */
+export const withHome = configurationOf([
+  account("o1", "o2"), settings("o3", "o4", "o2"), { id: "o5", journey: "urn:j:home", entry: "urn:e:home", vertex: "urn:s:home", vertexOccurrence: "o6" }
+]);
 /** Help invoked from Settings: a nested invocation the binding cannot reach. */
 export const nested = configurationOf([
   account("o1", "o2"), settings("o3", "o4", "o2"),

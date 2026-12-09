@@ -19,13 +19,13 @@ export const contextOf = async (): Promise<Context> => {
 };
 export type Suite = (form: Form, context: Context) => readonly string[];
 
-const differs = (label: string, actual: unknown, expected: unknown) =>
+export const differs = (label: string, actual: unknown, expected: unknown) =>
   (isDeepStrictEqual(actual, expected) ? [] : [`${label}: ${JSON.stringify(actual)} instead of ${JSON.stringify(expected)}`]);
 const facts = (delta: SemanticDelta) => factSet(delta);
 const expected = (text: string) => text.trim().split(/\s+(?=[a-z]\w*\()/).sort();
 
 /** Journey and CompositeState occurrences as comparable lines. */
-const occurrences = (configuration: Configuration | undefined) => configuration && [
+export const occurrences = (configuration: Configuration | undefined) => configuration && [
   ...[...configuration.journeys.values()].map((item) =>
     [item.id, item.journey, item.vertex, item.vertexOccurrence, ...(item.invokedFrom ? ["from", item.invokedFrom.source] : []), ...(item.parentScope ? ["in", item.parentScope] : [])].join(" ")),
   ...[...configuration.composites.values()].map((item) => ["composite", item.id, item.composite, ...item.children].join(" "))
