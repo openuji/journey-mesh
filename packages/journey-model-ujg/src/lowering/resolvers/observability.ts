@@ -54,16 +54,14 @@ function resolveStateObservation(model: UjgModel, stateId: Id): ResolvedStateObs
   };
 }
 
-export type ResolvedCommandObservation = Readonly<{
-  observation: ResolvedTransitionObservation;
-  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[];
-}>;
-
 /**
  * The Command Surface observation and the activation ObservationEvent's required InputModalityProfiles.
  * Knows only Surface and Observability — never Graph endpoints, transition identity, or effects.
  */
-export function resolveCommandObservation(model: UjgModel, commandId: Id): ResolvedCommandObservation {
+export function resolveCommandObservation(
+  model: UjgModel,
+  commandId: Id
+): Readonly<{ observation: ResolvedTransitionObservation; requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[] }> {
   const surface = surfaceFor(model, commandId);
   const activations = bindingsFor(model, surface.id).filter((binding) => !stateObservationEventIds.has(binding.event));
   if (activations.length !== 1) unsupported(`Expected one activation ObservationBinding for surface ${surface.id}, found ${activations.length}`);
@@ -72,9 +70,7 @@ export function resolveCommandObservation(model: UjgModel, commandId: Id): Resol
     observation: {
       surface: labeledRef(surface),
       event: labeledRef(event),
-      bindings: bindingsFor(model, surface.id)
-        .filter((binding) => binding.event === event.id)
-        .map((binding) => resolveObservationBinding(model, binding))
+      bindings: [resolveObservationBinding(model, activations[0])]
     },
     requiredInputModalityProfiles: event.requiredInputModalityProfiles.map((id) => resolveInputModalityProfile(model, id))
   };

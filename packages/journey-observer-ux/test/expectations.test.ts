@@ -109,7 +109,7 @@ test("a probe cannot target a transition without declared observation bindings",
   };
   const unobservable: JourneyPlanOperation = {
     ...transition,
-    interaction: { kind: "input", materializations: [{ id: "by-keyboard", transitionId: "next-step", modality: { id: "observability:keyboard" }, steps: [] }] }
+    interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [{ id: "by-keyboard", transitionId: "next-step", modality: { id: "observability:keyboard" }, steps: [] }] }
   };
   const probing = (target: JourneyPlanOperation): UXConfiguration =>
     ({ ...config(), operations: [...operations, target], probes: [{ id: "dialog", label: "Tour dialog", at: "orphaned-step", target: target.id }] });

@@ -12,16 +12,6 @@ export type PlaywrightObserverExecutionStartedInput = {
   readonly execution: JourneyExecutionDescriptor;
 };
 
-type PlaywrightTransitionReadyBase = Readonly<{
-  stage: "transition-ready";
-  execution: JourneyExecutionDescriptor;
-  operation: TransitionPlanOperation;
-  page: PlaywrightObservationPage;
-  decision: InputModalityDecision;
-  /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
-  signal?: AbortSignal;
-}>;
-
 export type PlaywrightOperationObservation =
   | {
       readonly stage: "state-asserted";
@@ -35,15 +25,22 @@ export type PlaywrightOperationObservation =
       /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
       readonly signal?: AbortSignal;
     }
-  | (PlaywrightTransitionReadyBase & Readonly<{
-      /** Present when `operation.observation` declares an observable Surface for this transition. */
-      locator: PlaywrightObservationLocator;
-      expectedMatchCount: 1;
-    }>)
-  | (PlaywrightTransitionReadyBase & Readonly<{
-      locator?: never;
-      expectedMatchCount?: never;
-    }>)
+  | ({
+      readonly stage: "transition-ready";
+      readonly execution: JourneyExecutionDescriptor;
+      readonly operation: TransitionPlanOperation;
+      readonly page: PlaywrightObservationPage;
+      readonly decision: InputModalityDecision;
+      /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+      readonly signal?: AbortSignal;
+    } & (
+      | {
+          /** Present when `operation.observation` declares an observable Surface for this transition. */
+          readonly locator: PlaywrightObservationLocator;
+          readonly expectedMatchCount: 1;
+        }
+      | { readonly locator?: never; readonly expectedMatchCount?: never }
+    ))
   | {
       /** A no-input transition completed without resolving a UI target. */
       readonly stage: "transition-completed";

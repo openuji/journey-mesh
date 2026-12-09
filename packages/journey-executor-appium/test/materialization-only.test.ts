@@ -13,6 +13,7 @@ const unobservedInteractive: TransitionPlanOperation = {
   ...unobservedBase,
   interaction: {
     kind: "input",
+    requiredInputModalityProfiles: [],
     materializations: [{ id: "urn:material:tap", transitionId: "username", modality: { id: touchTapInputModalityId }, steps: [{ id: "urn:step:tap", kind: "activation" }] }]
   }
 };

@@ -1,5 +1,6 @@
 import type {
   InputModalityDecision,
+  ResolvedInputModality,
   ResolvedInputModalityProfile,
   ResolvedTransitionMaterialization,
   TransitionPlanOperation
@@ -18,91 +19,64 @@ export function declaredInputModalityDecision(
 ): InputModalityDecision {
   const where = `Transition ${operation.transition.id} in input mode ${inputModeId}`;
   const { interaction } = operation;
-  if (interaction.kind !== "input") {
-    throw new Error(`${where}: transition requires no user input`);
-  }
-  const choice = selectedIds(selected);
-  if (interaction.requiredInputModalityProfiles) {
-    return constrainedDecision(
-      interaction.requiredInputModalityProfiles,
-      interaction.materializations,
-      choice,
-      inputModeId,
-      where
-    );
-  }
-  return materializedDecision(interaction.materializations, choice, inputModeId, where);
-}
-
-type SelectedIds = Readonly<{
-  inputModalityProfileId?: unknown;
-  modalityId?: unknown;
-  materializationId?: unknown;
-  hasInputModalityProfile: boolean;
-  hasMaterialization: boolean;
-}>;
-
-function selectedIds(selected: unknown): SelectedIds {
-  const decision = (typeof selected === "object" && selected !== null ? selected : {}) as {
+  if (interaction.kind !== "input") throw new Error(`${where}: transition requires no user input`);
+  const raw = (typeof selected === "object" && selected !== null ? selected : {}) as {
     inputModalityProfile?: { id?: unknown } | null;
     modality?: { id?: unknown } | null;
     materialization?: { id?: unknown } | null;
   };
-  return {
-    inputModalityProfileId: decision.inputModalityProfile?.id,
-    modalityId: decision.modality?.id,
-    materializationId: decision.materialization?.id,
-    hasInputModalityProfile: decision.inputModalityProfile !== undefined,
-    hasMaterialization: decision.materialization !== undefined
-  };
-}
-
-function constrainedDecision(
-  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[],
-  materializations: readonly ResolvedTransitionMaterialization[],
-  choice: SelectedIds,
-  inputModeId: string,
-  where: string
-): InputModalityDecision {
-  if (typeof choice.inputModalityProfileId !== "string" || typeof choice.modalityId !== "string" || (choice.hasMaterialization && typeof choice.materializationId !== "string")) {
+  const modalityId = raw.modality?.id;
+  const materializationId = raw.materialization?.id;
+  if (typeof modalityId !== "string" || (raw.materialization !== undefined && typeof materializationId !== "string")) {
     throw new Error(`${where}: the modality selector returned no valid input modality decision`);
   }
-  const inputModalityProfile = requiredInputModalityProfiles.find((item) => item.id === choice.inputModalityProfileId);
-  if (!inputModalityProfile) {
-    throw new Error(`${where}: the selector chose InputModalityProfile ${choice.inputModalityProfileId}, which the transition does not require`);
+  if (interaction.requiredInputModalityProfiles.length === 0) {
+    if (raw.inputModalityProfile !== undefined) {
+      throw new Error(`${where}: the selector chose an InputModalityProfile, but the transition declares no required InputModalityProfiles`);
+    }
+    if (typeof materializationId !== "string") {
+      throw new Error(`${where}: the modality selector returned no valid input modality decision; a transition without required InputModalityProfiles needs a declared TransitionMaterialization`);
+    }
+    const materialization = declaredMaterialization(interaction.materializations, materializationId, modalityId, where)!;
+    return Object.freeze({ inputModeId, modality: materialization.modality, materialization });
   }
-  const modality = inputModalityProfile.modalities.find((item) => item.id === choice.modalityId);
-  if (!modality) {
-    throw new Error(`${where}: the selector chose modality ${choice.modalityId}, which InputModalityProfile ${inputModalityProfile.id} does not declare`);
-  }
-  const materialization = choice.hasMaterialization
-    ? declaredMaterialization(materializations, choice.materializationId as string, modality.id, where)
-    : undefined;
+  const { inputModalityProfile, modality } = resolveInputModalityProfile(
+    interaction.requiredInputModalityProfiles,
+    raw.inputModalityProfile?.id,
+    modalityId,
+    where
+  );
+  const materialization = declaredMaterialization(interaction.materializations, materializationId as string | undefined, modality.id, where);
   return Object.freeze({ inputModeId, inputModalityProfile, modality, ...(materialization ? { materialization } : {}) });
 }
 
-function materializedDecision(
-  materializations: readonly ResolvedTransitionMaterialization[],
-  choice: SelectedIds,
-  inputModeId: string,
+function resolveInputModalityProfile(
+  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[],
+  inputModalityProfileId: unknown,
+  modalityId: string,
   where: string
-): InputModalityDecision {
-  if (choice.hasInputModalityProfile) {
-    throw new Error(`${where}: the selector chose an InputModalityProfile, but the transition declares no required InputModalityProfiles`);
+): { inputModalityProfile: ResolvedInputModalityProfile; modality: ResolvedInputModality } {
+  if (typeof inputModalityProfileId !== "string") {
+    throw new Error(`${where}: the modality selector returned no valid input modality decision`);
   }
-  if (typeof choice.modalityId !== "string" || typeof choice.materializationId !== "string") {
-    throw new Error(`${where}: the modality selector returned no valid input modality decision; a transition without required InputModalityProfiles needs a declared TransitionMaterialization`);
+  const inputModalityProfile = requiredInputModalityProfiles.find((item) => item.id === inputModalityProfileId);
+  if (!inputModalityProfile) {
+    throw new Error(`${where}: the selector chose InputModalityProfile ${inputModalityProfileId}, which the transition does not require`);
   }
-  const materialization = declaredMaterialization(materializations, choice.materializationId, choice.modalityId, where);
-  return Object.freeze({ inputModeId, modality: materialization.modality, materialization });
+  const modality = inputModalityProfile.modalities.find((item) => item.id === modalityId);
+  if (!modality) {
+    throw new Error(`${where}: the selector chose modality ${modalityId}, which InputModalityProfile ${inputModalityProfile.id} does not declare`);
+  }
+  return { inputModalityProfile, modality };
 }
 
 function declaredMaterialization(
   materializations: readonly ResolvedTransitionMaterialization[],
-  id: string,
+  id: string | undefined,
   modalityId: string,
   where: string
-): ResolvedTransitionMaterialization {
+): ResolvedTransitionMaterialization | undefined {
+  if (id === undefined) return undefined;
   const materialization = materializations.find((item) => item.id === id);
   if (!materialization) {
     throw new Error(`${where}: the selector chose TransitionMaterialization ${id}, which the transition does not declare`);

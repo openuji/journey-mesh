@@ -19,6 +19,7 @@ const unobservedMove = {
   transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, effects: [],
   interaction: {
     kind: "input",
+    requiredInputModalityProfiles: [],
     materializations: [
       { id: "by-keyboard", transitionId: "open", modality: { id: keyboardInputModalityId },
         steps: [{ id: "tab", kind: "move", moveKind: { id: nextStopMoveKindId, type: "focus" } }] },

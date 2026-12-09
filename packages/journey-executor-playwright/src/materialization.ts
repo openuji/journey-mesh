@@ -68,39 +68,22 @@ export function validatePlaywrightMaterialization(materialization: ResolvedTrans
   if (!playwrightPerformsModality(modality)) return;
   if (materialization.startLocator) validatePlaywrightLocator(materialization.startLocator);
   for (const step of materialization.steps) {
-    validatePlaywrightStep(materialization, step, modality, keyboard);
-  }
-}
-
-function validatePlaywrightStep(
-  materialization: ResolvedTransitionMaterialization,
-  step: ResolvedMaterializationStep,
-  modality: string,
-  keyboard: PlaywrightKeyboard
-): void {
-  const where = stepLabel(materialization, step);
-  if (step.locator) validatePlaywrightLocator(step.locator);
-  if (step.kind === "move") {
-    validatePlaywrightMoveStep(step, modality, keyboard, where);
-    return;
-  }
-  if (modality === keyboardTextEntryInputModalityId) {
-    throw new Error(`${where}: a text-entry materialization only reaches the field with focus moves; ${step.kind} steps are not supported`);
-  }
-  if (step.kind === "shortcut") {
-    if (modality !== keyboardInputModalityId) throw new Error(`${where}: Playwright performs ShortcutSteps only through ${keyboardInputModalityId}`);
-    if (!step.locator && !shortcutHint(step, where)) {
-      throw new Error(`${where}: a ShortcutStep needs an object that exposes its shortcut (stepLocatorRef) or a ${playwrightShortcutExtension} extension`);
+    const where = stepLabel(materialization, step);
+    if (step.locator) validatePlaywrightLocator(step.locator);
+    if (step.kind === "move") {
+      validatePlaywrightMoveStep(step, modality, keyboard, where);
+    } else if (modality === keyboardTextEntryInputModalityId) {
+      throw new Error(`${where}: a text-entry materialization only reaches the field with focus moves; ${step.kind} steps are not supported`);
+    } else if (step.kind === "shortcut") {
+      if (modality !== keyboardInputModalityId) throw new Error(`${where}: Playwright performs ShortcutSteps only through ${keyboardInputModalityId}`);
+      if (!step.locator && !shortcutHint(step, where)) {
+        throw new Error(`${where}: a ShortcutStep needs an object that exposes its shortcut (stepLocatorRef) or a ${playwrightShortcutExtension} extension`);
+      }
     }
   }
 }
 
-function validatePlaywrightMoveStep(
-  step: ResolvedMaterializationStep,
-  modality: string,
-  keyboard: PlaywrightKeyboard,
-  where: string
-): void {
+function validatePlaywrightMoveStep(step: ResolvedMaterializationStep, modality: string, keyboard: PlaywrightKeyboard, where: string): void {
   if (!step.moveKind) throw new Error(`${where}: a MoveStep without stepMoveKindRef cannot be performed`);
   if (modality === pointerInputModalityId) {
     if (step.moveKind.id !== pointAtMoveKindId) throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}`);

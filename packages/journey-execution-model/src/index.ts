@@ -211,23 +211,15 @@ export type ResolvedMaterializationStep = LabeledRef & {
 
 /**
  * An interactive transition's declared ways of performing it and optional InputModalityProfile
- * constraints (resolved from an applicable ObservationEvent). Either InputModalityProfiles
- * constrain eligible modalities (with optional materializations where permitted), or no
- * InputModalityProfile constrains selection and at least one declared TransitionMaterialization
- * is required.
+ * constraints (resolved from an applicable ObservationEvent; empty when no InputModalityProfile
+ * constrains selection). At least one of `requiredInputModalityProfiles` or `materializations`
+ * must be non-empty, enforced at the runtime plan boundary.
  */
 export type TransitionInputInteraction = Readonly<{
   kind: "input";
-}> & (
-  | Readonly<{
-      requiredInputModalityProfiles: readonly [ResolvedInputModalityProfile, ...ResolvedInputModalityProfile[]];
-      materializations: readonly ResolvedTransitionMaterialization[];
-    }>
-  | Readonly<{
-      requiredInputModalityProfiles?: never;
-      materializations: readonly [ResolvedTransitionMaterialization, ...ResolvedTransitionMaterialization[]];
-    }>
-);
+  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[];
+  materializations: readonly ResolvedTransitionMaterialization[];
+}>;
 
 /** Whether performing a transition requires user input and, if so, what alternatives and constraints apply. */
 export type TransitionInteraction =
@@ -362,22 +354,16 @@ export function immutableJourneyPlan<T extends JourneyPlan>(plan: T): T {
 /**
  * The selected input for an interactive transition: the input mode, chosen modality, and the
  * satisfied InputModalityProfile (when required by the interaction) and/or the declared
- * TransitionMaterialization to perform.
+ * TransitionMaterialization to perform. Canonical authorization ensures at least one of
+ * `inputModalityProfile` or `materialization` is present.
  */
 export type InputModalityDecision = Readonly<{
   inputModeId: string;
   modality: ResolvedInputModality;
-}> & (
-  | Readonly<{
-      inputModalityProfile: ResolvedInputModalityProfile;
-      /**
-       * Declared TransitionMaterialization to perform through `modality`. Absent only when the
-       * modality selector allows unmaterialized transitions, or for producer text entry without focus moves.
-       */
-      materialization?: ResolvedTransitionMaterialization;
-    }>
-  | Readonly<{
-      inputModalityProfile?: never;
-      materialization: ResolvedTransitionMaterialization;
-    }>
-);
+  inputModalityProfile?: ResolvedInputModalityProfile;
+  /**
+   * Declared TransitionMaterialization to perform through `modality`. Absent only when the
+   * modality selector allows unmaterialized transitions, or for producer text entry without focus moves.
+   */
+  materialization?: ResolvedTransitionMaterialization;
+}>;

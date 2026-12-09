@@ -20,11 +20,11 @@ const materialization = (id: string, modality: string): ResolvedTransitionMateri
 });
 
 /** A transition without declared `observation`, declaring `materializations`. */
-const unobserved = (...materializations: [ResolvedTransitionMaterialization, ...ResolvedTransitionMaterialization[]]): TransitionPlanOperation => ({
+const unobserved = (...materializations: ResolvedTransitionMaterialization[]): TransitionPlanOperation => ({
   id: "next", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
   entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "entry-binding", value: "entry" },
   transition: { id: "urn:transition:next", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, effects: [],
-  interaction: { kind: "input", materializations }
+  interaction: { kind: "input", requiredInputModalityProfiles: [], materializations }
 });
 
 const noneMessage = (modalities: string) =>

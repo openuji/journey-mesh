@@ -4,7 +4,6 @@ import type {
   ControlFlowPlanOperation,
   JourneyPlanOperation,
   JourneySourceReferences,
-  ResolvedInputModalityProfile,
   ResolvedTransitionMaterialization,
   StatePlanOperation,
   TransitionInteraction,
@@ -65,7 +64,7 @@ function lowerTransition(model: UjgModel, id: Id, base: Base): TransitionPlanOpe
   if (transition.kind !== "transition" || transition.command === undefined) {
     unsupported(`${transition.id}: this lowering subset requires a Command Surface`);
   }
-  return lowerGraphMovement(model, transition, resolveMaterializations(model, id), base);
+  return lowerMovement(model, transition, transition.command, resolveMaterializations(model, id), base);
 }
 
 /**
@@ -79,55 +78,33 @@ function lowerEntryTransition(model: UjgModel, instruction: Extract<LowerInstruc
   const movement = { id: edge.id, label: edge.label, command: edge.command, from: instruction.source, to: target, effect: edge.effect };
   const materializations = resolveMaterializations(model, edge.id)
     .filter((item) => item.sourceStateId === undefined || item.sourceStateId === instruction.source);
-  return lowerGraphMovement(model, movement, materializations, base);
+  return lowerMovement(model, movement, edge.command, materializations, base);
 }
 
-function lowerGraphMovement(
+/**
+ * Lower a supported Command-backed Graph movement: Graph endpoints come from `model.vertices`,
+ * Command Surface observation from Observability, and user input requirements from either
+ * event-level InputModalityProfiles or declared TransitionMaterializations.
+ */
+function lowerMovement(
   model: UjgModel,
   movement: Movement,
+  command: Id,
   materializations: readonly ResolvedTransitionMaterialization[],
   base: Base
 ): TransitionPlanOperation {
   const from = required(model.vertices, movement.from, "State");
   if (from.kind !== "state") invalid(`Expected ${movement.from} to be State`);
   const to = required(model.vertices, movement.to, "State, CompositeState, or JourneyExit");
-  const commandObs = movement.command !== undefined ? resolveCommandObservation(model, movement.command) : undefined;
-  const interaction = resolveInteraction(commandObs?.requiredInputModalityProfiles ?? [], materializations);
+  const { observation, requiredInputModalityProfiles } = resolveCommandObservation(model, command);
+  const interaction: TransitionInteraction = requiredInputModalityProfiles.length || materializations.length
+    ? { kind: "input", requiredInputModalityProfiles, materializations }
+    : { kind: "none" };
   return {
-    ...base,
-    kind: "transition",
-    transition: transitionRef(movement),
-    from: graphVertexRef(from),
-    to: graphVertexRef(to),
-    effects: resolveTransitionEffects(model, movement.effect),
-    interaction,
-    ...(commandObs ? { observation: commandObs.observation } : {})
+    ...base, kind: "transition", transition: transitionRef(movement),
+    from: graphVertexRef(from), to: graphVertexRef(to),
+    effects: resolveTransitionEffects(model, movement.effect), interaction, observation
   };
-}
-
-/**
- * Lower resolved event-level InputModalityProfile requirements and Operability materializations into
- * the authoritative execution interaction contract. A declared materialization requires user input
- * even when no InputModalityProfile constraint applies.
- */
-function resolveInteraction(
-  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[],
-  materializations: readonly ResolvedTransitionMaterialization[]
-): TransitionInteraction {
-  if (requiredInputModalityProfiles.length > 0) {
-    return {
-      kind: "input",
-      requiredInputModalityProfiles: requiredInputModalityProfiles as readonly [ResolvedInputModalityProfile, ...ResolvedInputModalityProfile[]],
-      materializations
-    };
-  }
-  if (materializations.length > 0) {
-    return {
-      kind: "input",
-      materializations: materializations as readonly [ResolvedTransitionMaterialization, ...ResolvedTransitionMaterialization[]]
-    };
-  }
-  return { kind: "none" };
 }
 
 function lowerControlFlow(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "control-flow" }>, base: Base): ControlFlowPlanOperation {

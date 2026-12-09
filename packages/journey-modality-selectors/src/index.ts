@@ -6,7 +6,6 @@ import {
   type ResolvedInputModality,
   type ResolvedInputModalityProfile,
   type ResolvedTransitionMaterialization,
-  type TransitionInputInteraction,
   type TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 import type { JourneyExecutionContext, JourneyInputMode } from "@openuji/journey-runner";
@@ -116,28 +115,22 @@ function selectDecision(
   if (interaction.kind !== "input") {
     throw new Error(`Transition ${operation.transition.id} requires no user input`);
   }
+  const hasInputModalityProfiles = interaction.requiredInputModalityProfiles.length > 0;
   for (const modalityId of modalityPreference) {
-    const match = matchModality(interaction, modalityId);
+    const match = hasInputModalityProfiles
+      ? findInputModalityProfileWithSingleModality(interaction.requiredInputModalityProfiles, modalityId)
+      : interaction.materializations.find((candidate) => candidate.modality.id === modalityId);
     if (!match) continue;
-    const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
-    return Object.freeze(
-      match.inputModalityProfile
-        ? { inputModeId, inputModalityProfile: match.inputModalityProfile, modality: match.modality, ...(materialization ? { materialization } : {}) }
-        : { inputModeId, modality: match.modality, materialization: materialization! }
-    );
+    const modality = match.modality;
+    const materialization = selectMaterialization(inputModeId, operation, modality, selection);
+    return Object.freeze({
+      inputModeId,
+      modality,
+      ...("inputModalityProfile" in match ? { inputModalityProfile: match.inputModalityProfile } : {}),
+      ...(materialization ? { materialization } : {})
+    });
   }
   throw new Error(`No supported input modality for ${operation.transition.id} in input mode ${inputModeId}`);
-}
-
-function matchModality(
-  interaction: TransitionInputInteraction,
-  modalityId: string
-): Readonly<{ modality: ResolvedInputModality; inputModalityProfile?: ResolvedInputModalityProfile }> | undefined {
-  if (interaction.requiredInputModalityProfiles) {
-    return findInputModalityProfileWithSingleModality(interaction.requiredInputModalityProfiles, modalityId);
-  }
-  const declared = interaction.materializations.find((candidate) => candidate.modality.id === modalityId);
-  return declared ? { modality: declared.modality } : undefined;
 }
 
 /** Choose the one declared materialization to perform; never guess among alternatives. */
@@ -158,7 +151,7 @@ export function selectMaterialization(
       `(${candidates.map((candidate) => candidate.id).join(", ")}); list the one to run in input mode ${inputModeId} option materializationPreference`
     );
   }
-  const requiresDeclared = !operation.interaction.requiredInputModalityProfiles
+  const requiresDeclared = operation.interaction.requiredInputModalityProfiles.length === 0
     || (modality.id !== keyboardTextEntryInputModalityId && selection.requireMaterialization);
   if (!requiresDeclared) return undefined;
   throw new Error(

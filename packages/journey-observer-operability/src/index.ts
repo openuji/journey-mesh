@@ -51,6 +51,9 @@ export function operabilityObserver(options: OperabilityObserverOptions): Operab
     observeOperation(observation: OperabilityOperationObservation) {
       if (observation.stage !== "transition-ready" || !observation.decision) return;
       const { decision, execution, operation } = observation;
+      if (!decision.inputModalityProfile && !decision.materialization) {
+        throw new Error(`Operability decision for ${operation.id} must name an InputModalityProfile or TransitionMaterialization`);
+      }
       const record: OperabilityDecisionRecord = {
         runId: execution.runId,
         executionId: execution.executionId,
@@ -58,9 +61,8 @@ export function operabilityObserver(options: OperabilityObserverOptions): Operab
         operationId: operation.id,
         modalityId: decision.modality.id,
         ...(decision.modality.label ? { modalityLabel: decision.modality.label } : {}),
-        ...(decision.inputModalityProfile
-          ? { inputModalityProfileId: decision.inputModalityProfile.id, ...(decision.materialization ? { materializationId: decision.materialization.id } : {}) }
-          : { materializationId: decision.materialization.id })
+        ...(decision.inputModalityProfile ? { inputModalityProfileId: decision.inputModalityProfile.id } : {}),
+        ...(decision.materialization ? { materializationId: decision.materialization.id } : {})
       };
       decisions = Object.freeze([...decisions, immutableSnapshot(record)]);
     },

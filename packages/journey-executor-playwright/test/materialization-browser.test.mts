@@ -388,7 +388,7 @@ async function runWithoutCommand(declared: ResolvedTransitionMaterialization[], 
   const transition = {
     ...state("home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:drafts" },
     from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [],
-    interaction: { kind: "input", materializations: declared }
+    interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: declared }
   } as unknown as TransitionPlanOperation;
   const plan = {
     id: "tabs", operations: [state("home", 0), transition, state("drafts", 2)],

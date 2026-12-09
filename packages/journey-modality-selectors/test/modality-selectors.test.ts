@@ -120,7 +120,7 @@ test("modality selectors snapshot preferences and publish frozen decisions", asy
 /** A transition without InputModalityProfile constraints: only its declared materializations. */
 const unconstrained = (...materializations: ReturnType<typeof materialization>[]) => ({
   transition: Object.freeze({ id: "move" }), touchpointId: "touchpoint",
-  interaction: { kind: "input" as const, materializations }
+  interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations }
 });
 
 test("without required InputModalityProfiles, the first preferred modality that declares a materialization is selected", async () => {

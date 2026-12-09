@@ -125,6 +125,10 @@ test("a decision for a transition without Command activation records its materia
   assert.deepEqual(output.evidence.decisions, [{
     runId: "run-a", executionId: "run-a/keyboard", inputModeId: "keyboard-only", operationId: "next-tab", modalityId: keyboard.id, materializationId: materialization.id
   }]);
+  assert.throws(
+    () => observer.observeOperation!({ stage: "transition-ready", execution: execution("run-a"), operation: { id: "bad" }, decision: { inputModeId: "keyboard-only", modality: keyboard } } as never),
+    /Operability decision for bad must name an InputModalityProfile or TransitionMaterialization/
+  );
 });
 
 test("the guard reads each evidence version by its own rules", () => {

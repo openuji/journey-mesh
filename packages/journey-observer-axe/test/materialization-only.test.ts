@@ -17,6 +17,7 @@ const crossing = (id: string, sequence: number, from: number, to: number): Trans
   transition: { id, from: `state-${from}`, to: `state-${to}` }, from: { id: `state-${from}`, type: "State" }, to: { id: `state-${to}`, type: "State" }, effects: [],
   interaction: {
     kind: "input",
+    requiredInputModalityProfiles: [],
     materializations: [{ id: `${id}-keyboard`, transitionId: id, modality: keyboard, steps: [{ id: `${id}-next`, kind: "move", moveKind: { id: "operability:nextItem", type: "focus" } }] }]
   }
 });

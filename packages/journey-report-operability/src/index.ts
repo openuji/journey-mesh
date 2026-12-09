@@ -82,7 +82,6 @@ export type OperabilityReport = Readonly<{
   executions: readonly OperabilityExecutionReport[];
 }>;
 
-
 /** The input a decision records: its modality, its InputModalityProfile when it names one, and the materialization it ran. */
 function operabilityInput(decision: OperabilityDecisionRecord, materialization: Readonly<{ label?: string }> | undefined): OperabilityInput {
   return {

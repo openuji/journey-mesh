@@ -33,14 +33,14 @@ const operation = {
   ...base, id: "select-drafts", sequence: 0, kind: "transition" as const,
   transition: { id: "urn:transition:select-drafts", label: "Owner selects Drafts", from: "urn:state:home", to: "urn:state:drafts" },
   from: { id: "urn:state:home", type: "State" as const }, to: { id: "urn:state:drafts", type: "State" as const }, effects: [],
-  interaction: { kind: "input" as const, materializations: [materialization] as [typeof materialization] },
+  interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations: [materialization] },
   observation: { surface: { id: "surface" }, event: { id: "select" }, bindings: [] }
 };
 const refreshOperation = {
   ...base, id: "bob-refreshes-files", sequence: 1, kind: "transition" as const,
   transition: { id: "urn:transition:bob-refreshes-files", label: "Bob pulls down to refresh Files", from: "urn:state:files", to: "urn:state:shared" },
   from: { id: "urn:state:files", type: "State" as const }, to: { id: "urn:state:shared", type: "State" as const }, effects: [],
-  interaction: { kind: "input" as const, materializations: [touchMaterialization] as [typeof touchMaterialization] },
+  interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations: [touchMaterialization] },
   observation: { surface: { id: "refresh-surface" }, event: { id: "touch" }, bindings: [] }
 };
 

@@ -25,14 +25,11 @@ export type OperabilityDecisionRecord = Readonly<{
   operationId: string;
   modalityId: string;
   modalityLabel?: string;
-}> & (
-  | Readonly<{
-      inputModalityProfileId: string;
-      /** Absent for producer text entry without focus moves, or for executors with direct commands. */
-      materializationId?: string;
-    }>
-  | Readonly<{ inputModalityProfileId?: never; materializationId: string }>
-);
+  /** Present when an InputModalityProfile constrained selection; omitted otherwise. */
+  inputModalityProfileId?: string;
+  /** Absent for producer text entry without focus moves or direct commands; required when `inputModalityProfileId` is absent. */
+  materializationId?: string;
+}>;
 
 export type OperabilityEvidence = Readonly<{
   format: typeof operabilityEvidenceFormat;

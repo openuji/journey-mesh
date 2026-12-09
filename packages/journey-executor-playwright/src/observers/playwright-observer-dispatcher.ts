@@ -68,12 +68,9 @@ function scopedObservation(
     const targetFocus = "targetFocus" in observation && observation.targetFocus
       ? { targetFocus: scopedTargetFocus(observation.targetFocus, guard) }
       : {};
-    const capabilities = observation.locator
-      ? observationCapabilities(observation.page, observation.locator, guard)
-      : { page: observationCapabilities(observation.page, undefined, guard).page };
     return Object.freeze({
       ...observation,
-      ...capabilities,
+      ...observationCapabilities(observation.page, observation.locator, guard),
       ...targetFocus,
       signal: guard.signal
     }) as PlaywrightOperationObservation;

@@ -36,7 +36,7 @@ const materializedUnobserved: TransitionPlanOperation = {
   ...base, id: "move", sequence: 0, kind: "transition",
   transition: { id: "urn:test:move", from: vertex.id, to: target.id },
   from: vertex, to: target, effects: [],
-  interaction: { kind: "input", materializations: [byKeyboard, byPointer] }
+  interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard, byPointer] }
 };
 const constrainedObserved: TransitionPlanOperation = {
   ...base, id: "constrained", sequence: 0, kind: "transition",
@@ -47,7 +47,7 @@ const constrainedObserved: TransitionPlanOperation = {
 };
 const materializedObserved: TransitionPlanOperation = {
   ...constrainedObserved, id: "materialized-observed",
-  interaction: { kind: "input", materializations: [byKeyboard] }
+  interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard] }
 };
 const noInputObserved: TransitionPlanOperation = {
   ...constrainedObserved, id: "no-input-observed",
@@ -91,16 +91,16 @@ test("planTransitionProblem accepts all five orthogonal transition shapes and re
     ["unknown interaction kind", { ...materializedUnobserved, interaction: { kind: "auto" } }, /unsupported interaction kind auto/],
     ["none with materializations", { ...noInputUnobserved, interaction: { kind: "none", materializations: [] } }, /must not declare requiredInputModalityProfiles or materializations/],
     ["none with profiles", { ...noInputUnobserved, interaction: { kind: "none", requiredInputModalityProfiles: [inputModalityProfile] } }, /must not declare requiredInputModalityProfiles or materializations/],
-    ["empty requiredInputModalityProfiles", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard] } }, /requiredInputModalityProfiles that must be a non-empty list/],
+    ["missing requiredInputModalityProfiles array", { ...constrainedObserved, interaction: { kind: "input", materializations: [byKeyboard] } }, /requiredInputModalityProfiles that are not a list/],
     ["invalid profile entry", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [{ id: "p", modalities: [] }], materializations: [] } }, /requiredInputModalityProfiles\[0\] is not an InputModalityProfile/],
     ["missing materializations array", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile] } }, /materializations that are not a list/],
-    ["neither profiles nor materializations", { ...materializedUnobserved, interaction: { kind: "input", materializations: [] } }, /neither required InputModalityProfiles nor a TransitionMaterialization/],
+    ["neither profiles nor materializations", { ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [] } }, /neither required InputModalityProfiles nor a TransitionMaterialization/],
     ["materializations not a list", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations: { 0: byKeyboard } } }, /materializations that are not a list/],
-    ["null materialization", { ...materializedUnobserved, interaction: { kind: "input", materializations: [byKeyboard, null] } }, /materializations\[1\] is not a TransitionMaterialization/],
-    ["materialization without id", { ...materializedUnobserved, interaction: { kind: "input", materializations: [{ ...byKeyboard, id: "" }] } }, /materializations\[0\] is not a TransitionMaterialization/],
-    ["materialization without modality", { ...materializedUnobserved, interaction: { kind: "input", materializations: [{ ...byKeyboard, modality: null }] } }, /materializations\[0\] is not a TransitionMaterialization/],
-    ["materialization without steps", { ...materializedUnobserved, interaction: { kind: "input", materializations: [{ ...byKeyboard, steps: undefined }] } }, /materializations\[0\] is not a TransitionMaterialization/],
-    ["repeated materialization", { ...materializedUnobserved, interaction: { kind: "input", materializations: [byKeyboard, byKeyboard] } }, /declares TransitionMaterialization urn:test:by-keyboard twice/],
+    ["null materialization", { ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard, null] } }, /materializations\[1\] is not a TransitionMaterialization/],
+    ["materialization without id", { ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [{ ...byKeyboard, id: "" }] } }, /materializations\[0\] is not a TransitionMaterialization/],
+    ["materialization without modality", { ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [{ ...byKeyboard, modality: null }] } }, /materializations\[0\] is not a TransitionMaterialization/],
+    ["materialization without steps", { ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [{ ...byKeyboard, steps: undefined }] } }, /materializations\[0\] is not a TransitionMaterialization/],
+    ["repeated materialization", { ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard, byKeyboard] } }, /declares TransitionMaterialization urn:test:by-keyboard twice/],
     ["null observation", { ...materializedUnobserved, observation: null }, /observation that is not an object/],
     ["observation without surface", { ...constrainedObserved, observation: { event: { id: "e" }, bindings: [] } }, /without a valid Surface/],
     ["observation without event", { ...constrainedObserved, observation: { surface: { id: "s" }, bindings: [] } }, /without a valid ObservationEvent/],
@@ -116,7 +116,7 @@ test("a malformed transition never starts: no executor session is created", asyn
   const recording = recordingExecutor();
   await assert.rejects(
     runJourney({
-      plan: plan({ ...materializedUnobserved, interaction: { kind: "input", materializations: [] } } as unknown as JourneyPlanOperation),
+      plan: plan({ ...materializedUnobserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [] } } as unknown as JourneyPlanOperation),
       inputModes: [{ id: "mode" }],
       executor: recording.executor
     }),

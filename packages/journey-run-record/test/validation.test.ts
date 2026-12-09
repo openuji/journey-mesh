@@ -281,6 +281,7 @@ const allShapes: TestRecord["plan"] = {
       ...transitionBase, id: "move", sequence: 1, transition: { id: "move", from: "state", to: "state" },
       interaction: {
         kind: "input",
+        requiredInputModalityProfiles: [],
         materializations: [{ id: "by-keyboard", transitionId: "move", modality: keyboard, steps: [{ id: "next", kind: "move", moveKind: { id: "operability:nextStop", type: "focus" as const } }] }]
       }
     }
@@ -301,7 +302,7 @@ test("a recorded transition with malformed interaction or observation is refused
   const dir = await mkdtemp(join(tmpdir(), "run-record-malformed-transition-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const [noInput, moved] = allShapes.operations;
-  const malformed = { ...allShapes, operations: [noInput!, { ...moved!, interaction: { kind: "input", materializations: [] } }] } as unknown as TestRecord["plan"];
+  const malformed = { ...allShapes, operations: [noInput!, { ...moved!, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [] } }] } as unknown as TestRecord["plan"];
   const expected = /Test record task: Transition operation move declares neither required InputModalityProfiles nor a TransitionMaterialization/;
   await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: malformed }])), expected);
 

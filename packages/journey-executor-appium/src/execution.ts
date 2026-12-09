@@ -1,3 +1,4 @@
+import type { TransitionInputInteraction } from "@openuji/journey-execution-model";
 import { immutableSnapshot, type JourneyInputAction } from "@openuji/journey-core";
 import {
   dispatchObservers,
@@ -11,10 +12,74 @@ import {
 } from "@openuji/journey-runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeJourneyClient, NativeTouch } from "./appium-platform.js";
 import type { AppiumDeviceConfig, AppiumObservationOf, NativeAppiumSession } from "./contracts.js";
-import { appiumCommandForModality, touchInputModalityId } from "./queries.js";
+import { appiumCommandForModality, appiumSupportsModality, touchInputModalityId } from "./queries.js";
 
 type Options<Session> = NativeAppiumExecutorOptions<Session, object, NativeJourneyClient>;
 type ActionMeta = Readonly<{ command: string; gesture: string; materializationId?: string; stepId?: string }>;
+type NativeValidationPlatform = Pick<AppiumPlatform<NativeAppiumSession<unknown>, Options<NativeAppiumSession<unknown>>>, "label" | "observationQuery" | "touch">;
+
+/** Shared native operation validation for Android and iOS, driven by platform query compilation and touch support. */
+export function validateNativeOperation(platform: NativeValidationPlatform, operation: JourneyPlanOperation): void {
+  if (operation.kind === "state") {
+    if (!Number.isInteger(operation.target.expectedMatchCount) || operation.target.expectedMatchCount < 0) {
+      throw new Error(`Invalid native match count ${operation.target.expectedMatchCount}`);
+    }
+    platform.observationQuery(operation.target.bindings);
+  } else if (operation.kind === "transition") {
+    validateNativeTransition(platform, operation);
+  }
+}
+
+function requireNativeObservation(platform: NativeValidationPlatform, operation: TransitionPlanOperation) {
+  if (!operation.observation) {
+    throw new Error(`Transition ${operation.transition.id}: ${platform.label} requires an observable native target to perform interactive transitions`);
+  }
+  return operation.observation;
+}
+
+function validateNativeTransition(platform: NativeValidationPlatform, operation: TransitionPlanOperation): void {
+  if (operation.interaction.kind !== "input") return;
+  platform.observationQuery(requireNativeObservation(platform, operation).bindings);
+  const { requiredInputModalityProfiles, materializations } = operation.interaction;
+  for (const materialization of materializations) {
+    if (materialization.modality.id === touchInputModalityId && platform.touch) {
+      platform.touch.validate(materialization);
+    } else if (appiumSupportsModality(materialization.modality.id) || materialization.modality.id === touchInputModalityId) {
+      throw new Error(`Transition ${operation.transition.id}: ${platform.label} does not perform TransitionMaterialization ${materialization.id} (${materialization.modality.id}) yet`);
+    }
+  }
+  validateNativeTouchSupport(platform, operation.transition.id, operation.interaction);
+}
+
+function validateNativeTouchSupport(platform: NativeValidationPlatform, transitionId: string, interaction: TransitionInputInteraction): void {
+  const { requiredInputModalityProfiles, materializations } = interaction;
+  if (platform.touch) {
+    const allowsTouch = requiredInputModalityProfiles.some((item) => item.modalities.some((m) => m.id === touchInputModalityId));
+    if (allowsTouch && !materializations.some((item) => item.modality.id === touchInputModalityId)) {
+      throw new Error(`Transition ${transitionId}: ${touchInputModalityId} requires a TransitionMaterialization`);
+    }
+  } else if (requiredInputModalityProfiles.length > 0 && requiredInputModalityProfiles.every((item) => item.modalities.every((m) => m.id === touchInputModalityId))) {
+    throw new Error(`Transition ${transitionId}: ${platform.label} does not perform ${touchInputModalityId} yet`);
+  }
+}
+
+/** Authoritative native decision validation shared across preflight, runtime runner checks, and session execution. */
+export function validateNativeDecision(platform: NativeValidationPlatform, operation: TransitionPlanOperation, decision: InputModalityDecision): void {
+  if (operation.interaction.kind !== "input") throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  requireNativeObservation(platform, operation);
+  if (decision.modality.id === touchInputModalityId && platform.touch) {
+    const materialization = decision.materialization;
+    if (!materialization || materialization.modality.id !== touchInputModalityId) {
+      throw new Error(`Transition ${operation.transition.id}: ${platform.label} performs ${touchInputModalityId} only through a declared TransitionMaterialization`);
+    }
+    platform.touch.validate(materialization);
+    return;
+  }
+  if (decision.materialization) {
+    throw new Error(`Transition ${operation.transition.id}: ${platform.label} does not perform TransitionMaterialization ${decision.materialization.id} yet`);
+  }
+  appiumCommandForModality(decision.modality.id);
+}
 
 /** A native Appium executor: the shared execution, driven by what the platform supplies. */
 export function nativeAppiumExecutor<Session extends NativeAppiumSession<unknown>, O extends Options<Session>>(
@@ -27,12 +92,12 @@ export function nativeAppiumExecutor<Session extends NativeAppiumSession<unknown
     version: "0.1.0",
     describeOperation(operation) {
       if (!configured.devices[operation.touchpointId]) throw new Error(`No ${platform.label} device for touchpoint ${operation.touchpointId}`);
-      platform.validateOperation(operation);
+      validateNativeOperation(platform, operation);
       return Object.freeze({ name: platform.name, version: "0.1.0" });
     },
     validateTransitionDecision(operation, decision) {
       if (!configured.devices[operation.touchpointId]) throw new Error(`No ${platform.label} device for touchpoint ${operation.touchpointId}`);
-      platform.validateDecision(operation, decision);
+      validateNativeDecision(platform, operation, decision);
     },
     createSession: (input) => new NativeAppiumExecution(input, configured, platform)
   });
@@ -95,13 +160,15 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
       await this.observe({ execution: this.execution, stage: "transition-completed", operation });
       return;
     }
-    this.platform.validateDecision(operation, decision);
-    if (decision.modality.id === touchInputModalityId && this.platform.touch) return this.performTouch(operation, decision, this.platform.touch);
-    const command = appiumCommandForModality(decision.modality.id);
+    validateNativeDecision(this.platform, operation, decision);
     const query = this.platform.observationQuery(operation.observation!.bindings);
     const session = await this.sessionForOperation(operation);
     const targets = await this.assertCount(session, query, 1);
     await this.observe({ execution: this.execution, stage: "transition-ready", operation, session, targets, decision, expectedMatchCount: 1 });
+    if (decision.modality.id === touchInputModalityId && this.platform.touch) {
+      return this.performTouch(operation, decision, this.platform.touch, session, targets);
+    }
+    const command = appiumCommandForModality(decision.modality.id);
     this.input.context.signal?.throwIfAborted();
     // Resolve text before announcing an actual command attempt.
     const text = command === "type" ? this.options.client.resolveTransitionValue(operation) : undefined;
@@ -112,12 +179,14 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
   }
 
   /** Performs the declared step chain of a touch TransitionMaterialization, one recorded action per step. */
-  private async performTouch(operation: TransitionPlanOperation, decision: InputModalityDecision, touch: NativeTouch<Session>): Promise<void> {
+  private async performTouch(
+    operation: TransitionPlanOperation,
+    decision: InputModalityDecision,
+    touch: NativeTouch<Session>,
+    session: Session,
+    targets: readonly { elementId: string }[]
+  ): Promise<void> {
     const materialization = decision.materialization!;
-    const query = this.platform.observationQuery(operation.observation!.bindings);
-    const session = await this.sessionForOperation(operation);
-    const targets = await this.assertCount(session, query, 1);
-    await this.observe({ execution: this.execution, stage: "transition-ready", operation, session, targets, decision, expectedMatchCount: 1 });
     for (const step of materialization.steps) {
       this.input.context.signal?.throwIfAborted();
       const stepTargets = step.locator ? await this.assertCount(session, touch.stepQuery(step, step.locator), 1) : targets;

@@ -13,6 +13,7 @@ const operation = (modality: string, steps: readonly ResolvedMaterializationStep
   kind: "transition", transition: { id: "urn:transition:select-drafts" },
   interaction: {
     kind: "input",
+    requiredInputModalityProfiles: [],
     materializations: [{ id: "urn:material", transitionId: "urn:transition:select-drafts", modality: { id: modality }, steps }]
   }
 }) as unknown as TransitionPlanOperation;

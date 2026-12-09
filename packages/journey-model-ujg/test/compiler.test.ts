@@ -111,7 +111,7 @@ test("a declared TransitionMaterialization lowers to interaction kind input even
   assert.equal(transition.observation?.surface.id, "urn:command-surface");
   assert.equal(transition.observation?.event.id, "urn:invoke");
   assert.equal(transition.interaction.kind, "input");
-  assert.equal(transition.interaction.requiredInputModalityProfiles, undefined);
+  assert.deepEqual(transition.interaction.requiredInputModalityProfiles, []);
   assert.deepEqual(transition.interaction.materializations.map((item) => item.id), ["urn:mat:keyboard"]);
 });
 

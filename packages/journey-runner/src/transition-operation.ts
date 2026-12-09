@@ -1,20 +1,18 @@
 import type { JourneyPlan, TransitionPlanOperation } from "@openuji/journey-execution-model";
 
-// The runner stays free of external runtime imports, so structural transition validation lives here.
-type UncheckedTransition = Partial<Record<"interaction" | "observation", unknown>>;
-type UncheckedInteraction = Partial<Record<"kind" | "requiredInputModalityProfiles" | "materializations", unknown>>;
-type UncheckedObservation = Partial<Record<"surface" | "event" | "bindings", unknown>>;
+// Keep this validator local to journey-runner (type-only imports only) so runner-portability stays
+// zero-external-runtime-import; host and run-record import it from here.
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === "string" && value.trim().length > 0;
+const hasId = (value: unknown): value is Record<string, unknown> & { id: string } =>
+  isObject(value) && typeof value.id === "string" && value.id.trim().length > 0;
 
 /**
  * Why a plan has a structurally invalid transition operation, if it has one. Every transition
- * declares `interaction` (`none` or `input` with required InputModalityProfiles and/or declared
- * TransitionMaterializations) and an optional `observation` (`surface`, `event`, `bindings`).
+ * declares `interaction` (`none`, or `input` with concrete `requiredInputModalityProfiles` and
+ * `materializations` lists where at least one is non-empty) and an optional `observation`.
  */
 export function planTransitionProblem(plan: Pick<JourneyPlan, "operations">): string | undefined {
   for (const operation of plan.operations) {
@@ -26,45 +24,39 @@ export function planTransitionProblem(plan: Pick<JourneyPlan, "operations">): st
 
 function transitionOperationProblem(operation: TransitionPlanOperation): string | undefined {
   const where = `Transition operation ${operation.id}`;
-  const raw = operation as UncheckedTransition;
+  const raw = operation as Partial<Record<"interaction" | "observation", unknown>>;
   return interactionProblem(raw.interaction, where) ?? observationProblem(raw.observation, where);
 }
 
 function interactionProblem(value: unknown, where: string): string | undefined {
   if (!isObject(value)) return `${where} must declare an interaction object`;
-  const raw = value as UncheckedInteraction;
-  if (raw.kind === "none") {
-    if (raw.requiredInputModalityProfiles !== undefined || raw.materializations !== undefined) {
-      return `${where} has interaction kind "none" and must not declare requiredInputModalityProfiles or materializations`;
-    }
-    return undefined;
+  if (value.kind === "none") {
+    return value.requiredInputModalityProfiles !== undefined || value.materializations !== undefined
+      ? `${where} has interaction kind "none" and must not declare requiredInputModalityProfiles or materializations`
+      : undefined;
   }
-  if (raw.kind !== "input") return `${where} has unsupported interaction kind ${String(raw.kind)}`;
-  return inputModalityProfilesProblem(raw.requiredInputModalityProfiles, where)
-    ?? materializationsProblem(raw.materializations, where, raw.requiredInputModalityProfiles === undefined);
+  if (value.kind !== "input") return `${where} has unsupported interaction kind ${String(value.kind)}`;
+  if (!Array.isArray(value.requiredInputModalityProfiles)) return `${where} has requiredInputModalityProfiles that are not a list`;
+  if (!Array.isArray(value.materializations)) return `${where} has materializations that are not a list`;
+  if (value.requiredInputModalityProfiles.length === 0 && value.materializations.length === 0) {
+    return `${where} declares neither required InputModalityProfiles nor a TransitionMaterialization`;
+  }
+  return inputModalityProfilesProblem(value.requiredInputModalityProfiles, where) ?? materializationsProblem(value.materializations, where);
 }
 
-function inputModalityProfilesProblem(value: unknown, where: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length === 0) {
-    return `${where} has requiredInputModalityProfiles that must be a non-empty list`;
-  }
-  for (const [index, item] of value.entries()) {
-    if (!isInputModalityProfile(item)) {
+function inputModalityProfilesProblem(items: readonly unknown[], where: string): string | undefined {
+  for (const [index, item] of items.entries()) {
+    if (!hasId(item) || !Array.isArray(item.modalities) || item.modalities.length === 0 || !item.modalities.every(hasId)) {
       return `${where}: requiredInputModalityProfiles[${index}] is not an InputModalityProfile with an id and modalities`;
     }
   }
   return undefined;
 }
 
-function materializationsProblem(value: unknown, where: string, requireNonEmpty: boolean): string | undefined {
-  if (!Array.isArray(value)) return `${where} has materializations that are not a list`;
-  if (requireNonEmpty && value.length === 0) {
-    return `${where} declares neither required InputModalityProfiles nor a TransitionMaterialization`;
-  }
+function materializationsProblem(items: readonly unknown[], where: string): string | undefined {
   const ids = new Set<string>();
-  for (const [index, item] of value.entries()) {
-    if (!isMaterialization(item)) {
+  for (const [index, item] of items.entries()) {
+    if (!hasId(item) || !hasId(item.modality) || !Array.isArray(item.steps)) {
       return `${where}: materializations[${index}] is not a TransitionMaterialization with an id, a modality and steps`;
     }
     if (ids.has(item.id)) return `${where} declares TransitionMaterialization ${item.id} twice`;
@@ -76,31 +68,8 @@ function materializationsProblem(value: unknown, where: string, requireNonEmpty:
 function observationProblem(value: unknown, where: string): string | undefined {
   if (value === undefined) return undefined;
   if (!isObject(value)) return `${where} has an observation that is not an object`;
-  const raw = value as UncheckedObservation;
-  if (!isObject(raw.surface) || !isNonEmptyString(raw.surface.id)) {
-    return `${where} has an observation without a valid Surface`;
-  }
-  if (!isObject(raw.event) || !isNonEmptyString(raw.event.id)) {
-    return `${where} has an observation without a valid ObservationEvent`;
-  }
-  if (!Array.isArray(raw.bindings)) {
-    return `${where} has an observation without a bindings list`;
-  }
+  if (!hasId(value.surface)) return `${where} has an observation without a valid Surface`;
+  if (!hasId(value.event)) return `${where} has an observation without a valid ObservationEvent`;
+  if (!Array.isArray(value.bindings)) return `${where} has an observation without a bindings list`;
   return undefined;
-}
-
-function isInputModalityProfile(item: unknown): boolean {
-  return isObject(item)
-    && isNonEmptyString(item.id)
-    && Array.isArray(item.modalities)
-    && item.modalities.length > 0
-    && item.modalities.every((modality) => isObject(modality) && isNonEmptyString(modality.id));
-}
-
-function isMaterialization(item: unknown): item is { id: string } {
-  return isObject(item)
-    && isNonEmptyString(item.id)
-    && isObject(item.modality)
-    && isNonEmptyString(item.modality.id)
-    && Array.isArray(item.steps);
 }

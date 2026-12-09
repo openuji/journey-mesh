@@ -3,12 +3,9 @@ export type JsonArray = readonly JsonValue[];
 export type JsonObject = { readonly [key: string]: JsonValue };
 export type JsonValue = JsonPrimitive | JsonArray | JsonObject;
 
-/** Deeply read-only `T`. A tuple keeps its required leading element, so a non-empty list stays non-empty. */
-export type Immutable<T> = T extends readonly [infer Head, ...infer Rest]
-  ? readonly [Immutable<Head>, ...Immutable<Rest>]
-  : T extends readonly (infer U)[]
-    ? readonly Immutable<U>[]
-    : T extends object ? { readonly [K in keyof T]: Immutable<T[K]> } : T;
+export type Immutable<T> = T extends readonly (infer U)[]
+  ? readonly Immutable<U>[]
+  : T extends object ? { readonly [K in keyof T]: Immutable<T[K]> } : T;
 
 function assertPlainObject(value: object, path: string): void {
   const proto: unknown = Object.getPrototypeOf(value);
