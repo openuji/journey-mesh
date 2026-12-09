@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { testRecordFormat, type EvidenceFile, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type EvidenceFile, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { writeRunRecord } from "@openuji/journey-run-record/node";
 import { parseReportConfig, type ReportConfig } from "../src/index.js";
 
@@ -11,7 +11,7 @@ export const nodeInterpreter = fileURLToPath(new URL("./fixtures/node-interprete
 export function savedTest(): TestRecord {
   const base = { actorId: "actor", touchpointId: "app", entry: { id: "entry", stateId: "same-source-state" }, segment: "task" };
   const operation = (id: string, label: string, sequence: number) => ({ ...base, id, sequence, kind: "state" as const, state: { id: "same-source-state", label }, surface: { id: "surface" }, target: { bindings: [], expectedMatchCount: 0, observation: { stateId: "same-source-state", surfaceId: "surface", bindings: [], expectedMatchCount: 0 } } });
-  return { format: testRecordFormat, version: 4, id: "manual-plan", ok: false, segments: [], views: {}, plan: { id: "manual", operations: [operation("first-occurrence", "Arrival", 0), operation("second-occurrence", "Completion", 1)] },
+  return { format: testRecordFormat, version: runRecordVersion, id: "manual-plan", ok: false, segments: [], views: {}, plan: { id: "manual", operations: [operation("first-occurrence", "Arrival", 0), operation("second-occurrence", "Completion", 1)] },
     result: { resourceDisposition: { kind: "released" }, ok: false, runId: "run", plan: { id: "manual" }, errors: [{ name: "Error", message: "Failure" }], assessments: [{ kind: "applicable", inputMode: { id: "keyboard" } }], executions: [{ executionId: "execution", inputModeId: "keyboard", outcome: { kind: "failed", error: { name: "Error", message: "Failure" } } }], evidence: { executions: [{ executionId: "execution", inputModeId: "keyboard", operations: [{ operationId: "first-occurrence", operationKind: "state", outcome: { kind: "passed" } }, { operationId: "second-occurrence", operationKind: "state", outcome: { kind: "failed", error: { name: "Error", message: "Completion failed" } } }] }] } },
     observers: [], observerErrors: [], files: [
       { name: "right.png", href: "tests/manual-plan/files/right.png", contentType: "image/png", scope: { runId: "run", executionId: "execution", inputModeId: "keyboard", operationId: "first-occurrence" } },

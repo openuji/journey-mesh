@@ -51,8 +51,9 @@ test("service provenance and evidence reach the run record with relative hrefs",
   assert.equal(run.label, "Fixture system");
   assert.deepEqual(run.provenance, { stack: { version: "1.2.3" } });
   assert.deepEqual(run.files.map((file) => file.href), ["services/stack/stack.identity.json"]);
-  // The model document snapshot is recorded with the run and referenced by each journey segment.
-  assert.deepEqual(run.tests[0].segments, [{ id: "task", journeyId: "task", executor: "executor", view: "model.json" }]);
+  // The model document snapshot is recorded with the run and referenced by each journey segment, which also keeps the
+  // model's plan-level provenance for its journey.
+  assert.deepEqual(run.tests[0].segments, [{ id: "task", journeyId: "task", executor: "executor", view: "model.json", references: { endpoints: ["task: quiescent"] } }]);
   assert.deepEqual(run.tests[0].views, { "model.json": { format: "fixture", document: { journeys: ["task"] } } });
   const saved = await readRunRecord(join(directory, "results"));
   assert.deepEqual(saved.provenance, run.provenance);

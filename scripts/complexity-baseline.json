@@ -11,12 +11,6 @@
   "packages/journey-executor-playwright/src/discovery.ts#discoverTransition": {
     "complexity": 14
   },
-  "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
-    "complexity": 22
-  },
-  "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
-    "complexity": 19
-  },
   "packages/journey-executor-playwright/src/transient.ts#parseObject": {
     "complexity": 19
   },
@@ -27,19 +21,7 @@
     "complexity": 15
   },
   "packages/journey-model-ujg/src/imports.ts#loadGraph": {
-    "complexity": 23
-  },
-  "packages/journey-model-ujg/src/versions/1.0-rc4/materializations.ts#declareRc4Materializations": {
-    "complexity": 24
-  },
-  "packages/journey-model-ujg/src/versions/1.0-rc4/validation.ts#validateOperability": {
-    "complexity": 39
-  },
-  "packages/journey-model-ujg/src/versions/1.0-rc4/validation.ts#validateRc4Graph": {
-    "complexity": 78
-  },
-  "packages/journey-model-ujg/src/versions/1.0-rc4/vocabulary.ts#parseRc4Document": {
-    "complexity": 43
+    "complexity": 22
   },
   "packages/journey-observer-android-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
     "complexity": 14
@@ -62,11 +44,8 @@
   "packages/journey-plugin/src/client.ts#clientBindings": {
     "complexity": 15
   },
-  "packages/journey-report-axe/src/path-report.ts#projectPathItem": {
-    "complexity": 13
-  },
   "packages/journey-report-operability/src/index.ts#buildOperabilityReport.<callback:map>.<callback:map>": {
-    "complexity": 17
+    "complexity": 14
   },
   "packages/journey-reporter/src/comparison.ts#compareMeasurements": {
     "complexity": 18

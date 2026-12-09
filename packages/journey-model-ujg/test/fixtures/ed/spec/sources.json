@@ -1,0 +1,37 @@
+{
+  "commit": "2a54cc532112a6953c473a17b128ed9458b3d735",
+  "files": {
+    "scenario-example-01.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/modules/scenario/examples/example-01.yamlld",
+      "sha256": "9e56f9b3171a32f6dcea1722ed234813f0b0373cc6b3f8fb5baebaa06ff3d4fc"
+    },
+    "scenario-example-04.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/modules/scenario/examples/example-04.yamlld",
+      "sha256": "299bafa55f469d78b1d702651f351c760ac8723e6acc28aa9ee42f8209340ee5"
+    },
+    "scenario-example-05.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/modules/scenario/examples/example-05.yamlld",
+      "sha256": "9b4e3e7a7618a089997fc3241a183abcbea3726e4e0716fb5cc63c61edc270ac"
+    },
+    "graph-example-24.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/graph/examples/example-24.yamlld",
+      "sha256": "0c96864ddf8f5d557408750b6963f23e7546535ae53e0e200a1275939c46868c"
+    },
+    "graph-example-25.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/graph/examples/example-25.yamlld",
+      "sha256": "7a49b1724aa40a54d05dde1876f77dd60a12a3109cb8a954252373726e863b6e"
+    },
+    "condition-example-02.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/modules/condition/examples/example-02.yamlld",
+      "sha256": "379c8e869153a8d9b723492dbe5322ca0c0f42d3518be70ca13684c04f359cb8"
+    },
+    "condition-example-06.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/modules/condition/examples/example-06.yamlld",
+      "sha256": "ac1fb6220eda6a43c1a004b6319502503074812a478e2f501080ab757ca71a05"
+    },
+    "condition-example-07.yamlld": {
+      "source": "https://github.com/openuji/spec-ujg/blob/2a54cc532112a6953c473a17b128ed9458b3d735/specs/ed/modules/condition/examples/example-07.yamlld",
+      "sha256": "aedd4fe91288c743ddea41b84e85aeaaf6396b0906b2a1d8678a290a33e814d2"
+    }
+  }
+}

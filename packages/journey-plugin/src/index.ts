@@ -6,11 +6,11 @@
 export type * from "./artifacts.js";
 export type {
   ExecutorDependencies, ExecutorDiscovery, ExecutorPlugin, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
-  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelPlugin, ExecutorObserverPlugin,
-  PluginOfKind, ModalitySelectorPlugin, ServicePlugin, RuntimeObserverPlugin
+  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
+  PluginOfKind, ModalitySelectorPlugin, ResolverSelection, ServicePlugin, RuntimeObserverPlugin, TransitionSelection
 } from "./plugins.js";
 export {
-  contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineExecutorObserverPlugin,
+  contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineModelExtensionPlugin, defineExecutorObserverPlugin,
   defineModalitySelectorPlugin, defineServicePlugin, defineRuntimeObserverPlugin
 } from "./plugins.js";
 export { serviceBinding } from "./service-binding.js";

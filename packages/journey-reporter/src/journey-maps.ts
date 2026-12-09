@@ -5,10 +5,12 @@ export type JourneyMapSelection = Readonly<{ view: string; segments: readonly Jo
 
 /**
  * Which journey-map views of a test can be drawn, and from which root entries, after phase exclusions.
- * Uses the same registry as the renderer; never derives topology from execution order. Problems are
- * reported, never thrown: a broken map is a reporting problem, not a test failure.
+ * A segment is drawn from the root journeys that contain the States its plan observes, so the selection
+ * depends on the plan and the view only, never on how a model selected the segment. Uses the same registry
+ * as the renderer; never derives topology from execution order. Problems are reported, never thrown: a
+ * broken map is a reporting problem, not a test failure.
  */
-export function selectJourneyMaps(test: Pick<TestRecord, "segments" | "views">, excludedPhaseIds: readonly string[] = []): { maps: JourneyMapSelection[]; errors: string[] } {
+export function selectJourneyMaps(test: Pick<TestRecord, "segments" | "views" | "plan">, excludedPhaseIds: readonly string[] = []): { maps: JourneyMapSelection[]; errors: string[] } {
   const byView = new Map<string, JourneySegment[]>();
   const errors: string[] = [];
   const maps: JourneyMapSelection[] = [];
@@ -28,13 +30,15 @@ export function selectJourneyMaps(test: Pick<TestRecord, "segments" | "views">, 
       if (!document || (!document.journey && !document.journeyEntryIndex)) throw new Error("no root journey or JourneyEntryIndex; the view has no discoverable entries");
       const registry = new Registry(structuredClone(document));
       const starts = registry.getRootStartOptions();
+      // The journey a root start opens: an indexed root composite's subjourney, or the journey owning a root entry.
+      const rootJourney = new Map(starts.map((start) => {
+        const state = registry.states.get(start.stateRef);
+        return [start, state?.subjourney?.id ?? state?.journeyOwnerRef ?? ""];
+      }));
+      const roots = new Set(rootJourney.values());
       const visible = segments.flatMap((segment) => {
-        const selected = starts.filter((start) => {
-          const state = registry.states.get(start.stateRef);
-          return (state?.subjourney?.id ?? state?.journeyOwnerRef) === segment.journeyId;
-        });
-        if (!selected.length) throw new Error(`journey ${segment.journeyId} has no discoverable entry`);
-        return selected.filter((start) => !excluded.has(registry.getPhaseForState(start.stateRef)?.id ?? ""))
+        const journeys = new Set(plannedStates(test.plan, segment).map((state) => rootJourneyOf(registry, roots, segment, state)));
+        return starts.filter((start) => journeys.has(rootJourney.get(start)!) && !excluded.has(registry.getPhaseForState(start.stateRef)?.id ?? ""))
           .map((start) => ({ segment, start }));
       });
       if (visible.length) maps.push({ view, segments: [...new Set(visible.map(({ segment }) => segment))], rootStartIds: [...new Set(visible.map(({ start }) => start.id))] });
@@ -43,4 +47,23 @@ export function selectJourneyMaps(test: Pick<TestRecord, "segments" | "views">, 
     }
   }
   return { maps, errors };
+}
+
+/** The States a segment's plan observes. A segment without one cannot be placed on a map. */
+function plannedStates(plan: TestRecord["plan"], segment: JourneySegment): string[] {
+  const states = [...new Set(plan.operations.flatMap((operation) => operation.segment === segment.id && operation.kind === "state" ? [operation.state.id] : []))];
+  if (!states.length) throw new Error(`segment ${segment.id} has no planned State`);
+  return states;
+}
+
+/** The one root journey that contains a State: missing or several are explicit errors. */
+function rootJourneyOf(registry: Registry, roots: ReadonlySet<string>, segment: JourneySegment, state: string): string {
+  const enclosing: string[] = [];
+  for (let journey = registry.states.get(state)?.journeyOwnerRef; journey && !enclosing.includes(journey); journey = registry.journeys.get(journey)?.parentJourneyRef) {
+    enclosing.push(journey);
+  }
+  const owners = enclosing.filter((journey) => roots.has(journey));
+  if (!owners.length) throw new Error(`segment ${segment.id}: State ${state} is in no journey with a discoverable entry`);
+  if (owners.length > 1) throw new Error(`segment ${segment.id}: State ${state} is in several journeys with discoverable entries: ${owners.join(", ")}`);
+  return owners[0];
 }

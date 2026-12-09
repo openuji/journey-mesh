@@ -287,13 +287,14 @@ function repeated(search: Extract<Search, { found: true }>): string[] {
   return Array.from({ length: search.count }, () => search.moveKindId);
 }
 
-/** The bound object as one locator a step can name, when the binding has exactly one. */
+/** The transition's observed object as one locator a step can name, when its observation has a single binding with one locator. */
 export function boundLocator(operation: TransitionPlanOperation): ResolvedAccessibleLocator | undefined {
-  const bindings = operation.activation.bindings;
-  return bindings.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
+  const bindings = operation.observation?.bindings;
+  return bindings?.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
 }
 
 export type DiscoverTransitionInput = Readonly<{
+  /** Discovery measures a path to the transition's observed target. */
   operation: TransitionPlanOperation;
   decision: InputModalityDecision;
   /** The bound object, already checked to match exactly once. */

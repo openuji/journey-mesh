@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { JourneyInputAction } from "@openuji/journey-core";
-import { isOperabilityOutput, operabilityObserver } from "../src/index.js";
+import { isOperabilityOutput, operabilityEvidenceFormat, operabilityObserver } from "../src/index.js";
 import { journeyMeshPlugin as androidPlugin } from "../src/android-plugin.js";
 import { journeyMeshPlugin as iosPlugin } from "../src/ios-plugin.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
@@ -113,4 +113,35 @@ test("iOS operability plugin records executor-scoped operationIds and touch swip
   assert.equal(output.evidence.decisions[0]?.modalityId, "urn:openuji:input:touch");
   assert.equal(output.evidence.decisions[0]?.materializationId, materialization.id);
   assert.equal(output.evidence.actions[0]?.gesture, "swipe-down");
+});
+
+test("a decision for a transition without Command activation records its materialization and no InputModalityProfile", () => {
+  const observer = operabilityObserver({ id: "input-steps" });
+  const materialization = { id: "urn:materialization:next-tab:keyboard", transitionId: "urn:transition:next-tab", modality: keyboard, steps: [] };
+  observer.observeOperation!({ stage: "transition-ready", execution: execution("run-a"), operation: { id: "next-tab" }, decision: { inputModeId: "keyboard-only", modality: keyboard, materialization } } as never);
+  const output = observer.output({ runId: "run-a" } as never);
+  assert.ok(isOperabilityOutput(output));
+  assert.equal(output.evidence.version, 2);
+  assert.deepEqual(output.evidence.decisions, [{
+    runId: "run-a", executionId: "run-a/keyboard", inputModeId: "keyboard-only", operationId: "next-tab", modalityId: keyboard.id, materializationId: materialization.id
+  }]);
+  assert.throws(
+    () => observer.observeOperation!({ stage: "transition-ready", execution: execution("run-a"), operation: { id: "bad" }, decision: { inputModeId: "keyboard-only", modality: keyboard } } as never),
+    /Operability decision for bad must name an InputModalityProfile or TransitionMaterialization/
+  );
+});
+
+test("the guard reads each evidence version by its own rules", () => {
+  const output = (version: number, decision: Record<string, unknown>) => ({
+    id: "x", kind: "operability", measurements: [], evidence: { format: operabilityEvidenceFormat, version, decisions: [decision], actions: [] }, errors: []
+  });
+  const profiled = { operationId: "next-tab", inputModalityProfileId: "urn:input-profile:keyboard", modalityId: keyboard.id };
+  const materialized = { operationId: "next-tab", modalityId: keyboard.id, materializationId: "urn:materialization:next-tab:keyboard" };
+  assert.equal(isOperabilityOutput(output(1, profiled)), true, "version 1 evidence still reads");
+  assert.equal(isOperabilityOutput(output(2, profiled)), true);
+  assert.equal(isOperabilityOutput(output(2, materialized)), true);
+  assert.equal(isOperabilityOutput(output(1, materialized)), false, "every version 1 decision names its InputModalityProfile");
+  assert.equal(isOperabilityOutput(output(2, { operationId: "next-tab", modalityId: keyboard.id })), false, "a decision names its InputModalityProfile or its materialization");
+  assert.equal(isOperabilityOutput(output(2, { ...materialized, materializationId: 7 })), false);
+  assert.equal(isOperabilityOutput(output(3, profiled)), false);
 });

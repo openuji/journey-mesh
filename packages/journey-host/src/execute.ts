@@ -2,7 +2,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@openuji/journey-plugin";
 import { ServiceUsage, startServices } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
-import { immutableSnapshot, type JourneyObserverOutput } from "@openuji/journey-core";
+import { checkResultKey, checkResultProblem, immutableSnapshot, type JourneyCheckResult, type JourneyObserverOutput } from "@openuji/journey-core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@openuji/journey-plugin";
 import { runRecordVersion, sanitizeSuiteRun, serviceFilesPrefix, suitePassed, testFilesPrefix, testPassed, testRecordFormat, type SuiteRun, type TestRecord } from "@openuji/journey-run-record";
 import { publishRun, type RunWorkspace } from "@openuji/journey-run-record/node";
@@ -59,6 +59,8 @@ export type CollectObserverOutputsOptions = Readonly<{
   timeoutMs?: number;
   /** The run's quarantine: an abandoned observer's output is read only once its abandoned calls settle. */
   quarantine?: ObserverQuarantine;
+  /** Responsible observer assignment per check ID; when provided, observers may report only checks assigned to their index. */
+  checkObservers?: ReadonlyMap<string, Readonly<{ index: number }>>;
 }>;
 
 function validateMeasurement(metric: JourneyObserverOutput["measurements"][number], keys: Set<string>, result: RunResult): void {
@@ -71,14 +73,85 @@ function validateMeasurement(metric: JourneyObserverOutput["measurements"][numbe
   if (typeof metric.value === "number" && !Number.isFinite(metric.value)) throw new Error("Measurements must be finite");
 }
 
-function validateObserverOutput(output: JourneyObserverOutput, seenIds: ReadonlySet<string>, result: RunResult): JourneyObserverOutput {
-  if (!output || typeof output.id !== "string" || typeof output.kind !== "string" || !Array.isArray(output.measurements) || !Array.isArray(output.errors)) {
+function parseCheckResult(raw: unknown, outputId: string): JourneyCheckResult {
+  const problem = checkResultProblem(raw);
+  if (problem !== undefined) throw new Error(`Observer ${outputId} ${problem}`);
+  const { checkId, executionId, status, message } = raw as JourneyCheckResult;
+  return message === undefined ? { checkId, executionId, status } : { checkId, executionId, status, message };
+}
+
+function validateCheckResults(
+  rawChecks: unknown,
+  outputId: string,
+  observerIndex: number,
+  executions: ReadonlySet<string>,
+  checkObservers: CollectObserverOutputsOptions["checkObservers"]
+): readonly JourneyCheckResult[] | undefined {
+  if (rawChecks === undefined) return undefined;
+  if (!Array.isArray(rawChecks)) throw new Error(`Observer ${outputId} checks must be an array`);
+  const keys = new Set<string>();
+  return rawChecks.map((raw) => {
+    const item = parseCheckResult(raw, outputId);
+    if (!executions.has(item.executionId)) throw new Error(`Check ${item.checkId} does not match any execution`);
+    if (checkObservers && checkObservers.get(item.checkId)?.index !== observerIndex) {
+      throw new Error(`Observer ${outputId} reported check ${item.checkId}, which is not assigned to it`);
+    }
+    const key = checkResultKey(item.checkId, item.executionId);
+    if (keys.has(key)) throw new Error(`Duplicate check result ${item.checkId} for execution ${item.executionId}`);
+    keys.add(key);
+    return item;
+  });
+}
+
+function validateObserverOutput(
+  output: JourneyObserverOutput,
+  seenIds: ReadonlySet<string>,
+  result: RunResult,
+  observerIndex: number,
+  executions: ReadonlySet<string>,
+  checkObservers?: CollectObserverOutputsOptions["checkObservers"]
+): JourneyObserverOutput {
+  if (!output || typeof output.id !== "string" || !output.id.trim() || typeof output.kind !== "string" || !Array.isArray(output.measurements) || !Array.isArray(output.errors)) {
     throw new Error("Invalid observer output");
   }
   if (seenIds.has(output.id)) throw new Error(`Duplicate observer output ${output.id}`);
   const keys = new Set<string>();
   for (const metric of output.measurements) validateMeasurement(metric, keys, result);
-  return immutableSnapshot({ id: output.id, kind: output.kind, measurements: output.measurements, evidence: output.evidence, errors: output.errors });
+  const checks = validateCheckResults(output.checks, output.id, observerIndex, executions, checkObservers);
+  return immutableSnapshot({
+    id: output.id, kind: output.kind, measurements: output.measurements, evidence: output.evidence, errors: output.errors,
+    ...(checks !== undefined ? { checks } : {})
+  });
+}
+
+async function collectObserverOutputsWithIds(
+  observers: readonly JourneyObserverComponent[],
+  result: RunResult,
+  options: CollectObserverOutputsOptions = {}
+): Promise<{ outputs: JourneyObserverOutput[]; errors: JourneyRunError[]; outputIds: Map<number, string> }> {
+  const timeoutMs = options.timeoutMs ?? defaultObserverTimeoutMs;
+  const outputs: JourneyObserverOutput[] = [];
+  const seenIds = new Set<string>();
+  const errors: JourneyRunError[] = [];
+  const outputIds = new Map<number, string>();
+  const executions = new Set(result.executions.map((execution) => execution.executionId));
+  const quarantine = options.quarantine;
+  for (const [index, component] of observers.entries()) {
+    const abandoned = quarantine?.has(component.observer);
+    const label = `Observer[${index}] output${abandoned ? " (awaiting its abandoned invocation)" : ""}`;
+    try {
+      const raw = await withDeadline(async (signal) => {
+        await quarantine?.settled(component.observer);
+        signal?.throwIfAborted();
+        return component.output({ result });
+      }, { label, timeoutMs });
+      const validated = validateObserverOutput(raw, seenIds, result, index, executions, options.checkObservers);
+      seenIds.add(validated.id);
+      outputIds.set(index, validated.id);
+      outputs.push(validated);
+    } catch (error) { errors.push(errorToJourneyRunError(error)); }
+  }
+  return { outputs, errors, outputIds };
 }
 
 /**
@@ -93,25 +166,7 @@ export async function collectObserverOutputs(
   result: RunResult,
   options: CollectObserverOutputsOptions = {}
 ): Promise<{ outputs: JourneyObserverOutput[]; errors: JourneyRunError[] }> {
-  const timeoutMs = options.timeoutMs ?? defaultObserverTimeoutMs;
-  const outputs: JourneyObserverOutput[] = [];
-  const seenIds = new Set<string>();
-  const errors: JourneyRunError[] = [];
-  const quarantine = options.quarantine;
-  for (const [index, component] of observers.entries()) {
-    const abandoned = quarantine?.has(component.observer);
-    const label = `Observer[${index}] output${abandoned ? " (awaiting its abandoned invocation)" : ""}`;
-    try {
-      const raw = await withDeadline(async (signal) => {
-        await quarantine?.settled(component.observer);
-        signal?.throwIfAborted();
-        return component.output({ result });
-      }, { label, timeoutMs });
-      const validated = validateObserverOutput(raw, seenIds, result);
-      seenIds.add(validated.id);
-      outputs.push(validated);
-    } catch (error) { errors.push(errorToJourneyRunError(error)); }
-  }
+  const { outputs, errors } = await collectObserverOutputsWithIds(observers, result, options);
   return { outputs, errors };
 }
 
@@ -120,13 +175,40 @@ function journeySegments(test: AssembledTest): Pick<TestRecord, "segments" | "vi
   return {
     views: Object.fromEntries(test.compiled.views),
     segments: [...test.compiled.segments.values()].map((segment) => ({
-      id: segment.id, journeyId: segment.journeyId, executor: segment.executor, ...(test.compiled.views.has(segment.source) ? { view: segment.source } : {})
+      id: segment.id, journeyId: segment.journeyId, executor: segment.executor, ...(test.compiled.views.has(segment.source) ? { view: segment.source } : {}),
+      ...(segment.references ? { references: segment.references } : {})
     }))
   };
 }
 
 type TestDeadlines = Readonly<{ observerTimeoutMs: number; cleanupTimeoutMs: number }>;
 type LateCompensationHandler = (failure: LateCompensationFailure) => void;
+
+function resolveRecordedCheckObservers(
+  test: AssembledTest,
+  outputIds: ReadonlyMap<number, string>
+): Readonly<{ checkObservers?: Readonly<Record<string, string>>; missingErrors: readonly JourneyRunError[] }> {
+  const checks = test.plan.checks ?? [];
+  if (!checks.length) return { missingErrors: [] };
+  const recorded: [string, string][] = [];
+  const missingErrors: JourneyRunError[] = [];
+  for (const check of checks) {
+    const assignment = test.checkObservers.get(check.id);
+    const outputId = assignment ? outputIds.get(assignment.index) : undefined;
+    if (outputId) {
+      recorded.push([check.id, outputId]);
+      continue;
+    }
+    const observer = assignment ? (test.observers[assignment.index]?.observer as { name?: unknown } | undefined) : undefined;
+    const name = typeof observer?.name === "string" && observer.name.trim() ? ` (${observer.name})` : "";
+    const where = assignment ? `${assignment.label}${name}` : "unassigned observer";
+    missingErrors.push(Object.freeze({
+      name: "PlanCheckObserverError",
+      message: `Plan check ${check.id} (${check.kind}) responsible observer ${where} did not produce a valid output`
+    }));
+  }
+  return { ...(recorded.length ? { checkObservers: Object.fromEntries(recorded) } : {}), missingErrors };
+}
 
 async function executeTest(
   test: AssembledTest,
@@ -144,10 +226,18 @@ async function executeTest(
     observerTimeoutMs: deadlines.observerTimeoutMs, cleanupTimeoutMs: deadlines.cleanupTimeoutMs,
     observerQuarantine: quarantine, onLateCompensationError
   });
-  const { outputs, errors } = await collectObserverOutputs(test.observers, result, { timeoutMs: deadlines.observerTimeoutMs, quarantine });
-  const verdict = { result, observers: outputs, observerErrors: [...(result.observerErrors ?? []), ...errors] };
+  const { outputs, errors, outputIds } = await collectObserverOutputsWithIds(test.observers, result, {
+    timeoutMs: deadlines.observerTimeoutMs, quarantine, checkObservers: test.checkObservers
+  });
+  const { checkObservers, missingErrors } = resolveRecordedCheckObservers(test, outputIds);
+  const verdict = {
+    plan: test.plan,
+    ...(checkObservers ? { checkObservers } : {}),
+    result, observers: outputs,
+    observerErrors: [...(result.observerErrors ?? []), ...errors, ...missingErrors]
+  };
   return immutableSnapshot({ format: testRecordFormat, version: runRecordVersion, id: test.id, ok: testPassed(verdict), ...journeySegments(test),
-    plan: test.plan, ...verdict, files: [] });
+    ...verdict, files: [] });
 }
 
 async function executeTests(

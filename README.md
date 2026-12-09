@@ -15,7 +15,7 @@ outcomes and evidence in one run record. A report is derived from that record.
 
 ```mermaid
 flowchart LR
-  journey["Journey model<br/>(UJG JSON-LD)"] --> execution["Execution<br/>(runner, executors, observers)"]
+  journey["Journey model<br/>(UJG YAML-LD)"] --> execution["Execution<br/>(runner, executors, observers)"]
   components["Composed components<br/>(clients, services, policies)"] --> execution
   execution <--> system["System under check"]
   execution --> record[("Run record")] --> report["Report model"] --> apps["Viewer, site, Markdown"]
@@ -47,8 +47,8 @@ pnpm exec journey-mesh --help
 
 ## Status
 
-The model binding targets [UJG 1.0 RC4](https://ujg.specs.openuji.org/tr/1.0-rc4)
-from the [W3C User Journey Graph Community Group](https://www.w3.org/groups/cg/ujg/).
+The model binding targets the [UJG editor's draft](https://ujg.specs.openuji.org/ed/), pinned to one
+specification commit, from the [W3C User Journey Graph Community Group](https://www.w3.org/groups/cg/ujg/).
 Extension APIs and report formats are prototype contracts. Accessibility
 evidence supports journey review; it does not certify conformance.
 

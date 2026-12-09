@@ -9,7 +9,7 @@ target:
   output: identity
 report:
   excludedPhaseIds:
-    - urn:phase:setup
+    - urn:scenario:admin-login
 envFiles:
   - path: ./deployment/.env
     optional: true
@@ -90,12 +90,12 @@ tests:
     timeoutMs: ${MOODLE_EXAMPLE_TIMEOUT_MS:-600000}
     journeys:
       - id: login
-        source: ./ujg/usertour.ujg.jsonld
-        select: urn:journey:admin-login
+        source: ./ujg/usertour.ujg.yamlld
+        select: urn:scenario:admin-login
         executor: web
       - id: tour
-        source: ./ujg/usertour.ujg.jsonld
-        select: urn:journey:scrolled-tour
+        source: ./ujg/usertour.ujg.yamlld
+        select: urn:scenario:scrolled-tour
         executor: web
         operations:
           footer: urn:state:tour-footer-step

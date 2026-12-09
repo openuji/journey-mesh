@@ -33,11 +33,8 @@ const transition = {
   transition: { id: "username", from: "state", to: "state" },
   from: { id: "state", type: "State" },
   to: { id: "state", type: "State" },
-  surface: { id: "surface" },
-  activation: {
-    transitionId: "username", eventId: "event", from: { id: "state", type: "State" },
-    to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: []
-  },
+  interaction: { kind: "none" },
+  observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
   effects: []
 } satisfies TransitionPlanOperation;
 

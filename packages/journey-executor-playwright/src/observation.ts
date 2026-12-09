@@ -4,7 +4,7 @@
  * entry. It loads no browser runtime; `playwright` appears in types only.
  */
 export type * from "./observers/contracts.js";
-export type { PlaywrightObservationPage, PlaywrightObservationLocator } from "./observers/capabilities.js";
+export type { PlaywrightObservationPage, PlaywrightObservationLocator, PlaywrightTargetFocusStatus } from "./observers/capabilities.js";
 export { withTrustedPlaywrightAudit } from "./observers/capabilities.js";
 export { playwrightObservationContract } from "./observation-contract.js";
 export { playwrightExecutorName } from "./name.js";

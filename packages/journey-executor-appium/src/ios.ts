@@ -1,13 +1,12 @@
 import type { ResolvedTransitionMaterialization } from "@openuji/journey-execution-model";
 import { type IosJourneyClient } from "@openuji/journey-platform-ios";
-import type { JourneyExecutor, JourneyPlanOperation } from "@openuji/journey-runner";
+import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, TransitionPlanOperation } from "@openuji/journey-runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeTouch } from "./appium-platform.js";
-import { nativeAppiumExecutor } from "./execution.js";
+import { nativeAppiumExecutor, validateNativeDecision, validateNativeOperation } from "./execution.js";
 import type { IosAppiumApplicationConfig, IosAppiumSession } from "./ios-contracts.js";
 import { appiumIosExecutorName } from "./name.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
 import {
-  appiumSupportsModality,
   swipeDownMoveKindId,
   touchInputModalityId,
   touchTapInputModalityId,
@@ -31,32 +30,9 @@ export {
 
 export type AppiumIosExecutorOptions = NativeAppiumExecutorOptions<IosAppiumSession, IosAppiumApplicationConfig, IosJourneyClient>;
 
-export function validateAppiumIosOperation(operation: JourneyPlanOperation): void {
-  if (operation.kind === "state") {
-    if (!Number.isInteger(operation.target.expectedMatchCount) || operation.target.expectedMatchCount < 0) {
-      throw new Error(`Invalid native match count ${operation.target.expectedMatchCount}`);
-    }
-    appiumIosObservationQuery(operation.target.bindings);
-  } else if (operation.kind === "transition") {
-    if (operation.activation.requiredInputModalityProfiles.length > 0) {
-      appiumIosObservationQuery(operation.activation.bindings);
-    }
-    const materializations = operation.materializations ?? [];
-    for (const materialization of materializations) {
-      if (materialization.modality.id === touchInputModalityId) {
-        validateIosTouchMaterialization(materialization);
-      } else if (appiumSupportsModality(materialization.modality.id)) {
-        throw new Error(`Transition ${operation.transition.id}: Appium iOS does not perform TransitionMaterialization ${materialization.id} (${materialization.modality.id}) yet`);
-      }
-    }
-    const allowsTouch = operation.activation.requiredInputModalityProfiles.some((inputModalityProfile) =>
-      inputModalityProfile.modalities.some((modality) => modality.id === touchInputModalityId)
-    );
-    if (allowsTouch && !materializations.some((materialization) => materialization.modality.id === touchInputModalityId)) {
-      throw new Error(`Transition ${operation.transition.id}: ${touchInputModalityId} requires a TransitionMaterialization`);
-    }
-  }
-}
+export const validateAppiumIosOperation = (operation: JourneyPlanOperation): void => validateNativeOperation(iosAppium, operation);
+export const validateAppiumIosDecision = (operation: TransitionPlanOperation, decision: InputModalityDecision): void =>
+  validateNativeDecision(iosAppium, operation, decision);
 
 function validateIosTouchMaterialization(materialization: ResolvedTransitionMaterialization): void {
   if (materialization.startLocator) {
@@ -92,7 +68,6 @@ const iosAppium: AppiumPlatform<IosAppiumSession, AppiumIosExecutorOptions> = Ob
   name: appiumIosExecutorName,
   label: "Appium iOS",
   locatorLabel: "Native iOS",
-  validateOperation: validateAppiumIosOperation,
   observationQuery: appiumIosObservationQuery,
   validateApplication(application) {
     if (!application.bundleId) throw new Error("Appium iOS requires bundleId configuration");

@@ -5,15 +5,15 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer, type ServerResponse } from "node:http";
 import test from "node:test";
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, toJourneyMapDocument, UjgCompileError } from "../src/index.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, toJourneyMapDocument, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
-import { context, fixture } from "./fixtures.js";
+import { edContext as context, minimalFixture as fixture } from "./ed-fixtures.js";
 
 test("nested relative file imports use retrieval locations, including import-only roots and cycles", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "ujg-import-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   await mkdir(join(directory, "shared"));
-  const root = { "@id": "https://wrong.example/root", "@type": "UJGDocument", "@context": [context("core")], imports: ["./shared/model.json", "./shared/leaf.json"] };
+  const root = { "@id": "https://wrong.example/root", "@type": "UJGDocument", "@context": [context("core"), { "@base": "https://wrong.example/" }], imports: ["./shared/model.json", "./shared/leaf.json"] } as unknown as UjgDocument;
   const model = { ...fixture(), imports: ["../root.json", "./leaf.json"] };
   const leaf = { "@id": "urn:leaf", "@type": "UJGDocument", "@context": [context("core")], imports: ["../root.json"] };
   await writeFile(join(directory, "root.json"), JSON.stringify(root));
@@ -21,9 +21,9 @@ test("nested relative file imports use retrieval locations, including import-onl
   await writeFile(join(directory, "shared/leaf.json"), JSON.stringify(leaf));
   const graph = await loadUjgDocumentGraph(join(directory, "root.json"));
   assert.equal(graph.documents.length, 3);
-  assert.equal(graph.root.nodes, undefined);
+  assert.deepEqual(graph.root.nodes, []);
   assert.ok(Object.isFrozen(graph.nodes));
-  const plan = await compileUjgJourneyPlan(graph, { journeyId: "urn:journey" });
+  const plan = await compileUjgJourneyPlan(graph, { journeyId: "urn:scenario" });
   assert.equal(plan.operations.length, 3);
   assert.equal(plan.source?.documentId, "https://wrong.example/root");
   assert.deepEqual(plan.operations[1].source?.references?.sourceDocumentIds, ["urn:document"]);
@@ -65,7 +65,7 @@ test("HTTP imports follow redirect bases, reuse dependencies, support cycles and
     if (path === "/nested/model") return send(res, { ...fixture(), imports: ["./leaf", "../shared", "../root"] });
     if (path === "/nested/leaf" || path === "/shared") return send(res, { "@context": context("core"), "@id": `urn:${path}`, "@type": "UJGDocument", imports: ["/root"] });
     if (path === "/bad") { res.end("invalid JSON"); return; }
-    if (path === "/legacy") return send(res, { ...fixture(), "@context": context("core").replace("rc4", "rc3") });
+    if (path === "/legacy") return send(res, { ...fixture(), "@context": "https://ujg.specs.openuji.org/tr/1.0-rc3/ns/core.context.jsonld" });
     res.writeHead(404); res.end();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -79,7 +79,7 @@ test("HTTP imports follow redirect bases, reuse dependencies, support cycles and
   assert.equal(counts.get("/root"), 1);
   assert.equal(counts.get("/entry"), 1);
   assert.equal(counts.get("/nested/model"), 1);
-  assert.equal((await compileUjgJourneyPlan(graph, { journeyId: "urn:journey" })).operations.length, 3);
+  assert.equal((await compileUjgJourneyPlan(graph, { journeyId: "urn:scenario" })).operations.length, 3);
   for (const [path, pattern] of [["missing", /HTTP 404/], ["bad", /JSON/], ["legacy", /unsupported-version/]] as const) {
     await assert.rejects(loadUjgDocumentGraph({ ...fixture(), imports: [`${base}/${path}`] }), pattern);
   }
@@ -93,8 +93,8 @@ test("model plugin compile and view share one HTTP snapshot", async (t) => {
   t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const address = server.address(); assert.ok(address && typeof address !== "string");
   const url = `http://127.0.0.1:${address.port}/model`;
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never);
-  await compiler.compile(url, "urn:journey");
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
+  await compiler.compile(url, "urn:scenario");
   const view = await compiler.view!(url);
   assert.equal(view?.format, "journey-map");
   assert.equal(calls, 1);

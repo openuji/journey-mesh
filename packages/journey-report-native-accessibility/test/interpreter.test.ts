@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import type { JourneyObserverOutput } from "@openuji/journey-core";
-import { testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
+import { runRecordVersion, testRecordFormat, type TestRecord } from "@openuji/journey-run-record";
 import { writeRunRecord } from "@openuji/journey-run-record/node";
 import { buildReport, parseReportConfig } from "@openuji/journey-reporter";
 import type { NativeAccessibilityReport } from "../src/index.js";
@@ -27,7 +27,7 @@ test("a recorded native journal becomes an evidence report and native node metri
       checks: [{ rule: "actionable-label", nodeId: "/0", status: "finding", message: "Missing label" }, { rule: "touch-target-size", nodeId: "/0", status: "passed", message: "OK" }] } }
   ];
   const output: JourneyObserverOutput = { id: "native", kind: "test-accessibility", measurements: [], errors: [], evidence: { reportId: "native", createdAt: "now", strict: false, journal } };
-  const record: TestRecord = { format: testRecordFormat, version: 4, id: "native", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [],
+  const record: TestRecord = { format: testRecordFormat, version: runRecordVersion, id: "native", ok: true, segments: [], views: {}, plan, observers: [output], observerErrors: [],
     files: [{ name: "test-1.hierarchy.xml", href: hierarchy, contentType: "application/xml", scope: { runId: "run", executionId: "execution", inputModeId: "touch", operationId: "checked" } }],
     result: { resourceDisposition: { kind: "released" }, ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [{ kind: "applicable", inputMode: { id: "touch" } }], executions: [{ executionId: "execution", inputModeId: "touch", outcome: { kind: "passed" } }],
       evidence: { executions: [{ executionId: "execution", inputModeId: "touch", operations: [{ operationId: "checked", operationKind: "state", outcome: { kind: "passed" } }] }] } } };

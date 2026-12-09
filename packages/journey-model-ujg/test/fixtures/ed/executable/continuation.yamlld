@@ -1,0 +1,257 @@
+# A child exit continues into #wizard at its non-default entry #step-two-entry, which has an
+# EntryBinding: the walk starts there, and nothing opens on continuation.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:continuation
+type: UJGDocument
+nodes:
+  - id: urn:j:app
+    type: Journey
+    defaultEntry: urn:e:app
+    entries:
+      - id: urn:e:app
+        type: JourneyEntry
+        state: urn:s:start
+    states:
+      - id: urn:s:start
+        type: CompositeState
+        label: Start
+        subjourneys:
+          - urn:j:home
+      - id: urn:s:wizard
+        type: CompositeState
+        label: Wizard
+        subjourneys:
+          - urn:j:wizard
+    transitions:
+      - id: urn:t:to-wizard
+        type: Transition
+        from: urn:s:start
+        fromExit: urn:x:go
+        to: urn:s:wizard
+        toEntry: urn:e:step-two
+  - id: urn:j:home
+    type: Journey
+    entries:
+      - id: urn:e:home
+        type: JourneyEntry
+        state: urn:s:home
+    states:
+      - id: urn:s:home
+        type: State
+    exits:
+      - id: urn:x:go
+        type: JourneyExit
+    transitions:
+      - id: urn:t:go
+        type: Transition
+        from: urn:s:home
+        to: urn:x:go
+        command: urn:c:go
+  - id: urn:j:wizard
+    type: Journey
+    defaultEntry: urn:e:step-one
+    entries:
+      - id: urn:e:step-one
+        type: JourneyEntry
+        state: urn:s:step-one
+      - id: urn:e:step-two
+        type: JourneyEntry
+        state: urn:s:step-two
+    states:
+      - id: urn:s:step-one
+        type: State
+      - id: urn:s:step-two
+        type: State
+      - id: urn:s:done
+        type: State
+    transitions:
+      - id: urn:t:finish
+        type: Transition
+        from: urn:s:step-two
+        to: urn:s:done
+        command: urn:c:finish
+  - id: urn:c:go
+    type: Command
+  - id: urn:c:finish
+    type: Command
+  - id: urn:scenario:wizard
+    type: Scenario
+  - id: urn:step:start
+    type: Step
+    scenario: urn:scenario:wizard
+    subject: urn:s:start
+  - id: urn:step:wizard
+    type: Step
+    scenario: urn:scenario:wizard
+    subject: urn:s:wizard
+    previous: urn:step:start
+  - id: urn:tp:web
+    type: Touchpoint
+    journeys:
+      - urn:j:app
+  - id: urn:p:ann
+    type: Persona
+    touchpoints:
+      - urn:tp:web
+  - id: urn:e:app-entry-binding
+    type: EntryBinding
+    entry: urn:e:app
+    bindingValue: app
+  - id: urn:e:step-two-entry-binding
+    type: EntryBinding
+    entry: urn:e:step-two
+    bindingValue: wizard.step-two
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: urn:s:home-surface
+    type: Surface
+    graphNode: urn:s:home
+  - id: urn:s:home-binding
+    type: ObservationBinding
+    observeSurface: urn:s:home-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:home-locator
+  - id: urn:s:home-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:home-name
+  - id: urn:s:home-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:home-name-en
+    type: Message
+    messageMeta: urn:s:home-name
+    locale: urn:locale:en
+    messageValue: home
+  - id: urn:s:step-one-surface
+    type: Surface
+    graphNode: urn:s:step-one
+  - id: urn:s:step-one-binding
+    type: ObservationBinding
+    observeSurface: urn:s:step-one-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:step-one-locator
+  - id: urn:s:step-one-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:step-one-name
+  - id: urn:s:step-one-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:step-one-name-en
+    type: Message
+    messageMeta: urn:s:step-one-name
+    locale: urn:locale:en
+    messageValue: step-one
+  - id: urn:s:step-two-surface
+    type: Surface
+    graphNode: urn:s:step-two
+  - id: urn:s:step-two-binding
+    type: ObservationBinding
+    observeSurface: urn:s:step-two-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:step-two-locator
+  - id: urn:s:step-two-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:step-two-name
+  - id: urn:s:step-two-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:step-two-name-en
+    type: Message
+    messageMeta: urn:s:step-two-name
+    locale: urn:locale:en
+    messageValue: step-two
+  - id: urn:s:done-surface
+    type: Surface
+    graphNode: urn:s:done
+  - id: urn:s:done-binding
+    type: ObservationBinding
+    observeSurface: urn:s:done-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:s:done-locator
+  - id: urn:s:done-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:s:done-name
+  - id: urn:s:done-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:s:done-name-en
+    type: Message
+    messageMeta: urn:s:done-name
+    locale: urn:locale:en
+    messageValue: done
+  - id: urn:c:go-surface
+    type: Surface
+    graphNode: urn:c:go
+  - id: urn:c:go-binding
+    type: ObservationBinding
+    observeSurface: urn:c:go-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:c:go-locator
+  - id: urn:c:go-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:c:go-name
+  - id: urn:c:go-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:c:go-name-en
+    type: Message
+    messageMeta: urn:c:go-name
+    locale: urn:locale:en
+    messageValue: go
+  - id: urn:c:finish-surface
+    type: Surface
+    graphNode: urn:c:finish
+  - id: urn:c:finish-binding
+    type: ObservationBinding
+    observeSurface: urn:c:finish-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:c:finish-locator
+  - id: urn:c:finish-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:c:finish-name
+  - id: urn:c:finish-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:c:finish-name-en
+    type: Message
+    messageMeta: urn:c:finish-name
+    locale: urn:locale:en
+    messageValue: finish

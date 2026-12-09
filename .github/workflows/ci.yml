@@ -56,3 +56,6 @@ jobs:
 
       - name: Test UX observer expectations in browser
         run: pnpm --filter @openuji/journey-observer-ux test:browser
+
+      - name: Test UJG editor's-draft execution in browser
+        run: pnpm --filter @openuji/journey-host test:browser

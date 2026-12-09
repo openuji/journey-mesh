@@ -1,0 +1,115 @@
+# Executable outgoing-navigation fixture for Stage 9: open the catalog entry, activate Checkout (a Command-backed
+# OutgoingTransition with source-specific keyboard materializations at the Catalog and Sale pages), leave the whole
+# catalog root scope and enter the checkout Journey as a fresh root occurrence. The checkout entry is bound, yet a
+# destination reached by Graph movement is never opened: one opening per session.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:outgoing-navigation
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:catalog-app
+    label: Catalog app
+    defaultEntry: urn:entry:catalog
+    entries:
+      - { type: JourneyEntry, id: urn:entry:catalog, state: urn:state:catalog }
+    states:
+      - { type: CompositeState, id: urn:state:catalog, label: Catalog, subjourneys: [urn:journey:catalog-pages] }
+
+  - type: Journey
+    id: urn:journey:catalog-pages
+    label: Catalog pages
+    defaultEntry: urn:entry:catalog-page
+    entries:
+      - { type: JourneyEntry, id: urn:entry:catalog-page, state: urn:state:catalog-page }
+      - { type: JourneyEntry, id: urn:entry:sale-page, state: urn:state:sale-page }
+    states:
+      - type: State
+        id: urn:state:catalog-page
+        label: Catalog page
+        toEntryTransitions:
+          - { type: OutgoingTransition, id: urn:out:checkout, label: Check out, toEntry: urn:entry:checkout, command: urn:command:checkout }
+      - { type: State, id: urn:state:sale-page, label: Sale page, toEntryTransitions: [urn:out:checkout] }
+
+  - type: Journey
+    id: urn:journey:checkout-app
+    label: Checkout app
+    defaultEntry: urn:entry:checkout
+    entries:
+      - { type: JourneyEntry, id: urn:entry:checkout, state: urn:state:checkout }
+    states:
+      - { type: CompositeState, id: urn:state:checkout, label: Checkout, subjourneys: [urn:journey:checkout-pages] }
+
+  - type: Journey
+    id: urn:journey:checkout-pages
+    label: Checkout pages
+    defaultEntry: urn:entry:checkout-page
+    entries:
+      - { type: JourneyEntry, id: urn:entry:checkout-page, state: urn:state:checkout-page }
+    states:
+      - { type: State, id: urn:state:checkout-page, label: Checkout page }
+
+  - { type: Command, id: urn:command:checkout, label: Checkout }
+
+  - { id: urn:scenario:checkout, type: Scenario }
+  - { id: urn:step:browse, type: Step, scenario: urn:scenario:checkout, subject: urn:state:catalog }
+  - { id: urn:step:pay, type: Step, scenario: urn:scenario:checkout, subject: urn:state:checkout, previous: urn:step:browse }
+
+  - { id: urn:touchpoint:web, type: Touchpoint, journeys: [urn:journey:catalog-app, urn:journey:checkout-app] }
+  - { id: urn:persona:shopper, type: Persona, touchpoints: [urn:touchpoint:web] }
+
+  - { id: urn:entry:catalog-binding, type: EntryBinding, entry: urn:entry:catalog, bindingValue: site.catalog }
+  - { id: urn:entry:checkout-binding, type: EntryBinding, entry: urn:entry:checkout, bindingValue: site.checkout }
+
+  - { id: urn:observation-event:presence, type: ObservationEvent, label: Presence }
+  - { id: urn:observation-event:activate, type: ObservationEvent, label: Activation, requiredInputModalityProfiles: [urn:profile:keyboard] }
+  - { id: urn:profile:keyboard, type: InputModalityProfile, inputModalities: [ujgobservability:keyboard] }
+  - { id: urn:locale:en, type: Locale, localeCode: en }
+
+  - { id: urn:state:catalog-page-surface, type: Surface, graphNode: urn:state:catalog-page }
+  - { id: urn:state:catalog-page-binding, type: ObservationBinding, observeSurface: urn:state:catalog-page-surface, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:state:catalog-page-locator] }
+  - { id: urn:state:catalog-page-locator, type: AccessibleLocator, role: region, accessibleName: urn:state:catalog-page-name }
+  - { id: urn:state:catalog-page-name, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:state:catalog-page-name-en, type: Message, messageMeta: urn:state:catalog-page-name, locale: urn:locale:en, messageValue: Catalog }
+
+  - { id: urn:state:sale-page-surface, type: Surface, graphNode: urn:state:sale-page }
+  - { id: urn:state:sale-page-binding, type: ObservationBinding, observeSurface: urn:state:sale-page-surface, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:state:sale-page-locator] }
+  - { id: urn:state:sale-page-locator, type: AccessibleLocator, role: region, accessibleName: urn:state:sale-page-name }
+  - { id: urn:state:sale-page-name, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:state:sale-page-name-en, type: Message, messageMeta: urn:state:sale-page-name, locale: urn:locale:en, messageValue: Sale }
+
+  - { id: urn:state:checkout-page-surface, type: Surface, graphNode: urn:state:checkout-page }
+  - { id: urn:state:checkout-page-binding, type: ObservationBinding, observeSurface: urn:state:checkout-page-surface, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:state:checkout-page-locator] }
+  - { id: urn:state:checkout-page-locator, type: AccessibleLocator, role: region, accessibleName: urn:state:checkout-page-name }
+  - { id: urn:state:checkout-page-name, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:state:checkout-page-name-en, type: Message, messageMeta: urn:state:checkout-page-name, locale: urn:locale:en, messageValue: Checkout }
+
+  - { id: urn:command:checkout-surface, type: Surface, graphNode: urn:command:checkout }
+  - { id: urn:command:checkout-binding, type: ObservationBinding, observeSurface: urn:command:checkout-surface, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:command:checkout-locator] }
+  - { id: urn:command:checkout-locator, type: AccessibleLocator, role: link, accessibleName: urn:command:checkout-name }
+  - { id: urn:command:checkout-name, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:command:checkout-name-en, type: Message, messageMeta: urn:command:checkout-name, locale: urn:locale:en, messageValue: Checkout }
+
+  - id: urn:material:checkout
+    type: TransitionMaterialization
+    materializationTransition: urn:out:checkout
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:catalog-page
+    materializationSteps: [urn:material:checkout:tab, urn:material:checkout:activate]
+  - { id: urn:material:checkout:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:command:checkout-locator }
+  - { id: urn:material:checkout:activate, type: ActivationStep, previousStep: urn:material:checkout:tab, stepLocator: urn:command:checkout-locator }
+
+  - id: urn:material:checkout-sale
+    type: TransitionMaterialization
+    materializationTransition: urn:out:checkout
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:sale-page
+    materializationSteps: [urn:material:checkout-sale:activate]
+  - { id: urn:material:checkout-sale:activate, type: ActivationStep, stepLocator: urn:command:checkout-locator }

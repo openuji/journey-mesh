@@ -21,8 +21,10 @@ export type MaterializationSelectionOptions = {
   materializationPreference?: readonly string[];
   /**
    * When true (the default), a transition without a materialization through the selected
-   * modality is rejected. Producer text entry is exempt: it types at the current focus, and its
-   * materialization only declares the focus moves that reach the field.
+   * modality is rejected. Producer text entry is exempt when constrained by an InputModalityProfile:
+   * it types at the current focus, and its materialization only declares focus moves reaching the
+   * field. When no InputModalityProfile constrains selection, a modality applies only through a
+   * declared materialization.
    */
   requireMaterialization?: boolean;
 };
@@ -109,14 +111,22 @@ function selectDecision(
   modalityPreference: readonly string[],
   selection: Required<MaterializationSelectionOptions>
 ): InputModalityDecision {
+  const { interaction } = operation;
+  if (interaction.kind !== "input") {
+    throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  }
+  const hasInputModalityProfiles = interaction.requiredInputModalityProfiles.length > 0;
   for (const modalityId of modalityPreference) {
-    const match = findInputModalityProfileWithSingleModality(operation.activation.requiredInputModalityProfiles, modalityId);
+    const match = hasInputModalityProfiles
+      ? findInputModalityProfileWithSingleModality(interaction.requiredInputModalityProfiles, modalityId)
+      : interaction.materializations.find((candidate) => candidate.modality.id === modalityId);
     if (!match) continue;
-    const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
+    const modality = match.modality;
+    const materialization = selectMaterialization(inputModeId, operation, modality, selection);
     return Object.freeze({
       inputModeId,
-      inputModalityProfile: match.inputModalityProfile,
-      modality: match.modality,
+      modality,
+      ...("inputModalityProfile" in match ? { inputModalityProfile: match.inputModalityProfile } : {}),
       ...(materialization ? { materialization } : {})
     });
   }
@@ -130,7 +140,8 @@ export function selectMaterialization(
   modality: ResolvedInputModality,
   selection: Required<MaterializationSelectionOptions>
 ): ResolvedTransitionMaterialization | undefined {
-  const candidates = (operation.materializations ?? []).filter((candidate) => candidate.modality.id === modality.id);
+  if (operation.interaction.kind !== "input") return undefined;
+  const candidates = operation.interaction.materializations.filter((candidate) => candidate.modality.id === modality.id);
   if (candidates.length === 1) return candidates[0];
   if (candidates.length > 1) {
     const preferred = selection.materializationPreference.find((id) => candidates.some((candidate) => candidate.id === id));
@@ -140,7 +151,9 @@ export function selectMaterialization(
       `(${candidates.map((candidate) => candidate.id).join(", ")}); list the one to run in input mode ${inputModeId} option materializationPreference`
     );
   }
-  if (modality.id === keyboardTextEntryInputModalityId || !selection.requireMaterialization) return undefined;
+  const requiresDeclared = operation.interaction.requiredInputModalityProfiles.length === 0
+    || (modality.id !== keyboardTextEntryInputModalityId && selection.requireMaterialization);
+  if (!requiresDeclared) return undefined;
   throw new Error(
     `Transition ${operation.transition.id} has no TransitionMaterialization through ${modality.id} (input mode ${inputModeId}); ` +
     "declare the steps in the UJG document"

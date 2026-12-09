@@ -5,6 +5,7 @@ import type { IosAppiumExecutionObserver } from "./ios-contracts.js";
 /**
  * Separate observation contracts for Android (UiAutomator2) and iOS (XCUITest), so an
  * Android accessibility observer cannot be attached to an iOS executor or vice versa.
+ * Version 2: transition observations carry the separated `interaction` / `observation` contract.
  */
-export const appiumAndroidObservationContract = contract<AppiumExecutionObserver>("@openuji/appium-android-observation/v1");
-export const appiumIosObservationContract = contract<IosAppiumExecutionObserver>("@openuji/appium-ios-observation/v1");
+export const appiumAndroidObservationContract = contract<AppiumExecutionObserver>("@openuji/appium-android-observation/v2");
+export const appiumIosObservationContract = contract<IosAppiumExecutionObserver>("@openuji/appium-ios-observation/v2");

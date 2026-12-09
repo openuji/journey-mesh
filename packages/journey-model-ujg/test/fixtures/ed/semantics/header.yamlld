@@ -1,0 +1,67 @@
+# Graph example 25 made executable: a sticky header selects body entries through CompositionTransitions. The body's
+# overview and detail are composites, so retention and fresh nested scopes are observable; a footer is a third sibling.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:document:header-composition
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:site
+    defaultEntry: urn:entry:page
+    entries:
+      - { type: JourneyEntry, id: urn:entry:page, state: urn:state:page }
+    states:
+      - type: CompositeState
+        id: urn:state:page
+        label: Page
+        subjourneys: [urn:journey:header, urn:journey:body, urn:journey:footer]
+  - type: Journey
+    id: urn:journey:header
+    defaultEntry: urn:entry:header
+    entries:
+      - { type: JourneyEntry, id: urn:entry:header, state: urn:state:header }
+    states:
+      - type: State
+        id: urn:state:header
+        toEntryTransitions:
+          - { type: CompositionTransition, id: urn:ct:open-category, toEntry: urn:entry:category, command: urn:command:open-category }
+          - { type: CompositionTransition, id: urn:ct:open-overview, toEntry: urn:entry:overview, command: urn:command:open-overview }
+          - { type: CompositionTransition, id: urn:ct:open-detail, toEntry: urn:entry:detail, command: urn:command:open-detail }
+          - { type: CompositionTransition, id: urn:ct:open-quietly, toEntry: urn:entry:category }
+  - type: Journey
+    id: urn:journey:body
+    defaultEntry: urn:entry:overview
+    entries:
+      - { type: JourneyEntry, id: urn:entry:overview, state: urn:state:overview }
+      - { type: JourneyEntry, id: urn:entry:category, state: urn:state:category }
+      - { type: JourneyEntry, id: urn:entry:detail, state: urn:state:detail }
+    states:
+      - { type: CompositeState, id: urn:state:overview, label: Overview, subjourneys: [urn:journey:panel] }
+      - { type: State, id: urn:state:category }
+      - { type: CompositeState, id: urn:state:detail, label: Detail, subjourneys: [urn:journey:tabs] }
+  - type: Journey
+    id: urn:journey:panel
+    entries:
+      - { type: JourneyEntry, id: urn:entry:panel, state: urn:state:panel }
+    states:
+      - { type: State, id: urn:state:panel }
+  - type: Journey
+    id: urn:journey:tabs
+    entries:
+      - { type: JourneyEntry, id: urn:entry:tabs, state: urn:state:tab-1 }
+    states:
+      - { type: State, id: urn:state:tab-1 }
+      - { type: State, id: urn:state:tab-2 }
+    transitions:
+      - { type: Transition, id: urn:transition:tab, from: urn:state:tab-1, to: urn:state:tab-2, command: urn:command:tab }
+  - type: Journey
+    id: urn:journey:footer
+    entries:
+      - { type: JourneyEntry, id: urn:entry:footer, state: urn:state:footer }
+    states:
+      - { type: State, id: urn:state:footer }
+  - { type: Command, id: urn:command:open-category }
+  - { type: Command, id: urn:command:open-overview }
+  - { type: Command, id: urn:command:open-detail }
+  - { type: Command, id: urn:command:tab }

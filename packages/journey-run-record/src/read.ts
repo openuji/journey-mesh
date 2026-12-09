@@ -58,7 +58,7 @@ function checkTestRecord(raw: unknown, id: string, expectedOk: boolean): TestRec
       `Unsupported test record version ${String(item.version)} for ${id} (expected version ${runRecordVersion}).`
     );
   }
-  if (typeof item.ok !== "boolean" || !validResult(item.result) || !Array.isArray(item.observers) || !Array.isArray(item.observerErrors)) {
+  if (typeof item.ok !== "boolean" || !validResult(item.result) || !Array.isArray(item.observerErrors)) {
     throw new Error(`Invalid test record for ${id}`);
   }
   checkFileHrefs(item.files, `test record ${id}`);

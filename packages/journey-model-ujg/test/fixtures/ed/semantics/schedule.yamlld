@@ -1,0 +1,90 @@
+# Three co-present children of one page. A and B progress independently; A can also leave the page through a parent
+# continuation, at once or after one move (a-pre), select B's entry through a CompositionTransition, loop, or move to
+# its own State again (a-self). C has no work and is only retained.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:schedule
+type: UJGDocument
+nodes:
+  - id: urn:j:site
+    type: Journey
+    defaultEntry: urn:e:site
+    entries:
+      - { id: urn:e:site, type: JourneyEntry, state: urn:s:page }
+    states:
+      - { id: urn:s:page, type: CompositeState, label: Page, subjourneys: [urn:j:a, urn:j:b, urn:j:c] }
+      - { id: urn:s:done, type: State }
+    transitions:
+      - { id: urn:t:after-a, type: Transition, from: urn:s:page, fromExit: urn:x:a-done, to: urn:s:done }
+  - id: urn:j:a
+    type: Journey
+    defaultEntry: urn:e:a
+    entries:
+      - { id: urn:e:a, type: JourneyEntry, state: urn:s:a0 }
+      - { id: urn:e:a-leave, type: JourneyEntry, state: urn:s:a-leave }
+      - { id: urn:e:a-nav, type: JourneyEntry, state: urn:s:a-nav }
+      - { id: urn:e:a-loop, type: JourneyEntry, state: urn:s:a-loop1 }
+      - { id: urn:e:a-pre, type: JourneyEntry, state: urn:s:a-pre }
+      - { id: urn:e:a-self, type: JourneyEntry, state: urn:s:a-self }
+    states:
+      - { id: urn:s:a0, type: State }
+      - { id: urn:s:a1, type: State }
+      - { id: urn:s:a2, type: State }
+      - { id: urn:s:a-leave, type: State }
+      - { id: urn:s:a-pre, type: State }
+      - { id: urn:s:a-self, type: State }
+      - id: urn:s:a-nav
+        type: State
+        toEntryTransitions:
+          - { id: urn:ct:to-b2, type: CompositionTransition, toEntry: urn:e:b2, command: urn:c:nav }
+      - { id: urn:s:a-loop1, type: State }
+      - { id: urn:s:a-loop2, type: State }
+    exits:
+      - { id: urn:x:a-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:a1, type: Transition, from: urn:s:a0, to: urn:s:a1, command: urn:c:a1 }
+      - { id: urn:t:a2, type: Transition, from: urn:s:a1, to: urn:s:a2, command: urn:c:a2 }
+      - { id: urn:t:a-leave, type: Transition, from: urn:s:a-leave, to: urn:x:a-done, command: urn:c:leave }
+      - { id: urn:t:a-pre, type: Transition, from: urn:s:a-pre, to: urn:s:a-leave, command: urn:c:pre }
+      - { id: urn:t:a-self, type: Transition, from: urn:s:a-self, to: urn:s:a-self, command: urn:c:self }
+      - { id: urn:t:loop-there, type: Transition, from: urn:s:a-loop1, to: urn:s:a-loop2, command: urn:c:loop }
+      - { id: urn:t:loop-back, type: Transition, from: urn:s:a-loop2, to: urn:s:a-loop1, command: urn:c:loop }
+  - id: urn:j:b
+    type: Journey
+    defaultEntry: urn:e:b
+    entries:
+      - { id: urn:e:b, type: JourneyEntry, state: urn:s:b0 }
+      - { id: urn:e:b2, type: JourneyEntry, state: urn:s:b2 }
+      - { id: urn:e:b-branch, type: JourneyEntry, state: urn:s:bx }
+    states:
+      - { id: urn:s:b0, type: State }
+      - { id: urn:s:b1, type: State }
+      - { id: urn:s:b2, type: State }
+      - { id: urn:s:bx, type: State }
+      - { id: urn:s:by, type: State }
+      - { id: urn:s:bz, type: State }
+    exits:
+      - { id: urn:x:b-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:b1, type: Transition, from: urn:s:b0, to: urn:s:b1, command: urn:c:b1 }
+      - { id: urn:t:b-finish, type: Transition, from: urn:s:b2, to: urn:x:b-done, command: urn:c:bf }
+      - { id: urn:t:by, type: Transition, from: urn:s:bx, to: urn:s:by, command: urn:c:y }
+      - { id: urn:t:bz, type: Transition, from: urn:s:bx, to: urn:s:bz, command: urn:c:z }
+  - id: urn:j:c
+    type: Journey
+    entries:
+      - { id: urn:e:c, type: JourneyEntry, state: urn:s:c0 }
+    states:
+      - { id: urn:s:c0, type: State }
+  - { id: urn:c:a1, type: Command }
+  - { id: urn:c:a2, type: Command }
+  - { id: urn:c:leave, type: Command }
+  - { id: urn:c:pre, type: Command }
+  - { id: urn:c:self, type: Command }
+  - { id: urn:c:nav, type: Command }
+  - { id: urn:c:loop, type: Command }
+  - { id: urn:c:b1, type: Command }
+  - { id: urn:c:bf, type: Command }
+  - { id: urn:c:y, type: Command }
+  - { id: urn:c:z, type: Command }

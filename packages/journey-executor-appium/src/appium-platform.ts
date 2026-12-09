@@ -56,7 +56,6 @@ export type AppiumPlatform<
   label: string;
   /** Names the native locator in match-count errors, e.g. `Native iOS`. */
   locatorLabel: string;
-  validateOperation(operation: JourneyPlanOperation): void;
   observationQuery(bindings: readonly ResolvedObservationBinding[]): string;
   /** Refuses an application configuration without its identity or its artifact. */
   validateApplication(application: Options["application"]): void;

@@ -2,7 +2,7 @@ import { verifyAppBundleChecksum, verifyInstalledIosApp } from "@openuji/journey
 import { bundleSha256 } from "@openuji/journey-toolkit-ios";
 import { iosAppContract, iosClientContract, iosDevicesContract, type IosAppBundle, type IosDevices } from "@openuji/journey-platform-ios";
 import { defineExecutorPlugin, knownOptions, optionalString, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
-import { appiumIosExecutor, validateAppiumIosOperation } from "./ios.js";
+import { appiumIosExecutor, validateAppiumIosDecision, validateAppiumIosOperation } from "./ios.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
 import { appiumConnection, appiumEndpoint, assertLocalAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
 import { appiumServerContract, type AppiumServer } from "./server.js";
@@ -56,9 +56,10 @@ export const journeyMeshPlugin = defineExecutorPlugin({
       pollIntervalMs: positiveNumber(options.pollIntervalMs, 200)
     };
   },
-  validateOperations(_settings, context, { client }) {
+  validateOperations(_settings, context, { client, selections }) {
     if (!client) throw new Error("Appium iOS requires a client");
     for (const operation of context.operations) validateAppiumIosOperation(operation);
+    for (const { operation, decision } of selections ?? []) validateAppiumIosDecision(operation, decision);
   },
   create({ endpoint: url, application, devices, assertionTimeoutMs, pollIntervalMs }, context, { client, observers, inputs }) {
     if (!client) throw new Error("Appium iOS requires a client");

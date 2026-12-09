@@ -3,7 +3,7 @@ import { androidApkContract, androidDevicesContract, androidClientContract, type
 import { defineExecutorPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@openuji/journey-plugin";
 import { ensureApk } from "./application.js";
 import { appiumAndroidObservationContract } from "./observation-contract.js";
-import { appiumExecutor, validateAppiumOperation } from "./index.js";
+import { appiumExecutor, validateAppiumDecision, validateAppiumOperation } from "./index.js";
 import { appiumConnection, appiumEndpoint, assertLocalAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
 import { appiumServerContract, type AppiumServer } from "./server.js";
 
@@ -48,9 +48,10 @@ export const journeyMeshPlugin = defineExecutorPlugin({
       pollIntervalMs: positiveNumber(options.pollIntervalMs, 200)
     };
   },
-  validateOperations(_settings, context, { client }) {
+  validateOperations(_settings, context, { client, selections }) {
     if (!client) throw new Error("Appium requires a client");
-    for (const operation of context.operations) { validateAppiumOperation(operation); }
+    for (const operation of context.operations) validateAppiumOperation(operation);
+    for (const { operation, decision } of selections ?? []) validateAppiumDecision(operation, decision);
   },
   create({ endpoint: url, application, devices, assertionTimeoutMs, pollIntervalMs }, context, { client, observers, inputs }) {
     if (!client) throw new Error("Appium requires a client");

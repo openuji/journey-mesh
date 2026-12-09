@@ -1,0 +1,154 @@
+# Executable guarded-return fixture for Stage 7a. Page offers Settings (InvokingTransition). The Settings dialog returns
+# through one of two guarded Transitions that share the Done Command and differ only by their Conditions and by the
+# Effect each declares: applying produces the Artifact "Settings applied", rejecting produces "Settings rejected".
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/effect.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/artifact.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+id: urn:document:guarded-dialog
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:app
+    label: App
+    defaultEntry: urn:entry:app
+    entries:
+      - { type: JourneyEntry, id: urn:entry:app, state: urn:state:app }
+    states:
+      - type: CompositeState
+        id: urn:state:app
+        label: App
+        subjourneys:
+          - urn:journey:page
+    transitions: []
+
+  - type: Journey
+    id: urn:journey:page
+    label: Page
+    defaultEntry: urn:entry:page
+    entries:
+      - { type: JourneyEntry, id: urn:entry:page, state: urn:state:page }
+    states:
+      - type: State
+        id: urn:state:page
+        label: Page
+        toEntryTransitions:
+          - { type: InvokingTransition, id: urn:inv:settings, label: Open settings dialog, toEntry: urn:entry:settings, command: urn:command:settings }
+
+  - type: Journey
+    id: urn:journey:settings
+    label: Settings dialog
+    defaultEntry: urn:entry:settings
+    entries:
+      - { type: JourneyEntry, id: urn:entry:settings, state: urn:state:settings }
+    states:
+      - { type: State, id: urn:state:settings, label: Settings dialog }
+    exits:
+      - { type: JourneyExit, id: urn:exit:settings-applied, label: Settings applied }
+      - { type: JourneyExit, id: urn:exit:settings-rejected, label: Settings rejected }
+    transitions:
+      - type: Transition
+        id: urn:t:settings-apply
+        from: urn:state:settings
+        to: urn:exit:settings-applied
+        command: urn:command:done
+        condition: urn:condition:valid
+        effect: urn:effect:apply
+      - type: Transition
+        id: urn:t:settings-reject
+        from: urn:state:settings
+        to: urn:exit:settings-rejected
+        command: urn:command:done
+        condition: urn:condition:invalid
+        effect: urn:effect:reject
+
+  - id: urn:set:settings-outcome
+    type: ConditionalTransitionSet
+    conditionTransitions:
+      - urn:t:settings-apply
+      - urn:t:settings-reject
+  - { id: urn:condition:valid, type: Condition, label: Settings are valid }
+  - { id: urn:condition:invalid, type: Condition, label: Settings are invalid }
+
+  - id: urn:effect:apply
+    type: Effect
+    label: Settings are applied
+    producedResources:
+      - urn:artifact:applied
+  - id: urn:effect:reject
+    type: Effect
+    label: Settings are rejected
+    producedResources:
+      - urn:artifact:rejected
+  - { id: urn:artifact:applied, type: Artifact, label: Applied settings, name: urn:name:artifact-applied }
+  - { id: urn:artifact:rejected, type: Artifact, label: Rejected settings, name: urn:name:artifact-rejected }
+  - { id: urn:name:artifact-applied, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:artifact-applied-en, type: Message, messageMeta: urn:name:artifact-applied, locale: urn:locale:en, messageValue: Settings applied }
+  - { id: urn:name:artifact-rejected, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:artifact-rejected-en, type: Message, messageMeta: urn:name:artifact-rejected, locale: urn:locale:en, messageValue: Settings rejected }
+
+  - { type: Command, id: urn:command:settings, label: Settings }
+  - { type: Command, id: urn:command:done, label: Done }
+
+  - id: urn:touchpoint:web
+    type: Touchpoint
+    journeys:
+      - urn:journey:app
+  - id: urn:persona:visitor
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:web
+  - { id: urn:entry:app-entry-binding, type: EntryBinding, entry: urn:entry:app, bindingValue: site.guarded-dialog-page }
+
+  - { id: urn:observation-event:presence, type: ObservationEvent, label: Presence }
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - { id: urn:locale:en, type: Locale, localeCode: en }
+
+  - { id: urn:surface:page, type: Surface, graphNode: urn:state:page }
+  - { id: urn:binding:page, type: ObservationBinding, observeSurface: urn:surface:page, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:page] }
+  - { id: urn:locator:page, type: AccessibleLocator, role: region, accessibleName: urn:name:page }
+  - { id: urn:name:page, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:page-en, type: Message, messageMeta: urn:name:page, locale: urn:locale:en, messageValue: Page }
+
+  - { id: urn:surface:settings, type: Surface, graphNode: urn:state:settings }
+  - { id: urn:binding:settings, type: ObservationBinding, observeSurface: urn:surface:settings, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:settings] }
+  - { id: urn:locator:settings, type: AccessibleLocator, role: dialog, accessibleName: urn:name:settings }
+  - { id: urn:name:settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:settings-en, type: Message, messageMeta: urn:name:settings, locale: urn:locale:en, messageValue: Settings dialog }
+
+  - { id: urn:surface:command-settings, type: Surface, graphNode: urn:command:settings }
+  - { id: urn:binding:command-settings, type: ObservationBinding, observeSurface: urn:surface:command-settings, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-settings] }
+  - { id: urn:locator:command-settings, type: AccessibleLocator, role: button, accessibleName: urn:name:command-settings }
+  - { id: urn:name:command-settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-settings-en, type: Message, messageMeta: urn:name:command-settings, locale: urn:locale:en, messageValue: Settings }
+
+  - { id: urn:surface:command-done, type: Surface, graphNode: urn:command:done }
+  - { id: urn:binding:command-done, type: ObservationBinding, observeSurface: urn:surface:command-done, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-done] }
+  - { id: urn:locator:command-done, type: AccessibleLocator, role: button, accessibleName: urn:name:command-done }
+  - { id: urn:name:command-done, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:command-done-en, type: Message, messageMeta: urn:name:command-done, locale: urn:locale:en, messageValue: Done }
+
+  # Keyboard materializations. A freshly loaded page has focus on its body; the dialog autofocuses Done.
+  - { id: urn:material:settings, type: TransitionMaterialization, materializationTransition: urn:inv:settings, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:settings:tab, urn:material:settings:activate] }
+  - { id: urn:material:settings:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-settings }
+  - { id: urn:material:settings:activate, type: ActivationStep, previousStep: urn:material:settings:tab, stepLocator: urn:locator:command-settings }
+
+  - { id: urn:material:settings-apply, type: TransitionMaterialization, materializationTransition: urn:t:settings-apply, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:settings-apply:activate] }
+  - { id: urn:material:settings-apply:activate, type: ActivationStep, stepLocator: urn:locator:command-done }
+  - { id: urn:material:settings-reject, type: TransitionMaterialization, materializationTransition: urn:t:settings-reject, materializationModality: ujgobservability:keyboard, materializationSteps: [urn:material:settings-reject:activate] }
+  - { id: urn:material:settings-reject:activate, type: ActivationStep, stepLocator: urn:locator:command-done }

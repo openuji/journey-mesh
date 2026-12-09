@@ -5,6 +5,8 @@ import type {
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 import { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
+import { openingOf, openingProblem } from "./entry-opening.js";
+import { planTransitionProblem } from "./transition-operation.js";
 
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { createFunctionalBudget, type FunctionalBudget } from "./clock.js";
@@ -107,6 +109,8 @@ export async function runJourney(options: RunJourneyOptions): Promise<RunResult>
   if (options.inputModes.length === 0) throw new Error("runJourney requires at least one input mode");
   const label = options.executionTimeoutLabel ?? `Journey ${options.plan.id}`;
   assertRunDeadlines(options, label);
+  assertEntryOpenings(options);
+  assertTransitionOperations(options);
   assertEffectVerifier(options);
   const budget = createFunctionalBudget({ timeoutMs: options.executionTimeoutMs, label, externalSignal: options.signal });
   const execute = () => runJourneyInBudget(options, budget);
@@ -402,6 +406,7 @@ async function executeOperation(
   } else if (operation.kind === "transition") {
     const decision = await selectInputModality(operation, input.context);
     input.context.signal?.throwIfAborted();
+    if (decision) input.executor.validateTransitionDecision?.(operation, decision);
     await session.performTransition(operation, decision);
     input.context.signal?.throwIfAborted();
     await verifyEffects(input, operation, decision);
@@ -429,7 +434,7 @@ async function selectInputModality(
   operation: TransitionPlanOperation,
   context: JourneyExecutionContext
 ): Promise<InputModalityDecision | undefined> {
-  if (operation.activation.requiredInputModalityProfiles.length === 0) return undefined;
+  if (operation.interaction.kind !== "input") return undefined;
   if (!context.inputMode.selectInputModality) {
     throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
   }
@@ -442,10 +447,11 @@ async function ensureEntryOpen(
   entries: EntryMap,
   operation: JourneyPlanOperation
 ): Promise<EntryMap> {
-  if (!operation.entryBinding) return entries;
+  const opening = openingOf(operation);
+  if (operation.opensEntry === false || !opening) return entries;
   const sessionKey = JSON.stringify([operation.segment, operation.actorId, operation.touchpointId]);
-  const entryKey = `${operation.entry.id}\u0000${operation.entryBinding.id}\u0000${operation.entryBinding.value}`;
-  if (entries.get(sessionKey) === entryKey) return entries;
+  const entryKey = `${opening.entry.id}\u0000${opening.entryBinding.id}\u0000${opening.entryBinding.value}`;
+  if (operation.opensEntry !== true && entries.get(sessionKey) === entryKey) return entries;
   await execution.openEntry(operation);
   return new Map([...entries, [sessionKey, entryKey]]);
 }
@@ -464,6 +470,20 @@ function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {
 
 function executionResult(context: JourneyExecutionContext, outcome: JourneyOutcome): ExecutionResult {
   return Object.freeze({ executionId: context.executionId, inputModeId: context.inputMode.id, outcome });
+}
+
+/** A plan whose entry opening instructions contradict each other never starts. */
+function assertEntryOpenings(options: RunJourneyOptions): void {
+  for (const operation of options.plan.operations) {
+    const problem = openingProblem(operation);
+    if (problem) throw new Error(problem);
+  }
+}
+
+/** A plan with structurally invalid transition operations never starts. */
+function assertTransitionOperations(options: RunJourneyOptions): void {
+  const problem = planTransitionProblem(options.plan);
+  if (problem) throw new Error(problem);
 }
 
 /** A plan whose modeled effects no environment can verify never starts, so no effect is skipped. */

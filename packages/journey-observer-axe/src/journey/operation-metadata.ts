@@ -82,21 +82,38 @@ function transitionOperationMetadata(
   metadata.transitionId = operation.transition.id;
   metadata.fromStateId = operation.transition.from;
   metadata.toStateId = operation.transition.to;
-  metadata.surfaceId = operation.surface.id;
-  metadata.eventId = operation.activation.eventId;
-  metadata.bindingIds = operation.activation.bindings.map((binding) => binding.id);
-  metadata.locatorIds = locatorIds(operation.activation.bindings);
-  metadata.bindings = operation.activation.bindings.map(bindingMetadata);
   metadata.effects = operation.effects.map(effectMetadata);
   metadata.effectIds = operation.effects.map((effect) => effect.id);
   metadata.artifactIds = unique(
     operation.effects.flatMap((effect) => [...effect.producedRefs, ...effect.consumedRefs])
   );
   addOptional(metadata, "transitionLabel", operation.transition.label);
-  addOptional(metadata, "surfaceLabel", operation.surface.label);
-  addOptional(metadata, "eventLabel", operation.activation.eventLabel);
   addOptional(metadata, "effectRef", operation.transition.effectRef);
+  // A transition without declared `observation` has no Surface, event or binding to describe.
+  if (operation.observation) {
+    metadata.surfaceId = operation.observation.surface.id;
+    metadata.eventId = operation.observation.event.id;
+    metadata.bindingIds = operation.observation.bindings.map((binding) => binding.id);
+    metadata.locatorIds = locatorIds(operation.observation.bindings);
+    metadata.bindings = operation.observation.bindings.map(bindingMetadata);
+    addOptional(metadata, "surfaceLabel", operation.observation.surface.label);
+    addOptional(metadata, "eventLabel", operation.observation.event.label);
+  }
   return metadata;
+}
+
+/**
+ * Why the axe observer does not audit `operation`, if it does not: a transition without user input
+ * or without a declared `observation` has no interactive Surface to audit, reached or not.
+ */
+export function transitionAuditInapplicability(operation: Immutable<TransitionPlanOperation>): string | undefined {
+  if (operation.interaction.kind === "none") {
+    return `Transition ${operation.transition.id} requires no user input; no scoped accessibility audit applies.`;
+  }
+  if (!operation.observation) {
+    return `Transition ${operation.transition.id} declares no observable Surface to audit.`;
+  }
+  return undefined;
 }
 
 function controlFlowOperationMetadata(

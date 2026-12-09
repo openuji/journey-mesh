@@ -1,4 +1,4 @@
-import type { PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
+import type { PlaywrightObservationLocator, PlaywrightOperationObservation } from "@openuji/journey-executor-playwright/observation";
 import type {
   JourneyExecutionDescriptor,
   JourneyRunError,
@@ -33,7 +33,8 @@ export type AxeOperationEvidence = Immutable<OperationIdentity & (
   | {
       stage: PlaywrightOperationObservation["stage"];
       operation: StatePlanOperation | TransitionPlanOperation | ControlFlowPlanOperation;
-      notApplicable: { phaseId: string; reason: string };
+      /** `phaseId` names the excluded phase when phase exclusion is why; an unobservable transition has none. */
+      notApplicable: { phaseId?: string; reason: string };
     }
   | { stage: "control-flow-recorded"; operation: ControlFlowPlanOperation }
   | { stage: "transition-completed"; operation: TransitionPlanOperation }
@@ -50,7 +51,8 @@ export type AxeEvidence =
   | Immutable<{ kind: "execution-started"; execution: JourneyExecutionDescriptor }>
   | Readonly<{ kind: "operation-observed"; evidence: AxeOperationEvidence }>;
 
+/** An observation with a page surface to audit: a State, or a transition with declared observation bindings. */
 export type PageSurfaceObservation = Extract<
   PlaywrightOperationObservation,
-  { stage: "state-asserted" | "transition-ready" }
+  { stage: "state-asserted" | "transition-ready"; locator: PlaywrightObservationLocator }
 >;

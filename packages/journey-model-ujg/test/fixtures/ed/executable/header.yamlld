@@ -1,0 +1,310 @@
+# Graph example 25 made executable with a footer as a third sibling: the sticky header opens a body
+# category with its own keyboard materialization; the header and the footer are retained.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+id: urn:document:header-composition
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:site
+    label: Site
+    defaultEntry: urn:entry:page
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:page
+        state: urn:state:page
+    states:
+      - type: CompositeState
+        id: urn:state:page
+        label: Page
+        subjourneys:
+          - urn:journey:header
+          - urn:journey:body
+          - urn:journey:footer
+    transitions: []
+  - type: Journey
+    id: urn:journey:header
+    label: Sticky header
+    defaultEntry: urn:entry:header
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:header
+        state: urn:state:header
+    states:
+      - type: State
+        id: urn:state:header
+        label: Header navigation
+        toEntryTransitions:
+          - type: CompositionTransition
+            id: urn:ct:open-category
+            toEntry: urn:entry:category
+            command: urn:command:open-category
+          - type: CompositionTransition
+            id: urn:ct:open-overview
+            toEntry: urn:entry:overview
+            command: urn:command:open-overview
+      - type: State
+        id: urn:state:header-compact
+        label: Compact header
+        toEntryTransitions:
+          - urn:ct:open-category
+  - type: Journey
+    id: urn:journey:body
+    label: Page body
+    defaultEntry: urn:entry:overview
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:overview
+        state: urn:state:overview
+      - type: JourneyEntry
+        id: urn:entry:category
+        state: urn:state:category
+    states:
+      - type: State
+        id: urn:state:overview
+        label: Overview
+      - type: State
+        id: urn:state:category
+        label: Category
+  - type: Command
+    id: urn:command:open-category
+    label: Open category
+  - type: Command
+    id: urn:command:open-overview
+    label: Back to overview
+  - type: Journey
+    id: urn:journey:footer
+    entries:
+      - type: JourneyEntry
+        id: urn:entry:footer
+        state: urn:state:footer
+    states:
+      - type: State
+        id: urn:state:footer
+        label: Footer
+  - id: urn:scenario:browse
+    type: Scenario
+  - id: urn:step:browse
+    type: Step
+    scenario: urn:scenario:browse
+    subject: urn:state:page
+  - id: urn:touchpoint:web
+    type: Touchpoint
+    journeys:
+      - urn:journey:site
+  - id: urn:persona:reader
+    type: Persona
+    touchpoints:
+      - urn:touchpoint:web
+  - id: urn:entry:page-entry-binding
+    type: EntryBinding
+    entry: urn:entry:page
+    bindingValue: site.page
+  - id: urn:observation-event:presence
+    type: ObservationEvent
+    label: Presence
+  - id: urn:observation-event:activate
+    type: ObservationEvent
+    label: Activation
+    requiredInputModalityProfiles:
+      - urn:profile:keyboard
+  - id: urn:profile:keyboard
+    type: InputModalityProfile
+    inputModalities:
+      - ujgobservability:keyboard
+  - id: urn:locale:en
+    type: Locale
+    localeCode: en
+  - id: urn:state:header-surface
+    type: Surface
+    graphNode: urn:state:header
+  - id: urn:state:header-binding
+    type: ObservationBinding
+    observeSurface: urn:state:header-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:header-locator
+  - id: urn:state:header-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:header-name
+  - id: urn:state:header-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:header-name-en
+    type: Message
+    messageMeta: urn:state:header-name
+    locale: urn:locale:en
+    messageValue: Header navigation
+  - id: urn:state:header-compact-surface
+    type: Surface
+    graphNode: urn:state:header-compact
+  - id: urn:state:header-compact-binding
+    type: ObservationBinding
+    observeSurface: urn:state:header-compact-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:header-compact-locator
+  - id: urn:state:header-compact-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:header-compact-name
+  - id: urn:state:header-compact-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:header-compact-name-en
+    type: Message
+    messageMeta: urn:state:header-compact-name
+    locale: urn:locale:en
+    messageValue: Compact header
+  - id: urn:state:overview-surface
+    type: Surface
+    graphNode: urn:state:overview
+  - id: urn:state:overview-binding
+    type: ObservationBinding
+    observeSurface: urn:state:overview-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:overview-locator
+  - id: urn:state:overview-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:overview-name
+  - id: urn:state:overview-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:overview-name-en
+    type: Message
+    messageMeta: urn:state:overview-name
+    locale: urn:locale:en
+    messageValue: Overview
+  - id: urn:state:category-surface
+    type: Surface
+    graphNode: urn:state:category
+  - id: urn:state:category-binding
+    type: ObservationBinding
+    observeSurface: urn:state:category-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:category-locator
+  - id: urn:state:category-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:category-name
+  - id: urn:state:category-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:category-name-en
+    type: Message
+    messageMeta: urn:state:category-name
+    locale: urn:locale:en
+    messageValue: Category
+  - id: urn:state:footer-surface
+    type: Surface
+    graphNode: urn:state:footer
+  - id: urn:state:footer-binding
+    type: ObservationBinding
+    observeSurface: urn:state:footer-surface
+    observationEvent: urn:observation-event:presence
+    expectedMatchCount: 1
+    locators:
+      - urn:state:footer-locator
+  - id: urn:state:footer-locator
+    type: AccessibleLocator
+    role: region
+    accessibleName: urn:state:footer-name
+  - id: urn:state:footer-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:state:footer-name-en
+    type: Message
+    messageMeta: urn:state:footer-name
+    locale: urn:locale:en
+    messageValue: Footer
+  - id: urn:command:open-category-surface
+    type: Surface
+    graphNode: urn:command:open-category
+  - id: urn:command:open-category-binding
+    type: ObservationBinding
+    observeSurface: urn:command:open-category-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:command:open-category-locator
+  - id: urn:command:open-category-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:command:open-category-name
+  - id: urn:command:open-category-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:command:open-category-name-en
+    type: Message
+    messageMeta: urn:command:open-category-name
+    locale: urn:locale:en
+    messageValue: Open category
+  - id: urn:command:open-overview-surface
+    type: Surface
+    graphNode: urn:command:open-overview
+  - id: urn:command:open-overview-binding
+    type: ObservationBinding
+    observeSurface: urn:command:open-overview-surface
+    observationEvent: urn:observation-event:activate
+    expectedMatchCount: 1
+    locators:
+      - urn:command:open-overview-locator
+  - id: urn:command:open-overview-locator
+    type: AccessibleLocator
+    role: button
+    accessibleName: urn:command:open-overview-name
+  - id: urn:command:open-overview-name
+    type: MessageMeta
+    defaultLocale: urn:locale:en
+  - id: urn:command:open-overview-name-en
+    type: Message
+    messageMeta: urn:command:open-overview-name
+    locale: urn:locale:en
+    messageValue: Back to overview
+  - id: urn:material:from-header
+    type: TransitionMaterialization
+    materializationTransition: urn:ct:open-category
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:header
+    materializationSteps:
+      - urn:material:from-header:tab
+      - urn:material:from-header:activate
+  - id: urn:material:from-header:tab
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:command:open-category-locator
+  - id: urn:material:from-header:activate
+    type: ActivationStep
+    previousStep: urn:material:from-header:tab
+    stepLocator: urn:command:open-category-locator
+  - id: urn:material:from-compact-header
+    type: TransitionMaterialization
+    materializationTransition: urn:ct:open-category
+    materializationModality: ujgobservability:keyboard
+    materializationSourceState: urn:state:header-compact
+    materializationSteps:
+      - urn:material:from-compact-header:tab
+      - urn:material:from-compact-header:activate
+  - id: urn:material:from-compact-header:tab
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:command:open-category-locator
+  - id: urn:material:from-compact-header:activate
+    type: ActivationStep
+    previousStep: urn:material:from-compact-header:tab
+    stepLocator: urn:command:open-category-locator

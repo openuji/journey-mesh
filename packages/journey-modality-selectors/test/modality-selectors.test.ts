@@ -14,21 +14,25 @@ const materialization = (id: string, modality: string) => Object.freeze({
 const transition = Object.freeze({
   transition: Object.freeze({ id: "transition" }),
   touchpointId: "touchpoint",
-  activation: Object.freeze({
+  interaction: Object.freeze({
+    kind: "input" as const,
     requiredInputModalityProfiles: Object.freeze([
       Object.freeze({ id: "keyboard", modalities: Object.freeze([Object.freeze({ id: "keyboard" })]) })
-    ])
-  }),
-  materializations: Object.freeze([materialization("urn:material:keyboard", "keyboard")])
+    ]),
+    materializations: Object.freeze([materialization("urn:material:keyboard", "keyboard")])
+  })
 });
 
 const withModalities = (ids: string[], materializations = ids.filter((id) => id !== textEntry).map((id) => materialization(`urn:material:${id}`, id))) => ({
   ...transition,
-  activation: { requiredInputModalityProfiles: ids.map((id) => ({ id: `inputModalityProfile:${id}`, modalities: [{ id }] })) },
-  materializations
+  interaction: {
+    kind: "input" as const,
+    requiredInputModalityProfiles: ids.map((id) => ({ id: `inputModalityProfile:${id}`, modalities: [{ id }] })),
+    materializations
+  }
 });
 
-test("shipped modality selectors select RC4 modalities and the materialization declared through them", async () => {
+test("shipped modality selectors select UJG modalities and the materialization declared through them", async () => {
   for (const inputMode of [defaultModalitySelector(), keyboardOnlyModalitySelector()]) {
     const select = async (ids: string[]) => inputMode.selectInputModality!(withModalities(ids) as never, { inputMode } as never);
     const text = await select([textEntry]);
@@ -111,4 +115,42 @@ test("modality selectors snapshot preferences and publish frozen decisions", asy
   assert.ok(Object.isFrozen(child));
   assert.ok(Object.isFrozen(composite));
   assert.ok(Object.isFrozen(decision));
+});
+
+/** A transition without InputModalityProfile constraints: only its declared materializations. */
+const unconstrained = (...materializations: ReturnType<typeof materialization>[]) => ({
+  transition: Object.freeze({ id: "move" }), touchpointId: "touchpoint",
+  interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations }
+});
+
+test("without required InputModalityProfiles, the first preferred modality that declares a materialization is selected", async () => {
+  const inputMode = modalityPreferenceSelector({ id: "prefers-pointer", modalityPreference: ["observability:pointer", "observability:keyboard"] });
+  const byKeyboard = materialization("urn:material:next", "observability:keyboard");
+  const decision = await inputMode.selectInputModality!(unconstrained(byKeyboard) as never, { inputMode } as never);
+  assert.deepEqual(decision, { inputModeId: "prefers-pointer", modality: byKeyboard.modality, materialization: byKeyboard });
+  assert.equal(Object.hasOwn(decision, "inputModalityProfile"), false);
+});
+
+test("without required InputModalityProfiles, materializationPreference breaks a tie and an unbroken tie is rejected", async () => {
+  const first = materialization("urn:material:first", "observability:keyboard");
+  const second = materialization("urn:material:second", "observability:keyboard");
+  const tied = unconstrained(first, second);
+  const preferring = modalityPreferenceSelector({ id: "keyboard", modalityPreference: ["observability:keyboard"], materializationPreference: ["urn:material:second"] });
+  assert.equal((await preferring.selectInputModality!(tied as never, { inputMode: preferring } as never)).materialization, second);
+  const guessing = modalityPreferenceSelector({ id: "keyboard", modalityPreference: ["observability:keyboard"] });
+  await assert.rejects(async () => guessing.selectInputModality!(tied as never, { inputMode: guessing } as never), /declares 2 TransitionMaterializations through observability:keyboard/);
+});
+
+test("without required InputModalityProfiles, no materialization in a preferred modality is rejected even when materializations are optional", async () => {
+  const inputMode = modalityPreferenceSelector({ id: "keyboard", modalityPreference: ["observability:keyboard"], requireMaterialization: false });
+  const pointerOnly = unconstrained(materialization("urn:material:click", "observability:pointer"));
+  await assert.rejects(async () => inputMode.selectInputModality!(pointerOnly as never, { inputMode } as never), /No supported input modality for move in input mode keyboard/);
+});
+
+test("a selector rejects a no-input transition if called directly", async () => {
+  const inputMode = defaultModalitySelector();
+  await assert.rejects(
+    async () => inputMode.selectInputModality!({ transition: { id: "auto" }, touchpointId: "touchpoint", interaction: { kind: "none" } } as never, { inputMode } as never),
+    /Transition auto requires no user input/
+  );
 });
