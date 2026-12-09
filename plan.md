@@ -678,7 +678,7 @@ Extend the proof to commandless movement: `AdjacentTransition` (for example, dis
 
 Tests: forward and backward crossings with their materializations; A ⇄ B with B → C walks A, B, C; an adjacent neighbour plus a forward Transition is ambiguous; a ring of three is ambiguous at the start; A ⇄ B, B → C, C → A ends in `Cycle detected`; history is occurrence-local across sibling moves; crossing out of a composite removes its subtree; a crossing without a matching materialization is `unsupported-feature`. Acceptance: an ED fixture with an adjacent pair runs end to end; the changed files match the list given in step 1.
 
-## Stage 9: OutgoingTransition (implemented on `stage-9/outgoing-transition`, stacked on `stage-8b/adjanceny` at `0fb284e`; awaiting review)
+## Stage 9: OutgoingTransition (implemented on `stage-9/outgoing-transition`, stacked on `stage-8b/adjanceny` at `0fb284e`; architecturally accepted at `b112331`, review correction awaiting approval)
 
 Extend the supported Graph subset to command-backed OutgoingTransitions with explicit destination entries. Derive source departure, affected scopes and destination activation from the pinned ED Graph semantics (`openuji/spec-ujg` at the pin above). The pin moved to `2a54cc5` in a separate, independently verified synchronization step before Stage 9 code; no spec change is proposed. This stage is separate from Stage 6a and follows Stage 8b; bring it forward as a separate stage only if a concrete outgoing experience requires it.
 
@@ -728,7 +728,7 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
 - **D10:**
   - **Before application:** the rule refuses departures from inside an invocation. Its footprint names the whole root scope plus the invocation subtree, so `protectSuspended` and the scope constraint catch indirect removal.
   - **After application:** `kernel.apply` runs a central `assertInvocationsPreserved` for every movement. For each active invocation it checks:
-    - Its identity, Journey, origin and `active` status are kept, or it was legitimately completed. That means the movement took the invoked occurrence itself into one of its own Journey's declared exits, as `walk.ts` `returnedInvocation` defines (now exported, so there is one definition).
+    - Its identity, Journey, origin and `active` status are kept, or it was legitimately completed. That means the movement took a declared local Transition of the invoked Journey from the invoked occurrence's current vertex to one of that Journey's own exits, directly or as a parent exit continuation, as `walk.ts` `returnedInvocation` defines (exported, so there is one definition). The candidate's claimed target alone is not enough, so an OutgoingTransition never completes an invocation.
     - Its retained source keeps its occurrence id, Journey, vertex occurrence and `active` status.
     - Violations fail as `unsupported-feature`.
   - **No fixpoint closure:** a configuration holds at most one active invocation, because invoking from inside one is unsupported and its constraint denies everything outside it. So the invocation subtree is the complete closure, and no recursive cancellation machinery exists.
@@ -742,7 +742,7 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
   - `rules/discovery.ts` loses the OutgoingTransition stub.
   - The diff audit found two duplications, each fixed by sharing one source:
     - `candidates.ts` gains `entryCandidates`, shared by the outgoing and invocation rules instead of a copied candidate builder;
-    - `walk.ts` exports `returnedInvocation`.
+    - `walk.ts` exports `returnedInvocation`, which the review correction below strengthened.
 
   `CandidateRule` keeps `"entry-transition"`. No package outside `journey-model-ujg` changed in production, and no new public export, instruction kind or complexity-baseline entry was added.
 - **Replaced tests (ground rule 4, as named):**
@@ -753,16 +753,16 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
     - supported topologies with exact before/after configurations;
     - re-entry;
     - unowned root scope and `scopeLeft`;
-    - every unsupported variant through candidates, `apply` and replay;
+    - unsupported variants (EntrySelector; commandless; a destination already present as a nested child, an unowned-frame sibling or another root): each through its candidate (`supported: false`, reason naming edge and occurrence), `denialFor` and `kernel.apply`. Of these, only the commandless variant is also refused through replay;
     - required-continuation precedence;
     - the guarded branch;
     - lowering with source-specific materializations, Command observation, Effect, and no destination opening;
-    - session assignment;
-    - D10 before application;
-    - D10 after application. This uses a deliberately faulty rule with forced support and a source-only footprint. Its `apply` demonstrably runs, and the central invariant rejects it. Positive controls: own-exit completion, and the real Transition and exit-continuation returns.
+    - session assignment, through replay only (the kernel has no session knowledge);
+    - D10 before application: the four departures from inside an invocation (to another Journey, to the invoked Journey, to the same State, and from a nested CompositeState) through candidate and `kernel.apply`, and the departure beside a suspended source through its `constraint` denial. Replay refusal is tested for one of each kind, `urn:out:escape` and `urn:out:footer-leave`;
+    - D10 after application, as kernel checks (replay accepts only current supported candidates, so it cannot reach them). This uses a deliberately faulty rule with forced support and a source-only footprint. Its `apply` demonstrably runs, and the central invariant rejects it, including when its OutgoingTransition candidate claims the invoked Journey's own exit as target. Positive controls: the real Transition and exit-continuation returns, which keep the exact retained source.
   - **`journey-focus/test/search.test.ts`:** structural `findPath` across supported, guarded and unsupported OutgoingTransitions.
   - **`ujg-ed-execution.test.ts`:** simulated frontend, one opening, wrong destination fails.
-  - **`ujg-ed-browser.test.mts`:** host-managed `runSuite` in real Chromium. `catalog.html` really navigates to `checkout.html` by keyboard activation of the link. There is exactly one `resolveEntry` (`site.catalog`), the checkout State is verified, and a link that stays fails at `urn:state:checkout-page`. The focus suite test and this one share one local `runHostSuite` helper; the focus test's assertions are unchanged.
+  - **`ujg-ed-browser.test.mts`:** host-managed `runSuite` in real Chromium. `catalog.html` really navigates to `checkout.html` by keyboard activation of the link. There is exactly one `resolveEntry` (`site.catalog`), the checkout State is verified, and a link that stays fails at `urn:state:checkout-page`. The Operability observer's evidence shows the source-specific keyboard materialization `urn:material:checkout` running its declared Tab `MoveStep` and Enter `ActivationStep` on the Checkout transition; both complete in the broken run too, so it fails only at the destination check. The focus suite test and this one share one local `runHostSuite` helper; the focus test's assertions are unchanged.
 - **Measured LOC (`git diff --numstat` plus `wc -l` for new files):**
 
   | Part | Production | Test | Fixtures |
@@ -781,6 +781,12 @@ Extend the supported Graph subset to command-backed OutgoingTransitions with exp
   - `node scripts/complexity.mjs --warnings`: 0 violations, 32 advisory warnings (unchanged; none in changed files).
   - `pnpm build && pnpm typecheck && pnpm lint && pnpm test`: passed (863 tests in 41 packages).
   - `pnpm --filter @openuji/journey-host run test:browser`: passed in real Chromium (22/22).
+- **Review correction (after `b112331`, uncommitted, awaiting approval):**
+  - **Defect:** `returnedInvocation` accepted a completion on the candidate's claimed target alone. A faulty OutgoingTransition candidate retargeted to the invoked Journey's own exit (`urn:x:dialog-closed`) therefore passed the central D10 check.
+  - **Fix:** completion now also requires the candidate's edge to be a declared local Transition of the invoked Journey, from the invoked occurrence's current vertex to one of that Journey's exits, with the claimed target equal to that exit. The one shared predicate serves both `resolveMove` and the kernel check; no new validation code. The D10 message names the requirement: `would end invocation … without a declared Transition to one of its own JourneyExits`.
+  - **Tests:** the retargeted faulty candidate is now rejected by the central invariant after its `apply` runs; the real Transition and exit-continuation returns still pass. The Chromium acceptance test asserts the Operability decision and action evidence. The coverage statements above now separate candidate and `apply` checks from replay.
+  - **Measured LOC (`git diff --numstat` against `b112331`):** production +18/−6 (`walk.ts` +16/−4, `kernel.ts` +2/−2); test +29/−15 (`outgoing.test.ts` +6/−9, `ujg-ed-browser.test.mts` +23/−6); fixtures 0; documentation: this entry and eight corrected statements in this section.
+  - **Verification:** `pnpm build && pnpm typecheck && pnpm lint && pnpm test` passed (863 tests in 41 packages, as before); complexity 0 violations and the same 32 advisory warnings; `test:browser` passed in real Chromium (22/22).
 
 ## Deviations and implementation notes
 

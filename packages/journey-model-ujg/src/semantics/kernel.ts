@@ -162,12 +162,12 @@ function invocationBreach(model: UjgModel, before: Configuration, after: Configu
   const kept = after.journeys.get(invoked.id);
   if (kept) return sameInvocation(invoked, kept) ? undefined : `would alter ${name}`;
   const completed = candidate.source === invoked.id && returnedInvocation(model, candidate, before, after) !== undefined;
-  return completed ? undefined : `would end ${name} without one of its own JourneyExits`;
+  return completed ? undefined : `would end ${name} without a declared Transition to one of its own JourneyExits`;
 }
 
 /**
  * D10, checked where every movement is applied: an active invocation stays intact, and its retained source exactly as
- * suspended, until the invoked Journey itself reaches one of its own JourneyExits.
+ * suspended, until the invoked Journey itself takes a declared Transition to one of its own JourneyExits.
  */
 function assertInvocationsPreserved(model: UjgModel, before: Configuration, after: Configuration, candidate: Candidate): Configuration {
   for (const invoked of before.journeys.values()) {

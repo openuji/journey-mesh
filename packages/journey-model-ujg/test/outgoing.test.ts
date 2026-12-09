@@ -142,7 +142,7 @@ test("leaving an unowned root CompositeState leaves every child, and replay reco
     [`frame: urn:t:menu at urn:journey:header (${header}) left by urn:out:checkout: its scope was left (available)`]);
 });
 
-test("unsupported OutgoingTransitions stay visible, name their edge and occurrence, and are refused by apply and replay", async () => {
+test("unsupported OutgoingTransitions stay visible, name their edge and occurrence, and are refused by apply; replay is shown for the commandless one", async () => {
   const { model, kernel } = await kernelOf(await extended());
   const start = kernel.open({ entry: "urn:entry:catalog" });
   const frame = kernel.open({ entry: "urn:state:frame" });
@@ -321,7 +321,7 @@ function careless(apply: ExecutableMoveRule["apply"], target?: string) {
   return { applied, rules: defaultRules.map((item) => (item === outgoingRule ? rule : item)) };
 }
 
-test("D10 after application: the kernel rejects any movement that ends or alters an invocation other than through its own JourneyExit", async () => {
+test("D10 after application: the kernel rejects any movement that ends or alters an invocation other than a declared Transition to its own JourneyExit", async () => {
   const { model, kernel } = await kernelOf(await invocations());
   const dialogOpen = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-outgoing" })), "urn:inv:outgoing");
   const body = occurrenceOf(dialogOpen, "urn:j:body");
@@ -341,16 +341,13 @@ test("D10 after application: the kernel rejects any movement that ends or alters
 
   // The real departure from inside the dialog removes the page that holds the suspended source.
   rejected(careless(outgoingRule.apply), `leave or replace the retained source ${body.vertexOccurrence} of `);
-  // Removing only the invoked occurrence is no completion, not even when the movement targets another Journey's exit.
+  // Removing only the invoked occurrence is no completion, whatever exit the candidate claims: another Journey's, or the
+  // invoked Journey's own. An OutgoingTransition is no declared local Transition to an exit, so it never completes one.
   rejected(careless(leaveInvoked), "end ");
   rejected(careless(leaveInvoked, "urn:x:other-done"), "end ");
+  rejected(careless(leaveInvoked, "urn:x:dialog-closed"), "end ");
 
-  // Moving the invoked occurrence into one of its own Journey's exits completes it; the source resumes exactly.
-  const ownExit = faulty(careless(leaveInvoked, "urn:x:dialog-closed"));
-  assert.deepEqual(ownExit.apply().journeys.get(body.id), body);
-  assert.deepEqual(ownExit.applied, ["urn:out:escape"]);
-
-  // The real returns, through a Transition and through a parent exit continuation, keep the exact source identity too.
+  // Only the real returns complete it, through a declared Transition and through a parent exit continuation, and they keep the exact source identity.
   const shared = take(kernel, kernel.open(site()), "urn:inv:share");
   assert.deepEqual(take(kernel, shared, "urn:t:close").journeys.get(occurrenceOf(shared, "urn:j:body").id), occurrenceOf(shared, "urn:j:body"));
   const wizard = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-wizard-exit" })), "urn:inv:wizard-exit");

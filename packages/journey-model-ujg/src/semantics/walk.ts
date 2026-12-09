@@ -21,13 +21,25 @@ export type ResolvedMove = Readonly<{
   invocationReturn?: InvocationReturn;
 }>;
 
-/** The invocation `candidate` legitimately completed: its own invoked occurrence reached one of its Journey's exits and the source stay remains. */
+/** The exit `edge` reaches when it is a declared local Transition of `occurrence`'s Journey from its current vertex to one of that Journey's exits. */
+function declaredExit(model: UjgModel, occurrence: JourneyOccurrence, edge: Id): Id | undefined {
+  const journey = model.journeys.get(occurrence.journey)!;
+  const transition = journey.transitions.includes(edge) ? model.transitions.get(edge) : undefined;
+  if (transition?.kind !== "transition" || transition.from !== occurrence.vertex) return undefined;
+  return journey.exits.includes(transition.to) ? transition.to : undefined;
+}
+
+/**
+ * The invocation `candidate` legitimately completed: its own invoked occurrence took a declared local Transition from
+ * its current vertex to one of its Journey's exits, and the source stay remains.
+ */
 export function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
   const source = before.journeys.get(candidate.source);
-  if (!source?.invokedFrom || after.journeys.has(source.id) || candidate.target === undefined) return undefined;
-  if (!model.journeys.get(source.journey)?.exits.includes(candidate.target)) return undefined;
+  if (!source?.invokedFrom || after.journeys.has(source.id)) return undefined;
+  const exit = declaredExit(model, source, candidate.edge);
+  if (exit === undefined || exit !== candidate.target) return undefined;
   if (![...after.journeys.values()].some((item) => item.vertexOccurrence === source.invokedFrom!.source)) return undefined;
-  return Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit: candidate.target });
+  return Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit });
 }
 
 export function resolveMove(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): ResolvedMove {

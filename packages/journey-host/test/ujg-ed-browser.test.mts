@@ -25,7 +25,7 @@ import { keyboardOnlyModalitySelector } from "../../journey-modality-selectors/s
 import { candidateRef, type ProposedStep, type Resolver } from "../../journey-model-ujg/src/extension.js";
 import { compileUjgJourneyPlan } from "../../journey-model-ujg/src/index.js";
 import { journeyMeshPlugin } from "../../journey-model-ujg/src/plugin.js";
-import { operabilityObserver } from "../../journey-observer-operability/src/index.js";
+import { isOperabilityOutput, operabilityObserver } from "../../journey-observer-operability/src/index.js";
 import { runSuite } from "../src/index.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
 
@@ -273,9 +273,10 @@ function pointerDialogPlan(moveToUnrelated = false): JourneyPlan {
 
 /**
  * A host-managed suite run (`runSuite` with real plugins and Chromium) of one journey item against local pages. The
- * client opens every entry at `url` and appends the binding of each opening it resolves to `openings`.
+ * client opens every entry at `url` and appends the binding of each opening it resolves to `openings`; `observers`
+ * are further executor observer plugins.
  */
-type HostSuite = Readonly<{ url: string; source: string; select: string; openings?: string; focus?: boolean }>;
+type HostSuite = Readonly<{ url: string; source: string; select: string; openings?: string; focus?: boolean; observers?: readonly Readonly<{ use: string; options?: Record<string, unknown> }>[] }>;
 
 async function runHostSuite(name: string, suite: HostSuite) {
   const clientPlugin = join(directory, "local-file-client.mjs");
@@ -301,6 +302,7 @@ export const journeyMeshPlugin = {
   const configPath = join(directory, `${name}.yaml`);
   const outputDir = join(directory, `out-${name}`);
   const focus = suite.focus === true;
+  const observers = [...(focus ? [{ use: join(packages, "journey-focus/src/observer.ts") }] : []), ...(suite.observers ?? [])];
   await writeFile(configPath, stringify({
     kind: "suite", outputDir,
     model: { use: join(packages, "journey-model-ujg/src/plugin.ts"), ...(focus ? { extensions: [{ id: "focus", use: join(packages, "journey-focus/src/extension.ts") }] } : {}) },
@@ -313,7 +315,7 @@ export const journeyMeshPlugin = {
           ...(process.env.JOURNEY_MESH_CHROMIUM ? { launchOptions: { executablePath: process.env.JOURNEY_MESH_CHROMIUM } } : {})
         },
         client: { use: clientPlugin, options: { url: suite.url, ...(suite.openings ? { openings: suite.openings } : {}) } },
-        ...(focus ? { observers: [{ use: join(packages, "journey-focus/src/observer.ts") }] } : {})
+        ...(observers.length ? { observers } : {})
       }
     },
     tests: {
@@ -360,9 +362,14 @@ test("OutgoingTransition in a host-managed suite: Checkout really navigates from
     const openings = join(directory, `${name}.openings`);
     await writeFile(catalog, page("Catalog", `<a href="${href}">Checkout</a>`));
     await writeFile(openings, "");
-    const run = await runHostSuite(name, { url: pathToFileURL(catalog).href, source: fixture("outgoing-navigation.yamlld"), select: "urn:scenario:checkout", openings });
+    const run = await runHostSuite(name, {
+      url: pathToFileURL(catalog).href, source: fixture("outgoing-navigation.yamlld"), select: "urn:scenario:checkout", openings,
+      observers: [{ use: join(packages, "journey-observer-operability/src/plugin.ts"), options: { id: "operability" } }]
+    });
     const operations = run.saved.tests[0]!.result.evidence.executions[0]!.operations;
-    return { ...run, operations, openings: (await readFile(openings, "utf8")).split("\n").filter(Boolean) };
+    const operability = run.saved.tests[0]!.observers.find(isOperabilityOutput);
+    assert.ok(operability, "the run record carries Operability evidence");
+    return { ...run, operations, operability: operability.evidence, openings: (await readFile(openings, "utf8")).split("\n").filter(Boolean) };
   };
 
   const navigated = await runCatalog("outgoing-catalog", "checkout.html");
@@ -371,10 +378,20 @@ test("OutgoingTransition in a host-managed suite: Checkout really navigates from
   assert.deepEqual(navigated.operations.map((operation) => [operation.source?.references?.graphNodeId, operation.outcome.kind]), [
     ["urn:state:catalog-page", "passed"], ["urn:out:checkout", "passed"], ["urn:state:checkout-page", "passed"]
   ]);
+  // Operability evidence: the source-specific keyboard materialization ran its declared MoveStep, then its ActivationStep.
+  const checkout = navigated.operations[1]!.operationId;
+  assert.deepEqual(navigated.operability.decisions.map((d) => [d.operationId, d.modalityId, d.materializationId]), [[checkout, "observability:keyboard", "urn:material:checkout"]]);
+  const declaredInput = [
+    [checkout, "move", "Tab", "completed", "urn:material:checkout", "urn:material:checkout:tab"],
+    [checkout, "activate", "Enter", "completed", "urn:material:checkout", "urn:material:checkout:activate"]
+  ];
+  const actions = (run: typeof navigated) => run.operability.actions.map((a) => [a.operationId, a.command, a.gesture, a.status, a.materializationId, a.stepId]);
+  assert.deepEqual(actions(navigated), declaredInput);
 
   const stayed = await runCatalog("outgoing-catalog-broken", "#");
   assert.equal(stayed.runResult.ok, false);
   assert.deepEqual(stayed.openings, ["site.catalog"]);
+  assert.deepEqual(actions(stayed), declaredInput, "the declared input completes; only the destination check fails");
   assert.equal(stayed.operations.find((operation) => operation.outcome.kind === "failed")?.source?.references?.graphNodeId, "urn:state:checkout-page");
 });
 
