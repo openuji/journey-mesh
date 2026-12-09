@@ -13,9 +13,9 @@ import {
   type JourneyMeshPlugin,
   type JourneyPluginContext,
   type JourneyPluginKind,
-  type PluginOfKind
+  type PluginOfKind,
+  type TransitionSelection
 } from "@openuji/journey-plugin";
-import type { JourneyPlanOperation } from "@openuji/journey-runner";
 import { configContext } from "./context.js";
 import { interpolate, type Environment } from "../config/load.js";
 import type { ComponentConfig, ModelConfig } from "../config/schema.js";
@@ -41,8 +41,8 @@ export type LoadedEnvironment = Readonly<{
 }>;
 export type LoadedExecutor = Readonly<{
   plugin: ExecutorPlugin;
-  /** Preflight check of `operations`, the executor's own or as an input mode selected them, with the preflight client when it has one. */
-  validate(operations: readonly JourneyPlanOperation[], client?: unknown): void;
+  /** Preflight check of the executor's owned operations and preflight selections, with the preflight client when it has one. */
+  validate(dependencies?: Readonly<{ client?: unknown; selections?: readonly TransitionSelection[] }>): void;
   create(dependencies: ExecutorDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
   /** The executor's discovery mode, for `journey-mesh discover` only. */
   createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
@@ -98,7 +98,7 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   model: (value) => isObject(value) && fn(value, "compile") && fn(value, "resolveOperation") && optFn(value, "view") && optFn(value, "declareMaterializations"),
   // What an extension holds is the model's contract; the contract's parse checks it.
   "model-extension": (value) => value !== undefined && value !== null,
-  executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation"),
+  executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation") && optFn(value, "validateTransitionDecision"),
   client: (value) => isObject(value),
   "executor-observer": (value) => isObject(value) && isObject((value as { observer?: unknown }).observer) && fn(value, "output"),
   "runtime-observer": (value) => isObject(value) && fn(value, "start") && fn(value, "close"),
@@ -234,8 +234,8 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
       const settings = await settingsOf(plugin, component, label, context, inputNames);
       return Object.freeze({
         plugin,
-        validate: (operations: readonly JourneyPlanOperation[], client?: unknown) =>
-          plugin.validateOperations?.(settings, Object.freeze({ ...configContext(context), operations }), { client }),
+        validate: (dependencies = {}) =>
+          plugin.validateOperations?.(settings, configContext(context), dependencies),
         create: async (dependencies: ExecutorDependencies, runtimeContext = context) =>
           checkedComponent("executor", label, await plugin.create(settings, runtimeContext, dependencies)),
         async createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext = context) {

@@ -7,15 +7,16 @@ import type { JourneyInputAction, JourneyObserverOutput } from "@openuji/journey
 export const operabilityObserverKind = "operability";
 export const operabilityEvidenceFormat = "journey-mesh/operability-evidence";
 /**
- * The version written today. Version 2: a decision for a transition without Command activation names no
- * InputModalityProfile. Version 1 evidence, where every decision names one, is read as it was written.
+ * The version written today. Version 2: a decision for a transition without required InputModalityProfiles
+ * records its selected materialization and omits `inputModalityProfileId`. Version 1 evidence, where every
+ * decision names an InputModalityProfile, is read as it was written.
  */
 export const operabilityEvidenceVersion = 2;
 
 /**
- * The input decision for one transition of one execution: the modality the input mode selected, and either the
- * InputModalityProfile it satisfies (activation-backed) or, for a transition without Command activation, only the
- * declared TransitionMaterialization it ran. The materialization's steps are resolved in the test record's plan.
+ * The input decision for one transition of one execution: the modality the input mode selected, and either
+ * the InputModalityProfile it satisfies (with optional materialization) or, when no InputModalityProfile
+ * constrains selection, the declared TransitionMaterialization it ran. Steps resolve from the test record's plan.
  */
 export type OperabilityDecisionRecord = Readonly<{
   runId: string;

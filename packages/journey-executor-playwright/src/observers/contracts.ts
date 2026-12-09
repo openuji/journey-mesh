@@ -1,11 +1,8 @@
 import type { JourneyInputAction } from "@openuji/journey-core";
 import type {
-  ActivationBackedInputModalityDecision,
-  ActivationBackedTransitionPlanOperation,
   ControlFlowPlanOperation,
+  InputModalityDecision,
   JourneyExecutionDescriptor,
-  MaterializationOnlyInputModalityDecision,
-  MaterializationOnlyTransitionPlanOperation,
   StatePlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-runner";
@@ -14,6 +11,16 @@ import type { PlaywrightObservationLocator, PlaywrightObservationPage, Playwrigh
 export type PlaywrightObserverExecutionStartedInput = {
   readonly execution: JourneyExecutionDescriptor;
 };
+
+type PlaywrightTransitionReadyBase = Readonly<{
+  stage: "transition-ready";
+  execution: JourneyExecutionDescriptor;
+  operation: TransitionPlanOperation;
+  page: PlaywrightObservationPage;
+  decision: InputModalityDecision;
+  /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
+  signal?: AbortSignal;
+}>;
 
 export type PlaywrightOperationObservation =
   | {
@@ -28,31 +35,15 @@ export type PlaywrightOperationObservation =
       /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
       readonly signal?: AbortSignal;
     }
-  | {
-      /** An activation-backed transition is about to be performed; `locator` is its Command's bound object. */
-      readonly stage: "transition-ready";
-      readonly execution: JourneyExecutionDescriptor;
-      readonly operation: ActivationBackedTransitionPlanOperation;
-      readonly page: PlaywrightObservationPage;
-      readonly locator: PlaywrightObservationLocator;
-      readonly expectedMatchCount: 1;
-      readonly decision: ActivationBackedInputModalityDecision;
-      /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
-      readonly signal?: AbortSignal;
-    }
-  | {
-      /**
-       * A transition without Command activation is about to be performed through its selected materialization. It
-       * has no Command, so there is no bound object to observe.
-       */
-      readonly stage: "transition-ready";
-      readonly execution: JourneyExecutionDescriptor;
-      readonly operation: MaterializationOnlyTransitionPlanOperation;
-      readonly page: PlaywrightObservationPage;
-      readonly decision: MaterializationOnlyInputModalityDecision;
-      /** Per-invocation abort signal; aborted if this observation times out or execution is cancelled. */
-      readonly signal?: AbortSignal;
-    }
+  | (PlaywrightTransitionReadyBase & Readonly<{
+      /** Present when `operation.observation` declares an observable Surface for this transition. */
+      locator: PlaywrightObservationLocator;
+      expectedMatchCount: 1;
+    }>)
+  | (PlaywrightTransitionReadyBase & Readonly<{
+      locator?: never;
+      expectedMatchCount?: never;
+    }>)
   | {
       /** A no-input transition completed without resolving a UI target. */
       readonly stage: "transition-completed";

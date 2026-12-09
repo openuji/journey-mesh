@@ -7,8 +7,9 @@ const base = { id: "operation", sequence: 0, actorId: "learner", touchpointId: "
 const operation = { ...base, kind: "control-flow", transition: { id: "flow", from: "state", to: "state" } } satisfies JourneyPlanOperation;
 const transition = (id: string) => ({
   ...base, kind: "transition", transition: { id, from: "state", to: "state" },
-  from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surface: { id: "surface" },
-  activation: { transitionId: id, eventId: "event", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] },
+  from: { id: "state", type: "State" }, to: { id: "state", type: "State" },
+  interaction: { kind: "none" },
+  observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
   effects: []
 }) satisfies TransitionPlanOperation;
 

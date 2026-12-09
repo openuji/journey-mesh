@@ -7,7 +7,7 @@ export { isAxeOutput } from "./output.js";
 export type { AxeObserverOutput, AxeRecordedEvidence, LinkedAxeFact } from "./output.js";
 export type { AxeEvidence, AxeEvidenceRef, AxeOperationEvidence, AxeAuditEvidence, AxeScreenshotEvidence } from "./observer/evidence.js";
 export { createAxeJourneyItem } from "./journey/journey-item.js";
-export { commandAuditInapplicability, metadataForOperation, planSourceMetadata } from "./journey/operation-metadata.js";
+export { metadataForOperation, planSourceMetadata, transitionAuditInapplicability } from "./journey/operation-metadata.js";
 export { shouldFailForAxeViolations } from "./audit/strict-mode.js";
 export { addAxeScanSummaries, addAxeSummaries, emptyAxeSummary, emptyScanSummaries, summarizeResults } from "./audit/summary.js";
 export { safeFileSegment, stringMetadataValue, stringTargets, urlPath } from "./shared/strings.js";

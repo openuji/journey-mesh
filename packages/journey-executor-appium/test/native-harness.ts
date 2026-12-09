@@ -1,5 +1,5 @@
 import { keyboardTextEntryInputModalityId } from "@openuji/journey-execution-model";
-import type { ActivationBackedTransitionPlanOperation, JourneyExecutionDescriptor, JourneyExecutor, JourneyInputMode, JourneyPlan, StatePlanOperation } from "@openuji/journey-runner";
+import type { JourneyExecutionDescriptor, JourneyExecutor, JourneyInputMode, JourneyPlan, ResolvedInputModalityProfile, StatePlanOperation, TransitionPlanOperation } from "@openuji/journey-runner";
 import { appiumExecutor, type AppiumDeviceConfig, type AppiumExecutionObserverOf, type AppiumSession, type NativeAppiumSession } from "../src/index.js";
 import { appiumIosExecutor, type IosAppiumSession } from "../src/ios.js";
 
@@ -15,15 +15,16 @@ export const state: StatePlanOperation = {
   target: { expectedMatchCount: 1, bindings: [binding], observation: { stateId: "state", surfaceId: "surface", expectedMatchCount: 1, bindings: [binding] } }
 };
 export const inputModalityProfile = { id: "text-entry", modalities: [{ id: keyboardTextEntryInputModalityId }] };
-export const transition: ActivationBackedTransitionPlanOperation = {
+export const transition: TransitionPlanOperation = {
   ...base, id: "transition-operation", sequence: 1, kind: "transition",
-  transition: { id: "username", from: "state", to: "state" }, from: vertex, to: vertex, surface: { id: "surface" },
-  activation: { transitionId: "username", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [inputModalityProfile], bindings: [binding] },
+  transition: { id: "username", from: "state", to: "state" }, from: vertex, to: vertex,
+  interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations: [] },
+  observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [binding] },
   effects: []
 };
 export const plan: JourneyPlan = { id: "plan", operations: [state, transition] };
 /** An input mode that performs transitions through `profile`, text entry unless another is given. */
-export const selecting = (id: string, profile: ActivationBackedTransitionPlanOperation["activation"]["requiredInputModalityProfiles"][number] = inputModalityProfile): JourneyInputMode =>
+export const selecting = (id: string, profile: ResolvedInputModalityProfile = inputModalityProfile): JourneyInputMode =>
   ({ id, selectInputModality: () => ({ inputModeId: id, inputModalityProfile: profile, modality: profile.modalities[0]! }) });
 
 export const client = Object.freeze({

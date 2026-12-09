@@ -62,13 +62,53 @@ export function playwrightPerformsModality(modalityId: string): boolean {
   return performedModalities.includes(modalityId);
 }
 
-/**
- * Whether this executor performs `materialization` for a transition without Command activation. Text entry types the
- * transition's value at a focus that must match the Command's ObservationBinding, so it needs a Command; keyboard
- * and pointer steps do not.
- */
-export function playwrightPerformsWithoutActivation(materialization: ResolvedTransitionMaterialization): boolean {
-  return playwrightPerformsModality(materialization.modality.id) && materialization.modality.id !== keyboardTextEntryInputModalityId;
+/** Validate one materialization's steps when this executor handles its modality. */
+export function validatePlaywrightMaterialization(materialization: ResolvedTransitionMaterialization, keyboard: PlaywrightKeyboard): void {
+  const modality = materialization.modality.id;
+  if (!playwrightPerformsModality(modality)) return;
+  if (materialization.startLocator) validatePlaywrightLocator(materialization.startLocator);
+  for (const step of materialization.steps) {
+    validatePlaywrightStep(materialization, step, modality, keyboard);
+  }
+}
+
+function validatePlaywrightStep(
+  materialization: ResolvedTransitionMaterialization,
+  step: ResolvedMaterializationStep,
+  modality: string,
+  keyboard: PlaywrightKeyboard
+): void {
+  const where = stepLabel(materialization, step);
+  if (step.locator) validatePlaywrightLocator(step.locator);
+  if (step.kind === "move") {
+    validatePlaywrightMoveStep(step, modality, keyboard, where);
+    return;
+  }
+  if (modality === keyboardTextEntryInputModalityId) {
+    throw new Error(`${where}: a text-entry materialization only reaches the field with focus moves; ${step.kind} steps are not supported`);
+  }
+  if (step.kind === "shortcut") {
+    if (modality !== keyboardInputModalityId) throw new Error(`${where}: Playwright performs ShortcutSteps only through ${keyboardInputModalityId}`);
+    if (!step.locator && !shortcutHint(step, where)) {
+      throw new Error(`${where}: a ShortcutStep needs an object that exposes its shortcut (stepLocatorRef) or a ${playwrightShortcutExtension} extension`);
+    }
+  }
+}
+
+function validatePlaywrightMoveStep(
+  step: ResolvedMaterializationStep,
+  modality: string,
+  keyboard: PlaywrightKeyboard,
+  where: string
+): void {
+  if (!step.moveKind) throw new Error(`${where}: a MoveStep without stepMoveKindRef cannot be performed`);
+  if (modality === pointerInputModalityId) {
+    if (step.moveKind.id !== pointAtMoveKindId) throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}`);
+    if (!step.locator) throw new Error(`${where}: an operability:pointAt MoveStep must name its object with stepLocatorRef`);
+    return;
+  }
+  if (step.moveKind.type !== "focus") throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}; only focus moves are performed`);
+  if (!Object.hasOwn(keyboard.moves, step.moveKind.id)) throw new Error(`${where}: no key for ${step.moveKind.id}; set executors.<name>.options.keyboard.moves["${step.moveKind.id}"]`);
 }
 
 /**
@@ -76,30 +116,9 @@ export function playwrightPerformsWithoutActivation(materialization: ResolvedTra
  * performable here. Materializations through other modalities belong to other executors.
  */
 export function validatePlaywrightMaterializations(operation: TransitionPlanOperation, keyboard: PlaywrightKeyboard): void {
-  for (const materialization of operation.materializations ?? []) {
-    const modality = materialization.modality.id;
-    if (!playwrightPerformsModality(modality)) continue;
-    if (materialization.startLocator) validatePlaywrightLocator(materialization.startLocator);
-    for (const step of materialization.steps) {
-      const where = stepLabel(materialization, step);
-      if (step.locator) validatePlaywrightLocator(step.locator);
-      if (step.kind === "move") {
-        if (!step.moveKind) throw new Error(`${where}: a MoveStep without stepMoveKindRef cannot be performed`);
-        if (modality === pointerInputModalityId) {
-          if (step.moveKind.id !== pointAtMoveKindId) throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}`);
-          if (!step.locator) throw new Error(`${where}: an operability:pointAt MoveStep must name its object with stepLocatorRef`);
-        } else {
-          if (step.moveKind.type !== "focus") throw new Error(`${where}: Playwright does not support ${step.moveKind.id} through ${modality}; only focus moves are performed`);
-          if (!Object.hasOwn(keyboard.moves, step.moveKind.id)) throw new Error(`${where}: no key for ${step.moveKind.id}; set executors.<name>.options.keyboard.moves["${step.moveKind.id}"]`);
-        }
-      } else if (modality === keyboardTextEntryInputModalityId) {
-        throw new Error(`${where}: a text-entry materialization only reaches the field with focus moves; ${step.kind} steps are not supported`);
-      } else if (step.kind === "shortcut") {
-        if (modality !== keyboardInputModalityId) throw new Error(`${where}: Playwright performs ShortcutSteps only through ${keyboardInputModalityId}`);
-        const hint = shortcutHint(step, where);
-        if (!step.locator && !hint) throw new Error(`${where}: a ShortcutStep needs an object that exposes its shortcut (stepLocatorRef) or a ${playwrightShortcutExtension} extension`);
-      }
-    }
+  if (operation.interaction.kind !== "input") return;
+  for (const materialization of operation.interaction.materializations) {
+    validatePlaywrightMaterialization(materialization, keyboard);
   }
 }
 

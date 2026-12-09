@@ -11,12 +11,6 @@
   "packages/journey-executor-playwright/src/discovery.ts#discoverTransition": {
     "complexity": 14
   },
-  "packages/journey-executor-playwright/src/index.ts#PlaywrightExecutorSession.performTransition": {
-    "complexity": 20
-  },
-  "packages/journey-executor-playwright/src/materialization.ts#validatePlaywrightMaterializations": {
-    "complexity": 19
-  },
   "packages/journey-executor-playwright/src/transient.ts#parseObject": {
     "complexity": 19
   },

@@ -1,12 +1,12 @@
 import type {
   AccessibleFeature, LabeledRef, ResolvedAccessibleLocator, ResolvedInputModality, ResolvedInputModalityProfile,
   ResolvedObservationBinding, ResolvedStateObservation, ResolvedStateObservationTarget, ResolvedSurfaceInstanceResolver,
-  ResolvedTransitionActivation
+  ResolvedTransitionObservation
 } from "@openuji/journey-execution-model";
 
 import { invalid, unsupported } from "../../document.js";
 import type { Id, ModelObservationBinding, ModelSurface, UjgModel } from "../../model/model.js";
-import { graphVertexRef, labeledRef, required, type Movement } from "../refs.js";
+import { labeledRef, required } from "../refs.js";
 import { resolveMessage } from "./l10n.js";
 
 /** Events that observe a State being present or absent, rather than a Command being invoked. */
@@ -54,21 +54,29 @@ function resolveStateObservation(model: UjgModel, stateId: Id): ResolvedStateObs
   };
 }
 
-/** The Command Surface event that activates a Command-backed transition, with the bindings that observe it. */
-export function resolveTransitionActivation(model: UjgModel, transition: Movement): ResolvedTransitionActivation {
-  if (transition.command === undefined) unsupported(`${transition.id}: this lowering subset requires a Command Surface`);
-  const surface = surfaceFor(model, transition.command);
+export type ResolvedCommandObservation = Readonly<{
+  observation: ResolvedTransitionObservation;
+  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[];
+}>;
+
+/**
+ * The Command Surface observation and the activation ObservationEvent's required InputModalityProfiles.
+ * Knows only Surface and Observability — never Graph endpoints, transition identity, or effects.
+ */
+export function resolveCommandObservation(model: UjgModel, commandId: Id): ResolvedCommandObservation {
+  const surface = surfaceFor(model, commandId);
   const activations = bindingsFor(model, surface.id).filter((binding) => !stateObservationEventIds.has(binding.event));
   if (activations.length !== 1) unsupported(`Expected one activation ObservationBinding for surface ${surface.id}, found ${activations.length}`);
   const event = required(model.observationEvents, activations[0].event, "ObservationEvent");
-  const from = required(model.vertices, transition.from, "State");
-  if (from.kind !== "state") invalid(`Expected ${transition.from} to be State`);
   return {
-    transitionId: transition.id, transitionLabel: transition.label, eventId: event.id, eventLabel: event.label,
-    from: graphVertexRef(from), to: graphVertexRef(required(model.vertices, transition.to, "State, CompositeState, or JourneyExit")),
-    effectRef: transition.effect, surfaceId: surface.id, surfaceLabel: surface.label,
-    requiredInputModalityProfiles: event.requiredInputModalityProfiles.map((id) => resolveInputModalityProfile(model, id)),
-    bindings: bindingsFor(model, surface.id).filter((binding) => binding.event === event.id).map((binding) => resolveObservationBinding(model, binding))
+    observation: {
+      surface: labeledRef(surface),
+      event: labeledRef(event),
+      bindings: bindingsFor(model, surface.id)
+        .filter((binding) => binding.event === event.id)
+        .map((binding) => resolveObservationBinding(model, binding))
+    },
+    requiredInputModalityProfiles: event.requiredInputModalityProfiles.map((id) => resolveInputModalityProfile(model, id))
   };
 }
 

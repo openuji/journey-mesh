@@ -186,10 +186,11 @@ test("Playwright exact-name features disambiguate partial accessible names", asy
 });
 
 test("keyboard and pointer transitions without a selected materialization are rejected before any input", async () => {
-  const transition: import("@openuji/journey-runner").ActivationBackedTransitionPlanOperation = {
+  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
     ...operation, id: "activate", kind: "transition", transition: { id: "source-action", from: "state", to: "state" },
     from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
-    activation: { transitionId: "source-action", eventId: "activate", from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [...operation.target.bindings] }
+    interaction: { kind: "none" },
+    observation: { surface: { id: "surface" }, event: { id: "activate" }, bindings: [...operation.target.bindings] }
   };
   const page = { getByRole() { throw new Error("must not resolve a target"); }, async goto() {} };
   const browser = { async newContext() { return { async newPage() { return page; }, async close() {} }; } };
@@ -198,7 +199,7 @@ test("keyboard and pointer transitions without a selected materialization are re
     const input = { id: "input", modalities: [modality] };
     const actions: import("@openuji/journey-core").JourneyInputAction[] = [];
     const result = await runJourney({
-      plan: { id: "commands", operations: [{ ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [input] } }] },
+      plan: { id: "commands", operations: [{ ...transition, interaction: { kind: "input", requiredInputModalityProfiles: [input], materializations: [] } }] },
       inputModes: [{ id: "unmaterialized", selectInputModality() { return { inputModeId: "unmaterialized", inputModalityProfile: input, modality }; } }],
       executor: playwrightExecutor({ client, browser: browser as never, executionObservers: [{ name: "commands", onAction(action) { actions.push(action); } }] })
     });
@@ -380,7 +381,7 @@ test("Playwright observation exposes only read capabilities and revokes synchron
   const result = await runJourney({ plan, inputModes: [{ id: "default" }], executor: playwrightExecutor({
     client, browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
     executionObservers: [{ name: "reader", async observeOperation(obs) {
-      if (!("locator" in obs)) return;
+      if (!("locator" in obs) || !obs.locator) return;
       for (const name of ["context", "keyboard", "mouse", "goto", "close", "evaluateHandle"]) assert.equal(name in obs.page, false);
       for (const name of ["page", "click", "fill", "elementHandle"]) assert.equal(name in obs.locator, false);
       retained.push(obs.page.locator("main"), obs.locator.first(), obs.locator.nth(0), ...await obs.locator.all());
@@ -406,7 +407,7 @@ test("trusted Playwright audit owns temporary instrumentation through timeout an
     observerTimeoutMs: 20, inputModes: [{ id: "default" }], executor: playwrightExecutor({ client,
       browser: { async newContext() { return { async newPage() { return page; }, async close() {} }; } } as never,
       executionObservers: [{ name: "trusted-audit", async observeOperation(obs) {
-        if (!("locator" in obs)) return;
+        if (!("locator" in obs) || !obs.locator) return;
         await withTrustedPlaywrightAudit(obs.page, obs.locator, async (nativePage) => {
           assert.equal(nativePage, page);
           instrumented = true;
@@ -425,16 +426,21 @@ test("trusted Playwright audit owns temporary instrumentation through timeout an
 function checkedTransitionFixture(planId: string) {
   const modality = { id: "observability:keyboard" };
   const input = { id: "input", modalities: [modality] };
-  const transition: import("@openuji/journey-runner").ActivationBackedTransitionPlanOperation = {
+  const materialization = { id: "mat-open", transitionId: "urn:inv:open", modality, steps: [{ id: "act", kind: "activation" as const }] };
+  const transition: import("@openuji/journey-runner").TransitionPlanOperation = {
     ...operation, id: "tx-open", sequence: 0, kind: "transition",
     transition: { id: "urn:inv:open", from: "state", to: "state" },
     from: { id: "state", type: "State" }, to: { id: "state", type: "State" }, effects: [],
-    activation: {
-      transitionId: "urn:inv:open", eventId: "activate",
-      from: { id: "state", type: "State" }, to: { id: "state", type: "State" },
-      surfaceId: "surface", requiredInputModalityProfiles: [input], bindings: [...operation.target.bindings]
+    interaction: {
+      kind: "input",
+      requiredInputModalityProfiles: [input],
+      materializations: [materialization]
     },
-    materializations: [{ id: "mat-open", transitionId: "urn:inv:open", modality, steps: [{ id: "act", kind: "activation" }] }]
+    observation: {
+      surface: { id: "surface" },
+      event: { id: "activate" },
+      bindings: [...operation.target.bindings]
+    }
   };
   const afterState = { ...operation, id: "state-after", sequence: 1 };
   const checkedPlan: JourneyPlan = {
@@ -444,7 +450,7 @@ function checkedTransitionFixture(planId: string) {
   };
   const inputModes = [{
     id: "kb",
-    selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization: transition.materializations![0] })
+    selectInputModality: () => ({ inputModeId: "kb", inputModalityProfile: input, modality, materialization })
   }];
   return { transition, afterState, checkedPlan, inputModes };
 }

@@ -22,13 +22,11 @@ export type { LateCompensationFailure, ResourceOwner, ResourceScope, ResourceSco
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
 export { runResultPassed } from "./results/build-result.js";
-export { declaredInputModalityDecision, operationAsSelected, requiresInputModalityDecision } from "./input-modes/declared-decision.js";
+export { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
 export { planTransitionProblem } from "./transition-operation.js";
 
 export type {
   AccessibleFeature,
-  ActivationBackedInputModalityDecision,
-  ActivationBackedTransitionPlanOperation,
   ControlFlowPlanOperation,
   EntryBindingRef,
   GraphVertexRef,
@@ -43,8 +41,6 @@ export type {
   JourneySourceReferences,
   JourneySourceReferenceValue,
   LabeledRef,
-  MaterializationOnlyInputModalityDecision,
-  MaterializationOnlyTransitionPlanOperation,
   ResolvedAccessibleLocator,
   ResolvedArtifact,
   ResolvedEffect,
@@ -54,8 +50,10 @@ export type {
   ResolvedStateObservation,
   ResolvedStateObservationTarget,
   ResolvedSurfaceInstanceResolver,
-  ResolvedTransitionActivation,
+  ResolvedTransitionObservation,
   StatePlanOperation,
+  TransitionInputInteraction,
+  TransitionInteraction,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 export type { JourneyDiagnosticDelivery } from "./diagnostics.js";

@@ -14,7 +14,7 @@ const transition = (id: string, sequence: number, phaseId: string, materializati
   id, sequence, kind: "transition", segment: "pages", actorId: "owner", touchpointId: "web",
   entry: { id: "entry", stateId: "start" }, source: { references: { phaseId } },
   transition: { id: `urn:transition:${id}`, label: `Transition ${id}`, from: "a", to: "b" },
-  activation: { transitionId: `urn:transition:${id}`, requiredInputModalityProfiles: [] }, materializations
+  interaction: materializations.length ? { kind: "input", materializations } : { kind: "none" }
 }) as unknown as JourneyPlanOperation;
 
 const plan = {
@@ -176,7 +176,8 @@ test("a version 2 decision without an InputModalityProfile shows the materializa
     steps: [{ id: "urn:step:a1", kind: "move", moveKind: { id: "operability:nextItem", type: "focus" }, locator: tab }] };
   const nextTab = {
     id: "next-tab", sequence: 0, kind: "transition", segment: "pages", actorId: "owner", touchpointId: "web", entry: { id: "entry", stateId: "start" },
-    transition: { id: "urn:transition:next-tab", from: "a", to: "b" }, from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [], materializations: [arrow]
+    transition: { id: "urn:transition:next-tab", from: "a", to: "b" }, from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [],
+    interaction: { kind: "input", materializations: [arrow] }
   } as unknown as JourneyPlanOperation;
   const run = {
     resourceDisposition: { kind: "released" }, runId: "run", plan: { id: "plan" }, ok: true, assessments: [], errors: [],

@@ -102,10 +102,9 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
 
   // InvokingTransition lowers its Command and source-specific materialization only.
   const invokeOp = plan.operations[1];
-  assert.equal(invokeOp.kind, "transition");
-  assert.ok(invokeOp.activation);
-  assert.deepEqual([invokeOp.from.id, invokeOp.to.id, invokeOp.surface.id], ["urn:state:page", "urn:state:dialog", "urn:command:share-surface"]);
-  assert.deepEqual(invokeOp.materializations!.map((item) => item.id), ["urn:material:open-share"]);
+  assert.ok(invokeOp.kind === "transition" && invokeOp.interaction.kind === "input");
+  assert.deepEqual([invokeOp.from.id, invokeOp.to.id, invokeOp.observation?.surface.id], ["urn:state:page", "urn:state:dialog", "urn:command:share-surface"]);
+  assert.deepEqual(invokeOp.interaction.materializations.map((item) => item.id), ["urn:material:open-share"]);
 });
 
 test("a bound invoked entry keeps its entryBinding metadata but is never opened (opensEntry: false)", async () => {
@@ -365,6 +364,6 @@ test("discovered materializations can be written for an InvokingTransition", asy
   assert.deepEqual(writes, [{ transitionId: "urn:inv:open-share", modalityId: "observability:pointer", outcome: "added", materializationId: "urn:materialization:inv:open-share:pointer" }]);
   const plan = await compileUjgJourneyPlan(written as unknown as UjgDocument);
   const invokeOp = plan.operations.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:inv:open-share");
-  assert.equal(invokeOp?.kind, "transition");
-  assert.deepEqual(invokeOp.materializations!.map((item) => item.id).sort(), ["urn:material:open-share", "urn:materialization:inv:open-share:pointer"]);
+  assert.ok(invokeOp?.kind === "transition" && invokeOp.interaction.kind === "input");
+  assert.deepEqual(invokeOp.interaction.materializations.map((item) => item.id).sort(), ["urn:material:open-share", "urn:materialization:inv:open-share:pointer"]);
 });

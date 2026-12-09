@@ -29,6 +29,9 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
       const executor = select(operation);
       return componentDescriptor(executor.describeOperation?.(operation) ?? executor);
     },
+    validateTransitionDecision(operation, decision) {
+      select(operation).validateTransitionDecision?.(operation, decision);
+    },
     createSession(input) { return new RoutedExecutorSession(input, select); }
   };
 }

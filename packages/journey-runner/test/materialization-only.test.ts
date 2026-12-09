@@ -2,15 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   planTransitionProblem,
+  routedExecutor,
   runJourney,
+  type InputModalityDecision,
   type JourneyExecutor,
   type JourneyPlan,
   type JourneyPlanOperation,
-  type MaterializationOnlyTransitionPlanOperation,
-  type ActivationBackedTransitionPlanOperation
+  type TransitionPlanOperation
 } from "../src/index.js";
 
-// A transition performed without Command activation: no Surface, activation event, binding or InputModalityProfile.
 const vertex = Object.freeze({ id: "urn:test:a", type: "State" as const });
 const target = Object.freeze({ id: "urn:test:b", type: "State" as const });
 const base = Object.freeze({
@@ -28,151 +28,225 @@ const byPointer = Object.freeze({
   id: "urn:test:by-pointer", transitionId: "urn:test:move", modality: pointer,
   steps: Object.freeze([Object.freeze({ id: "urn:test:click", kind: "activation" as const })])
 });
-const move: MaterializationOnlyTransitionPlanOperation = {
+const inputModalityProfile = Object.freeze({ id: "urn:test:profile", modalities: Object.freeze([keyboard]) });
+const observation = Object.freeze({ surface: Object.freeze({ id: "urn:test:surface" }), event: Object.freeze({ id: "urn:test:event" }), bindings: Object.freeze([]) });
+
+/** Orthogonal transition shapes using the single TransitionPlanOperation contract. */
+const materializedUnobserved: TransitionPlanOperation = {
   ...base, id: "move", sequence: 0, kind: "transition",
   transition: { id: "urn:test:move", from: vertex.id, to: target.id },
-  from: vertex, to: target, effects: [], materializations: [byKeyboard, byPointer]
+  from: vertex, to: target, effects: [],
+  interaction: { kind: "input", materializations: [byKeyboard, byPointer] }
 };
-const profile = Object.freeze({ id: "urn:test:profile", modalities: Object.freeze([keyboard]) });
-const activated: ActivationBackedTransitionPlanOperation = {
-  ...base, id: "activated", sequence: 0, kind: "transition",
+const constrainedObserved: TransitionPlanOperation = {
+  ...base, id: "constrained", sequence: 0, kind: "transition",
   transition: { id: "urn:test:command", from: vertex.id, to: target.id },
-  from: vertex, to: target, effects: [], surface: { id: "urn:test:surface" },
-  activation: {
-    transitionId: "urn:test:command", eventId: "urn:test:event", from: vertex, to: target, surfaceId: "urn:test:surface",
-    requiredInputModalityProfiles: [profile], bindings: []
-  }
+  from: vertex, to: target, effects: [],
+  interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations: [] },
+  observation
+};
+const materializedObserved: TransitionPlanOperation = {
+  ...constrainedObserved, id: "materialized-observed",
+  interaction: { kind: "input", materializations: [byKeyboard] }
+};
+const noInputObserved: TransitionPlanOperation = {
+  ...constrainedObserved, id: "no-input-observed",
+  interaction: { kind: "none" }
+};
+const noInputUnobserved: TransitionPlanOperation = {
+  ...materializedUnobserved, id: "no-input-unobserved",
+  interaction: { kind: "none" }
 };
 
 const plan = (...operations: JourneyPlanOperation[]): JourneyPlan => Object.freeze({ id: "urn:test:plan", operations: Object.freeze(operations) });
 
-/** Records what the executor is asked to describe and perform; `performs` says which materializations it can perform. */
+/** Records validated operations/decisions and performed decisions; `performs` lists allowed materialization IDs. */
 function recordingExecutor(performs: readonly string[] = [byKeyboard.id, byPointer.id]) {
   const performed: unknown[] = [];
-  const described: JourneyPlanOperation[] = [];
+  const validated: Array<{ operation: TransitionPlanOperation; decision: InputModalityDecision }> = [];
   let sessions = 0;
   const executor: JourneyExecutor = {
     name: "recording",
-    describeOperation(operation) {
-      described.push(operation);
-      if (operation.kind === "transition" && !operation.activation && !operation.materializations.some((item) => performs.includes(item.id))) {
-        throw new Error(`recording performs none of ${operation.materializations.map((item) => item.id).join(", ")}`);
+    validateTransitionDecision(operation, decision) {
+      validated.push({ operation, decision });
+      if (decision.materialization && !performs.includes(decision.materialization.id)) {
+        throw new Error(`recording does not perform ${decision.materialization.id}`);
       }
-      return { name: "recording" };
     },
     createSession: () => {
       sessions++;
       return { start() {}, openEntry() {}, assertState() {}, recordControlFlow() {}, close() {}, performTransition(_operation, decision) { performed.push(decision); } };
     }
   };
-  return { executor, performed, described, sessions: () => sessions };
+  return { executor, performed, validated, sessions: () => sessions };
 }
 
-test("a transition is activation-backed or materialization-only; every other shape is a plan problem", () => {
+test("planTransitionProblem accepts all five orthogonal transition shapes and rejects every malformed shape", () => {
+  for (const valid of [materializedUnobserved, constrainedObserved, materializedObserved, noInputObserved, noInputUnobserved]) {
+    assert.equal(planTransitionProblem(plan(valid)), undefined, valid.id);
+  }
   const malformed: [string, unknown, RegExp][] = [
-    ["null activation", { ...activated, activation: null }, /null Surface or activation/],
-    ["null surface", { ...activated, surface: null }, /null Surface or activation/],
-    ["activation without Surface", { ...activated, surface: undefined }, /an activation without a Surface/],
-    ["Surface without activation", { ...move, surface: { id: "urn:test:surface" } }, /a Surface without an activation/],
-    ["Surface that is not an object", { ...activated, surface: "urn:test:surface" }, /Surface that is not an object/],
-    ["activation without profiles", { ...activated, activation: { ...activated.activation, requiredInputModalityProfiles: undefined } }, /without a list of required InputModalityProfiles/],
-    ["no materializations", { ...move, materializations: undefined }, /neither a Command activation nor a declared materialization/],
-    ["empty materializations", { ...move, materializations: [] }, /neither a Command activation nor a declared materialization/],
-    ["materializations that are not a list", { ...activated, materializations: { 0: byKeyboard } }, /materializations that are not a list/],
-    ["null materialization", { ...move, materializations: [byKeyboard, null] }, /materializations\[1\] is not a TransitionMaterialization/],
-    ["materialization without id", { ...move, materializations: [{ ...byKeyboard, id: "" }] }, /materializations\[0\] is not a TransitionMaterialization/],
-    ["materialization without modality", { ...move, materializations: [{ ...byKeyboard, modality: null }] }, /materializations\[0\] is not a TransitionMaterialization/],
-    ["materialization without steps", { ...move, materializations: [{ ...byKeyboard, steps: undefined }] }, /materializations\[0\] is not a TransitionMaterialization/],
-    ["repeated materialization", { ...move, materializations: [byKeyboard, byKeyboard] }, /declares TransitionMaterialization urn:test:by-keyboard twice/]
+    ["missing interaction", { ...materializedUnobserved, interaction: undefined }, /must declare an interaction object/],
+    ["null interaction", { ...materializedUnobserved, interaction: null }, /must declare an interaction object/],
+    ["unknown interaction kind", { ...materializedUnobserved, interaction: { kind: "auto" } }, /unsupported interaction kind auto/],
+    ["none with materializations", { ...noInputUnobserved, interaction: { kind: "none", materializations: [] } }, /must not declare requiredInputModalityProfiles or materializations/],
+    ["none with profiles", { ...noInputUnobserved, interaction: { kind: "none", requiredInputModalityProfiles: [inputModalityProfile] } }, /must not declare requiredInputModalityProfiles or materializations/],
+    ["empty requiredInputModalityProfiles", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard] } }, /requiredInputModalityProfiles that must be a non-empty list/],
+    ["invalid profile entry", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [{ id: "p", modalities: [] }], materializations: [] } }, /requiredInputModalityProfiles\[0\] is not an InputModalityProfile/],
+    ["missing materializations array", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile] } }, /materializations that are not a list/],
+    ["neither profiles nor materializations", { ...materializedUnobserved, interaction: { kind: "input", materializations: [] } }, /neither required InputModalityProfiles nor a TransitionMaterialization/],
+    ["materializations not a list", { ...constrainedObserved, interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations: { 0: byKeyboard } } }, /materializations that are not a list/],
+    ["null materialization", { ...materializedUnobserved, interaction: { kind: "input", materializations: [byKeyboard, null] } }, /materializations\[1\] is not a TransitionMaterialization/],
+    ["materialization without id", { ...materializedUnobserved, interaction: { kind: "input", materializations: [{ ...byKeyboard, id: "" }] } }, /materializations\[0\] is not a TransitionMaterialization/],
+    ["materialization without modality", { ...materializedUnobserved, interaction: { kind: "input", materializations: [{ ...byKeyboard, modality: null }] } }, /materializations\[0\] is not a TransitionMaterialization/],
+    ["materialization without steps", { ...materializedUnobserved, interaction: { kind: "input", materializations: [{ ...byKeyboard, steps: undefined }] } }, /materializations\[0\] is not a TransitionMaterialization/],
+    ["repeated materialization", { ...materializedUnobserved, interaction: { kind: "input", materializations: [byKeyboard, byKeyboard] } }, /declares TransitionMaterialization urn:test:by-keyboard twice/],
+    ["null observation", { ...materializedUnobserved, observation: null }, /observation that is not an object/],
+    ["observation without surface", { ...constrainedObserved, observation: { event: { id: "e" }, bindings: [] } }, /without a valid Surface/],
+    ["observation without event", { ...constrainedObserved, observation: { surface: { id: "s" }, bindings: [] } }, /without a valid ObservationEvent/],
+    ["observation without bindings", { ...constrainedObserved, observation: { surface: { id: "s" }, event: { id: "e" } } }, /without a bindings list/],
+    ["retired activation-only shape", { ...base, id: "legacy", sequence: 0, kind: "transition", transition: { id: "t", from: vertex.id, to: target.id }, from: vertex, to: target, effects: [], surface: { id: "s" }, activation: { requiredInputModalityProfiles: [] } }, /must declare an interaction object/]
   ];
   for (const [name, operation, problem] of malformed) {
     assert.match(planTransitionProblem(plan(operation as JourneyPlanOperation)) ?? "", problem, name);
   }
-  assert.equal(planTransitionProblem(plan(move)), undefined);
-  assert.equal(planTransitionProblem(plan(activated)), undefined);
-  assert.equal(planTransitionProblem(plan({ ...activated, materializations: [] })), undefined, "an activation-backed transition may declare no materialization");
 });
 
 test("a malformed transition never starts: no executor session is created", async () => {
   const recording = recordingExecutor();
   await assert.rejects(
-    runJourney({ plan: plan({ ...move, materializations: [] } as unknown as JourneyPlanOperation), inputModes: [{ id: "mode" }], executor: recording.executor }),
-    /Transition operation move has neither a Command activation nor a declared materialization/
+    runJourney({
+      plan: plan({ ...materializedUnobserved, interaction: { kind: "input", materializations: [] } } as unknown as JourneyPlanOperation),
+      inputModes: [{ id: "mode" }],
+      executor: recording.executor
+    }),
+    /Transition operation move declares neither required InputModalityProfiles nor a TransitionMaterialization/
   );
   assert.equal(recording.sessions(), 0);
 });
 
-test("a transition without Command activation is performed only through the declared materialization the selector chose", async () => {
-  const recording = recordingExecutor();
-  let asked = 0;
-  const result = await runJourney({
-    plan: plan(move),
-    inputModes: [{ id: "mode", selectInputModality: () => { asked++; return { inputModeId: "mode", modality: pointer, materialization: byPointer }; } }],
-    executor: recording.executor
-  });
-  assert.equal(result.ok, true, JSON.stringify(result.errors));
-  assert.equal(asked, 1, "no InputModalityProfile is required, yet the selector is always asked");
-  assert.deepEqual(recording.performed, [{ inputModeId: "mode", modality: pointer, materialization: byPointer }]);
-  assert.equal(Object.hasOwn(recording.performed[0] as object, "inputModalityProfile"), false);
+test("a transition without required InputModalityProfiles asks the selector and runs its declared materialization", async () => {
+  for (const operation of [materializedUnobserved, materializedObserved]) {
+    const recording = recordingExecutor();
+    let asked = 0;
+    const chosen = operation.interaction.kind === "input" ? operation.interaction.materializations[0]! : byKeyboard;
+    const result = await runJourney({
+      plan: plan(operation),
+      inputModes: [{ id: "mode", selectInputModality: () => { asked++; return { inputModeId: "mode", modality: chosen.modality, materialization: chosen }; } }],
+      executor: recording.executor
+    });
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    assert.equal(asked, 1, operation.id);
+    assert.deepEqual(recording.performed, [{ inputModeId: "mode", modality: chosen.modality, materialization: chosen }]);
+    assert.equal(Object.hasOwn(recording.performed[0] as object, "inputModalityProfile"), false);
+  }
 });
 
-test("a selection that is not a declared materialization of a transition without Command activation is rejected before input", async () => {
+test("no-input transitions never invoke the modality selector, with or without observation", async () => {
+  for (const operation of [noInputObserved, noInputUnobserved]) {
+    const recording = recordingExecutor();
+    let asked = 0;
+    const result = await runJourney({
+      plan: plan(operation),
+      inputModes: [{ id: "mode", selectInputModality: () => { asked++; throw new Error("selector must not run"); } }],
+      executor: recording.executor
+    });
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    assert.equal(asked, 0, operation.id);
+    assert.deepEqual(recording.performed, [undefined]);
+  }
+});
+
+test("an invalid selection for an unconstrained interaction is rejected before input", async () => {
   const selections: [string, unknown, RegExp][] = [
     ["no selection", null, /returned no valid input modality decision/],
-    ["a profile", { modality: keyboard, materialization: byKeyboard, inputModalityProfile: profile }, /chose an InputModalityProfile, but a transition without Command activation requires none/],
-    ["a null profile", { modality: keyboard, materialization: byKeyboard, inputModalityProfile: null }, /chose an InputModalityProfile/],
+    ["an InputModalityProfile", { modality: keyboard, materialization: byKeyboard, inputModalityProfile }, /declares no required InputModalityProfiles/],
+    ["a null InputModalityProfile", { modality: keyboard, materialization: byKeyboard, inputModalityProfile: null }, /declares no required InputModalityProfiles/],
     ["no materialization", { modality: keyboard }, /needs a declared TransitionMaterialization/],
     ["an undeclared materialization", { modality: keyboard, materialization: { ...byKeyboard, id: "urn:test:invented" } }, /TransitionMaterialization urn:test:invented, which the transition does not declare/],
     ["a modality mismatch", { modality: pointer, materialization: byKeyboard }, /urn:test:by-keyboard is performed through urn:test:keyboard, not the selected urn:test:pointer/]
   ];
   for (const [name, selected, problem] of selections) {
     const recording = recordingExecutor();
-    const result = await runJourney({ plan: plan(move), inputModes: [{ id: "mode", selectInputModality: () => selected as never }], executor: recording.executor });
+    const result = await runJourney({ plan: plan(materializedUnobserved), inputModes: [{ id: "mode", selectInputModality: () => selected as never }], executor: recording.executor });
     assert.equal(result.ok, false, name);
     assert.match(result.errors[0]!.message, problem, name);
     assert.deepEqual(recording.performed, [], name);
   }
 });
 
-test("a selector cannot change a declared materialization's steps or modality: the executor gets the declaration", async () => {
+test("a selector cannot alter a declared materialization: the executor gets the plan's canonical object", async () => {
   const recording = recordingExecutor();
   const altered = { ...byKeyboard, steps: [{ id: "urn:test:injected", kind: "shortcut" as const }], modality: { ...keyboard, label: "Injected" } };
   const result = await runJourney({
-    plan: plan(move),
+    plan: plan(materializedUnobserved),
     inputModes: [{ id: "mode", selectInputModality: () => ({ inputModeId: "other", modality: { ...keyboard, label: "Injected" }, materialization: altered }) }],
     executor: recording.executor
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
   const [decision] = recording.performed as { materialization: unknown; modality: unknown; inputModeId: string }[];
-  assert.equal(decision!.materialization, move.materializations[0], "the plan's own object, not the selector's copy");
+  assert.equal(decision!.materialization, byKeyboard, "the plan's own object, not the selector's copy");
   assert.equal(decision!.modality, byKeyboard.modality);
   assert.equal(decision!.inputModeId, "mode");
 });
 
-test("before input is sent, the executor validates the transition as selected and refuses a materialization it cannot perform", async () => {
+test("validateTransitionDecision receives the exact original immutable operation through routedExecutor before input", async () => {
   const recording = recordingExecutor([byKeyboard.id]);
-  const result = await runJourney({
-    plan: plan(move),
-    inputModes: [{ id: "mode", selectInputModality: () => ({ inputModeId: "mode", modality: pointer, materialization: byPointer }) }],
-    executor: recording.executor
+  const byIdentity = new Map<JourneyPlanOperation, JourneyExecutor>([[materializedUnobserved, recording.executor]]);
+  const routed = routedExecutor((operation) => {
+    const found = byIdentity.get(operation);
+    if (!found) throw new Error(`Routing failed: received a copied operation ${operation.id}`);
+    return found;
   });
-  assert.equal(result.ok, false);
-  assert.match(result.errors[0]!.message, /recording performs none of urn:test:by-pointer/);
-  assert.deepEqual(recording.performed, [], "a runtime decision cannot bypass the executor's capability");
-  const asSelected = recording.described.filter((operation) => operation.kind === "transition" && operation.materializations?.length === 1);
-  assert.deepEqual(asSelected.map((operation) => operation.kind === "transition" && operation.materializations!.map((item) => item.id)), [[byPointer.id]]);
+
+  const rejected = await runJourney({
+    plan: plan(materializedUnobserved),
+    inputModes: [{ id: "mode", selectInputModality: () => ({ inputModeId: "mode", modality: pointer, materialization: byPointer }) }],
+    executor: routed
+  });
+  assert.equal(rejected.ok, false);
+  assert.match(rejected.errors[0]!.message, /recording does not perform urn:test:by-pointer/);
+  assert.deepEqual(recording.performed, [], "a runtime decision cannot bypass executor capability validation");
+  assert.equal(recording.validated.length, 1);
+  assert.strictEqual(recording.validated[0]!.operation, materializedUnobserved, "exact original plan operation reference");
+  assert.strictEqual(recording.validated[0]!.decision.materialization, byPointer);
+
+  // Runtime validation also runs for profile-constrained transitions, not only unconstrained ones.
+  const constrainedWithPointer: TransitionPlanOperation = {
+    ...constrainedObserved,
+    interaction: {
+      kind: "input",
+      requiredInputModalityProfiles: [{ id: "p-ptr", modalities: [pointer] }],
+      materializations: [byPointer]
+    }
+  };
+  const recording2 = recordingExecutor([byKeyboard.id]);
+  const routed2 = routedExecutor((op) => {
+    assert.strictEqual(op, constrainedWithPointer);
+    return recording2.executor;
+  });
+  const rejectedConstrained = await runJourney({
+    plan: plan(constrainedWithPointer),
+    inputModes: [{ id: "mode", selectInputModality: () => ({ inputModeId: "mode", inputModalityProfile: { id: "p-ptr", modalities: [pointer] }, modality: pointer, materialization: byPointer }) }],
+    executor: routed2
+  });
+  assert.equal(rejectedConstrained.ok, false);
+  assert.match(rejectedConstrained.errors[0]!.message, /recording does not perform urn:test:by-pointer/);
+  assert.deepEqual(recording2.performed, []);
 });
 
-test("an effect of a transition without Command activation is verified, and fails preflight without a verifier", async () => {
+test("effects are verified for both interactive unobserved transitions and no-input transitions", async () => {
   const effect = { id: "urn:test:effect", producedRefs: [], consumedRefs: [], produced: [], consumed: [] };
-  const withEffect: MaterializationOnlyTransitionPlanOperation = { ...move, effects: [effect] };
+  const withEffect: TransitionPlanOperation = { ...materializedUnobserved, effects: [effect] };
   const inputModes = [{ id: "mode", selectInputModality: () => ({ inputModeId: "mode", modality: keyboard, materialization: byKeyboard }) }];
   await assert.rejects(runJourney({ plan: plan(withEffect), inputModes, executor: recordingExecutor().executor }), /declares effects urn:test:effect but no environment verifies them/);
   const verified: unknown[] = [];
   const result = await runJourney({
-    plan: plan(withEffect), inputModes, executor: recordingExecutor().executor,
-    environment: { verifyEffect: ({ effect, decision }) => { verified.push([effect.id, decision?.materialization?.id]); } }
+    plan: plan(withEffect, { ...noInputUnobserved, id: "no-input-effect", sequence: 1, effects: [effect] }),
+    inputModes,
+    executor: recordingExecutor().executor,
+    environment: { verifyEffect: ({ operation, effect: e, decision }) => { verified.push([operation.id, e.id, decision?.materialization?.id]); } }
   });
   assert.equal(result.ok, true, JSON.stringify(result.errors));
-  assert.deepEqual(verified, [["urn:test:effect", byKeyboard.id]]);
+  assert.deepEqual(verified, [["move", "urn:test:effect", byKeyboard.id], ["no-input-effect", "urn:test:effect", undefined]]);
 });

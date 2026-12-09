@@ -49,12 +49,12 @@ export type UXConfiguration = Readonly<{
 }>;
 
 /**
- * What a probe observes on its target: a State's bindings, or the bindings of an activation-backed transition's
- * Command. Undefined when the target has nothing to observe: control flow, or a transition without Command activation.
+ * What a probe observes on its target: a State's bindings, or a transition's declared observation bindings.
+ * Undefined when the target has nothing to observe (control flow, or a transition without `observation`).
  */
 export function probeTargetBindings(operation: JourneyPlanOperation): readonly ResolvedObservationBinding[] | undefined {
   if (operation.kind === "state") return operation.target.bindings;
-  return operation.kind === "transition" ? operation.activation?.bindings : undefined;
+  return operation.kind === "transition" ? operation.observation?.bindings : undefined;
 }
 
 export function validateUXConfiguration(config: UXConfiguration): void {

@@ -1,5 +1,5 @@
 import type { JourneyObserverOutput } from "@openuji/journey-core";
-import type { JourneyPlan, JourneyPlanOperation } from "@openuji/journey-execution-model";
+import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, TransitionPlanOperation } from "@openuji/journey-execution-model";
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@openuji/journey-runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
 import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, JourneyRunMode } from "./discovery.js";
@@ -118,10 +118,26 @@ export type ExecutorDiscovery<S = unknown, C = unknown, O = unknown, I = Resolve
   create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>, discovery: ExecutorDiscoveryInput): JourneyExecutor | Promise<JourneyExecutor>;
 }>;
 
+/** One canonical transition decision chosen by an applicable input mode during preflight. */
+export type TransitionSelection = Readonly<{
+  operation: TransitionPlanOperation;
+  decision: InputModalityDecision;
+}>;
+
 export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Plugin<"executor", S, JourneyExecutor, ExecutorDependencies<C, O, I>> & InputDeclarations & {
   /** The observation contract this executor publishes; its executor observers must declare the same one. */
   readonly observationContract: Contract<O>;
-  validateOperations?(settings: S, context: JourneyConfigContext, dependencies: Readonly<{ client?: C }>): void;
+  /**
+   * Preflight validation of owned operations and applicable input-mode selections before any
+   * service or session starts. `context.operations` is an immutable plugin-context snapshot;
+   * validate each selection by structure/value rather than assuming reference equality with
+   * `context.operations`.
+   */
+  validateOperations?(
+    settings: S,
+    context: JourneyConfigContext,
+    dependencies: Readonly<{ client?: C; selections?: readonly TransitionSelection[] }>
+  ): void;
   /** Clients must declare the same contract; omitted when the executor needs no client. */
   readonly clientContract?: Contract<C>;
   /** Omitted by executors that cannot find paths; `journey-mesh discover` rejects tests that use them. */

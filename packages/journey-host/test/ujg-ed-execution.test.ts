@@ -54,10 +54,11 @@ function simulatedFrontend(frontend: Frontend, events: Event[]): JourneyExecutor
 
 /** Chooses the keyboard modality every transition requires, with its declared materialization when there is one. */
 function selectInputModality(operation: TransitionPlanOperation) {
-  if (!operation.activation) throw new Error(`Transition ${operation.transition.id} has no Command activation to select an InputModalityProfile for`);
-  const inputModalityProfile = operation.activation.requiredInputModalityProfiles[0]!;
+  if (operation.interaction.kind !== "input") throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  const inputModalityProfile = operation.interaction.requiredInputModalityProfiles?.[0];
+  if (!inputModalityProfile) throw new Error(`Transition ${operation.transition.id} has no required InputModalityProfile`);
   const modality = inputModalityProfile.modalities[0]!;
-  const materialization = (operation.materializations ?? []).find((item) => item.modality.id === modality.id);
+  const materialization = operation.interaction.materializations.find((item) => item.modality.id === modality.id);
   return { inputModeId: "keyboard", inputModalityProfile, modality, ...(materialization ? { materialization } : {}) };
 }
 
@@ -562,8 +563,9 @@ function createApp() {
     },
     perform(operation) {
       const view = dialog ?? screen;
-      const control = controls[view]?.[operation.activation.surfaceId];
-      if (!control) throw new Error(operation.activation.surfaceId + " is not a control of " + view);
+      const surfaceId = operation.observation?.surface.id;
+      const control = controls[view]?.[surfaceId];
+      if (!control) throw new Error(surfaceId + " is not a control of " + view);
       control();
     }
   };

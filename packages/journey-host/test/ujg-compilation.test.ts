@@ -25,11 +25,13 @@ test("materializations and imported provenance survive host plan composition", a
   assert.equal(operation.source?.references?.specVersion, "ed");
   assert.equal(compiled.segments.get("pages")?.references?.specVersion, "ed");
   assert.deepEqual(operation.source?.references?.sourceDocumentIds, ["urn:imported"]);
-  assert.equal(operation.materializations?.[0].id, "urn:material");
+  assert.equal(operation.interaction.kind, "input");
+  if (operation.interaction.kind !== "input") throw new Error("Expected input interaction");
+  assert.equal(operation.interaction.materializations[0]?.id, "urn:material");
   assert.equal(operation.id, `pages/${operation.source?.references?.originalOperationId}`);
   assert.equal(aliasedOperation(compiled.segments, "pages.selectTab"), operation.id);
   assert.equal(aliasedOperation(compiled.segments, "pages.missing"), undefined);
-  assert.ok(Object.isFrozen(operation.materializations?.[0].steps));
+  assert.ok(Object.isFrozen(operation.interaction.materializations[0]?.steps));
   assert.equal(compiled.views.get("root.json")?.format, "journey-map");
 });
 

@@ -110,8 +110,8 @@ test("a custom resolver selects a category from the sticky header: source-specif
     "state urn:state:category", "state urn:state:footer", "state urn:state:header"
   ]);
   const move = plan.operations[3];
-  assert.ok(move.kind === "transition");
-  assert.deepEqual(move.materializations!.map((item) => item.id), ["urn:material:from-header"]);
+  assert.ok(move.kind === "transition" && move.interaction.kind === "input");
+  assert.deepEqual(move.interaction.materializations.map((item) => item.id), ["urn:material:from-header"]);
   assert.deepEqual([move.from.id, move.to.id, move.entry.id], ["urn:state:header", "urn:state:category", "urn:entry:header"]);
   assert.equal(refs(plan.operations[5]).occurrenceId, refs(plan.operations[1]).occurrenceId);
   assert.equal(refs(plan.operations[6]).occurrenceId, refs(plan.operations[2]).occurrenceId);

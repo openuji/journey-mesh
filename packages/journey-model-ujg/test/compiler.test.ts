@@ -79,10 +79,72 @@ test("command surfaces supply activation without changing the UJG transition or 
   const transition = plan.operations[1];
   assert.equal(transition.kind, "transition");
   if (transition.kind !== "transition") throw new Error("Expected transition");
-  assert.ok(transition.activation);
-  assert.equal(transition.surface.id, "urn:command-surface");
+  assert.equal(transition.observation?.surface.id, "urn:command-surface");
+  assert.equal(transition.observation?.event.id, "urn:invoke");
+  assert.deepEqual(transition.interaction, { kind: "none" });
   assert.equal(transition.transition.id, "urn:transition");
   assert.deepEqual(transition.effects.map((effect) => effect.id), ["urn:effect"]);
+});
+
+test("a declared TransitionMaterialization lowers to interaction kind input even when its ObservationEvent has no required InputModalityProfiles", async () => {
+  const input = structuredClone(document);
+  const journey = input.nodes.find((node) => node["@id"] === "urn:journey")!;
+  journey.states = ["urn:state", "urn:done"];
+  journey.transitions = ["urn:transition"];
+  input["@context"] = [...input["@context"] as string[], edContext("operability")];
+  input.nodes.push(
+    { "@id": "urn:done", "@type": "State" },
+    { "@id": "urn:done-surface", "@type": "Surface", graphNode: "urn:done" },
+    { "@id": "urn:done-binding", "@type": "ObservationBinding", observeSurface: "urn:done-surface", observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:locator"] },
+    { "@id": "urn:command", "@type": "Command" },
+    { "@id": "urn:command-surface", "@type": "Surface", graphNode: "urn:command" },
+    { "@id": "urn:invoke", "@type": "ObservationEvent" },
+    { "@id": "urn:invoke-binding", "@type": "ObservationBinding", observeSurface: "urn:command-surface", observationEvent: "urn:invoke", locators: ["urn:locator"] },
+    { "@id": "urn:transition", "@type": "Transition", from: "urn:state", to: "urn:done", command: "urn:command" },
+    { "@id": "urn:step:activate", "@type": "ActivationStep", stepLocator: "urn:locator" },
+    { "@id": "urn:mat:keyboard", "@type": "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:step:activate"] }
+  );
+  const plan = await compileUjgJourneyPlan(input);
+  const transition = plan.operations[1];
+  assert.equal(transition?.kind, "transition");
+  if (transition.kind !== "transition") throw new Error("Expected transition");
+  assert.equal(transition.observation?.surface.id, "urn:command-surface");
+  assert.equal(transition.observation?.event.id, "urn:invoke");
+  assert.equal(transition.interaction.kind, "input");
+  assert.equal(transition.interaction.requiredInputModalityProfiles, undefined);
+  assert.deepEqual(transition.interaction.materializations.map((item) => item.id), ["urn:mat:keyboard"]);
+});
+
+test("Stage 8a preserves the UJG supported subset: commandless Transition and AdjacentTransition remain unsupported", async () => {
+  const withCommandlessTransition = structuredClone(document);
+  const commandlessJourney = withCommandlessTransition.nodes.find((node) => node["@id"] === "urn:journey")!;
+  commandlessJourney.states = ["urn:state", "urn:done"];
+  commandlessJourney.transitions = ["urn:transition"];
+  withCommandlessTransition["@context"] = [...withCommandlessTransition["@context"] as string[], edContext("operability")];
+  withCommandlessTransition.nodes.push(
+    { "@id": "urn:done", "@type": "State" },
+    { "@id": "urn:done-surface", "@type": "Surface", graphNode: "urn:done" },
+    { "@id": "urn:done-binding", "@type": "ObservationBinding", observeSurface: "urn:done-surface", observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:locator"] },
+    { "@id": "urn:transition", "@type": "Transition", from: "urn:state", to: "urn:done" },
+    { "@id": "urn:step:move", "@type": "MoveStep", stepMoveKind: "ujgoperability:nextStop" },
+    { "@id": "urn:mat:keyboard", "@type": "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:step:move"] }
+  );
+  await assert.rejects(compileUjgJourneyPlan(withCommandlessTransition), /unsupported-feature.*Command Surface|Command/i);
+
+  const withAdjacent = structuredClone(document);
+  const adjacentJourney = withAdjacent.nodes.find((node) => node["@id"] === "urn:journey")!;
+  adjacentJourney.states = ["urn:state", "urn:page-2"];
+  adjacentJourney.transitions = ["urn:adj:pages"];
+  withAdjacent["@context"] = [...withAdjacent["@context"] as string[], edContext("operability")];
+  withAdjacent.nodes.push(
+    { "@id": "urn:page-2", "@type": "State" },
+    { "@id": "urn:page-2-surface", "@type": "Surface", graphNode: "urn:page-2" },
+    { "@id": "urn:page-2-binding", "@type": "ObservationBinding", observeSurface: "urn:page-2-surface", observationEvent: "urn:observation-event:presence", expectedMatchCount: 1, locators: ["urn:locator"] },
+    { "@id": "urn:adj:pages", "@type": "AdjacentTransition", from: "urn:state", to: "urn:page-2" },
+    { "@id": "urn:step:move", "@type": "MoveStep", stepMoveKind: "ujgoperability:nextStop" },
+    { "@id": "urn:mat:forward", "@type": "TransitionMaterialization", materializationTransition: "urn:adj:pages", materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:step:move"] }
+  );
+  await assert.rejects(compileUjgJourneyPlan(withAdjacent), /unsupported-feature.*AdjacentTransition/i);
 });
 
 test("the journey map is projected from the executed JSON-LD: nested journeys, surfaces, phases and steps", async () => {

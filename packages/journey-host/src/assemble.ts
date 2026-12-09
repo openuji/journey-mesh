@@ -1,7 +1,7 @@
 import { immutableJourneyPlan } from "@openuji/journey-execution-model";
-import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin } from "@openuji/journey-plugin";
+import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin, type TransitionSelection } from "@openuji/journey-plugin";
 import {
-  declaredEffectIds, declaredInputModalityDecision, operationAsSelected, requiresInputModalityDecision, routedExecutor,
+  declaredEffectIds, declaredInputModalityDecision, routedExecutor,
   type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode
 } from "@openuji/journey-runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
@@ -114,7 +114,7 @@ async function prepareExecutor(
   name: string,
   test: TestConfig,
   compiled: CompiledTest,
-  selected: readonly JourneyPlanOperation[],
+  selections: readonly TransitionSelection[],
   loaded: LoadedSuiteConfig,
   plugins: PluginLoader,
   contextFor: ContextFactory,
@@ -134,9 +134,9 @@ async function prepareExecutor(
   const preflightClient = client
     ? validateCapability(await client.create(context), client.plugin.clientContract, component.plugin.clientContract!, clientLabel)
     : undefined;
-  component.validate(operations, preflightClient);
-  // Declared is not performable: each materialization an input mode selected must be one this executor performs.
-  component.validate(selected.filter(ownedBy), preflightClient);
+  const ownedSelections = Object.freeze(selections.filter((selection) => ownedBy(selection.operation)));
+  // Single preflight pass: validate owned operations and every preflight decision before any service starts.
+  component.validate({ client: preflightClient, selections: ownedSelections });
   const observers: LoadedExecutorObserver[] = [];
   if (!discovery) {
     for (const [index, observer] of definition.observers.entries()) {
@@ -194,12 +194,12 @@ async function buildInputModes(
 
 /**
  * Modality selection is resource-free; verify applicable combinations, and that each choice is declared by the model,
- * before any service starts. Returns the applicable modes and each transition without Command activation as selected,
- * for its executor to validate.
+ * before any service starts. Returns the applicable modes and canonical selections against the original immutable
+ * plan operations for each routed executor to validate in preflight.
  */
-async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<{ applicable: JourneyInputMode[]; selected: JourneyPlanOperation[] }> {
+async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<{ applicable: JourneyInputMode[]; selections: TransitionSelection[] }> {
   const applicableModes: JourneyInputMode[] = [];
-  const selected: JourneyPlanOperation[] = [];
+  const selections: TransitionSelection[] = [];
   for (const inputMode of inputModes) {
     const preflight = { runId: "preflight", executionId: "preflight", plan, inputMode };
     let applicable = true;
@@ -209,13 +209,12 @@ async function verifyInputModes(plan: JourneyPlan, inputModes: readonly JourneyI
     if (!applicable) continue;
     applicableModes.push(inputMode);
     for (const operation of plan.operations) {
-      if (operation.kind !== "transition" || !requiresInputModalityDecision(operation)) continue;
+      if (operation.kind !== "transition" || operation.interaction.kind !== "input") continue;
       const decision = declaredInputModalityDecision(operation, await inputMode.selectInputModality!(operation, preflight), inputMode.id);
-      const asSelected = operationAsSelected(operation, decision);
-      if (asSelected) selected.push(asSelected);
+      selections.push(Object.freeze({ operation, decision }));
     }
   }
-  return { applicable: applicableModes, selected };
+  return { applicable: applicableModes, selections };
 }
 
 async function assembleExecutors(
@@ -323,7 +322,7 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   const { selectorRecipes } = fixtures;
   const executorRecipes: ExecutorRecipe[] = [];
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
-    executorRecipes.push(await prepareExecutor(name, test, compiled, fixtures.selected, loaded, plugins, contextFor, discovery));
+    executorRecipes.push(await prepareExecutor(name, test, compiled, fixtures.selections, loaded, plugins, contextFor, discovery));
   }
   const checkObservers = discovery ? new Map<string, CheckObserverAssignment>() : resolveCheckObservers(test, compiled, executorRecipes);
   const executionPlan = discovery ? withoutChecks(compiled.plan) : compiled.plan;
@@ -365,14 +364,14 @@ export async function prepareFixtures(test: TestConfig, compiled: CompiledTest, 
   requireEffectVerifier(test, compiled.plan);
   const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, plugins, context);
   const modes = await buildInputModes(compiled, test.inputModes, selectorRecipes, () => context);
-  const { applicable, selected } = await verifyInputModes(compiled.plan, modes);
+  const { applicable, selections } = await verifyInputModes(compiled.plan, modes);
   const label = `tests.${test.id}.environment`;
   const refs = test.environment?.inputs ?? {};
   const environmentRecipe = test.environment
     ? await plugins.loadEnvironment(test.environment, label, context, Object.keys(refs))
     : undefined;
   return {
-    selectorRecipes, applicable, selected,
+    selectorRecipes, applicable, selections,
     async createEnvironment(values: ServiceValues, usage: ServiceUsage, contextForEnvironment: () => JourneyPluginContext) {
       if (!environmentRecipe) return;
       const dependencies = environmentServices(test);

@@ -43,14 +43,14 @@ const transition: TransitionPlanOperation = {
   transition: { id: "urn:test:transition", from: vertex.id, to: vertex.id },
   from: vertex,
   to: vertex,
-  surface,
-  activation: {
-    transitionId: "urn:test:transition",
-    eventId: "urn:test:event",
-    from: vertex,
-    to: vertex,
-    surfaceId: surface.id,
+  interaction: {
+    kind: "input",
     requiredInputModalityProfiles: [inputModalityProfile],
+    materializations: []
+  },
+  observation: {
+    surface,
+    event: { id: "urn:test:event" },
     bindings: []
   },
   effects: [{ id: "urn:test:effect", producedRefs: [], consumedRefs: [], produced: [], consumed: [] }]
@@ -560,7 +560,15 @@ const declaredMaterialization = Object.freeze({
   modality,
   steps: Object.freeze([Object.freeze({ id: "urn:test:step", kind: "activation" as const })])
 });
-const materializedTransition: TransitionPlanOperation = { ...transition, effects: [], materializations: [declaredMaterialization] };
+const materializedTransition: TransitionPlanOperation = {
+  ...transition,
+  effects: [],
+  interaction: {
+    kind: "input",
+    requiredInputModalityProfiles: [inputModalityProfile],
+    materializations: [declaredMaterialization]
+  }
+};
 
 function recordingExecutor(performed: unknown[]): JourneyExecutor {
   return {

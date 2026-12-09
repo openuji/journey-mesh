@@ -2,7 +2,7 @@ import { immutableSnapshot, type Immutable } from "@openuji/journey-core";
 import { observedOperations, routedElsewhere, type ObservedOperation } from "@openuji/journey-plugin";
 import type { RunResult } from "@openuji/journey-runner";
 import {
-  addAxeScanSummaries, axeExecutorName, commandAuditInapplicability, createAxeJourneyItem, emptyScanSummaries, planSourceMetadata, stringTargets, summarizeResults,
+  addAxeScanSummaries, axeExecutorName, createAxeJourneyItem, emptyScanSummaries, planSourceMetadata, stringTargets, summarizeResults, transitionAuditInapplicability,
   type AxeAuditMetadata, type AxeAuditReport, type AxeAuditScanId, type AxeAuditScanSummaries, type AxeEvidence, type AxeJourneyItem,
   type AxeJourneyOperation, type AxeOperationEvidence, type AxeResults, type AxeRuleResultType, type AxeScreenshotEvidence
 } from "@openuji/journey-observer-axe/evidence";
@@ -110,7 +110,7 @@ function projectPathItem(target: ObservedOperation<AxeOperationEvidence>): AxePa
 function unobservedItem(item: AxeJourneyItem, operation: AxeJourneyOperation): AxePathAuditItemInput {
   if (operation.kind === "control-flow") return unauditedItem(item, "not-applicable", "Control-flow items do not resolve to a page surface.");
   if (operation.kind === "transition") {
-    const inapplicable = commandAuditInapplicability(operation);
+    const inapplicable = transitionAuditInapplicability(operation);
     if (inapplicable) return unauditedItem(item, "not-applicable", inapplicable);
   }
   if (operation.kind === "state" && operation.target.expectedMatchCount !== 1) {

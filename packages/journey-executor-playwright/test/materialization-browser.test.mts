@@ -319,10 +319,12 @@ test("the executor waits for the declared transient interface before it starts a
   const inputModalityProfiles = [{ id: keyboard, modalities: [{ id: keyboard }] }];
   const transition = {
     ...state("home", 1), id: "share", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:done" },
-    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, effects: [], surface: { id: "urn:surface:share" },
-    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, surfaceId: "urn:surface:share", requiredInputModalityProfiles: inputModalityProfiles,
-      bindings: [{ id: "urn:obs:share", surfaceId: "urn:surface:share", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [share] }] },
-    materializations: [walk]
+    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:done", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: inputModalityProfiles, materializations: [walk] },
+    observation: {
+      surface: { id: "urn:surface:share" }, event: { id: "urn:observation-event:select" },
+      bindings: [{ id: "urn:obs:share", surfaceId: "urn:surface:share", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [share] }]
+    }
   } as unknown as TransitionPlanOperation;
   const plan = { id: "toast", operations: [state("home", 0), transition, state("done", 2)] } as unknown as JourneyPlan;
   const run = (transientUi?: PlaywrightTransientUi) => runJourney({
@@ -349,10 +351,12 @@ test("the executor runs a selected materialization end to end and records each s
   const inputModalityProfiles = [keyboard, pointer].map((id) => ({ id, modalities: [{ id }] }));
   const transition = {
     ...state("home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:drafts" },
-    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [], surface: { id: "urn:surface:select-drafts" },
-    activation: { transitionId: "urn:transition", eventId: "urn:observation-event:select", from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, surfaceId: "urn:surface:select-drafts", requiredInputModalityProfiles: inputModalityProfiles,
-      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }] },
-    materializations: [keyboardMaterialization, pointerMaterialization]
+    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: inputModalityProfiles, materializations: [keyboardMaterialization, pointerMaterialization] },
+    observation: {
+      surface: { id: "urn:surface:select-drafts" }, event: { id: "urn:observation-event:select" },
+      bindings: [{ id: "urn:obs:select-drafts", surfaceId: "urn:surface:select-drafts", eventId: "urn:observation-event:select", requiredInputModalityProfiles: inputModalityProfiles, locators: [tab("Drafts")] }]
+    }
   } as unknown as TransitionPlanOperation;
   const plan = { id: "tabs", operations: [state("home", 0), transition, state("drafts", 2)] } as unknown as JourneyPlan;
   const actions: JourneyInputAction[] = [];
@@ -383,7 +387,8 @@ async function runWithoutCommand(declared: ResolvedTransitionMaterialization[], 
   const client = Object.freeze({ name: "client", resolveEntry: () => Object.freeze({ kind: "url" as const, url: pathToFileURL(file).href }), resolveTransitionValue: () => undefined });
   const transition = {
     ...state("home", 1), id: "select-drafts", kind: "transition", transition: { id: "urn:transition", from: "urn:state:home", to: "urn:state:drafts" },
-    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [], surface: undefined, materializations: declared
+    from: { id: "urn:state:home", type: "State" }, to: { id: "urn:state:drafts", type: "State" }, effects: [],
+    interaction: { kind: "input", materializations: declared }
   } as unknown as TransitionPlanOperation;
   const plan = {
     id: "tabs", operations: [state("home", 0), transition, state("drafts", 2)],
@@ -437,6 +442,6 @@ test("the object an ActivationStep names is the captured activation target of a 
   assert.equal(unidentified.result.ok, true, JSON.stringify(unidentified.result.errors));
   assert.deepEqual(unidentified.targetFocus, [{
     status: "unknown",
-    reason: "the activation step names no object, and a transition without Command activation has no binding to identify the activated element"
+    reason: "the activation step names no object, and the transition declares no observation bindings to identify the activated element"
   }]);
 });

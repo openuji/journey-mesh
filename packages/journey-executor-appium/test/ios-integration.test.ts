@@ -11,7 +11,7 @@ import {
   touchTapInputModalityId,
   validateAppiumIosOperation
 } from "../src/ios.js";
-import { runJourney, type ActivationBackedTransitionPlanOperation } from "@openuji/journey-runner";
+import { runJourney, type TransitionPlanOperation } from "@openuji/journey-runner";
 import { inputModalityProfile, locator, NativeSession, plan, state, transition } from "./native-harness.js";
 
 const client = Object.freeze({
@@ -142,12 +142,16 @@ test("declared materializations are refused for unmaterialized modalities on iOS
     steps: [{ id: "urn:step:tap", kind: "activation" as const }]
   };
   const executor = appiumIosExecutor(options(new NativeSession()));
+  const withMaterials = (materializations: readonly import("@openuji/journey-execution-model").ResolvedTransitionMaterialization[]): TransitionPlanOperation => ({
+    ...transition,
+    interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations }
+  });
   assert.throws(
-    () => executor.describeOperation!({ ...transition, materializations: [touchTapMaterialization] }),
+    () => executor.describeOperation!(withMaterials([touchTapMaterialization])),
     /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(urn:openuji:input:touch-tap\) yet/
   );
   assert.doesNotThrow(() =>
-    executor.describeOperation!({ ...transition, materializations: [{ ...touchTapMaterialization, modality: { id: "observability:keyboard" } }] })
+    executor.describeOperation!(withMaterials([{ ...touchTapMaterialization, modality: { id: "observability:keyboard" } }]))
   );
 
   const touchModality = { id: touchInputModalityId, label: "Touch" };
@@ -155,29 +159,20 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
-      activation: { ...transition.activation, requiredInputModalityProfiles: [touchInputModalityProfile] }
+      interaction: { kind: "input", requiredInputModalityProfiles: [touchInputModalityProfile], materializations: [] }
     }),
     /urn:openuji:input:touch requires a TransitionMaterialization/
   );
   assert.throws(
-    () => executor.describeOperation!({
-      ...transition,
-      materializations: [{ id: "urn:material:start", transitionId: "username", modality: touchModality, startLocator: locator, steps: [{ id: "urn:step:1", kind: "activation" }] }]
-    }),
+    () => executor.describeOperation!(withMaterials([{ id: "urn:material:start", transitionId: "username", modality: touchModality, startLocator: locator, steps: [{ id: "urn:step:1", kind: "activation" }] }])),
     /does not support materializationStartLocatorRef/
   );
   assert.throws(
-    () => executor.describeOperation!({
-      ...transition,
-      materializations: [{ id: "urn:material:shortcut", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "shortcut" }] }]
-    }),
+    () => executor.describeOperation!(withMaterials([{ id: "urn:material:shortcut", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "shortcut" }] }])),
     /does not perform ShortcutSteps/
   );
   assert.throws(
-    () => executor.describeOperation!({
-      ...transition,
-      materializations: [{ id: "urn:material:move", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "move", moveKind: { id: "operability:nextPage", type: "move" } }] }]
-    }),
+    () => executor.describeOperation!(withMaterials([{ id: "urn:material:move", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "move", moveKind: { id: "operability:nextPage", type: "move" } }] }])),
     /does not support operability:nextPage through urn:openuji:input:touch/
   );
 
@@ -190,10 +185,9 @@ test("declared materializations are refused for unmaterialized modalities on iOS
       { id: "urn:step:refresh:2", kind: "activation" as const, locator }
     ]
   };
-  const touchOperation: ActivationBackedTransitionPlanOperation = {
+  const touchOperation: TransitionPlanOperation = {
     ...transition,
-    activation: { ...transition.activation, requiredInputModalityProfiles: [touchInputModalityProfile] },
-    materializations: [touchMaterialization]
+    interaction: { kind: "input", requiredInputModalityProfiles: [touchInputModalityProfile], materializations: [touchMaterialization] }
   };
   assert.doesNotThrow(() => executor.describeOperation!(touchOperation));
 
@@ -233,7 +227,7 @@ test("declared materializations are refused for unmaterialized modalities on iOS
   // Declared through the selected modality, so the runner passes it on and the executor is the one that refuses it.
   const declared = { ...touchTapMaterialization, modality: inputModalityProfile.modalities[0]! };
   const result = await runJourney({
-    plan: { id: "plan", operations: [state, { ...transition, materializations: [declared] }] },
+    plan: { id: "plan", operations: [state, withMaterials([declared])] },
     inputModes: [
       {
         id: "selected",

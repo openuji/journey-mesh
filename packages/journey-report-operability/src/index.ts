@@ -46,7 +46,7 @@ export type OperabilityStepReport = Readonly<{
 export type OperabilityInput = Readonly<{
   modalityId: string;
   modalityLabel?: string;
-  /** Absent for a transition without Command activation, which is performed only through its `materialization`. */
+  /** Absent when the transition declares no required InputModalityProfiles and is performed through `materialization`. */
   inputModalityProfileId?: string;
   materialization?: Readonly<{ id: string; label?: string }>;
 }>;
@@ -115,8 +115,9 @@ export function buildOperabilityReport(input: Readonly<{
         const recorded = outcomes.find((item) => item.operationId === operation.id);
         const decision = evidence.decisions.find((item) => item.executionId === execution.executionId && item.operationId === operation.id);
         const actions = evidence.actions.filter((item) => item.executionId === execution.executionId && item.operationId === operation.id);
+        const materializations = operation.interaction.kind === "input" ? operation.interaction.materializations : [];
         const materialization = decision?.materializationId
-          ? operation.materializations?.find((item) => item.id === decision.materializationId)
+          ? materializations.find((item) => item.id === decision.materializationId)
           : undefined;
         const declared = materialization?.steps ?? [];
         const steps: OperabilityStepReport[] = declared.map((step, index) => {
@@ -143,7 +144,7 @@ export function buildOperabilityReport(input: Readonly<{
           operationId: operation.id,
           sequence: operation.sequence,
           transitionId: operation.transition.id,
-          label: operation.transition.label ?? operation.activation?.transitionLabel ?? operation.transition.id,
+          label: operation.transition.label ?? operation.transition.id,
           ...(operation.segment ? { segment: operation.segment } : {}),
           ...(phaseId ? { phaseId } : {}),
           outcome: recorded ? recorded.outcome.kind : "not-executed",

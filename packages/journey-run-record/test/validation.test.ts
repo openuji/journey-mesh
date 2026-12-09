@@ -268,39 +268,47 @@ const transitionBase = {
   from: vertex, to: vertex, effects: []
 } as const;
 const keyboard = { id: "observability:keyboard" };
-/** A plan with a transition performed by activating its Command and one performed only through a materialization. */
-const bothShapes: TestRecord["plan"] = {
+/** A plan containing transitions across orthogonal interaction and observation combinations. */
+const allShapes: TestRecord["plan"] = {
   id: "plan-1",
   operations: [
-    { ...transitionBase, id: "activate", transition: { id: "activate", from: "state", to: "state" }, surface: { id: "surface" },
-      activation: { transitionId: "activate", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] } },
-    { ...transitionBase, id: "move", sequence: 1, transition: { id: "move", from: "state", to: "state" },
-      materializations: [{ id: "by-keyboard", transitionId: "move", modality: keyboard, steps: [{ id: "next", kind: "move", moveKind: { id: "operability:nextStop", type: "focus" as const } }] }] }
+    {
+      ...transitionBase, id: "no-input", transition: { id: "no-input", from: "state", to: "state" },
+      interaction: { kind: "none" },
+      observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] }
+    },
+    {
+      ...transitionBase, id: "move", sequence: 1, transition: { id: "move", from: "state", to: "state" },
+      interaction: {
+        kind: "input",
+        materializations: [{ id: "by-keyboard", transitionId: "move", modality: keyboard, steps: [{ id: "next", kind: "move", moveKind: { id: "operability:nextStop", type: "focus" as const } }] }]
+      }
+    }
   ]
 };
 
-test("a run record round-trips plans with and without Command activation at the current version", async (t) => {
+test("a run record round-trips separated interaction/observation transition plans at version 6", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "run-record-shapes-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: bothShapes }]));
+  await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: allShapes }]));
   const stored = JSON.parse(await readFile(join(dir, "tests/task/run.json"), "utf8")) as { version: number };
   assert.equal(stored.version, 6);
   const read = await readRunRecord(dir);
-  assert.deepEqual(read.tests[0]!.plan, bothShapes);
+  assert.deepEqual(read.tests[0]!.plan, allShapes);
 });
 
-test("a recorded transition that is neither activation-backed nor materialization-only is refused, on write and on read", async (t) => {
+test("a recorded transition with malformed interaction or observation is refused, on write and on read", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "run-record-malformed-transition-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const [activated, moved] = bothShapes.operations;
-  const malformed = { ...bothShapes, operations: [activated!, { ...moved!, materializations: [] }] } as TestRecord["plan"];
-  const expected = /Test record task: Transition operation move has neither a Command activation nor a declared materialization/;
+  const [noInput, moved] = allShapes.operations;
+  const malformed = { ...allShapes, operations: [noInput!, { ...moved!, interaction: { kind: "input", materializations: [] } }] } as unknown as TestRecord["plan"];
+  const expected = /Test record task: Transition operation move declares neither required InputModalityProfiles nor a TransitionMaterialization/;
   await assert.rejects(writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: malformed }])), expected);
 
-  await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: bothShapes }]));
+  await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: allShapes }]));
   const testPath = join(dir, "tests/task/run.json");
   const saved = JSON.parse(await readFile(testPath, "utf8")) as { plan: { operations: Record<string, unknown>[] } };
-  saved.plan.operations[0]!.activation = null;
+  saved.plan.operations[0]!.observation = null;
   await writeFile(testPath, JSON.stringify(saved));
-  await assert.rejects(readRunRecord(dir), /Test record task: Transition operation activate has a null Surface or activation/);
+  await assert.rejects(readRunRecord(dir), /Test record task: Transition operation no-input has an observation that is not an object/);
 });

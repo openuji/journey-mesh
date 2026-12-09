@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { executionDescriptor, type JourneyPlan, type MaterializationOnlyTransitionPlanOperation, type RunResult } from "@openuji/journey-runner";
+import { executionDescriptor, type JourneyPlan, type RunResult, type TransitionPlanOperation } from "@openuji/journey-runner";
 import { axeObserver } from "../src/index.js";
 import { buildAxeAuditReport } from "../src/audit/audit-report.js";
 import type { AxeResults } from "../src/types.js";
@@ -11,11 +11,14 @@ const state = (index: number) => ({
   entry: { id: "entry", stateId: "state-0" }, state: { id: `state-${index}` }, surface: { id: "surface" },
   target: { expectedMatchCount: 1, bindings: [], observation: { stateId: `state-${index}`, surfaceId: "surface", expectedMatchCount: 1, bindings: [] } }
 });
-/** A transition without a Command, between `from` and `to`. */
-const crossing = (id: string, sequence: number, from: number, to: number): MaterializationOnlyTransitionPlanOperation => ({
+/** A transition without declared `observation`, between `from` and `to`. */
+const crossing = (id: string, sequence: number, from: number, to: number): TransitionPlanOperation => ({
   id, sequence, kind: "transition", actorId: "actor", touchpointId: "app", entry: { id: "entry", stateId: "state-0" },
   transition: { id, from: `state-${from}`, to: `state-${to}` }, from: { id: `state-${from}`, type: "State" }, to: { id: `state-${to}`, type: "State" }, effects: [],
-  materializations: [{ id: `${id}-keyboard`, transitionId: id, modality: keyboard, steps: [{ id: `${id}-next`, kind: "move", moveKind: { id: "operability:nextItem", type: "focus" } }] }]
+  interaction: {
+    kind: "input",
+    materializations: [{ id: `${id}-keyboard`, transitionId: id, modality: keyboard, steps: [{ id: `${id}-next`, kind: "move", moveKind: { id: "operability:nextItem", type: "focus" } }] }]
+  }
 });
 const [before, after] = [state(0), state(1)];
 const cross = crossing("cross", 1, 0, 1);
@@ -38,7 +41,7 @@ async function observeWalk(states: readonly (typeof before)[] = [before, after])
   observer.onExecutionStarted!({ execution });
   const assertState = (operation: typeof before) => observer.observeOperation!({ stage: "state-asserted", execution, operation, expectedMatchCount: 1, locator: {} as never, page: {} as never });
   if (states.includes(before)) await assertState(before);
-  const decision = { inputModeId: "keyboard", modality: keyboard, materialization: cross.materializations[0] };
+  const decision = { inputModeId: "keyboard", modality: keyboard, materialization: cross.interaction.kind === "input" ? cross.interaction.materializations[0]! : undefined! };
   await observer.observeOperation!({ stage: "transition-ready", execution, operation: cross, page: {} as never, decision });
   if (states.includes(after)) await assertState(after);
   const result = (outcome: "passed" | "failed"): RunResult => ({
@@ -55,7 +58,7 @@ test("a transition without a Command is recorded as having no Command Surface to
   assert.deepEqual(audited, ["keyboard-000-state-0", "keyboard-002-state-1"]);
   const crossed = observer.evidence.find((fact) => fact.kind === "operation-observed" && fact.evidence.operation.id === "cross");
   assert.ok(crossed?.kind === "operation-observed" && "notApplicable" in crossed.evidence);
-  assert.deepEqual(crossed.evidence.notApplicable, { reason: "Transition cross is performed without a Command activation; there is no Command Surface to audit." });
+  assert.deepEqual(crossed.evidence.notApplicable, { reason: "Transition cross declares no observable Surface to audit." });
 });
 
 test("transitions without a Command are never expected audits, reached or not; execution and scan coverage still decide the status", async () => {

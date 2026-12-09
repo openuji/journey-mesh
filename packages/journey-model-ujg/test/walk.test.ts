@@ -43,9 +43,8 @@ test("a CompositionTransition is checked before and after, with retained header 
   assert.deepEqual((plan.source!.references!.unverifiedRetention as string[]).map((item) => item.split(" ")[0]), ["urn:journey:footer", "urn:journey:header"]);
   const move = plan.operations[3];
   assert.ok(move.kind === "transition");
-  assert.ok(move.activation);
   assert.deepEqual([move.transition.id, move.transition.from, move.transition.to, move.from.id, move.to.id], ["urn:ct:open-category", "urn:state:header", "urn:state:category", "urn:state:header", "urn:state:category"]);
-  assert.equal(move.surface.id, "urn:command:open-category#surface");
+  assert.equal(move.observation?.surface.id, "urn:command:open-category#surface");
   assert.equal(move.entry.id, "urn:entry:header");
   assert.equal(plan.operations[4].entry.id, "urn:entry:category");
   assert.equal(new Set(plan.operations.map((operation) => operation.id)).size, plan.operations.length);

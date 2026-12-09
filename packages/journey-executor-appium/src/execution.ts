@@ -2,17 +2,16 @@ import { immutableSnapshot, type JourneyInputAction } from "@openuji/journey-cor
 import {
   dispatchObservers,
   executionDescriptor,
-  requiresInputModalityDecision,
-  type ActivationBackedInputModalityDecision,
-  type ActivationBackedTransitionPlanOperation,
+  type InputModalityDecision,
   type JourneyExecutor,
   type JourneyExecutorSession,
   type JourneyExecutorSessionInput,
-  type JourneyPlanOperation
+  type JourneyPlanOperation,
+  type TransitionPlanOperation
 } from "@openuji/journey-runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeJourneyClient, NativeTouch } from "./appium-platform.js";
 import type { AppiumDeviceConfig, AppiumObservationOf, NativeAppiumSession } from "./contracts.js";
-import { appiumCommandForModality, commandActivated, touchInputModalityId } from "./queries.js";
+import { appiumCommandForModality, touchInputModalityId } from "./queries.js";
 
 type Options<Session> = NativeAppiumExecutorOptions<Session, object, NativeJourneyClient>;
 type ActionMeta = Readonly<{ command: string; gesture: string; materializationId?: string; stepId?: string }>;
@@ -30,6 +29,10 @@ export function nativeAppiumExecutor<Session extends NativeAppiumSession<unknown
       if (!configured.devices[operation.touchpointId]) throw new Error(`No ${platform.label} device for touchpoint ${operation.touchpointId}`);
       platform.validateOperation(operation);
       return Object.freeze({ name: platform.name, version: "0.1.0" });
+    },
+    validateTransitionDecision(operation, decision) {
+      if (!configured.devices[operation.touchpointId]) throw new Error(`No ${platform.label} device for touchpoint ${operation.touchpointId}`);
+      platform.validateDecision(operation, decision);
     },
     createSession: (input) => new NativeAppiumExecution(input, configured, platform)
   });
@@ -85,21 +88,17 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
     await this.observe({ execution: this.execution, stage: "state-asserted", operation, session, targets, expectedMatchCount: operation.target.expectedMatchCount });
   }
 
-  async performTransition(...[transition, decision]: Parameters<JourneyExecutorSession["performTransition"]>): Promise<void> {
+  async performTransition(...[operation, decision]: Parameters<JourneyExecutorSession["performTransition"]>): Promise<void> {
     this.requireStarted();
-    const operation = commandActivated(transition, this.platform.label);
     if (!decision) {
-      if (requiresInputModalityDecision(operation)) throw new Error(`Transition ${operation.transition.id} requires an input modality decision`);
+      if (operation.interaction.kind === "input") throw new Error(`Transition ${operation.transition.id} requires an input modality decision`);
       await this.observe({ execution: this.execution, stage: "transition-completed", operation });
       return;
     }
-    if (!decision.inputModalityProfile) throw new Error(`Transition ${operation.transition.id}: the input modality decision names no InputModalityProfile`);
+    this.platform.validateDecision(operation, decision);
     if (decision.modality.id === touchInputModalityId && this.platform.touch) return this.performTouch(operation, decision, this.platform.touch);
-    if (decision.materialization) {
-      throw new Error(`Transition ${operation.transition.id}: ${this.platform.label} does not perform TransitionMaterialization ${decision.materialization.id} yet`);
-    }
     const command = appiumCommandForModality(decision.modality.id);
-    const query = this.platform.observationQuery(operation.activation.bindings);
+    const query = this.platform.observationQuery(operation.observation!.bindings);
     const session = await this.sessionForOperation(operation);
     const targets = await this.assertCount(session, query, 1);
     await this.observe({ execution: this.execution, stage: "transition-ready", operation, session, targets, decision, expectedMatchCount: 1 });
@@ -113,13 +112,9 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
   }
 
   /** Performs the declared step chain of a touch TransitionMaterialization, one recorded action per step. */
-  private async performTouch(operation: ActivationBackedTransitionPlanOperation, decision: ActivationBackedInputModalityDecision, touch: NativeTouch<Session>): Promise<void> {
-    const materialization = decision.materialization;
-    if (!materialization || materialization.modality.id !== touchInputModalityId) {
-      throw new Error(`Transition ${operation.transition.id}: ${this.platform.label} performs ${touchInputModalityId} only through a declared TransitionMaterialization`);
-    }
-    touch.validate(materialization);
-    const query = this.platform.observationQuery(operation.activation.bindings);
+  private async performTouch(operation: TransitionPlanOperation, decision: InputModalityDecision, touch: NativeTouch<Session>): Promise<void> {
+    const materialization = decision.materialization!;
+    const query = this.platform.observationQuery(operation.observation!.bindings);
     const session = await this.sessionForOperation(operation);
     const targets = await this.assertCount(session, query, 1);
     await this.observe({ execution: this.execution, stage: "transition-ready", operation, session, targets, decision, expectedMatchCount: 1 });
@@ -192,7 +187,7 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
   }
 
   /** Announces an attempted command to executor observers, performs it, then reports how it ended. */
-  private async recordAction(operation: ActivationBackedTransitionPlanOperation, modalityId: string, meta: ActionMeta, work: () => Promise<void>): Promise<void> {
+  private async recordAction(operation: TransitionPlanOperation, modalityId: string, meta: ActionMeta, work: () => Promise<void>): Promise<void> {
     const action: JourneyInputAction = Object.freeze({
       id: `${this.execution.executionId}/action/${this.actionSequence++}`,
       runId: this.execution.runId,

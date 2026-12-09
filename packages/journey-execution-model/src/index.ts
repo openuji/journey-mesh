@@ -103,19 +103,15 @@ export type GraphVertexRef = LabeledRef & {
   type: "State" | "CompositeState" | "JourneyExit";
 };
 
-export type ResolvedTransitionActivation = {
-  transitionId: string;
-  transitionLabel?: string;
-  eventId: string;
-  eventLabel?: string;
-  from: GraphVertexRef;
-  to: GraphVertexRef;
-  effectRef?: string;
-  surfaceId: string;
-  surfaceLabel?: string;
-  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[];
+/**
+ * Observable Surface contract for a transition (for example, a Command's Surface and activation
+ * ObservationEvent). Absent when the transition has no observable Surface of its own.
+ */
+export type ResolvedTransitionObservation = Readonly<{
+  surface: LabeledRef;
+  event: LabeledRef;
   bindings: readonly ResolvedObservationBinding[];
-};
+}>;
 
 export type ResolvedArtifact = LabeledRef & {
   nameRef?: string;
@@ -213,8 +209,36 @@ export type ResolvedMaterializationStep = LabeledRef & {
   extensions?: Readonly<Record<string, unknown>>;
 };
 
-/** What every transition operation declares, however it is performed. */
-type TransitionPlanOperationBase = JourneyPlanOperationBase<"transition"> & {
+/**
+ * An interactive transition's declared ways of performing it and optional InputModalityProfile
+ * constraints (resolved from an applicable ObservationEvent). Either InputModalityProfiles
+ * constrain eligible modalities (with optional materializations where permitted), or no
+ * InputModalityProfile constrains selection and at least one declared TransitionMaterialization
+ * is required.
+ */
+export type TransitionInputInteraction = Readonly<{
+  kind: "input";
+}> & (
+  | Readonly<{
+      requiredInputModalityProfiles: readonly [ResolvedInputModalityProfile, ...ResolvedInputModalityProfile[]];
+      materializations: readonly ResolvedTransitionMaterialization[];
+    }>
+  | Readonly<{
+      requiredInputModalityProfiles?: never;
+      materializations: readonly [ResolvedTransitionMaterialization, ...ResolvedTransitionMaterialization[]];
+    }>
+);
+
+/** Whether performing a transition requires user input and, if so, what alternatives and constraints apply. */
+export type TransitionInteraction =
+  | Readonly<{ kind: "none" }>
+  | TransitionInputInteraction;
+
+/**
+ * Expected Graph progression from `from` to `to`, with its modeled effects, declared interaction
+ * contract, and optional observable Surface contract.
+ */
+export type TransitionPlanOperation = JourneyPlanOperationBase<"transition"> & {
   transition: LabeledRef & {
     from: string;
     to: string;
@@ -223,32 +247,9 @@ type TransitionPlanOperationBase = JourneyPlanOperationBase<"transition"> & {
   from: GraphVertexRef;
   to: GraphVertexRef;
   effects: readonly ResolvedEffect[];
+  interaction: TransitionInteraction;
+  observation?: ResolvedTransitionObservation;
 };
-
-/** A transition performed by activating its Command: the Command's Surface and activation event. */
-export type ActivationBackedTransitionPlanOperation = TransitionPlanOperationBase & {
-  surface: LabeledRef;
-  activation: ResolvedTransitionActivation;
-  /**
-   * Declared alternatives. A modality selector chooses at most one for its selected modality and passes it
-   * in the InputModalityDecision; executors perform only that chain and never derive missing steps.
-   */
-  materializations?: readonly ResolvedTransitionMaterialization[];
-};
-
-/**
- * A transition without a Command, performed only through one of its declared materializations. It has no
- * Surface, activation event, binding or InputModalityProfile, and nothing stands in for them.
- */
-export type MaterializationOnlyTransitionPlanOperation = TransitionPlanOperationBase & {
-  surface?: never;
-  activation?: never;
-  /** Declared alternatives; a modality selector chooses exactly one, and executors perform only that chain. */
-  materializations: readonly [ResolvedTransitionMaterialization, ...ResolvedTransitionMaterialization[]];
-};
-
-/** A transition is performed either by activating its Command or, without one, through a declared materialization only. */
-export type TransitionPlanOperation = ActivationBackedTransitionPlanOperation | MaterializationOnlyTransitionPlanOperation;
 
 export type ControlFlowPlanOperation = JourneyPlanOperationBase<"control-flow"> & {
   transition: LabeledRef & {
@@ -358,25 +359,25 @@ export function immutableJourneyPlan<T extends JourneyPlan>(plan: T): T {
   return immutableSnapshot(plan) as T;
 }
 
-type InputModalityDecisionBase = {
+/**
+ * The selected input for an interactive transition: the input mode, chosen modality, and the
+ * satisfied InputModalityProfile (when required by the interaction) and/or the declared
+ * TransitionMaterialization to perform.
+ */
+export type InputModalityDecision = Readonly<{
   inputModeId: string;
   modality: ResolvedInputModality;
-};
-
-/** The input for an activation-backed transition: a modality of one InputModalityProfile its activation event requires. */
-export type ActivationBackedInputModalityDecision = InputModalityDecisionBase & {
-  inputModalityProfile: ResolvedInputModalityProfile;
-  /**
-   * The declared TransitionMaterialization to perform through `modality`. Absent only when the
-   * modality selector allows unmaterialized transitions, or for producer text entry, which types at the current focus.
-   */
-  materialization?: ResolvedTransitionMaterialization;
-};
-
-/** The input for a materialization-only transition: one of its declared materializations, through its own modality, and no InputModalityProfile. */
-export type MaterializationOnlyInputModalityDecision = InputModalityDecisionBase & {
-  inputModalityProfile?: never;
-  materialization: ResolvedTransitionMaterialization;
-};
-
-export type InputModalityDecision = ActivationBackedInputModalityDecision | MaterializationOnlyInputModalityDecision;
+}> & (
+  | Readonly<{
+      inputModalityProfile: ResolvedInputModalityProfile;
+      /**
+       * Declared TransitionMaterialization to perform through `modality`. Absent only when the
+       * modality selector allows unmaterialized transitions, or for producer text entry without focus moves.
+       */
+      materialization?: ResolvedTransitionMaterialization;
+    }>
+  | Readonly<{
+      inputModalityProfile?: never;
+      materialization: ResolvedTransitionMaterialization;
+    }>
+);

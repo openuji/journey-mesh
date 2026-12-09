@@ -4,7 +4,7 @@ import type {
   JourneyPlanOperation,
   TransitionPlanOperation
 } from "@openuji/journey-execution-model";
-import { declaredInputModalityDecision, operationAsSelected, requiresInputModalityDecision } from "./input-modes/declared-decision.js";
+import { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
 import { openingOf, openingProblem } from "./entry-opening.js";
 import { planTransitionProblem } from "./transition-operation.js";
 
@@ -406,7 +406,7 @@ async function executeOperation(
   } else if (operation.kind === "transition") {
     const decision = await selectInputModality(operation, input.context);
     input.context.signal?.throwIfAborted();
-    assertPerformable(input.executor, operation, decision);
+    if (decision) input.executor.validateTransitionDecision?.(operation, decision);
     await session.performTransition(operation, decision);
     input.context.signal?.throwIfAborted();
     await verifyEffects(input, operation, decision);
@@ -434,21 +434,12 @@ async function selectInputModality(
   operation: TransitionPlanOperation,
   context: JourneyExecutionContext
 ): Promise<InputModalityDecision | undefined> {
-  if (!requiresInputModalityDecision(operation)) return undefined;
+  if (operation.interaction.kind !== "input") return undefined;
   if (!context.inputMode.selectInputModality) {
     throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
   }
   // The selector chooses; the model defines what it chose.
   return declaredInputModalityDecision(operation, await context.inputMode.selectInputModality(operation, context), context.inputMode.id);
-}
-
-/**
- * A selection is made at run time, so a decision can differ from any made in preflight. Before input is sent, the
- * executor validates a transition without Command activation as selected, and rejects a materialization it cannot perform.
- */
-function assertPerformable(executor: JourneyExecutor, operation: TransitionPlanOperation, decision: InputModalityDecision | undefined): void {
-  const selected = operationAsSelected(operation, decision);
-  if (selected) executor.describeOperation?.(selected);
 }
 
 async function ensureEntryOpen(
@@ -490,7 +481,7 @@ function assertEntryOpenings(options: RunJourneyOptions): void {
   }
 }
 
-/** A plan whose transitions are neither activation-backed nor materialization-only never starts. */
+/** A plan with structurally invalid transition operations never starts. */
 function assertTransitionOperations(options: RunJourneyOptions): void {
   const problem = planTransitionProblem(options.plan);
   if (problem) throw new Error(problem);

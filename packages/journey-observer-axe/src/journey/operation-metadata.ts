@@ -89,25 +89,31 @@ function transitionOperationMetadata(
   );
   addOptional(metadata, "transitionLabel", operation.transition.label);
   addOptional(metadata, "effectRef", operation.transition.effectRef);
-  // A transition without Command activation has no Surface, event or binding to describe.
-  if (operation.activation) {
-    metadata.surfaceId = operation.surface.id;
-    metadata.eventId = operation.activation.eventId;
-    metadata.bindingIds = operation.activation.bindings.map((binding) => binding.id);
-    metadata.locatorIds = locatorIds(operation.activation.bindings);
-    metadata.bindings = operation.activation.bindings.map(bindingMetadata);
-    addOptional(metadata, "surfaceLabel", operation.surface.label);
-    addOptional(metadata, "eventLabel", operation.activation.eventLabel);
+  // A transition without declared `observation` has no Surface, event or binding to describe.
+  if (operation.observation) {
+    metadata.surfaceId = operation.observation.surface.id;
+    metadata.eventId = operation.observation.event.id;
+    metadata.bindingIds = operation.observation.bindings.map((binding) => binding.id);
+    metadata.locatorIds = locatorIds(operation.observation.bindings);
+    metadata.bindings = operation.observation.bindings.map(bindingMetadata);
+    addOptional(metadata, "surfaceLabel", operation.observation.surface.label);
+    addOptional(metadata, "eventLabel", operation.observation.event.label);
   }
   return metadata;
 }
 
 /**
- * Why the axe observer audits no Command for `operation`, if it audits none: a transition without Command
- * activation has no Command Surface. This is a property of the operation, whether or not the run reached it.
+ * Why the axe observer does not audit `operation`, if it does not: a transition without user input
+ * or without a declared `observation` has no interactive Surface to audit, reached or not.
  */
-export function commandAuditInapplicability(operation: Immutable<TransitionPlanOperation>): string | undefined {
-  return operation.activation ? undefined : `Transition ${operation.transition.id} is performed without a Command activation; there is no Command Surface to audit.`;
+export function transitionAuditInapplicability(operation: Immutable<TransitionPlanOperation>): string | undefined {
+  if (operation.interaction.kind === "none") {
+    return `Transition ${operation.transition.id} requires no user input; no scoped accessibility audit applies.`;
+  }
+  if (!operation.observation) {
+    return `Transition ${operation.transition.id} declares no observable Surface to audit.`;
+  }
+  return undefined;
 }
 
 function controlFlowOperationMetadata(

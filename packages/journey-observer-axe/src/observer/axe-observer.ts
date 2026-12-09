@@ -5,6 +5,7 @@ import { axeAuditFormat, axeExecutorName, axeObserverKind, observerName, wcag22T
 import type { AxeObserver, AxeObserverOptions } from "../types.js";
 import { runAxeAudit } from "../audit/run-axe-audit.js";
 import { axeFailureMessage, strictAxeFailureReports } from "../audit/strict-mode.js";
+import { transitionAuditInapplicability } from "../journey/operation-metadata.js";
 import { collectAxeEvidence } from "./collect-evidence.js";
 import type { AxeEvidence, AxeOperationEvidence } from "./evidence.js";
 import { AxeEvidenceJournal } from "./evidence-journal.js";
@@ -67,8 +68,8 @@ function expectsAxeAudit(item: ObservedOperation<AxeOperationEvidence>, excluded
   const phaseId = item.operation.source?.references?.phaseId;
   if (typeof phaseId === "string" && excludedPhaseIds.includes(phaseId)) return false;
   if (item.operation.kind === "control-flow") return false;
-  // Command audit applicability is the operation's own: no Command, no audit expected, reached or not.
-  if (item.operation.kind === "transition") return !!item.operation.activation && item.operation.activation.requiredInputModalityProfiles.length > 0;
+  // Audit applicability depends only on whether the transition is interactive and declares an observable Surface.
+  if (item.operation.kind === "transition") return transitionAuditInapplicability(item.operation) === undefined;
   return item.operation.target.expectedMatchCount === 1;
 }
 

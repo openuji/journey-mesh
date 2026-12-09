@@ -63,11 +63,8 @@ function transitionOp(id: string): TransitionPlanOperation {
     id, sequence: 1, kind: "transition", actorId: "actor", touchpointId: "web",
     entry: { id: "entry", stateId: "state-1" },
     transition: { id, from: "state-1", to: "state-1" }, from: vertex, to: vertex,
-    surface: { id: "surface-1" },
-    activation: {
-      transitionId: id, eventId: "event-1", from: vertex, to: vertex, surfaceId: "surface-1",
-      requiredInputModalityProfiles: [], bindings: []
-    },
+    interaction: { kind: "none" },
+    observation: { surface: { id: "surface-1" }, event: { id: "event-1" }, bindings: [] },
     effects: []
   };
 }

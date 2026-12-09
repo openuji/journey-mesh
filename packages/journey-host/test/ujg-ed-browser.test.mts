@@ -85,10 +85,11 @@ document.getElementById("close").addEventListener("click", () => { ${onClose} })
 </script>`;
 
 function selectInputModality(operation: TransitionPlanOperation) {
-  if (!operation.activation) throw new Error(`Transition ${operation.transition.id} has no Command activation to select an InputModalityProfile for`);
-  const inputModalityProfile = operation.activation.requiredInputModalityProfiles[0]!;
+  if (operation.interaction.kind !== "input") throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  const inputModalityProfile = operation.interaction.requiredInputModalityProfiles?.[0];
+  if (!inputModalityProfile) throw new Error(`Transition ${operation.transition.id} has no required InputModalityProfile`);
   const modality = inputModalityProfile.modalities[0]!;
-  const materialization = (operation.materializations ?? []).find((item) => item.modality.id === modality.id);
+  const materialization = operation.interaction.materializations.find((item) => item.modality.id === modality.id);
   return { inputModeId: "keyboard", inputModalityProfile, modality, ...(materialization ? { materialization } : {}) };
 }
 
@@ -215,27 +216,33 @@ function pointerDialogPlan(moveToUnrelated = false): JourneyPlan {
   const pointerModality = { id: pointerInputModalityId };
   const cloned = structuredClone(dialogChecked) as JourneyPlan;
   const invoke = cloned.operations[1] as TransitionPlanOperation;
-  const shareLocator = invoke.activation.bindings[0]!.locators[0]!;
+  const shareLocator = invoke.observation!.bindings[0]!.locators[0]!;
   const unrelatedLocator = { ...shareLocator, id: "urn:loc:other", role: "button", accessibleName: "Other" };
   const close = cloned.operations[3] as TransitionPlanOperation;
-  const closeLocator = close.activation.bindings[0]!.locators[0]!;
+  const closeLocator = close.observation!.bindings[0]!.locators[0]!;
   const pointerProfile = { id: "urn:profile:pointer", modalities: [pointerModality] };
-  (invoke.activation as { requiredInputModalityProfiles: unknown[] }).requiredInputModalityProfiles = [pointerProfile];
-  (invoke as { materializations: unknown[] }).materializations = [{
-    id: "urn:mat:pointer-share", transitionId: invoke.transition.id, modality: pointerModality,
-    steps: [
-      { id: "move-share", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: moveToUnrelated ? unrelatedLocator : shareLocator },
-      { id: "act-share", kind: "activation", ...(moveToUnrelated ? {} : { locator: shareLocator }) }
-    ]
-  }];
-  (close.activation as { requiredInputModalityProfiles: unknown[] }).requiredInputModalityProfiles = [pointerProfile];
-  (close as { materializations: unknown[] }).materializations = [{
-    id: "urn:mat:pointer-close", transitionId: close.transition.id, modality: pointerModality,
-    steps: [
-      { id: "move-close", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: closeLocator },
-      { id: "act-close", kind: "activation", locator: closeLocator }
-    ]
-  }];
+  (invoke as { interaction: unknown }).interaction = {
+    kind: "input",
+    requiredInputModalityProfiles: [pointerProfile],
+    materializations: [{
+      id: "urn:mat:pointer-share", transitionId: invoke.transition.id, modality: pointerModality,
+      steps: [
+        { id: "move-share", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: moveToUnrelated ? unrelatedLocator : shareLocator },
+        { id: "act-share", kind: "activation", ...(moveToUnrelated ? {} : { locator: shareLocator }) }
+      ]
+    }]
+  };
+  (close as { interaction: unknown }).interaction = {
+    kind: "input",
+    requiredInputModalityProfiles: [pointerProfile],
+    materializations: [{
+      id: "urn:mat:pointer-close", transitionId: close.transition.id, modality: pointerModality,
+      steps: [
+        { id: "move-close", kind: "move", moveKind: { id: pointAtMoveKindId, type: "move" }, locator: closeLocator },
+        { id: "act-close", kind: "activation", locator: closeLocator }
+      ]
+    }]
+  };
   return cloned;
 }
 
@@ -420,7 +427,8 @@ test("shortcut, multiple activation steps, and destroyed execution context fail 
   // 1. ShortcutStep performed the invoking transition.
   const shortcutPlan = structuredClone(dialogChecked) as JourneyPlan;
   const shortcutInvoke = shortcutPlan.operations[1] as TransitionPlanOperation;
-  (shortcutInvoke.materializations![0] as { steps: unknown[] }).steps = [{
+  if (shortcutInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
+  (shortcutInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [{
     id: "urn:step:shortcut-share", kind: "shortcut",
     extensions: { [playwrightShortcutExtension]: { keys: "Control+Shift+S" } }
   }];
@@ -435,8 +443,9 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
   // 2. Multiple ActivationSteps in one materialization fail closed as ambiguous.
   const multiActPlan = structuredClone(dialogChecked) as JourneyPlan;
   const multiInvoke = multiActPlan.operations[1] as TransitionPlanOperation;
-  const origSteps = multiInvoke.materializations![0]!.steps;
-  (multiInvoke.materializations![0] as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
+  if (multiInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
+  const origSteps = multiInvoke.interaction.materializations[0]!.steps;
+  (multiInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
   const multiActRun = await runCheckedBrowser("multi-activation", multiActPlan, shareDialogHtml(
     "Multi",
     `<button id="share">Share</button>`,
@@ -466,11 +475,12 @@ test("interaction sequence changes before keyup, mouseup, or click fail closed w
   const unlocatedKbPlan = (tabCount: number): JourneyPlan => {
     const cloned = structuredClone(dialogChecked) as JourneyPlan;
     const invoke = cloned.operations[1] as TransitionPlanOperation;
-    const [moveStep, actStep] = invoke.materializations![0]!.steps;
+    if (invoke.interaction.kind !== "input") throw new Error("Expected input interaction");
+    const [moveStep, actStep] = invoke.interaction.materializations[0]!.steps;
     const moves = Array.from({ length: tabCount }, (_, index) => ({
       id: `${moveStep!.id}-${index}`, kind: "move" as const, moveKind: moveStep!.moveKind
     }));
-    (invoke.materializations![0] as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
+    (invoke.interaction.materializations[0] as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
     return cloned;
   };
 

@@ -63,7 +63,7 @@ for (const platform of nativePlatforms) describe(platform.label, () => {
     session.tap = async () => { taps++; throw Object.assign(new Error("Modeled target is stale"), { name: "stale element reference" }); };
     const touch = { id: "touch", modalities: [{ id: touchTapInputModalityId }] };
     const result = await runJourney({
-      plan: { ...plan, operations: [{ ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [touch] } }] },
+      plan: { ...plan, operations: [{ ...transition, interaction: { kind: "input", requiredInputModalityProfiles: [touch], materializations: [] } }] },
       inputModes: [selecting("inputMode", touch)],
       executor: platform.executor(session, { executionObservers: [{ name: "actions", onAction: (action) => { actions.push(action); } }] })
     });
@@ -182,7 +182,7 @@ for (const platform of nativePlatforms) describe(platform.label, () => {
   test("a transition that needs no input modality and control flow are observed without device input", async () => {
     const seen: string[] = [];
     const session = new NativeSession();
-    const passThrough = { ...transition, activation: { ...transition.activation, requiredInputModalityProfiles: [] } };
+    const passThrough = { ...transition, interaction: { kind: "none" as const } };
     const flow = { ...state, id: "flow", sequence: 2, kind: "control-flow" as const, transition: { id: "flow", from: "state", to: "state" } };
     const result = await runJourney({
       plan: { id: "unmodaled", operations: [passThrough, flow] }, inputModes: [{ id: "inputMode" }],

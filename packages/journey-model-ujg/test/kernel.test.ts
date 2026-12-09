@@ -310,8 +310,7 @@ test("architectural extensibility: a test-only MoveRule reusing an existing inst
   // Verify the new rule's own instruction lowered directly through unchanged lowerStep.
   const outOp = lowered.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:out:to-other");
   assert.ok(outOp?.kind === "transition");
-  assert.ok(outOp.activation);
-  assert.deepEqual([outOp.from.id, outOp.to.id, outOp.surface.id], ["urn:s:footer", "urn:s:other", "urn:c:escape#surface"]);
+  assert.deepEqual([outOp.from.id, outOp.to.id, outOp.observation?.surface.id], ["urn:s:footer", "urn:s:other", "urn:c:escape#surface"]);
 });
 
 test("assignment follows the actual ancestry and keeps conflict diagnostics", async () => {

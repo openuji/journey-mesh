@@ -12,16 +12,41 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
 const vertex = { id: "task", type: "State" };
 
-/** A transition without a Command, performed through a keyboard or a touch materialization. */
-const withoutCommand = {
+/** A transition without declared `observation`, performed through a keyboard or touch materialization. */
+const unobservedMove = {
   id: "open", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
   entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "2" },
   transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex, effects: [],
-  materializations: [
-    { id: "by-keyboard", transitionId: "open", modality: { id: keyboardInputModalityId },
-      steps: [{ id: "tab", kind: "move", moveKind: { id: nextStopMoveKindId, type: "focus" } }] },
-    { id: "by-touch", transitionId: "open", modality: { id: touchInputModalityId }, steps: [{ id: "tap", kind: "activation" }] }
-  ]
+  interaction: {
+    kind: "input",
+    materializations: [
+      { id: "by-keyboard", transitionId: "open", modality: { id: keyboardInputModalityId },
+        steps: [{ id: "tab", kind: "move", moveKind: { id: nextStopMoveKindId, type: "focus" } }] },
+      { id: "by-touch", transitionId: "open", modality: { id: touchInputModalityId }, steps: [{ id: "tap", kind: "activation" }] }
+    ]
+  }
+};
+
+/** An observable transition with required InputModalityProfiles for keyboard and touch. */
+const observedConstrained = {
+  ...unobservedMove,
+  interaction: {
+    kind: "input",
+    requiredInputModalityProfiles: [
+      { id: "p-kb", modalities: [{ id: keyboardInputModalityId }] },
+      { id: "p-touch", modalities: [{ id: touchInputModalityId }] }
+    ],
+    materializations: unobservedMove.interaction.materializations
+  },
+  observation: {
+    surface: { id: "urn:surface:open" },
+    event: { id: "urn:event:activate" },
+    bindings: [{
+      id: "b-open", surfaceId: "urn:surface:open", eventId: "urn:event:activate",
+      requiredInputModalityProfiles: [],
+      locators: [{ id: "l-open", role: "button", accessibleName: "Open", features: [], contexts: [] }]
+    }]
+  }
 };
 
 async function suite(t: test.TestContext, operations: unknown[], executor: Record<string, unknown>, modalityPreference: string[]) {
@@ -53,26 +78,30 @@ const playwright = {
   client: { use: fixture("example-vendor-web-client"), options: { baseURL: "https://moodle.example" } }
 };
 
-test("a transition with a null Command fails at the compile boundary before any service starts", async (t) => {
-  const malformed = { ...withoutCommand, surface: null, activation: null };
+test("a transition with a malformed observation fails at the compile boundary before any service starts", async (t) => {
+  const malformed = { ...unobservedMove, observation: null };
   const { path, serviceLog } = await suite(t, [malformed], { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } }, [keyboardInputModalityId]);
-  const expected = /Journey task: Transition operation open has a null Surface or activation/;
+  const expected = /Journey task: Transition operation open has an observation that is not an object/;
   await assert.rejects(validateSuite(path), expected);
   await assert.rejects(runSuite(path), expected);
   await assert.rejects(access(serviceLog), "no service started");
 });
 
-test("preflight rejects an input mode whose selected materialization the routed executor does not perform", async (t) => {
-  // Playwright performs the keyboard materialization, so the transition as declared passes its own check;
-  // the touch materialization an input mode selects is checked against the executor as well.
-  const { path, serviceLog } = await suite(t, [withoutCommand], playwright, [touchInputModalityId]);
-  const expected = /Transition open: Playwright performs none of its TransitionMaterializations without a Command activation \(urn:openuji:input:touch\)/;
-  await assert.rejects(validateSuite(path), expected);
-  await assert.rejects(runSuite(path), expected);
-  await assert.rejects(access(serviceLog), "no service started");
+test("preflight rejects an input mode whose selected decision the routed executor does not perform, with or without observation", async (t) => {
+  // Playwright performs the keyboard materialization, so both transitions pass operation-level validation;
+  // selecting touch fails in host preflight before any service starts.
+  for (const operation of [unobservedMove, observedConstrained]) {
+    const { path, serviceLog } = await suite(t, [operation], playwright, [touchInputModalityId]);
+    const expected = /Playwright executor does not support input modality urn:openuji:input:touch/;
+    await assert.rejects(validateSuite(path), expected);
+    await assert.rejects(runSuite(path), expected);
+    await assert.rejects(access(serviceLog), "no service started");
+  }
 });
 
-test("preflight accepts an input mode whose selected materialization the routed executor performs", async (t) => {
-  const { path } = await suite(t, [withoutCommand], playwright, [keyboardInputModalityId]);
-  assert.deepEqual(await validateSuite(path), { tests: ["task"] });
+test("preflight accepts an input mode whose selected decision the routed executor performs", async (t) => {
+  for (const operation of [unobservedMove, observedConstrained]) {
+    const { path } = await suite(t, [operation], playwright, [keyboardInputModalityId]);
+    assert.deepEqual(await validateSuite(path), { tests: ["task"] });
+  }
 });

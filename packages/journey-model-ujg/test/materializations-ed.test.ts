@@ -27,7 +27,7 @@ async function materializationsOf(document: unknown, transition: string, options
   const plan = await compileUjgJourneyPlan(document as UjgDocument, options);
   const operation = plan.operations.find((item) => item.kind === "transition" && item.transition.id === transition);
   assert.equal(operation?.kind, "transition");
-  return operation.kind === "transition" ? operation.materializations ?? [] : [];
+  return operation.kind === "transition" && operation.interaction.kind === "input" ? operation.interaction.materializations : [];
 }
 
 test("a found path for an embedded Transition becomes a linked ED materialization that compiles, without changing the input", async () => {

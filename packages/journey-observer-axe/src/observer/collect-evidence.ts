@@ -2,7 +2,7 @@ import { withTrustedPlaywrightAudit, type PlaywrightOperationObservation } from 
 import { errorToJourneyRunError } from "@openuji/journey-runner";
 
 import { createAxeJourneyItem } from "../journey/journey-item.js";
-import { commandAuditInapplicability } from "../journey/operation-metadata.js";
+import { transitionAuditInapplicability } from "../journey/operation-metadata.js";
 import { immutableSnapshot } from "@openuji/journey-core";
 import type { AxeAuditRunner, AxeObserverOptions } from "../types.js";
 import type { AxeAuditEvidence, AxeOperationEvidence } from "./evidence.js";
@@ -37,8 +37,8 @@ export async function collectAxeEvidence(
   if (observation.stage === "transition-completed") {
     return immutableSnapshot({ ...identity, stage: observation.stage, operation: observation.operation });
   }
-  if (!("locator" in observation)) {
-    const reason = commandAuditInapplicability(observation.operation)!;
+  if (!observation.locator) {
+    const reason = transitionAuditInapplicability(observation.operation) ?? `Transition ${observation.operation.transition.id} declares no observable Surface to audit.`;
     return immutableSnapshot({ ...identity, stage: observation.stage, operation: observation.operation, notApplicable: { reason } });
   }
 

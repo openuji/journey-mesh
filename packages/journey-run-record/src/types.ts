@@ -7,7 +7,8 @@ export const runRecordFormat = "journey-mesh/run";
 export const testRecordFormat = "journey-mesh/run/test";
 /**
  * The format version written and accepted today. Readers reject older, newer, or mixed-version records. Version 6:
- * a recorded transition may be performed without Command activation, which a version 5 reader cannot represent.
+ * transition operations separate Graph movement, `interaction` and optional `observation`, which version 5 readers
+ * cannot represent.
  */
 export const runRecordVersion = 6;
 

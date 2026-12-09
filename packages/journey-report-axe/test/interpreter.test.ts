@@ -120,11 +120,14 @@ test("a transition without a Command is not applicable in the path report, reach
   const crossing = (id: string, sequence: number, from: number, to: number) => ({
     id, sequence, kind: "transition" as const, actorId: "actor", touchpointId: "app", segment: "task", entry: { id: "entry", stateId: "state-0" },
     transition: { id, from: `state-${from}`, to: `state-${to}` }, from: { id: `state-${from}`, type: "State" }, to: { id: `state-${to}`, type: "State" }, effects: [],
-    materializations: [{ id: `${id}-keyboard`, transitionId: id, modality: { id: "observability:keyboard" }, steps: [] }]
+    interaction: {
+      kind: "input" as const,
+      materializations: [{ id: `${id}-keyboard`, transitionId: id, modality: { id: "observability:keyboard" }, steps: [] }]
+    }
   });
   const operations = [state(0), crossing("cross", 1, 0, 1), state(1), crossing("cross-back", 3, 1, 0)];
   const plan = { id: "plan", operations };
-  const reason = (id: string) => `Transition ${id} is performed without a Command activation; there is no Command Surface to audit.`;
+  const reason = (id: string) => `Transition ${id} declares no observable Surface to audit.`;
   const observed = (operation: (typeof operations)[number], fields: Record<string, unknown>) =>
     ({ kind: "operation-observed", evidence: { runId: "run", executionId: "keyboard", inputModeId: "keyboard", operation, ...fields } }) as unknown as AxeEvidence;
   const audited = (operation: (typeof operations)[number]) => observed(operation, {

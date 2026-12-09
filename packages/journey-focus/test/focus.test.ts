@@ -134,8 +134,9 @@ test("focusRestoreObserver verifies explicit transition targets exclusively via 
     id: "op-invoke", sequence: 0, kind: "transition", actorId: "a", touchpointId: "web",
     entry: { id: "e", stateId: vertex.id },
     transition: { id: "urn:inv:open", label: "Share", from: vertex.id, to: vertex.id },
-    from: vertex, to: vertex, surface: { id: "s" },
-    activation: { transitionId: "urn:inv:open", eventId: "act", from: vertex, to: vertex, surfaceId: "s", requiredInputModalityProfiles: [], bindings: [] },
+    from: vertex, to: vertex,
+    interaction: { kind: "none" },
+    observation: { surface: { id: "s" }, event: { id: "act" }, bindings: [] },
     effects: []
   };
 

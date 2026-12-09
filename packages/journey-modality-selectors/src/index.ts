@@ -2,12 +2,11 @@ import {
   keyboardInputModalityId,
   keyboardTextEntryInputModalityId,
   pointerInputModalityId,
-  type ActivationBackedTransitionPlanOperation,
   type InputModalityDecision,
-  type MaterializationOnlyTransitionPlanOperation,
   type ResolvedInputModality,
   type ResolvedInputModalityProfile,
   type ResolvedTransitionMaterialization,
+  type TransitionInputInteraction,
   type TransitionPlanOperation
 } from "@openuji/journey-execution-model";
 import type { JourneyExecutionContext, JourneyInputMode } from "@openuji/journey-runner";
@@ -23,9 +22,10 @@ export type MaterializationSelectionOptions = {
   materializationPreference?: readonly string[];
   /**
    * When true (the default), a transition without a materialization through the selected
-   * modality is rejected. Producer text entry is exempt: it types at the current focus, and its
-   * materialization only declares the focus moves that reach the field. A transition without Command activation
-   * is performed only through a materialization, so a modality applies to it only where it declares one.
+   * modality is rejected. Producer text entry is exempt when constrained by an InputModalityProfile:
+   * it types at the current focus, and its materialization only declares focus moves reaching the
+   * field. When no InputModalityProfile constrains selection, a modality applies only through a
+   * declared materialization.
    */
   requireMaterialization?: boolean;
 };
@@ -112,44 +112,32 @@ function selectDecision(
   modalityPreference: readonly string[],
   selection: Required<MaterializationSelectionOptions>
 ): InputModalityDecision {
+  const { interaction } = operation;
+  if (interaction.kind !== "input") {
+    throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  }
   for (const modalityId of modalityPreference) {
-    const decision = operation.activation
-      ? activationBackedDecision(inputModeId, operation, modalityId, selection)
-      : materializationOnlyDecision(inputModeId, operation, modalityId, selection);
-    if (decision) return decision;
+    const match = matchModality(interaction, modalityId);
+    if (!match) continue;
+    const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
+    return Object.freeze(
+      match.inputModalityProfile
+        ? { inputModeId, inputModalityProfile: match.inputModalityProfile, modality: match.modality, ...(materialization ? { materialization } : {}) }
+        : { inputModeId, modality: match.modality, materialization: materialization! }
+    );
   }
   throw new Error(`No supported input modality for ${operation.transition.id} in input mode ${inputModeId}`);
 }
 
-function activationBackedDecision(
-  inputModeId: string,
-  operation: ActivationBackedTransitionPlanOperation,
-  modalityId: string,
-  selection: Required<MaterializationSelectionOptions>
-): InputModalityDecision | undefined {
-  const match = findInputModalityProfileWithSingleModality(operation.activation.requiredInputModalityProfiles, modalityId);
-  if (!match) return undefined;
-  const materialization = selectMaterialization(inputModeId, operation, match.modality, selection);
-  return Object.freeze({
-    inputModeId,
-    inputModalityProfile: match.inputModalityProfile,
-    modality: match.modality,
-    ...(materialization ? { materialization } : {})
-  });
-}
-
-/** Without Command activation there is no InputModalityProfile: a modality applies only through a materialization declared in it. */
-function materializationOnlyDecision(
-  inputModeId: string,
-  operation: MaterializationOnlyTransitionPlanOperation,
-  modalityId: string,
-  selection: Required<MaterializationSelectionOptions>
-): InputModalityDecision | undefined {
-  const declared = operation.materializations.find((candidate) => candidate.modality.id === modalityId);
-  if (!declared) return undefined;
-  // At least one candidate is declared, so the choice is made or ambiguity is rejected; never none.
-  const materialization = selectMaterialization(inputModeId, operation, declared.modality, selection)!;
-  return Object.freeze({ inputModeId, modality: materialization.modality, materialization });
+function matchModality(
+  interaction: TransitionInputInteraction,
+  modalityId: string
+): Readonly<{ modality: ResolvedInputModality; inputModalityProfile?: ResolvedInputModalityProfile }> | undefined {
+  if (interaction.requiredInputModalityProfiles) {
+    return findInputModalityProfileWithSingleModality(interaction.requiredInputModalityProfiles, modalityId);
+  }
+  const declared = interaction.materializations.find((candidate) => candidate.modality.id === modalityId);
+  return declared ? { modality: declared.modality } : undefined;
 }
 
 /** Choose the one declared materialization to perform; never guess among alternatives. */
@@ -159,7 +147,8 @@ export function selectMaterialization(
   modality: ResolvedInputModality,
   selection: Required<MaterializationSelectionOptions>
 ): ResolvedTransitionMaterialization | undefined {
-  const candidates = (operation.materializations ?? []).filter((candidate) => candidate.modality.id === modality.id);
+  if (operation.interaction.kind !== "input") return undefined;
+  const candidates = operation.interaction.materializations.filter((candidate) => candidate.modality.id === modality.id);
   if (candidates.length === 1) return candidates[0];
   if (candidates.length > 1) {
     const preferred = selection.materializationPreference.find((id) => candidates.some((candidate) => candidate.id === id));
@@ -169,7 +158,9 @@ export function selectMaterialization(
       `(${candidates.map((candidate) => candidate.id).join(", ")}); list the one to run in input mode ${inputModeId} option materializationPreference`
     );
   }
-  if (modality.id === keyboardTextEntryInputModalityId || !selection.requireMaterialization) return undefined;
+  const requiresDeclared = !operation.interaction.requiredInputModalityProfiles
+    || (modality.id !== keyboardTextEntryInputModalityId && selection.requireMaterialization);
+  if (!requiresDeclared) return undefined;
   throw new Error(
     `Transition ${operation.transition.id} has no TransitionMaterialization through ${modality.id} (input mode ${inputModeId}); ` +
     "declare the steps in the UJG document"

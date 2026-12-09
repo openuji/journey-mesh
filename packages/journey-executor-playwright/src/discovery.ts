@@ -7,7 +7,6 @@ import {
   pointerInputModalityId,
   previousItemMoveKindId as previousItem,
   previousStopMoveKindId as previousStop,
-  type ActivationBackedTransitionPlanOperation,
   type InputModalityDecision,
   type ResolvedAccessibleLocator,
   type ResolvedTransitionMaterialization,
@@ -288,15 +287,15 @@ function repeated(search: Extract<Search, { found: true }>): string[] {
   return Array.from({ length: search.count }, () => search.moveKindId);
 }
 
-/** The Command's bound object as one locator a step can name, when the binding has exactly one. */
-export function boundLocator(operation: ActivationBackedTransitionPlanOperation): ResolvedAccessibleLocator | undefined {
-  const bindings = operation.activation.bindings;
-  return bindings.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
+/** The transition's observed object as one locator a step can name, when its observation has a single binding with one locator. */
+export function boundLocator(operation: TransitionPlanOperation): ResolvedAccessibleLocator | undefined {
+  const bindings = operation.observation?.bindings;
+  return bindings?.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
 }
 
 export type DiscoverTransitionInput = Readonly<{
-  /** Discovery measures a path to the Command's bound object, so only activation-backed transitions are discovered. */
-  operation: ActivationBackedTransitionPlanOperation;
+  /** Discovery measures a path to the transition's observed target. */
+  operation: TransitionPlanOperation;
   decision: InputModalityDecision;
   /** The bound object, already checked to match exactly once. */
   target: Locator;

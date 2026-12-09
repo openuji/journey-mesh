@@ -96,18 +96,23 @@ test("UX probe capture failures are isolated from execution and reported as UXCa
   assert.match(output.errors[0]!.message, /Probe dialog in execution pointer-01: page closed during probe/);
 });
 
-test("a probe cannot target a transition without a Command, which has no object to observe", () => {
+test("a probe cannot target a transition without declared observation bindings", () => {
   const vertex = { id: "footer-step", type: "State" } as const;
   const transition = {
     id: "next-step", sequence: 1, kind: "transition", actorId: "learner", touchpointId: "campus", entry: { id: "entry", stateId: "footer-step" }, segment: "tour",
     transition: { id: "next-step", from: "footer-step", to: "orphaned-step" }, from: vertex, to: { id: "orphaned-step", type: "State" as const }, effects: []
   } as const;
-  const withCommand: JourneyPlanOperation = { ...transition, surface: { id: "surface" },
-    activation: { transitionId: "next-step", eventId: "event", from: vertex, to: vertex, surfaceId: "surface", requiredInputModalityProfiles: [], bindings: [] } };
-  const withoutCommand: JourneyPlanOperation = { ...transition,
-    materializations: [{ id: "by-keyboard", transitionId: "next-step", modality: { id: "observability:keyboard" }, steps: [] }] };
+  const observable: JourneyPlanOperation = {
+    ...transition,
+    interaction: { kind: "none" },
+    observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] }
+  };
+  const unobservable: JourneyPlanOperation = {
+    ...transition,
+    interaction: { kind: "input", materializations: [{ id: "by-keyboard", transitionId: "next-step", modality: { id: "observability:keyboard" }, steps: [] }] }
+  };
   const probing = (target: JourneyPlanOperation): UXConfiguration =>
     ({ ...config(), operations: [...operations, target], probes: [{ id: "dialog", label: "Tour dialog", at: "orphaned-step", target: target.id }] });
-  assert.doesNotThrow(() => validateUXConfiguration(probing(withCommand)));
-  assert.throws(() => validateUXConfiguration(probing(withoutCommand)), /Probe dialog requires a state and an observable target/);
+  assert.doesNotThrow(() => validateUXConfiguration(probing(observable)));
+  assert.throws(() => validateUXConfiguration(probing(unobservable)), /Probe dialog requires a state and an observable target/);
 });

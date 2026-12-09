@@ -37,11 +37,19 @@ export type JourneyExecutor = {
   readonly name: string;
   readonly version?: string;
   /**
-   * Describe the child before setup; may reject unsupported model targets without allocating handles. A transition
-   * without Command activation is rejected unless this executor performs at least one of its declared materializations;
-   * validated as selected (`operationAsSelected`), that proves the executor performs the selected one.
+   * Describe the child before setup; may reject unsupported model targets or unperformable
+   * operations without allocating handles.
    */
   describeOperation?(operation: JourneyPlanOperation): JourneyComponentDescriptor;
+  /**
+   * Validate that this executor can perform `operation` under the selected `decision`, before
+   * allocating resources (preflight) or sending input (runtime). Always receives the original
+   * immutable plan operation unchanged.
+   */
+  validateTransitionDecision?(
+    operation: TransitionPlanOperation,
+    decision: InputModalityDecision
+  ): void;
   /** Allocates nothing: acquisition begins in start and operations, owned by `input.resources`. */
   createSession(input: JourneyExecutorSessionInput): JourneyExecutorSession;
 };
@@ -79,7 +87,7 @@ export type JourneyInputMode = {
     operation: JourneyPlanOperation,
     context: JourneyExecutionContext
   ): Promise<boolean> | boolean;
-  /** Required when a transition needs a decision (`requiresInputModalityDecision`). */
+  /** Required when a transition declares `operation.interaction.kind === "input"`. */
   selectInputModality?(
     operation: TransitionPlanOperation,
     context: JourneyExecutionContext

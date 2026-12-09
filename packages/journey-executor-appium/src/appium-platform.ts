@@ -1,5 +1,6 @@
-import type { ResolvedMaterializationStep, ResolvedTransitionMaterialization } from "@openuji/journey-execution-model";
+import type { ResolvedMaterializationStep } from "@openuji/journey-execution-model";
 import type {
+  InputModalityDecision,
   InvocationGuard,
   JourneyExecutionDescriptor,
   JourneyPlanOperation,
@@ -33,8 +34,6 @@ export type NativeAppiumExecutorOptions<Session, Application extends object, Cli
 
 /** How a platform performs the step chain of a TransitionMaterialization through `urn:openuji:input:touch`. */
 export type NativeTouch<Session> = Readonly<{
-  /** Refuses a materialization the platform cannot perform. */
-  validate(materialization: ResolvedTransitionMaterialization): void;
   /** The query that finds the target of a step with its own locator. */
   stepQuery(step: ResolvedMaterializationStep, locator: ResolvedAccessibleLocator): string;
   /** The gesture a step's action events record. */
@@ -57,6 +56,7 @@ export type AppiumPlatform<
   /** Names the native locator in match-count errors, e.g. `Native iOS`. */
   locatorLabel: string;
   validateOperation(operation: JourneyPlanOperation): void;
+  validateDecision(operation: TransitionPlanOperation, decision: InputModalityDecision): void;
   observationQuery(bindings: readonly ResolvedObservationBinding[]): string;
   /** Refuses an application configuration without its identity or its artifact. */
   validateApplication(application: Options["application"]): void;
