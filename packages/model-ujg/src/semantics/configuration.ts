@@ -90,9 +90,13 @@ export const containment = (configuration: Configuration, id: OccurrenceId) => c
 /** The Journey occurrences from `id` up to its root, each with the CompositeState or invocation it sits in. */
 export const ancestry = (configuration: Configuration, id: OccurrenceId) => chain(configuration, id, parentOf);
 
+/** Every Journey and CompositeState occurrence `occurrence` lies within, itself included. */
+export const scopesOf = (configuration: Configuration, occurrence: OccurrenceId): ReadonlySet<OccurrenceId | undefined> =>
+  new Set(ancestry(configuration, occurrence).flatMap((item) => [item.id, item.parentScope]));
+
 /** Whether `occurrence` lies within `scope` (a Journey or CompositeState occurrence). */
 export const withinScope = (configuration: Configuration, occurrence: OccurrenceId, scope: OccurrenceId): boolean =>
-  ancestry(configuration, occurrence).some((item) => item.id === scope || item.parentScope === scope);
+  scopesOf(configuration, occurrence).has(scope);
 
 /** Journey occurrences that are current, not exited. */
 export const activeJourneys = (configuration: Configuration): readonly JourneyOccurrence[] =>

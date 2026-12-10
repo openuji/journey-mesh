@@ -4,7 +4,7 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, scopesOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
@@ -191,6 +191,13 @@ function blockerOf(required: Candidate | undefined, constraints: readonly ScopeC
   return Object.freeze({ kind: "constraint", scope, description });
 }
 
+/** The first active scope that does not hold `source`, if any: one walk up from `source` answers for all of them. */
+function scopeLeftBy(configuration: Configuration, source: OccurrenceId, constraints: readonly ScopeConstraint[]): ScopeConstraint | undefined {
+  if (!constraints.length) return undefined;
+  const scopes = scopesOf(configuration, source);
+  return constraints.find((constraint) => !scopes.has(constraint.scope));
+}
+
 /** Single authoritative evaluation of candidates, scope restrictions, required precedence, denials and completion blocker. */
 function evaluate(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): Evaluation {
   const constraints = collectConstraints(rules, configuration);
@@ -203,7 +210,7 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
   const scoped: Candidate[] = [];
   const scopeDenials = new Map<string, MoveDenial>();
   for (const candidate of offered) {
-    const violated = constraints.find((constraint) => !withinScope(configuration, candidate.source, constraint.scope));
+    const violated = scopeLeftBy(configuration, candidate.source, constraints);
     if (violated) scopeDenials.set(candidateKey(candidate), outsideScope(candidate, violated, constraints));
     else scoped.push(candidate);
   }
