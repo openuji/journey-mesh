@@ -286,14 +286,14 @@ test("architectural extensibility: a test-only MoveRule reusing the depart primi
   assert.deepEqual(operations, lowered(createKernel(navigation)));
   assert.ok(operations.some((operation) => operation.kind === "transition" && operation.transition.id === "urn:out:checkout"));
 
-  // Inside an invocation it inherits cancellation, its refusal and the whole departed footprint from the shared calculation.
+  // Inside an invocation it inherits cancellation and the whole departed footprint from the shared calculation.
   const invocation = buildUjgModel(await loadUjgDocumentGraph(new URL("./fixtures/ed/semantics/invocation.yamlld", import.meta.url)));
   const kernel = createKernel(invocation, rules);
   const opened = kernel.open({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-outgoing" } });
   const dialog = kernel.apply(opened, kernel.permittedMoves(opened).find((item) => item.edge === "urn:inv:outgoing")!);
   const escape = kernel.candidates(dialog).find((item) => item.edge === "urn:out:escape")!;
-  assert.match(escape.reason!, /leaving active invocation urn:inv:outgoing \(o\d+\) would cancel it/);
   assert.deepEqual([...kernel.footprint(dialog, escape).writes].sort(), [...dialog.journeys.keys()].sort());
+  assert.deepEqual([...kernel.apply(dialog, escape).journeys.values()].map((item) => item.journey), ["urn:j:other"]);
 });
 
 test("assignment follows the actual ancestry and keeps conflict diagnostics", async () => {

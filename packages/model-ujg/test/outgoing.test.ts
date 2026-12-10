@@ -1,6 +1,6 @@
 // Stage 9 OutgoingTransition: a Command-backed navigation through a fixed JourneyEntry leaves the whole enclosing root
-// scope of its source and enters the destination as a fresh root Journey occurrence (a binding restriction), never
-// cancels an active invocation, and lowers through the shared entry-transition instruction. Every variant is one
+// scope of its source and enters the destination as a fresh root Journey occurrence (a binding restriction), cancels
+// an invocation it is taken inside of, and lowers through the shared entry-transition instruction. Every variant is one
 // edit of a real fixture: `outgoing-navigation.yamlld` or the Stage 6a `invocation.yamlld`.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -261,25 +261,27 @@ const invocations = () => edited(invocationUrl, (document) => {
   offer(document, "urn:s:dlg-outgoing", outgoing("urn:out:dialog-again", "urn:e:dialog", "urn:c:escape"), outgoing("urn:out:same", "urn:e:dlg-outgoing", "urn:c:escape"));
   offer(document, "urn:s:step-nested", outgoing("urn:out:deep", "urn:e:other", "urn:c:escape"));
   offer(document, "urn:s:footer-0", outgoing("urn:out:footer-leave", "urn:e:other", "urn:c:escape"));
-}).then((document) => withActor(document, "urn:j:site"));
+}).then((document) => withActor(document, "urn:j:site")).then((document) => {
+  (find(document, "urn:tp:test").journeys as string[]).push("urn:j:other");
+  return document;
+});
 
 const site = (select: Record<string, string> = {}) => ({ entry: "urn:e:site", select });
 
-test("binding restrictions refuse invocation cancellation: an OutgoingTransition never leaves an active invocation, directly or by removing its suspended source", async () => {
+test("an OutgoingTransition cancels the invocation it is taken inside of, and is refused beside its suspended source", async () => {
   const { model, kernel } = await kernelOf(await invocations());
   const dialog = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-outgoing" })), "urn:inv:outgoing");
   const nested = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-wizard-nested" })), "urn:inv:wizard-nested");
-  for (const [configuration, edge, invocation] of [
-    [dialog, "urn:out:escape", "urn:inv:outgoing"], [dialog, "urn:out:dialog-again", "urn:inv:outgoing"],
-    [dialog, "urn:out:same", "urn:inv:outgoing"], [nested, "urn:out:deep", "urn:inv:wizard-nested"]
+  // The retained source sits in the Page composite: the whole root leaves with the body, its sibling footer and the dialog.
+  for (const [configuration, edge, destination] of [
+    [dialog, "urn:out:escape", "urn:j:other urn:s:other"], [dialog, "urn:out:dialog-again", "urn:j:dialog urn:s:dialog"],
+    [dialog, "urn:out:same", "urn:j:dialog urn:s:dlg-outgoing"], [nested, "urn:out:deep", "urn:j:other urn:s:other"]
   ] as const) {
     const candidate = offered(kernel, configuration, edge);
-    assert.equal(candidate.supported, false, edge);
-    assert.match(candidate.reason!, new RegExp(`^${edge} at o\\d+: leaving active invocation ${invocation} \\(o\\d+\\) would cancel it; invocation cancellation is not supported$`));
-    assert.throws(() => kernel.apply(configuration, candidate), /is not supported: .*would cancel it/);
+    assert.deepEqual([...kernel.footprint(configuration, candidate).writes].sort(), [...configuration.journeys.keys()].sort(), edge);
+    const after = kernel.apply(configuration, candidate);
+    assert.deepEqual([shape(after), reused(configuration, after), after.composites.size], [[`${destination} active root`], [], 0], edge);
   }
-  // The footprint names everything such a departure would remove: the page with its suspended source, and the dialog.
-  assert.deepEqual([...kernel.footprint(dialog, offered(kernel, dialog, "urn:out:escape")).writes].sort(), [...dialog.journeys.keys()].sort());
 
   // Beside a suspended source: supported before the invocation, then unsupported and deferred while it runs.
   const page = kernel.open(site({ "urn:j:footer": "urn:e:footer-active" }));
@@ -290,11 +292,11 @@ test("binding restrictions refuse invocation cancellation: an OutgoingTransition
   assert.match(leave.reason!, /^leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported$/);
   assert.equal(kernel.denialFor(shared, leave)?.kind, "unsupported");
 
-  // Replay refuses both, so no invocation return is ever recorded for an illegal departure.
+  // Replay accepts the cancellation without recording a return, and refuses the departure from outside.
   const open: ProposedStep = { open: { ...site({ "urn:j:body": "urn:e:body-outgoing" }), session: tester } };
   const invoke: ProposedStep = { move: candidateRef(offered(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-outgoing" })), "urn:inv:outgoing")), session: tester };
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "escape", steps: [open, invoke, { move: candidateRef(offered(kernel, dialog, "urn:out:escape")), session: tester }] }]),
-    unsupported(/urn:out:escape at o\d+ is not a current supported candidate/));
+  const replayed = replay(model, { name: "probe" }, [{ name: "escape", steps: [open, invoke, { move: candidateRef(offered(kernel, dialog, "urn:out:escape")), session: tester }] }]);
+  assert.deepEqual(replayed.moves.map((item) => [item.edge, item.invocationReturn]), [["urn:inv:outgoing", undefined], ["urn:out:escape", undefined]]);
   const openPage: ProposedStep = { open: { ...site({ "urn:j:footer": "urn:e:footer-active" }), session: tester } };
   assert.throws(() => replay(model, { name: "probe" }, [{ name: "leave", steps: [openPage, { move: candidateRef(offered(kernel, page, "urn:inv:share")), session: tester }, { move: candidateRef(leave), session: tester }] }]),
     unsupported(/urn:out:footer-leave at o\d+ is not a current supported candidate/));
@@ -304,7 +306,7 @@ test("invocation integrity verification rejects an invocation ended, altered or 
   const { model, kernel } = await kernelOf(await invocations());
   const rejected = (before: Configuration, candidate: Candidate, corrupted: Configuration, breach: string) =>
     assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
-      unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would ${breach}.*; invocation cancellation is not supported$`)));
+      unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would ${breach}`)));
 
   // A completion: the invoked Journey takes its own exit. Each corruption of its materialized result is rejected.
   const shared = take(kernel, kernel.open(site()), "urn:inv:share");

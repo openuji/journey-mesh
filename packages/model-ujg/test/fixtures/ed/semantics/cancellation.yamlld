@@ -1,0 +1,123 @@
+# Semantic fixture for invocation cancellation. Account invokes Settings: Save and Cancel reach own JourneyExits, and
+# each OutgoingTransition inside Settings leaves the invocation by another destination: Account's signed-out entry,
+# another Journey, Account's signed-in State again, Settings itself, and from a CompositeState nested in Settings.
+# The Dock is an unowned root CompositeState whose Toolbar invokes Settings. Panel's exit makes a continuation required,
+# its re-entry names a nested destination, and Help (invoked from Settings) is for hand-built nested configurations only.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:cancellation
+type: UJGDocument
+nodes:
+  - id: urn:j:account
+    type: Journey
+    defaultEntry: urn:e:signed-in
+    entries:
+      - { id: urn:e:signed-in, type: JourneyEntry, state: urn:s:signed-in }
+      - { id: urn:e:signed-out, type: JourneyEntry, state: urn:s:signed-out }
+    states:
+      - id: urn:s:signed-in
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:settings, type: InvokingTransition, toEntry: urn:e:settings, command: urn:c:open-settings }
+      - { id: urn:s:signed-out, type: State }
+
+  - id: urn:j:settings
+    type: Journey
+    defaultEntry: urn:e:settings
+    entries:
+      - { id: urn:e:settings, type: JourneyEntry, state: urn:s:general }
+    states:
+      - id: urn:s:general
+        type: State
+        toEntryTransitions:
+          - { id: urn:out:sign-out, type: OutgoingTransition, toEntry: urn:e:signed-out, command: urn:c:sign-out }
+          - { id: urn:out:home, type: OutgoingTransition, toEntry: urn:e:home, command: urn:c:home }
+          - { id: urn:out:quiet-sign-out, type: OutgoingTransition, toEntry: urn:e:signed-out }
+          - { id: urn:inv:help, type: InvokingTransition, toEntry: urn:e:help, command: urn:c:open-help }
+      - id: urn:s:privacy
+        type: State
+        toEntryTransitions:
+          - { id: urn:out:restart-settings, type: OutgoingTransition, toEntry: urn:e:settings, command: urn:c:restart }
+          - { id: urn:out:account, type: OutgoingTransition, toEntry: urn:e:signed-in, command: urn:c:account }
+      - { id: urn:s:security, type: CompositeState, label: Security, subjourneys: [urn:j:panel, urn:j:status] }
+    exits:
+      - { id: urn:x:saved, type: JourneyExit }
+      - { id: urn:x:dismissed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:save, type: Transition, from: urn:s:general, to: urn:x:saved, command: urn:c:save }
+      - { id: urn:t:cancel, type: Transition, from: urn:s:general, to: urn:x:dismissed, command: urn:c:cancel }
+      - { id: urn:t:privacy, type: Transition, from: urn:s:general, to: urn:s:privacy, command: urn:c:privacy }
+      - { id: urn:t:security, type: Transition, from: urn:s:general, to: urn:s:security, command: urn:c:security }
+      - { id: urn:t:security-done, type: Transition, from: urn:s:security, fromExit: urn:x:panel-done, to: urn:s:general }
+
+  - id: urn:j:panel
+    type: Journey
+    defaultEntry: urn:e:panel
+    entries:
+      - { id: urn:e:panel, type: JourneyEntry, state: urn:s:two-factor }
+    states:
+      - id: urn:s:two-factor
+        type: State
+        toEntryTransitions:
+          - { id: urn:out:restart-panel, type: OutgoingTransition, toEntry: urn:e:panel, command: urn:c:restart }
+    exits:
+      - { id: urn:x:panel-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:panel-done, type: Transition, from: urn:s:two-factor, to: urn:x:panel-done, command: urn:c:save }
+
+  - id: urn:j:status
+    type: Journey
+    defaultEntry: urn:e:status
+    entries:
+      - { id: urn:e:status, type: JourneyEntry, state: urn:s:status }
+    states:
+      - id: urn:s:status
+        type: State
+        toEntryTransitions: [urn:out:sign-out]
+
+  - { id: urn:s:dock, type: CompositeState, label: Dock, subjourneys: [urn:j:toolbar, urn:j:status] }
+
+  - id: urn:j:toolbar
+    type: Journey
+    defaultEntry: urn:e:toolbar
+    entries:
+      - { id: urn:e:toolbar, type: JourneyEntry, state: urn:s:toolbar }
+    states:
+      - id: urn:s:toolbar
+        type: State
+        toEntryTransitions: [urn:inv:settings]
+
+  - id: urn:j:home
+    type: Journey
+    defaultEntry: urn:e:home
+    entries:
+      - { id: urn:e:home, type: JourneyEntry, state: urn:s:home }
+    states:
+      - { id: urn:s:home, type: State }
+
+  - id: urn:j:help
+    type: Journey
+    defaultEntry: urn:e:help
+    entries:
+      - { id: urn:e:help, type: JourneyEntry, state: urn:s:topics }
+    states:
+      - id: urn:s:topics
+        type: State
+        toEntryTransitions: [urn:out:sign-out]
+    exits:
+      - { id: urn:x:help-closed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:close-help, type: Transition, from: urn:s:topics, to: urn:x:help-closed, command: urn:c:close-help }
+
+  - { id: urn:c:open-settings, type: Command }
+  - { id: urn:c:sign-out, type: Command }
+  - { id: urn:c:home, type: Command }
+  - { id: urn:c:open-help, type: Command }
+  - { id: urn:c:restart, type: Command }
+  - { id: urn:c:account, type: Command }
+  - { id: urn:c:save, type: Command }
+  - { id: urn:c:cancel, type: Command }
+  - { id: urn:c:privacy, type: Command }
+  - { id: urn:c:security, type: Command }
+  - { id: urn:c:close-help, type: Command }

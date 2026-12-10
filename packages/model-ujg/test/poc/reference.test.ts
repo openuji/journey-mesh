@@ -3,7 +3,7 @@
 // `pnpm test`; run it from packages/model-ujg with `node --import tsx --test test/poc/reference.test.ts`. Never recapture
 // baseline/: no current source can produce it.
 //
-// The current binding against those frozen baseline answers. Stage 9R preserves them but for the two changes named
+// The current binding against those frozen baseline answers. Stages 9R and 9a preserve them but for the changes named
 // below; any other difference fails. The last test shows the comparison does report a changed answer.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -111,7 +111,20 @@ function isNestedDeparture({ document, field, candidate, actual, expected }: Dif
   return (field === "footprint" || field === "direct") && isDeepStrictEqual(actual, { value: { reads: value.reads, writes: [...value.writes, "o3"].sort() } });
 }
 
-const unexpected = (difference: Difference) => !isDeferred(difference) && !isNestedDeparture(difference);
+/**
+ * Change 3 (Stage 9a). What the baseline refused only because it cancels an invocation is now performed, or refused for
+ * what else stands against it. Footprints are unchanged; cancellation.test.ts states the resulting configurations.
+ */
+const isCancellation = ({ field, candidate }: Difference): boolean => ["candidate", "denial", "move"].includes(field)
+  && ((candidate as { reason?: string } | undefined)?.reason?.endsWith("would cancel it; invocation cancellation is not supported") ?? false);
+/** What now stands against such a movement, if anything. */
+const standing = (differences: readonly Difference[]) => differences.filter((item) => item.field === "candidate").reduce<Record<string, number>>((tally, { actual }) => {
+  const { reason = "performed" } = actual as { reason?: string };
+  const kind = /already has occurrence|nested invocation cancellation|performed/.exec(reason)?.[0] ?? reason;
+  return { ...tally, [kind]: (tally[kind] ?? 0) + 1 };
+}, {});
+
+const unexpected = (difference: Difference) => !isDeferred(difference) && !isNestedDeparture(difference) && !isCancellation(difference);
 const described = (differences: readonly Difference[]) => differences.map(({ where, field }) => `${where}: ${field}`).slice(0, 30);
 
 it("the baseline records are the ones captured", async () => {
@@ -130,6 +143,7 @@ it("the kernel answers every recorded opening and configuration as the baseline 
   );
   assert.deepEqual([changed.length, deferred.length - changed.length], [97, 97]);
   assert.deepEqual(differences.filter(isNestedDeparture).map(({ field }) => field).sort(), ["direct", "footprint"]);
+  assert.deepEqual(standing(differences.filter(isCancellation)), { performed: 350, "already has occurrence": 149, "nested invocation cancellation": 1 });
 });
 
 it("every constraint denial that remains is at a CompositeState, 19 of the baseline's 116", async () => {

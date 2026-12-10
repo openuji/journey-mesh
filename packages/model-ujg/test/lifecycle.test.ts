@@ -12,7 +12,7 @@ import { buildUjgModel } from "../src/model/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
 import type { Candidate, ExecutableMoveRule, MoveRule } from "../src/semantics/candidates.js";
-import type { Configuration } from "../src/semantics/configuration.js";
+import { invokingSource, type Configuration } from "../src/semantics/configuration.js";
 import { createKernel, defaultRules } from "../src/semantics/kernel.js";
 import { calculate } from "../src/semantics/lifecycle.js";
 import { selectionOf, unauthorized, type Movement } from "../src/semantics/movement.js";
@@ -264,17 +264,24 @@ test("the Graph grounds each rule's movement and none that differs from it in on
 const touched = (before: Configuration, after: Configuration) =>
   [...before.journeys].filter(([id, occurrence]) => !isDeepStrictEqual(after.journeys.get(id), occurrence)).map(([id]) => id);
 
-test("application changes only what the calculation writes, and no performed movement cancels an invocation", () => {
+test("application changes only what the calculation writes, and only a departure cancels, leaving the invocation and its source", () => {
   const performed = new Set<Movement["kind"]>();
+  let cancellations = 0;
   for (const { name, model, kernel, before } of configurations) {
     for (const candidate of kernel.permittedMoves(before).filter((item) => item.supported)) {
       const { movement, writes, cancelled } = calculate({ model, before, candidate }, stated(model, before, candidate));
-      const unstated = touched(before, kernel.apply(before, candidate)).filter((id) => !writes.has(id));
-      assert.deepEqual([unstated, cancelled], [[], []], `${name}: ${candidate.edge} at ${candidate.source}`);
+      const after = kernel.apply(before, candidate);
+      const where = `${name}: ${candidate.edge} at ${candidate.source}`;
+      assert.deepEqual(touched(before, after).filter((id) => !writes.has(id)), [], where);
+      for (const invoked of cancelled) {
+        cancellations++;
+        assert.deepEqual([movement!.kind, after.journeys.has(invoked.id), after.journeys.has(invokingSource(before, invoked)!.id)], ["depart", false, false], where);
+      }
       performed.add(movement!.kind);
     }
   }
-  // Not vacuous: the fixtures perform every primitive.
+  // Not vacuous: the fixtures cancel an invocation and perform every primitive.
+  assert.ok(cancellations > 0);
   const primitives = { enter: true, exit: true, select: true, suspend: true, depart: true } satisfies Record<Movement["kind"], true>;
   assert.deepEqual([...performed].sort(), Object.keys(primitives).sort());
 });

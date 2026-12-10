@@ -1014,3 +1014,123 @@ test("AdjacentTransition in Chromium negative fixture: focus movement completes 
   ]);
   assert.equal(failedAt(result), "urn:state:delivery-info");
 });
+
+type AccountDefects = Readonly<{ onKeydown?: string; onClose?: string; signOut?: string }>;
+
+/**
+ * The account-settings.yamlld application. The native modal dialog dismisses on Escape by itself and returns focus to
+ * its opener; each defect changes what one interaction does.
+ */
+const accountPage = ({ onKeydown = "", onClose = "", signOut = `$("settings").close(); $("account").hidden = true; $("guest").hidden = false; $("guest").focus();` }: AccountDefects) => `<title>Account</title>
+<section role="region" aria-label="Account" id="account"><button id="open" aria-haspopup="dialog" aria-expanded="false">Open settings</button></section>
+<section role="region" aria-label="Signed out" id="guest" tabindex="-1" hidden><button id="help">Sign-in help</button></section>
+<section role="region" aria-label="Sign-in help" id="help-page" hidden><p>Reset your password</p></section>
+<dialog aria-label="Settings" id="settings" aria-keyshortcuts="Escape"><button id="save" autofocus>Save</button> <button id="cancel">Cancel</button> <button id="sign-out">Sign out</button></dialog>
+<script>
+const $ = (id) => document.getElementById(id);
+$("open").addEventListener("click", () => { $("settings").showModal(); $("open").setAttribute("aria-expanded", "true"); });
+$("settings").addEventListener("keydown", (event) => { ${onKeydown} });
+$("settings").addEventListener("close", () => { $("open").setAttribute("aria-expanded", "false"); ${onClose} });
+$("save").addEventListener("click", () => $("settings").close());
+$("cancel").addEventListener("click", () => $("settings").close());
+$("sign-out").addEventListener("click", () => { ${signOut} });
+$("help").addEventListener("click", () => { $("guest").hidden = true; $("help-page").hidden = false; });
+</script>`;
+
+/**
+ * account-settings.yamlld with the Cancel Transition performed by Escape instead of by its button: the same Command and
+ * Transition, with the key the dialog announces through aria-keyshortcuts.
+ */
+async function escapeConfiguration(): Promise<string> {
+  const { readUjgText } = await import("../../model-ujg/src/text.js");
+  const raw = readUjgText(await readFile(fixture("account-settings.yamlld"), "utf8")) as { nodes: Record<string, unknown>[] };
+  raw.nodes = [
+    ...raw.nodes.filter((node) => !String(node.id).startsWith("urn:material:cancel")),
+    { id: "urn:material:escape", type: "TransitionMaterialization", materializationTransition: "urn:t:cancel", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:material:escape:shortcut"] },
+    { id: "urn:material:escape:shortcut", type: "ShortcutStep", stepLocator: "urn:locator:settings" }
+  ];
+  const path = join(directory, "account-settings-escape.yamlld");
+  await writeFile(path, stringify(raw));
+  return path;
+}
+
+/** A host-managed run of one account-settings Scenario with focus-restore checks and Operability evidence. */
+async function runAccount(name: string, scenario: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld")) {
+  const htmlPath = join(directory, `${name}.html`);
+  const openings = join(directory, `${name}.openings`);
+  await writeFile(htmlPath, accountPage(defects));
+  await writeFile(openings, "");
+  const { runResult, saved } = await runHostSuite(name, {
+    url: pathToFileURL(htmlPath).href, source, select: scenario, openings, focus: true,
+    observers: [{ use: join(packages, "observer-operability/src/plugin.ts"), options: { id: "operability" } }]
+  });
+  const operations = saved.tests[0]!.result.evidence.executions[0]!.operations;
+  const operability = saved.tests[0]!.observers.find(isOperabilityOutput);
+  assert.ok(operability, "the run record carries Operability evidence");
+  const operationOf = (graphNodeId: string) => operations.find((operation) => operation.source?.references?.graphNodeId === graphNodeId)!.operationId;
+  return {
+    runResult,
+    executed: saved.tests[0]!.result.ok,
+    operations,
+    steps: operations.map((operation) => `${operation.source?.references?.graphNodeId} ${operation.outcome.kind}`),
+    /** The physical input performed for the movement `edge`. */
+    input: (edge: string) => operability.evidence.actions.filter((action) => action.operationId === operationOf(edge))
+      .map((action) => `${action.command} ${action.gesture} ${action.status} ${action.materializationId}`),
+    checks: saved.tests[0]!.observers[0]!.checks ?? [],
+    openings: (await readFile(openings, "utf8")).split("\n").filter(Boolean)
+  };
+}
+
+const invoked = ["urn:state:overview passed", "urn:inv:settings passed", "urn:state:settings passed"];
+const declared = async () => fixture("account-settings.yamlld");
+const dismissals = {
+  "Save": { source: declared, scenario: "urn:scenario:save", edge: "urn:t:save", input: ["activate Space completed urn:material:save"] },
+  "the Cancel button": { source: declared, scenario: "urn:scenario:cancel", edge: "urn:t:cancel", input: ["move Tab completed urn:material:cancel", "activate Space completed urn:material:cancel"] },
+  "Escape": { source: escapeConfiguration, scenario: "urn:scenario:cancel", edge: "urn:t:cancel", input: ["shortcut Escape completed urn:material:escape"] }
+} as const;
+
+for (const [name, { source, scenario, edge, input }] of Object.entries(dismissals)) {
+  test(`${name} dismisses Settings in Chromium: the same Account stay resumes with focus restored`, async () => {
+    const run = await runAccount(`account-${name.replaceAll(" ", "-")}`, scenario, {}, await source());
+    assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+    assert.deepEqual(run.steps, [...invoked, `${edge} passed`, "urn:state:overview passed"]);
+    assert.deepEqual(run.input(edge), input);
+    assert.equal(run.operations[4]!.source!.references!.occurrenceId, run.operations[0]!.source!.references!.occurrenceId);
+    assert.deepEqual(run.checks.map((check) => check.status), ["passed"]);
+    assert.deepEqual(run.openings, ["site.account"]);
+  });
+}
+
+const signOutInput = ["move Tab completed urn:material:sign-out", "move Tab completed urn:material:sign-out", "activate Space completed urn:material:sign-out"];
+
+test("Sign out in Chromium leaves Settings and the signed-in Account for a fresh signed-out Account, with no return to verify", async () => {
+  const run = await runAccount("account-sign-out", "urn:scenario:sign-out");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, [...invoked, "urn:out:sign-out passed", "urn:state:guest passed", "urn:t:help passed", "urn:state:help passed"]);
+  assert.deepEqual(run.input("urn:out:sign-out"), signOutInput);
+  assert.deepEqual(run.checks, []);
+  assert.deepEqual(run.openings, ["site.account"], "neither the signed-out entry nor any other is opened by the departure");
+});
+
+test("Escape that leaves Settings open fails in Chromium at the signed-in observation, after the key was performed", async () => {
+  const run = await runAccount("account-escape-stays", "urn:scenario:cancel", { onKeydown: `if (event.key === "Escape") event.preventDefault();` }, await escapeConfiguration());
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.input("urn:t:cancel"), ["shortcut Escape completed urn:material:escape"]);
+  assert.deepEqual(run.steps, [...invoked, "urn:t:cancel passed", "urn:state:overview failed"]);
+});
+
+test("Escape that dismisses Settings but loses focus passes the observations and fails the focus-restore check", async () => {
+  const run = await runAccount("account-escape-drops-focus", "urn:scenario:cancel", { onClose: "document.activeElement?.blur?.();" }, await escapeConfiguration());
+  assert.equal(run.executed, true);
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, [...invoked, "urn:t:cancel passed", "urn:state:overview passed"]);
+  assert.deepEqual(run.checks.map((check) => check.status), ["failed"]);
+  assert.match(run.checks[0]!.message ?? "", /no object has focus/);
+});
+
+test("Sign out that only closes the dialog fails at the signed-out destination, after the input was performed", async () => {
+  const run = await runAccount("account-sign-out-stays", "urn:scenario:sign-out", { signOut: `$("settings").close();` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.input("urn:out:sign-out"), signOutInput);
+  assert.deepEqual(run.steps, [...invoked, "urn:out:sign-out passed", "urn:state:guest failed"]);
+});

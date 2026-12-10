@@ -301,3 +301,12 @@ test("structural path search takes supported and guarded OutgoingTransitions as 
   const missed = missOf(search(frame, { entry: "urn:e:shop" }, enters("urn:s:help")));
   assert.deepEqual(missed.blocked, [{ edge: "urn:out:help", source: "urn:j:shop", kind: "unsupported", detail: reason }]);
 });
+
+test("structural path search crosses an invocation cancellation and goes on in the destination", async () => {
+  const frame = await frameOf(new URL("semantics/cancellation.yamlld", fixtures));
+  const open: OpenRef = { entry: "urn:e:signed-in" };
+  assert.deepEqual(witnessOf(search(frame, open, enters("urn:s:signed-out"))), ["urn:inv:settings", "urn:out:sign-out"]);
+  // Save taken in the Settings a departure opened is an exit, not a return.
+  const saveWithoutReturn = (step: ResolvedMove) => step.candidate.edge === "urn:t:save" && step.invocationReturn === undefined;
+  assert.deepEqual(witnessOf(search(frame, open, saveWithoutReturn)), ["urn:inv:settings", "urn:t:privacy", "urn:out:restart-settings", "urn:t:save"]);
+});

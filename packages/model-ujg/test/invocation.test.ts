@@ -160,6 +160,13 @@ test("co-present sibling work waits until an active invocation completes under t
   assert.deepEqual(leaves(walked.configuration), ["urn:s:footer-1", "urn:s:home"]);
 });
 
+test("a departure that cancels the invocation ends the Step walk by leaving its subject, with nothing unfinished", () => {
+  const { configuration: start, pageScope } = page({ "urn:j:body": "urn:e:body-outgoing" });
+  const walked = walkWith(semantics, start, pageScope, defaults);
+  assert.deepEqual([walked.moves.map((move) => move.candidate.edge), walked.endpoint], [["urn:inv:outgoing", "urn:out:escape"], "exit"]);
+  assert.deepEqual(leaves(walked.configuration), ["urn:s:other"]);
+});
+
 test("unsupported invocation cases fail explicitly as unsupported-feature naming edge and occurrence", () => {
   // 1. Commandless InvokingTransition.
   const { configuration: quietStart, pageScope: quietScope } = page({ "urn:j:body": "urn:e:body-commandless" });
@@ -175,15 +182,7 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   assert.match(sel.reason!, /urn:inv:select at o\d+: InvokingTransition with EntrySelector is not supported/);
   assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:select:.*EntrySelector/));
 
-  // 3. Leaving the invoked Journey another way (OutgoingTransition) stays unsupported and blocks the walk.
-  const { configuration: outStart, pageScope: outScope } = page({ "urn:j:body": "urn:e:body-outgoing" });
-  const { after: outOpen } = take(outStart, "urn:inv:outgoing");
-  const out = candidates(semantics, outOpen).find((item) => item.edge === "urn:out:escape")!;
-  assert.equal(out.supported, false);
-  assert.match(out.reason!, /urn:out:escape at o\d+: leaving active invocation urn:inv:outgoing \(o\d+\) would cancel it; invocation cancellation is not supported/);
-  assert.throws(() => walkWith(semantics, outStart, outScope, defaults), unsupported(/urn:j:dialog \(o\d+\): urn:out:escape: .*leaving active invocation urn:inv:outgoing \(o\d+\) would cancel it/));
-
-  // 4. Invoking from inside an invoked Journey (directly and from a nested composite).
+  // 3. Invoking from inside an invoked Journey (directly and from a nested composite).
   const { configuration: nestedStart, pageScope: nestedScope } = page({ "urn:j:body": "urn:e:body-nested-inv" });
   const { after: nestedOpen } = take(nestedStart, "urn:inv:nested");
   const inner = candidates(semantics, nestedOpen).find((item) => item.edge === "urn:inv:inner")!;
@@ -194,11 +193,11 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   const { configuration: deepStart, pageScope: deepScope } = page({ "urn:j:body": "urn:e:body-wizard-nested" });
   assert.throws(() => walkWith(semantics, deepStart, deepScope, defaults), unsupported(/urn:j:step-nested \(o\d+\): urn:inv:deep-inner: invoking urn:inv:deep-inner from inside active invocation urn:inv:wizard-nested/));
 
-  // 5. Step ending inside an invocation.
+  // 4. Step ending inside an invocation.
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
   assert.throws(() => walkWith(semantics, stuckStart, stuckScope, defaults), unsupported(/Step ends with unfinished invocation urn:inv:stuck \(o\d+\)/));
 
-  // 6. Leaving the source first (cancellation): parent Transition, sibling CompositionTransition, and parent exit-continuation.
+  // 5. Leaving the source first (cancellation from outside): parent Transition, sibling CompositionTransition, and parent exit-continuation.
   const { configuration: compStart } = page({ "urn:j:footer": "urn:e:footer-comp" });
   const { after: compOpen } = take(compStart, "urn:inv:share");
   const leavePage = candidates(semantics, compOpen).find((item) => item.edge === "urn:t:leave-page")!;
