@@ -42,6 +42,9 @@ export type Configuration = Readonly<{
 
 export const emptyConfiguration: Configuration = Object.freeze({ journeys: new Map(), composites: new Map(), next: 1 });
 
+/** The order in which an identity was allocated. */
+export const allocationOrder = (id: OccurrenceId) => Number(id.slice(1));
+
 /** A fresh identity and the configuration that has used it. */
 export function allocate(configuration: Configuration): readonly [OccurrenceId, Configuration] {
   return [`o${configuration.next}`, { ...configuration, next: configuration.next + 1 }];

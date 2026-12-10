@@ -1,6 +1,6 @@
 import type { Instruction } from "../instruction.js";
 import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
-import { activeJourneys, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { activeJourneys, allocationOrder, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 import type { Movement } from "./movement.js";
 
@@ -151,11 +151,9 @@ export const exitContinuations = (model: UjgModel, journey: Id, composite: Id, e
   model.journeys.get(journey)!.transitions.map((id) => model.transitions.get(id)!)
     .filter((edge) => edge.kind === "transition" && edge.from === composite && edge.fromExit === exit);
 
-const occurrenceOrder = (id: OccurrenceId) => Number(id.slice(1));
-
 /** Candidates in a stable order: by source occurrence, then edge, then direction. */
 export function compareCandidates(left: Candidate, right: Candidate): number {
-  return occurrenceOrder(left.source) - occurrenceOrder(right.source)
+  return allocationOrder(left.source) - allocationOrder(right.source)
     || (left.edge < right.edge ? -1 : left.edge > right.edge ? 1 : 0)
     || (left.direction ?? "").localeCompare(right.direction ?? "");
 }

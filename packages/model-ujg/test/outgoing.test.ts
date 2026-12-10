@@ -18,6 +18,7 @@ import { createKernel, verifyInvocations, type SemanticKernel } from "../src/sem
 import { activateRoot, removeJourney } from "../src/semantics/scope.js";
 import { checkpoint } from "../src/semantics/walk.js";
 import { edContext, find } from "./ed-fixtures.js";
+import { statedMovement } from "./support/movement.js";
 import { readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -304,8 +305,10 @@ test("an OutgoingTransition cancels the invocation it is taken inside of, and is
 
 test("invocation integrity verification rejects an invocation ended, altered or preserved against what the Graph gives its movement", async () => {
   const { model, kernel } = await kernelOf(await invocations());
+  const verified = (before: Configuration, candidate: Candidate, after: Configuration) =>
+    verifyInvocations({ model, before, candidate }, statedMovement(model, before, candidate)!, after);
   const rejected = (before: Configuration, candidate: Candidate, corrupted: Configuration, breach: string) =>
-    assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
+    assert.throws(() => verified(before, candidate, corrupted),
       unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would ${breach}`)));
 
   // A completion: the invoked Journey takes its own exit. Each corruption of its materialized result is rejected.
@@ -313,7 +316,7 @@ test("invocation integrity verification rejects an invocation ended, altered or 
   const body = occurrenceOf(shared, "urn:j:body");
   const close = offered(kernel, shared, "urn:t:close");
   const closed = kernel.apply(shared, close);
-  assert.equal(verifyInvocations(model, shared, closed, close), closed);
+  assert.equal(verified(shared, close, closed), closed);
   const left = `leave or replace the retained source ${body.vertexOccurrence} of invocation urn:inv:share`;
   rejected(shared, close, withJourney(closed, { ...body, vertexOccurrence: "o99" }), left);
   rejected(shared, close, withJourney(closed, { ...body, journey: "urn:j:footer" }), left);
@@ -327,7 +330,7 @@ test("invocation integrity verification rejects an invocation ended, altered or 
   const step = offered(kernel, wizard, "urn:t:step-done");
   const pending = kernel.apply(wizard, step);
   const invoked = [...pending.journeys.values()].find((item) => item.invokedFrom !== undefined)!;
-  assert.equal(verifyInvocations(model, wizard, pending, step), pending);
+  assert.equal(verified(wizard, step, pending), pending);
   rejected(wizard, step, removeJourney(pending, invoked.id), "end invocation urn:inv:wizard-exit");
   rejected(wizard, step, withJourney(pending, { ...invoked, invokedFrom: { ...invoked.invokedFrom!, edge: "urn:inv:other" } }), "alter invocation urn:inv:wizard-exit");
 
@@ -345,7 +348,7 @@ test("invocation integrity verification rejects an invocation ended, altered or 
 
   // A completion must not preserve its invocation: a result that still holds the invoked occurrence is rejected.
   const preserved = (before: Configuration, candidate: Candidate, corrupted: Configuration, edge: string) =>
-    assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
+    assert.throws(() => verified(before, candidate, corrupted),
       unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would preserve invocation ${edge} \\(o\\d+\\) although it takes a declared Transition to one of its own JourneyExits$`)));
   preserved(shared, close, withJourney(closed, dialog), "urn:inv:share");
   preserved(pending, offered(kernel, pending, "urn:t:dlg-to-exit"), withJourney(returned, invoked), "urn:inv:wizard-exit");

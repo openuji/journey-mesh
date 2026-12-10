@@ -8,12 +8,15 @@ import type { TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { OpenRef } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/model/build.js";
+import type { UjgModel } from "../src/model/model.js";
 import type { Candidate } from "../src/semantics/candidates.js";
-import { invokingSource, withComposite, withJourney, type Configuration } from "../src/semantics/configuration.js";
+import { invokingSource, withComposite, withJourney, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";
 import { createKernel, verifyInvocations } from "../src/semantics/kernel.js";
+import type { Movement, Situation } from "../src/semantics/movement.js";
 import { activateRoot, removeJourney } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { edContext, find } from "./ed-fixtures.js";
+import { statedMovement } from "./support/movement.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -26,8 +29,8 @@ const dock: OpenRef = { entry: "urn:s:dock" };
 
 const offered = (configuration: Configuration, edge: string) => kernel.candidates(configuration).filter((item) => item.edge === edge);
 /** The one candidate of `edge` the configuration permits; a deferred sibling's is not it. */
-function permitted(configuration: Configuration, edge: string): Candidate {
-  const found = kernel.permittedMoves(configuration).filter((item) => item.edge === edge);
+function permitted(configuration: Configuration, edge: string, semantics = kernel): Candidate {
+  const found = semantics.permittedMoves(configuration).filter((item) => item.edge === edge);
   assert.equal(found.length, 1, `expected one permitted ${edge}`);
   return found[0]!;
 }
@@ -156,49 +159,127 @@ test("the departures the binding defers stay refused", () => {
   }
 });
 
-const rejected = (before: Configuration, candidate: Candidate, corrupted: Configuration, breach: RegExp) =>
-  assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
+/** Verification as application runs it, unless another movement is claimed for the candidate. */
+const verified = ({ model, before, candidate }: Situation, after: Configuration, movement = statedMovement(model, before, candidate)!) =>
+  verifyInvocations({ model, before, candidate }, movement, after);
+const rejected = (situation: Situation, corrupted: Configuration, breach: RegExp, movement?: Movement) =>
+  assert.throws(() => verified(situation, corrupted, movement),
     (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && breach.test(error.message));
+
+/** Takes the one permitted `edge`, giving what verification judges and what it accepts. */
+function departing(semantics: UjgModel, before: Configuration, edge: string) {
+  const performing = createKernel(semantics);
+  const candidate = permitted(before, edge, performing);
+  const situation = { model: semantics, before, candidate };
+  const after = performing.apply(before, candidate);
+  assert.equal(verified(situation, after), after);
+  return { situation, after };
+}
 
 test("invocation integrity verification rejects an incomplete departure", () => {
   const before = alongside(reach(dock, "urn:inv:settings"), "urn:e:home");
-  const signOut = permitted(before, "urn:out:sign-out");
-  const after = kernel.apply(before, signOut);
-  assert.equal(verifyInvocations(model, before, after, signOut), after);
+  const { situation, after } = departing(model, before, "urn:out:sign-out");
 
   // The invoked Journey, the retained source, its sibling and their CompositeState each have to leave.
   for (const journey of ["urn:j:settings", "urn:j:toolbar", "urn:j:status"]) {
     const kept = occurrenceOf(before, journey);
-    rejected(before, signOut, withJourney(after, kept), new RegExp(`would keep ${kept.id}, which cancelling invocation urn:inv:settings \\(o\\d+\\) leaves$`));
+    rejected(situation, withJourney(after, kept), new RegExp(`would keep ${kept.id}, which cancelling invocation urn:inv:settings \\(o\\d+\\) leaves$`));
   }
   const [frame] = before.composites.values();
-  rejected(before, signOut, withComposite(after, frame!), new RegExp(`would keep ${frame!.id}, which cancelling`));
+  rejected(situation, withComposite(after, frame!), new RegExp(`would keep ${frame!.id}, which cancelling`));
 
-  // What the departure does not leave stays as it was, and nothing arrives invoked.
+  // What the departure does not leave stays as it was.
   const home = occurrenceOf(before, "urn:j:home");
   const changed = new RegExp(`would change ${home.id}, which cancelling invocation urn:inv:settings \\(o\\d+\\) does not leave$`);
-  rejected(before, signOut, removeJourney(after, home.id), changed);
-  rejected(before, signOut, withJourney(after, { ...home, status: "exited" }), changed);
+  rejected(situation, removeJourney(after, home.id), changed);
+  rejected(situation, withJourney(after, { ...home, status: "exited" }), changed);
+});
+
+test("invocation integrity verification rejects a missing, incorrect or reused destination arrival", () => {
+  const before = alongside(reach(dock, "urn:inv:settings"), "urn:e:help");
+  const { situation, after } = departing(model, before, "urn:out:sign-out");
   const arrived = occurrenceOf(after, "urn:j:account");
-  rejected(before, signOut, withJourney(after, { ...arrived, invokedFrom: { edge: "urn:inv:settings", source: home.vertexOccurrence } }), /would arrive invoked while cancelling/);
+  const settings = occurrenceOf(before, "urn:j:settings");
+  const missing = removeJourney(after, arrived.id);
+  const altered = (change: Partial<JourneyOccurrence>) => withJourney(after, { ...arrived, ...change });
+  const identified = (id: string) => withJourney(missing, { ...arrived, id });
+
+  const missed: Readonly<Record<string, Configuration>> = {
+    "no destination": missing,
+    "another Journey": alongside(missing, "urn:e:home"),
+    "another entry of the Journey": altered({ entry: "urn:e:signed-in", vertex: "urn:s:signed-in" }),
+    "another State": altered({ vertex: "urn:s:signed-in" }),
+    "another entry recorded at the declared State": altered({ entry: "urn:e:signed-in" }),
+    "an exited destination": altered({ status: "exited" }),
+    "an invoked destination": altered({ invokedFrom: { edge: "urn:inv:settings", source: settings.vertexOccurrence } }),
+    "a second arrival": alongside(after, "urn:e:home")
+  };
+  for (const [name, corrupted] of Object.entries(missed)) {
+    assert.doesNotThrow(() => rejected(situation, corrupted, /would not arrive at urn:e:signed-out while cancelling/), name);
+  }
+
+  const reusing: Readonly<Record<string, Configuration>> = {
+    "a departed stay as the destination's stay": altered({ vertexOccurrence: settings.vertexOccurrence }),
+    "a departed stay as the destination's identity": identified(settings.vertexOccurrence),
+    "one identity for the destination and its stay": altered({ vertexOccurrence: arrived.id }),
+    "an identity not yet allocated": altered({ vertexOccurrence: `o${after.next}` }),
+    "a counter that would allocate the destination again": { ...after, next: before.next }
+  };
+  for (const [name, corrupted] of Object.entries(reusing)) {
+    assert.doesNotThrow(() => rejected(situation, corrupted, /would reuse an occurrence identity on arriving at urn:e:signed-out while cancelling/), name);
+  }
+  rejected(situation, identified(settings.id), new RegExp(`would keep ${settings.id}, which cancelling`));
+});
+
+test("invocation integrity verification checks the whole scope a CompositeState destination opens", async () => {
+  const document = await readFixture(new URL("./fixtures/ed/executable/account-settings.yamlld", import.meta.url));
+  // A second entry, so that the child can arrive at one the Graph does not select.
+  (find(document, "urn:journey:guest").entries as unknown[]).push({ type: "JourneyEntry", id: "urn:entry:guest-help", state: "urn:state:help" });
+  const accounts = buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument));
+  const performing = createKernel(accounts);
+  const opened = performing.open({ entry: "urn:entry:signed-in" });
+  const before = performing.apply(opened, permitted(opened, "urn:inv:settings", performing));
+  const { situation, after } = departing(accounts, before, "urn:out:sign-out");
+  const child = occurrenceOf(after, "urn:journey:guest");
+  const [frame] = after.composites.values();
+  const beside = `o${after.next}`;
+
+  const missed: Readonly<Record<string, Configuration>> = {
+    "a missing child": removeJourney(after, child.id),
+    "a child at an unselected entry": withJourney(after, { ...child, entry: "urn:entry:guest-help", vertex: "urn:state:help" }),
+    "a child at another State": withJourney(after, { ...child, vertex: "urn:state:help" }),
+    "no CompositeState": { ...after, composites: new Map() },
+    "a CompositeState beside the destination": withComposite(after, { ...frame!, id: beside, children: [] }),
+    "a Journey beside the destination": withJourney(after, { ...child, id: beside, parentScope: beside })
+  };
+  for (const [name, corrupted] of Object.entries(missed)) {
+    assert.doesNotThrow(() => rejected(situation, corrupted, /would not arrive at urn:entry:signed-out while cancelling/), name);
+  }
+  const reused = withJourney(after, { ...child, vertexOccurrence: occurrenceOf(before, "urn:journey:settings").vertexOccurrence });
+  rejected(situation, reused, /would reuse an occurrence identity on arriving at urn:entry:signed-out/);
 });
 
 test("invocation integrity verification accepts a cancellation only from the movement that grounds it", () => {
   const before = reach(dock, "urn:inv:settings");
-  const signOut = permitted(before, "urn:out:sign-out");
-  const after = kernel.apply(before, signOut);
+  const { situation, after } = departing(model, before, "urn:out:sign-out");
+  const signOut = situation.candidate;
+  const departure = statedMovement(model, before, signOut) as Extract<Movement, { kind: "depart" }>;
   const settings = occurrenceOf(before, "urn:j:settings");
   const refused = new RegExp(`would leave or replace the retained source ${settings.invokedFrom!.source} of invocation urn:inv:settings`);
   const [sibling] = offered(before, "urn:out:sign-out").filter((item) => item.source !== signOut.source);
-  const fabricated: Readonly<Record<string, Candidate>> = {
-    "the same edge taken beside the invocation": sibling!,
-    "an edge the current State does not offer": { ...signOut, edge: "urn:out:account" },
-    "another stay of the source": { ...signOut, sourceVertex: "o99" },
-    "a local Transition": permitted(before, "urn:t:privacy"),
-    "the invocation's own exit": permitted(before, "urn:t:save")
+  const privacy = permitted(before, "urn:t:privacy");
+  const claimed: Readonly<Record<string, readonly [Candidate, Movement?]>> = {
+    "the same edge taken beside the invocation": [sibling!],
+    "an edge the current State does not offer": [{ ...signOut, edge: "urn:out:account" }, departure],
+    "another stay of the source": [{ ...signOut, sourceVertex: "o99" }, departure],
+    "a departure to another entry": [signOut, { ...departure, entry: "urn:e:home" }],
+    "a departure of another occurrence": [signOut, { ...departure, occurrence: sibling!.source }],
+    "no departure": [signOut, statedMovement(model, before, privacy)],
+    "a local Transition": [privacy],
+    "the invocation's own exit": [permitted(before, "urn:t:save")]
   };
-  for (const [name, candidate] of Object.entries(fabricated)) {
-    assert.doesNotThrow(() => rejected(before, candidate, after, refused), name);
+  for (const [name, [candidate, movement]] of Object.entries(claimed)) {
+    assert.doesNotThrow(() => rejected({ ...situation, candidate }, after, refused, movement), name);
   }
 });
 

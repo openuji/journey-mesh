@@ -17,6 +17,7 @@ import { createKernel, defaultRules } from "../src/semantics/kernel.js";
 import { calculate } from "../src/semantics/lifecycle.js";
 import { selectionOf, unauthorized, type Movement } from "../src/semantics/movement.js";
 import { find } from "./ed-fixtures.js";
+import { statedMovement } from "./support/movement.js";
 import { observable, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 
 type Fixture = Readonly<{ model: UjgModel; session: SessionKey }>;
@@ -184,7 +185,7 @@ test("a movement is grounded only while its source holds that stay, and only by 
   const start = kernel.open(site);
   const offered = (configuration: Configuration, edge: string) => kernel.candidates(configuration).find((item) => item.edge === edge)!;
   const refusal = (before: Configuration, candidate: Candidate) =>
-    unauthorized({ model: moves.model, before, candidate }, stated(moves.model, before, candidate)!) ?? "";
+    unauthorized({ model: moves.model, before, candidate }, statedMovement(moves.model, before, candidate)!) ?? "";
   const left = kernel.apply(start, offered(start, "urn:t:close"));
   assert.match(refusal(left, offered(start, "urn:t:open-menu")), /the Graph does not ground enter/);
   // An exit continuation is grounded only once its child has reached that exit.
@@ -224,11 +225,6 @@ async function explored() {
 const configurations = await explored();
 
 /** The movement the production rule states for a candidate, if it states one. */
-function stated(model: UjgModel, before: Configuration, candidate: Candidate): Movement | undefined {
-  const rule = defaultRules.find((item) => item.rule === candidate.rule)!;
-  return rule.executable ? rule.movement(model, before, candidate) : undefined;
-}
-
 type Field = Movement extends infer M ? M extends Movement ? Exclude<keyof M, "kind"> : never : never;
 
 /** Every value of the same sort as each field of a movement. */
@@ -250,7 +246,7 @@ test("the Graph grounds each rule's movement and none that differs from it in on
   for (const { name, model, kernel, before } of configurations) {
     const domain = values(model, before);
     for (const candidate of kernel.candidates(before)) {
-      const movement = stated(model, before, candidate);
+      const movement = statedMovement(model, before, candidate);
       if (!movement) continue;
       const situation = { model, before, candidate };
       const where = `${name}: ${candidate.edge} at ${candidate.source}`;
@@ -269,7 +265,7 @@ test("application changes only what the calculation writes, and only a departure
   let cancellations = 0;
   for (const { name, model, kernel, before } of configurations) {
     for (const candidate of kernel.permittedMoves(before).filter((item) => item.supported)) {
-      const { movement, writes, cancelled } = calculate({ model, before, candidate }, stated(model, before, candidate));
+      const { movement, writes, cancelled } = calculate({ model, before, candidate }, statedMovement(model, before, candidate));
       const after = kernel.apply(before, candidate);
       const where = `${name}: ${candidate.edge} at ${candidate.source}`;
       assert.deepEqual(touched(before, after).filter((id) => !writes.has(id)), [], where);

@@ -3,11 +3,11 @@
 // It holds no path policy.
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
-import { candidateKey, compareCandidates, entryTransitionsAt, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { containment, currentLeaves, emptyConfiguration, invokingSource, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
+import { allocationOrder, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
-import { unauthorized, type Situation } from "./movement.js";
+import { unauthorized, type Movement, type Situation } from "./movement.js";
 import { adjacencyRule } from "./rules/adjacency.js";
 import { compositionRule } from "./rules/composition.js";
 import { stateCollectionRule } from "./rules/discovery.js";
@@ -15,7 +15,7 @@ import { exitContinuationRule } from "./rules/exit-continuation.js";
 import { invocationRule } from "./rules/invocation.js";
 import { outgoingRule } from "./rules/outgoing.js";
 import { transitionRule } from "./rules/transition.js";
-import { activateComposite, activateRoot } from "./scope.js";
+import { activateComposite, activateRoot, childEntry } from "./scope.js";
 import { completingExit } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
@@ -226,15 +226,46 @@ function rootOf(configuration: Configuration, id: OccurrenceId): OccurrenceId {
   return root.parentScope ?? root.id;
 }
 
+/** The departure by which a movement cancels `invoked`, if it does: one the Graph authorizes, taken from inside it. */
+function departureFrom(situation: Situation, movement: Movement, invoked: JourneyOccurrence) {
+  if (movement.kind !== "depart" || unauthorized(situation, movement)) return undefined;
+  return containment(situation.before, movement.occurrence).some((item) => item.id === invoked.id) ? movement : undefined;
+}
+
+/** Whether the occurrence's current vertex holds exactly what the Graph gives it: each child of a CompositeState, else nothing. */
+function holdsScopeOf(model: UjgModel, configuration: Configuration, item: JourneyOccurrence): boolean {
+  const vertex = model.vertices.get(item.vertex);
+  const [composite, subjourneys] = vertex?.kind === "composite" ? [item.vertex, vertex.subjourneys] : [undefined, []];
+  const held = configuration.composites.get(item.vertexOccurrence);
+  const children = held?.children.map((id) => configuration.journeys.get(id)?.journey) ?? [];
+  return held?.composite === composite && children.length === subjourneys.length && subjourneys.every((journey) => children.includes(journey));
+}
+
+/** Whether a Journey occurrence stands as activation at `entry` leaves it. */
+function activatedAt(model: UjgModel, configuration: Configuration, item: JourneyOccurrence, entry: Id): boolean {
+  const declared = model.entries.get(entry);
+  return item.status === "active" && !item.invokedFrom && item.entry === entry
+    && declared?.journey === item.journey && declared.state === item.vertex && holdsScopeOf(model, configuration, item);
+}
+
 /**
- * Whether the movement departs from inside an invoked Journey: its source, the invoked occurrence or one nested in it,
- * takes an OutgoingTransition that its current State offers.
+ * How a result falls short of a departure's arrival: what is new is one root occurrence activated at the declared entry,
+ * with exactly the scope it opens, under identities this movement allocated.
  */
-function departsInvocation(model: UjgModel, before: Configuration, invoked: JourneyOccurrence, candidate: Candidate): boolean {
-  const source = before.journeys.get(candidate.source);
-  return source?.vertexOccurrence === candidate.sourceVertex
-    && entryTransitionsAt(model, source, "outgoing").some((edge) => edge.id === candidate.edge)
-    && containment(before, source.id).some((item) => item.id === invoked.id);
+function arrivalBreach(model: UjgModel, before: Configuration, after: Configuration, entry: Id): string | undefined {
+  const missed = `would not arrive at ${entry}`;
+  const journeys = [...after.journeys.values()].filter((item) => !before.journeys.has(item.id));
+  const destination = journeys.find((item) => item.parentScope === undefined);
+  const entryOf = (item: JourneyOccurrence) => (item === destination ? entry : childEntry(model, item.journey));
+  if (!destination || !journeys.every((item) => activatedAt(model, after, item, entryOf(item)))) return missed;
+  const scope = nestedIn(after, destination.vertexOccurrence);
+  const opened = new Set([destination.id, ...scope.journeys]);
+  const composites = [...after.composites.keys()].filter((id) => !before.composites.has(id));
+  if (opened.size !== journeys.length || !journeys.every((item) => opened.has(item.id)) || !composites.every((id) => scope.composites.includes(id))) return missed;
+  const identities = journeys.flatMap((item) => [item.id, item.vertexOccurrence]);
+  const fresh = new Set(identities).size === identities.length
+    && identities.every((id) => allocationOrder(id) >= before.next && allocationOrder(id) < after.next);
+  return fresh ? undefined : `would reuse an occurrence identity on arriving at ${entry}`;
 }
 
 /** Each Journey and CompositeState occurrence of `before`, with its root scope and what `after` still holds of it. */
@@ -247,24 +278,28 @@ const outcomes = (before: Configuration, after: Configuration) => [
 
 /**
  * How a result falls short of cancelling an invocation: the root scopes of the invoked Journey and of its retained
- * source leave whole, everything else stays as it was, and nothing arrives invoked.
+ * source leave whole, everything else stays as it was, and the departure arrives at its entry.
  */
-function cancellationBreach(before: Configuration, after: Configuration, invoked: JourneyOccurrence, source: JourneyOccurrence): string | undefined {
+function cancellationBreach(
+  { model, before }: Situation, after: Configuration, invoked: JourneyOccurrence, source: JourneyOccurrence, entry: Id
+): string | undefined {
   const cancelling = `cancelling ${invocationName(invoked)}`;
   const left = new Set([rootOf(before, invoked.id), rootOf(before, source.id)]);
   for (const { occurrence, root, kept } of outcomes(before, after)) {
     if (left.has(root) && kept) return `would keep ${occurrence.id}, which ${cancelling} leaves`;
     if (!left.has(root) && kept !== occurrence) return `would change ${occurrence.id}, which ${cancelling} does not leave`;
   }
-  const arrived = [...after.journeys.values()].some((item) => item.invokedFrom && !before.journeys.has(item.id));
-  return arrived ? `would arrive invoked while ${cancelling}` : undefined;
+  const arrival = arrivalBreach(model, before, after, entry);
+  return arrival && `${arrival} while ${cancelling}`;
 }
 
 /** How the result of a movement breaks what the Graph gives one active invocation, if it does. */
-function invocationBreach(model: UjgModel, before: Configuration, after: Configuration, invoked: JourneyOccurrence, candidate: Candidate): string | undefined {
+function invocationBreach(situation: Situation, movement: Movement, after: Configuration, invoked: JourneyOccurrence): string | undefined {
+  const { model, before, candidate } = situation;
   const name = invocationName(invoked);
   const source = invokingSource(before, invoked);
-  if (source && departsInvocation(model, before, invoked, candidate)) return cancellationBreach(before, after, invoked, source);
+  const departure = departureFrom(situation, movement, invoked);
+  if (source && departure) return cancellationBreach(situation, after, invoked, source, departure.entry!);
   if (!source || !sameRetainedSource(source, after.journeys.get(source.id))) return `would leave or replace the retained source ${invoked.invokedFrom!.source} of ${name} without a departure from it`;
   const kept = after.journeys.get(invoked.id);
   if (completingExit(model, invoked, candidate) !== undefined) return kept && `would preserve ${name} although it takes a declared Transition to one of its own JourneyExits`;
@@ -277,12 +312,14 @@ function invocationBreach(model: UjgModel, before: Configuration, after: Configu
  * the calculation. The movement and the Graph give each active invocation its outcome: its own Journey taking a declared
  * Transition to one of its JourneyExits completes it, and the invoked occurrence is gone while its retained source stays
  * exactly as suspended; a departure from inside it cancels it, leaving that source's scope too; any other movement
- * preserves both intact. Returns `after`.
+ * preserves both intact. `movement` is what the rule stated: it grounds a cancellation only if the Graph authorizes it,
+ * and nothing calculated from it is consulted. Returns `after`.
  */
-export function verifyInvocations(model: UjgModel, before: Configuration, after: Configuration, candidate: Candidate): Configuration {
+export function verifyInvocations(situation: Situation, movement: Movement, after: Configuration): Configuration {
+  const { before, candidate } = situation;
   for (const invoked of before.journeys.values()) {
     if (invoked.invokedFrom === undefined) continue;
-    const breach = invocationBreach(model, before, after, invoked, candidate);
+    const breach = invocationBreach(situation, movement, after, invoked);
     if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}`);
   }
   return after;
@@ -356,7 +393,8 @@ export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defau
       if (!checked.ok) throw new Error(denialMessage(candidate, checked.denial));
       const lifecycle = state.lifecycles.get(candidateKey(checked.candidate));
       if (!lifecycle) throw new Error(`No executable rule applies ${checked.candidate.rule} candidates`);
-      return verifyInvocations(model, configuration, applyLifecycle(configuration, lifecycle), checked.candidate);
+      const situation = { model, before: configuration, candidate: checked.candidate };
+      return verifyInvocations(situation, lifecycle.movement!, applyLifecycle(configuration, lifecycle));
     },
     instruction(configuration: Configuration, candidate: Candidate) {
       const rule = ruleFor(rules, candidate);
