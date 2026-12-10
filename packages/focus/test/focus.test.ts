@@ -122,6 +122,10 @@ test("focusRestoreCheckProvider fails closed on an unmatched invocation return (
     invocationReturn: { edge: "urn:inv:open-share", source: "o3", exit: "urn:exit:closed" }, references: {}, ...overrides
   });
 
+  // Only an established loss of the resumed source drops the check; an unknown outcome keeps it.
+  const resumed = (sourceCurrent?: boolean) => closeMove({ invocationReturn: { edge: "urn:inv:open-share", source: "o3", exit: "urn:exit:closed", sourceCurrent } });
+  assert.deepEqual([true, false, undefined].map((current) => focusRestoreCheckProvider.checks({ moves: [invokeMove(), resumed(current)] }, fakeModel).length), [1, 0, 1]);
+
   const missingInvoke: ResolvedPathView = { moves: [closeMove({ ref: "m0" })] };
   const unmatchedCases: readonly Readonly<{ name: string; path: ResolvedPathView }>[] = [
     { name: "missing invoking move", path: missingInvoke },

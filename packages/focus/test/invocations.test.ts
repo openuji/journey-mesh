@@ -255,14 +255,35 @@ test("focus/invocations targets only the selected Journey's invocations, not tho
   assert.deepEqual(transitions(plan.operations), ["urn:inv:dialog", "urn:t:dialog-done"]);
 });
 
-test("a return that releases a deferred exit continuation declares no check: its resumed source leaves before it can be observed", async () => {
+test("a return declares a check unless the very stay it resumed is gone at the following state checkpoint", async () => {
   const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
-  const checked = async (...edges: string[]) => {
-    const plan = await compileUjgJourneyPlan(new URL("account-notifications.yamlld", executable), {
-      ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider }
-    });
+  const exiting = ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"];
+  const url = new URL("account-notifications.yamlld", executable);
+  const text = await readFile(url, "utf8");
+  /** account-notifications.yamlld with the released continuation leading to `to`, which the App Journey may need to declare. */
+  const continuingTo = (to: string): UjgDocument => {
+    const document = readUjgText(text, url) as Document;
+    find(document, "urn:t:all-clear")!.to = to;
+    find(document, "urn:journey:app")!.exits = [{ type: "JourneyExit", id: "urn:exit:done", label: "Done" }];
+    return document as unknown as UjgDocument;
+  };
+  const sourceCurrent = async (source: URL | UjgDocument, edges: readonly string[]) =>
+    (await replayedMoves(source, followEdges(open, edges))).flatMap((move) => move.invocationReturn ? [move.invocationReturn.sourceCurrent] : []);
+  const checks = async (source: URL | UjgDocument, edges: readonly string[]) => {
+    const plan = await compile(source, { ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider } });
     return plan.checks?.map((check) => check.label) ?? [];
   };
-  assert.deepEqual(await checked("urn:inv:settings", "urn:t:read", "urn:t:close"), ["Focus returns after Close settings to Open settings"]);
-  assert.deepEqual(await checked("urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"), []);
+
+  const returning = ["urn:inv:settings", "urn:t:read", "urn:t:close"];
+  assert.deepEqual([await sourceCurrent(url, returning), await checks(url, returning)], [[true], ["Focus returns after Close settings to Open settings"]]);
+  assert.deepEqual([await sourceCurrent(url, exiting), await checks(url, exiting)], [[false], []]);
+
+  // Re-entering the Application makes the Account State current again, in a new stay: the resumed one is still gone.
+  const reentered = continuingTo("urn:state:application");
+  assert.deepEqual([await sourceCurrent(reentered, exiting), await checks(reentered, exiting)], [[false], []]);
+
+  // Ending the App Journey leaves nothing to observe, so no checkpoint establishes either answer: the check fails closed.
+  const ended = continuingTo("urn:exit:done");
+  assert.deepEqual(await sourceCurrent(ended, exiting), [undefined]);
+  await rejects(checks(ended, exiting), /urn:t:close\) has no following state checkpoint/);
 });

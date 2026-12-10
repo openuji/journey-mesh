@@ -33,18 +33,6 @@ function findInvokingMove(
   throw new Error(`Invocation return ${returnMove.edge} (${returnMove.ref}) has no matching invoking move for ${returned.edge} at ${returned.source}`);
 }
 
-/**
- * Whether the return releases an exit continuation. A pending continuation is taken before any other movement, so one
- * right after a return was held back by that invocation's retention: it leaves a CompositeState around the resumed
- * source, and no stable configuration shows that source again.
- */
-function releasesContinuation(moves: readonly ResolvedPathMove[], returnIndex: number, model: ModelView): boolean {
-  const returnMove = moves[returnIndex]!;
-  const next = moves.slice(returnIndex + 1)
-    .find((move) => move.proposalIndex === returnMove.proposalIndex && move.sessionInstance === returnMove.sessionInstance);
-  return next !== undefined && model.transitions.get(next.edge)?.fromExit !== undefined;
-}
-
 function checkLabel(returnMove: ResolvedPathMove, invoking: ResolvedPathMove, model: ModelView): string {
   const returnName = model.transitions.get(returnMove.edge)?.label ?? returnMove.edge;
   const invokeName = model.entryTransitions.get(invoking.edge)?.label ?? invoking.edge;
@@ -61,7 +49,9 @@ export const focusRestoreCheckProvider: CheckProvider = Object.freeze({
       if (!move.invocationReturn) continue;
       const invoking = findInvokingMove(path.moves, index, matched, model);
       matched.add(invoking.ref);
-      if (releasesContinuation(path.moves, index, model)) continue;
+      // A resumed source known to be gone where the check would run leaves nothing to restore focus to: no check, hence
+      // no verdict. Where that is not established the check is declared, and compilation fails if it cannot be placed.
+      if (move.invocationReturn.sourceCurrent === false) continue;
       proposed.push(Object.freeze({
         kind: focusRestoreCheckKind,
         after: move.ref,
