@@ -2,7 +2,8 @@
 // to propose, by edge id, as a custom resolver may (D15); replay still checks every move. `category-form` has two
 // named policies, each changing the path: `submit` (always, never) and `revisit` (none, header: open the category
 // again from the retained Header after the form). `account-confirmation` has one, `leave`: how it leaves the
-// Confirmation that Settings invokes. `open-category` has none.
+// Confirmation that Settings invokes. `account-notifications` has one, `leave`: how it goes on after Notifications
+// advances while Settings is open. `open-category` has none.
 import { defineModelExtensionPlugin, noOptions } from "@journey-mesh/plugin";
 import {
   candidateRef, ujgModelExtension, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey, type UjgModelExtension
@@ -52,6 +53,11 @@ const categoryForm: Slotted = {
   slots: { submit: { always: ["urn:t:submit"], never: [] }, revisit: { none: [], header: ["urn:ct:open-category"] } }
 };
 
+const accountNotifications: Slotted = {
+  name: "account-notifications", open: { ...account, entry: "urn:entry:application" }, edges: ["urn:inv:settings", "urn:t:read"],
+  slots: { leave: { return: ["urn:t:close"], exit: ["urn:t:clear", "urn:t:close", "urn:t:all-clear"], cancel: ["urn:t:clear", "urn:out:sign-out"] } }
+};
+
 const accountConfirmation: Slotted = {
   name: "account-confirmation", open: account, edges: ["urn:inv:settings", "urn:inv:confirm"],
   slots: { leave: { keep: ["urn:t:keep", "urn:t:cancel"], "sign-out": ["urn:out:sign-out-all", "urn:t:help"] } }
@@ -65,6 +71,7 @@ export const journeyMeshPlugin = defineModelExtensionPlugin<void, UjgModelExtens
     resolvers: {
       "category-form": slotted(categoryForm, { submit: "always", revisit: "none" }),
       "account-confirmation": slotted(accountConfirmation, { leave: "keep" }),
+      "account-notifications": slotted(accountNotifications, { leave: "return" }),
       "open-category": Object.freeze({ name: "open-category", resolve: following("open-category", page, ["urn:ct:open-category"]) })
     }
   })

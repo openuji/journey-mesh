@@ -1137,14 +1137,14 @@ const confirmationConfiguration = () => accountVariant("confirmation", (nodes) =
   ];
 });
 
-/** A host-managed run of one account-settings Scenario or test resolver path, with focus-restore checks and Operability evidence. */
-async function runAccount(name: string, select: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld"), resolver?: HostSuite["resolver"]) {
+/** A host-managed run of one Scenario or test resolver path over the page `html`, with focus-restore checks and Operability evidence. */
+async function runOperable(name: string, html: string, journey: Pick<HostSuite, "source" | "select" | "resolver">) {
   const htmlPath = join(directory, `${name}.html`);
   const openings = join(directory, `${name}.openings`);
-  await writeFile(htmlPath, accountPage(defects));
+  await writeFile(htmlPath, html);
   await writeFile(openings, "");
   const { runResult, saved } = await runHostSuite(name, {
-    url: pathToFileURL(htmlPath).href, source, select, openings, focus: true, ...(resolver ? { resolver } : {}),
+    url: pathToFileURL(htmlPath).href, ...journey, openings, focus: true,
     observers: [{ use: join(packages, "observer-operability/src/plugin.ts"), options: { id: "operability" } }]
   });
   const operations = saved.tests[0]!.result.evidence.executions[0]!.operations;
@@ -1163,6 +1163,9 @@ async function runAccount(name: string, select: string, defects: AccountDefects 
     openings: (await readFile(openings, "utf8")).split("\n").filter(Boolean)
   };
 }
+
+const runAccount = (name: string, select: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld"), resolver?: HostSuite["resolver"]) =>
+  runOperable(name, accountPage(defects), { source, select, ...(resolver ? { resolver } : {}) });
 
 const invoked = ["urn:state:overview passed", "urn:inv:settings passed", "urn:state:settings passed"];
 const declared = async () => fixture("account-settings.yamlld");
@@ -1267,4 +1270,114 @@ test("Log off everywhere that only closes both dialogs fails at the signed-out d
   const run = await runConfirmation("account-confirm-sign-out-stays", "sign-out", { signOutAll: `$("confirm").close(); $("settings").close();` });
   assert.equal(run.runResult.ok, false);
   assert.deepEqual(run.steps, [...nestedInvoked, "urn:out:sign-out-all passed", "urn:state:guest failed"]);
+});
+
+type NotificationDefects = Readonly<{ show?: string; onRead?: string; onDismiss?: string; onClose?: string }>;
+
+/**
+ * The account-notifications.yamlld application. Settings is a non-modal panel inside the Application, so Notifications
+ * stays operable behind it, and All clear replaces the Application only once Settings is closed. A non-modal dialog does
+ * not dismiss on Escape by itself; each defect changes what one interaction does.
+ */
+const notificationsPage = ({
+  show = "show", onRead = `$("inbox").hidden = true; $("message").hidden = false; $("dismiss").focus();`,
+  onDismiss = "completeWhenClosed();", onClose = ""
+}: NotificationDefects) => `<title>Application</title>
+<main id="application">
+<section role="region" aria-label="Account"><button id="open" aria-haspopup="dialog" aria-expanded="false">Open settings</button></section>
+<section role="region" aria-label="Inbox" id="inbox"><button id="mark">Mark read</button></section>
+<section role="region" aria-label="Read message" id="message" hidden><button id="dismiss">Dismiss</button></section>
+<dialog aria-label="Settings" id="settings" aria-keyshortcuts="Escape"><button id="close" autofocus>Close</button> <button id="sign-out">Sign out</button></dialog>
+</main>
+<section role="region" aria-label="All clear" id="all-clear" tabindex="-1" hidden><p>No messages left</p></section>
+<section role="region" aria-label="Signed out" id="guest" tabindex="-1" hidden><p>Signed out</p></section>
+<script>
+const $ = (id) => document.getElementById(id);
+let cleared = false;
+const replaceApplication = (id) => { $("application").hidden = true; $(id).hidden = false; $(id).focus(); };
+const completeWhenClosed = () => { if (cleared && !$("settings").open) replaceApplication("all-clear"); };
+const closeSettings = () => {
+  $("settings").close(); $("open").setAttribute("aria-expanded", "false"); $("open").focus(); ${onClose}
+  completeWhenClosed();
+};
+$("open").addEventListener("click", () => { $("settings").${show}(); $("open").setAttribute("aria-expanded", "true"); });
+$("mark").addEventListener("click", () => { ${onRead} });
+$("dismiss").addEventListener("click", () => { cleared = true; $("message").hidden = true; $("close").focus(); ${onDismiss} });
+$("close").addEventListener("click", closeSettings);
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && $("settings").open) closeSettings(); });
+$("sign-out").addEventListener("click", () => { $("settings").close(); replaceApplication("guest"); });
+</script>`;
+
+/** A host-managed run in which Notifications advances while Settings is open, going on by the `leave` path. */
+const runNotifications = (name: string, leave: string, defects: NotificationDefects = {}) => runOperable(name, notificationsPage(defects), {
+  source: fixture("account-notifications.yamlld"), select: "urn:journey:app", resolver: { use: "test/account-notifications", policies: { leave } }
+});
+
+const readBehind = [
+  "urn:state:account passed", "urn:state:inbox passed", "urn:inv:settings passed", "urn:state:settings passed", "urn:state:inbox passed",
+  "urn:t:read passed", "urn:state:settings passed", "urn:state:read passed"
+];
+const dismissedBehind = [...readBehind, "urn:t:clear passed", "urn:state:settings passed"];
+const returned = [...readBehind, "urn:t:close passed", "urn:state:account passed", "urn:state:read passed"];
+
+test("Notifications advances by keyboard behind the open Settings in Chromium, and the same Account stay resumes with focus restored", async () => {
+  const run = await runNotifications("notifications-return", "return");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, returned);
+  assert.deepEqual(run.input("urn:t:read"), ["move Shift+Tab completed urn:material:read", "activate Space completed urn:material:read"]);
+  assert.deepEqual(run.input("urn:t:close"), ["shortcut Escape completed urn:material:close"]);
+  assert.equal(run.operations[9]!.source!.references!.occurrenceId, run.operations[0]!.source!.references!.occurrenceId, "Account resumes its own occurrence");
+  assert.deepEqual(run.checks.map((check) => check.status), ["passed"]);
+  assert.deepEqual(run.openings, ["site.application"]);
+});
+
+test("Dismissing the last message behind Settings shows All clear in Chromium only once Settings is closed", async () => {
+  const run = await runNotifications("notifications-exit", "exit");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, [...dismissedBehind, "urn:t:close passed", "urn:t:all-clear passed", "urn:state:all-clear passed"]);
+  assert.deepEqual(run.input("urn:t:all-clear"), [], "the continuation takes no input");
+  assert.deepEqual(run.checks, [], "the continuation removes the resumed Account, so there is no focus to restore");
+  assert.deepEqual(run.openings, ["site.application"]);
+});
+
+test("Sign out behind a finished Notifications in Chromium discards its continuation: All clear is never taken", async () => {
+  const run = await runNotifications("notifications-cancel", "cancel");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, [...dismissedBehind, "urn:out:sign-out passed", "urn:state:signed-out passed"]);
+  assert.deepEqual(run.checks, []);
+});
+
+test("Mark read that changes nothing fails in Chromium at the Read message observation, after the input was performed", async () => {
+  const run = await runNotifications("notifications-read-stays", "return", { onRead: "" });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.input("urn:t:read"), ["move Shift+Tab completed urn:material:read", "activate Space completed urn:material:read"]);
+  assert.deepEqual(run.steps, [...readBehind.slice(0, -1), "urn:state:read failed"]);
+});
+
+test("Settings opened as a modal dialog blocks Notifications: the sibling input fails in Chromium", async () => {
+  const run = await runNotifications("notifications-modal", "return", { show: "showModal" });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.input("urn:t:read"), ["move Shift+Tab failed urn:material:read"]);
+  assert.deepEqual(run.steps, [...readBehind.slice(0, 5), "urn:t:read failed"]);
+});
+
+test("A Settings return that hides Account fails in Chromium at the retained source observation", async () => {
+  const run = await runNotifications("notifications-account-gone", "return", { onClose: `$("open").parentElement.hidden = true;` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, [...readBehind, "urn:t:close passed", "urn:state:account failed"]);
+});
+
+test("A Settings return that drops focus passes the observations and fails the focus-restore check", async () => {
+  const run = await runNotifications("notifications-drops-focus", "return", { onClose: "document.activeElement.blur();" });
+  assert.equal(run.executed, true);
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, returned);
+  assert.deepEqual(run.checks.map((check) => check.status), ["failed"]);
+  assert.match(run.checks[0]!.message ?? "", /no object has focus/);
+});
+
+test("All clear shown while Settings is still open fails in Chromium at the Settings observation", async () => {
+  const run = await runNotifications("notifications-early-all-clear", "exit", { onDismiss: `replaceApplication("all-clear");` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, [...readBehind, "urn:t:clear passed", "urn:state:settings failed"]);
 });

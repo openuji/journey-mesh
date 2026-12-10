@@ -1,0 +1,208 @@
+# Executable independent-movement fixture. The Application CompositeState holds Account and Notifications. Account invokes
+# the non-modal Settings panel, so Notifications stays operable while Account is suspended. Dismissing the read message
+# reaches Notifications' exit, whose parent continuation to All clear stays deferred while the Settings invocation retains
+# Application. Close reaches Settings' own exit and returns; Sign out departs, cancelling the invocation and discarding the
+# continuation. The Account observation is the settings invoker, collapsed, which only a dismissed Settings shows.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+id: urn:document:account-notifications
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:app
+    label: App
+    defaultEntry: urn:entry:application
+    entries:
+      - { type: JourneyEntry, id: urn:entry:application, state: urn:state:application }
+      - { type: JourneyEntry, id: urn:entry:signed-out, state: urn:state:signed-out }
+    states:
+      - { type: CompositeState, id: urn:state:application, label: Application, subjourneys: [urn:journey:account, urn:journey:notifications] }
+      - { type: State, id: urn:state:all-clear, label: All clear }
+      - { type: State, id: urn:state:signed-out, label: Signed out }
+    transitions:
+      - { type: Transition, id: urn:t:all-clear, label: Show all clear, from: urn:state:application, fromExit: urn:exit:cleared, to: urn:state:all-clear }
+
+  - type: Journey
+    id: urn:journey:account
+    label: Account
+    defaultEntry: urn:entry:account
+    entries:
+      - { type: JourneyEntry, id: urn:entry:account, state: urn:state:account }
+    states:
+      - type: State
+        id: urn:state:account
+        label: Account
+        toEntryTransitions:
+          - { type: InvokingTransition, id: urn:inv:settings, label: Open settings, toEntry: urn:entry:settings, command: urn:command:open-settings }
+
+  - type: Journey
+    id: urn:journey:notifications
+    label: Notifications
+    defaultEntry: urn:entry:inbox
+    entries:
+      - { type: JourneyEntry, id: urn:entry:inbox, state: urn:state:inbox }
+    states:
+      - { type: State, id: urn:state:inbox, label: Inbox }
+      - { type: State, id: urn:state:read, label: Read message }
+    exits:
+      - { type: JourneyExit, id: urn:exit:cleared, label: Cleared }
+    transitions:
+      - { type: Transition, id: urn:t:read, label: Mark read, from: urn:state:inbox, to: urn:state:read, command: urn:command:read }
+      - { type: Transition, id: urn:t:clear, label: Dismiss message, from: urn:state:read, to: urn:exit:cleared, command: urn:command:dismiss }
+
+  - type: Journey
+    id: urn:journey:settings
+    label: Settings
+    defaultEntry: urn:entry:settings
+    entries:
+      - { type: JourneyEntry, id: urn:entry:settings, state: urn:state:settings }
+    states:
+      - type: State
+        id: urn:state:settings
+        label: Settings
+        toEntryTransitions:
+          - { type: OutgoingTransition, id: urn:out:sign-out, label: Sign out, toEntry: urn:entry:signed-out, command: urn:command:sign-out, condition: urn:condition:sign-out }
+    exits:
+      - { type: JourneyExit, id: urn:exit:closed, label: Closed }
+    transitions:
+      - { type: Transition, id: urn:t:close, label: Close settings, from: urn:state:settings, to: urn:exit:closed, command: urn:command:close, condition: urn:condition:close }
+
+  - { type: Condition, id: urn:condition:close }
+  - { type: Condition, id: urn:condition:sign-out }
+  - { type: ConditionalTransitionSet, id: urn:set:leave-settings, conditionTransitions: [urn:t:close, urn:out:sign-out] }
+
+  - { type: Command, id: urn:command:open-settings, label: Open settings }
+  - { type: Command, id: urn:command:read, label: Mark read }
+  - { type: Command, id: urn:command:dismiss, label: Dismiss }
+  - { type: Command, id: urn:command:close, label: Close }
+  - { type: Command, id: urn:command:sign-out, label: Sign out }
+
+  - { id: urn:scenario:close, type: Scenario }
+  - { id: urn:step:close, type: Step, scenario: urn:scenario:close, subject: urn:state:application, conditions: [urn:condition:close] }
+
+  - { id: urn:touchpoint:web, type: Touchpoint, journeys: [urn:journey:app] }
+  - { id: urn:persona:member, type: Persona, touchpoints: [urn:touchpoint:web] }
+  - { id: urn:entry-binding:application, type: EntryBinding, entry: urn:entry:application, bindingValue: site.application }
+  - { id: urn:entry-binding:signed-out, type: EntryBinding, entry: urn:entry:signed-out, bindingValue: site.signed-out }
+  - { id: urn:entry-binding:settings, type: EntryBinding, entry: urn:entry:settings, bindingValue: site.settings }
+
+  - { id: urn:observation-event:presence, type: ObservationEvent, label: Presence }
+  - { id: urn:observation-event:activate, type: ObservationEvent, label: Activation, requiredInputModalityProfiles: [urn:profile:keyboard] }
+  - { id: urn:profile:keyboard, type: InputModalityProfile, inputModalities: [ujgobservability:keyboard] }
+  - { id: urn:locale:en, type: Locale, localeCode: en }
+
+  - { id: urn:surface:account, type: Surface, graphNode: urn:state:account }
+  - { id: urn:binding:account, type: ObservationBinding, observeSurface: urn:surface:account, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:collapsed-invoker] }
+  - { id: urn:locator:collapsed-invoker, type: AccessibleLocator, role: button, accessibleName: urn:name:open-settings, accessibleFeatures: [urn:feature:collapsed], contextLocators: [urn:locator:account] }
+  - { id: urn:feature:collapsed, type: AccessibleFeature, accessibleFeatureName: expanded, accessibleFeatureValue: "false" }
+  - { id: urn:locator:account, type: AccessibleLocator, role: region, accessibleName: urn:name:account }
+  - { id: urn:name:account, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:account-en, type: Message, messageMeta: urn:name:account, locale: urn:locale:en, messageValue: Account }
+
+  - { id: urn:surface:inbox, type: Surface, graphNode: urn:state:inbox }
+  - { id: urn:binding:inbox, type: ObservationBinding, observeSurface: urn:surface:inbox, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:inbox] }
+  - { id: urn:locator:inbox, type: AccessibleLocator, role: region, accessibleName: urn:name:inbox }
+  - { id: urn:name:inbox, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:inbox-en, type: Message, messageMeta: urn:name:inbox, locale: urn:locale:en, messageValue: Inbox }
+
+  - { id: urn:surface:read, type: Surface, graphNode: urn:state:read }
+  - { id: urn:binding:read, type: ObservationBinding, observeSurface: urn:surface:read, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:read] }
+  - { id: urn:locator:read, type: AccessibleLocator, role: region, accessibleName: urn:name:read }
+  - { id: urn:name:read, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:read-en, type: Message, messageMeta: urn:name:read, locale: urn:locale:en, messageValue: Read message }
+
+  - { id: urn:surface:settings, type: Surface, graphNode: urn:state:settings }
+  - { id: urn:binding:settings, type: ObservationBinding, observeSurface: urn:surface:settings, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:settings] }
+  - { id: urn:locator:settings, type: AccessibleLocator, role: dialog, accessibleName: urn:name:settings }
+  - { id: urn:name:settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:settings-en, type: Message, messageMeta: urn:name:settings, locale: urn:locale:en, messageValue: Settings }
+
+  - { id: urn:surface:all-clear, type: Surface, graphNode: urn:state:all-clear }
+  - { id: urn:binding:all-clear, type: ObservationBinding, observeSurface: urn:surface:all-clear, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:all-clear] }
+  - { id: urn:locator:all-clear, type: AccessibleLocator, role: region, accessibleName: urn:name:all-clear }
+  - { id: urn:name:all-clear, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:all-clear-en, type: Message, messageMeta: urn:name:all-clear, locale: urn:locale:en, messageValue: All clear }
+
+  - { id: urn:surface:signed-out, type: Surface, graphNode: urn:state:signed-out }
+  - { id: urn:binding:signed-out, type: ObservationBinding, observeSurface: urn:surface:signed-out, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:signed-out] }
+  - { id: urn:locator:signed-out, type: AccessibleLocator, role: region, accessibleName: urn:name:signed-out }
+  - { id: urn:name:signed-out, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:signed-out-en, type: Message, messageMeta: urn:name:signed-out, locale: urn:locale:en, messageValue: Signed out }
+
+  - { id: urn:surface:command-open-settings, type: Surface, graphNode: urn:command:open-settings }
+  - { id: urn:binding:command-open-settings, type: ObservationBinding, observeSurface: urn:surface:command-open-settings, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:open-settings] }
+  - { id: urn:locator:open-settings, type: AccessibleLocator, role: button, accessibleName: urn:name:open-settings }
+  - { id: urn:name:open-settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:open-settings-en, type: Message, messageMeta: urn:name:open-settings, locale: urn:locale:en, messageValue: Open settings }
+
+  - { id: urn:surface:command-read, type: Surface, graphNode: urn:command:read }
+  - { id: urn:binding:command-read, type: ObservationBinding, observeSurface: urn:surface:command-read, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:mark-read] }
+  - { id: urn:locator:mark-read, type: AccessibleLocator, role: button, accessibleName: urn:name:mark-read }
+  - { id: urn:name:mark-read, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:mark-read-en, type: Message, messageMeta: urn:name:mark-read, locale: urn:locale:en, messageValue: Mark read }
+
+  - { id: urn:surface:command-dismiss, type: Surface, graphNode: urn:command:dismiss }
+  - { id: urn:binding:command-dismiss, type: ObservationBinding, observeSurface: urn:surface:command-dismiss, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:dismiss] }
+  - { id: urn:locator:dismiss, type: AccessibleLocator, role: button, accessibleName: urn:name:dismiss }
+  - { id: urn:name:dismiss, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:dismiss-en, type: Message, messageMeta: urn:name:dismiss, locale: urn:locale:en, messageValue: Dismiss }
+
+  - { id: urn:surface:command-close, type: Surface, graphNode: urn:command:close }
+  - { id: urn:binding:command-close, type: ObservationBinding, observeSurface: urn:surface:command-close, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:close] }
+  - { id: urn:locator:close, type: AccessibleLocator, role: button, accessibleName: urn:name:close }
+  - { id: urn:name:close, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:close-en, type: Message, messageMeta: urn:name:close, locale: urn:locale:en, messageValue: Close }
+
+  - { id: urn:surface:command-sign-out, type: Surface, graphNode: urn:command:sign-out }
+  - { id: urn:binding:command-sign-out, type: ObservationBinding, observeSurface: urn:surface:command-sign-out, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:sign-out] }
+  - { id: urn:locator:sign-out, type: AccessibleLocator, role: button, accessibleName: urn:name:sign-out }
+  - { id: urn:name:sign-out, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:sign-out-en, type: Message, messageMeta: urn:name:sign-out, locale: urn:locale:en, messageValue: Sign out }
+
+  # Keyboard paths. Settings focuses Close when it opens; Notifications sits just before it, so Shift+Tab reaches it.
+  # Escape closes Settings from wherever focus is.
+  - id: urn:material:open-settings
+    type: TransitionMaterialization
+    materializationTransition: urn:inv:settings
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:open-settings:tab, urn:material:open-settings:activate]
+  - { id: urn:material:open-settings:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:open-settings }
+  - { id: urn:material:open-settings:activate, type: ActivationStep, previousStep: urn:material:open-settings:tab, stepLocator: urn:locator:open-settings }
+
+  - id: urn:material:read
+    type: TransitionMaterialization
+    materializationTransition: urn:t:read
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:read:tab, urn:material:read:activate]
+  - { id: urn:material:read:tab, type: MoveStep, stepMoveKind: ujgoperability:previousStop, stepLocator: urn:locator:mark-read }
+  - { id: urn:material:read:activate, type: ActivationStep, previousStep: urn:material:read:tab, stepLocator: urn:locator:mark-read }
+
+  - id: urn:material:dismiss
+    type: TransitionMaterialization
+    materializationTransition: urn:t:clear
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:dismiss:activate]
+  - { id: urn:material:dismiss:activate, type: ActivationStep, stepLocator: urn:locator:dismiss }
+
+  - id: urn:material:close
+    type: TransitionMaterialization
+    materializationTransition: urn:t:close
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:close:shortcut]
+  - { id: urn:material:close:shortcut, type: ShortcutStep, stepLocator: urn:locator:settings }
+
+  - id: urn:material:sign-out
+    type: TransitionMaterialization
+    materializationTransition: urn:out:sign-out
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:sign-out:tab, urn:material:sign-out:activate]
+  - { id: urn:material:sign-out:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:sign-out }
+  - { id: urn:material:sign-out:activate, type: ActivationStep, previousStep: urn:material:sign-out:tab, stepLocator: urn:locator:sign-out }

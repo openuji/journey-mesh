@@ -167,9 +167,9 @@ test("architectural extensibility: a test-only MoveRule inherits central movemen
   assert.match(adjLeave.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
 
   const adjSlide = view.candidates(duringDialog).find((item) => item.edge === "urn:adj:footer-slide")!;
-  assert.equal(adjSlide.supported, true, "unrelated sibling move stays supported, only deferred");
-  assert.deepEqual(view.permittedMoves(duringDialog).map((item) => item.edge), ["urn:t:close"]);
-  assert.throws(() => view.apply(duringDialog, adjSlide), /urn:adj:footer-slide is not supported: this binding defers movement outside invocation urn:inv:share \(o\d+\)/);
+  assert.equal(adjSlide.supported, true, "unrelated sibling move stays available");
+  assert.deepEqual(view.permittedMoves(duringDialog).map((item) => item.edge), ["urn:adj:footer-slide", "urn:t:close"]);
+  assert.throws(() => view.apply(duringDialog, adjLeave), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
 
   // Suspended source offers no moves from the new rule either.
   const withLocal = view.open({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-with-local" } });
@@ -225,7 +225,7 @@ test("unified suspension: rule-declared ScopeConstraint governs both movement an
 
   // Movement and observation both derive suspension from the rule's ScopeConstraint.
   assert.deepEqual(lockKernel.candidates(started).filter((item) => item.source === body.id), []);
-  assert.deepEqual(lockKernel.permittedMoves(started).map((item) => item.edge), ["urn:t:footer-step"]);
+  assert.deepEqual(lockKernel.permittedMoves(started).map((item) => item.edge), ["urn:t:footer-step", "urn:t:other-close"]);
   assert.deepEqual(lockKernel.observableLeaves(started).map((item) => item.vertex).sort(), ["urn:s:footer-0", "urn:s:other"]);
 
   // Ending before the synthetic constraint is discharged is rejected by replay.

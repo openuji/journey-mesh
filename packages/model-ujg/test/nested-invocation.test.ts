@@ -87,14 +87,14 @@ test("one Journey and State invoke at any depth, and each occurrence returns to 
   }
 });
 
-test("invocation from a CompositeState suspends and retains at every level, and defers the siblings at every level", () => {
+test("invocation from a CompositeState suspends and retains at every level, and leaves the siblings at every level available", () => {
   const opened = kernel.open(framed);
   const nested = ["urn:inv:settings", "urn:t:panels", "urn:inv:ask"].reduce(take, opened);
   const suspended = ["urn:j:member", "urn:j:editor"].map((journey) => occurrenceOf(nested, journey).vertexOccurrence);
   assert.deepEqual(kernel.candidates(nested).filter((item) => suspended.includes(item.sourceVertex)), []);
   assert.deepEqual(["urn:t:leave-frame", "urn:t:panels-close"].map((edge) => denial(nested, edge)), ["constraint", "constraint"]);
-  assert.deepEqual(["urn:t:status", "urn:t:read"].map((edge) => denial(nested, edge)), ["unsupported", "unsupported"]);
-  assert.deepEqual(kernel.permittedMoves(nested).map((item) => item.edge), ["urn:t:answer"]);
+  // Status sits around the outer invocation, Reviewer around the inner one.
+  assert.deepEqual(kernel.permittedMoves(nested).map((item) => item.edge), ["urn:t:status", "urn:t:read", "urn:t:answer"]);
   // Cancellation initiated outside the active invocations stays unsupported.
   assert.match(offered(nested, "urn:out:signed-out")[0]!.reason!, /^leaving suspended source o\d+ while invocation urn:inv:settings \(o\d+\) is active is not supported$/);
 
@@ -103,7 +103,7 @@ test("invocation from a CompositeState suspends and retains at every level, and 
   assert.deepEqual(answered.invocationReturn, { edge: "urn:inv:ask", source: editor.vertexOccurrence, exit: "urn:x:confirmed" });
   assert.equal(answered.after.journeys.get(editor.id), editor);
   assert.match(kernel.completionBlocker(answered.after)!.description, /^invocation urn:inv:settings /);
-  assert.equal(denial(answered.after, "urn:t:status"), "unsupported");
+  assert.equal(denial(answered.after, "urn:t:status"), undefined);
 
   // The other Panels child completes Settings through its required exit continuation.
   const reviewed = ["urn:t:read", "urn:t:reviewed"].reduce(take, answered.after);
@@ -177,7 +177,7 @@ test("replay and lowering perform a nested invocation: one opening, and each ret
     [`urn:j:settings at urn:s:general (${occurrence(2)})`, `urn:j:account at urn:s:account (${occurrence(0)})`]);
 });
 
-test("replay refuses work outside the innermost invocation, and ending or arriving while it is active", async () => {
+test("replay accepts available sibling work during nested invocations and refuses retained parent moves, ending or arriving while active", async () => {
   const replayed = buildUjgModel(await loadUjgDocumentGraph(await compilable()));
   const performing = createKernel(replayed);
   const open = { open: { entry: "urn:e:framed", session: tester } } as const;
@@ -191,7 +191,7 @@ test("replay refuses work outside the innermost invocation, and ending or arrivi
   const probe = (...next: ProposedStep[]) => () => replay(replayed, { name: "probe" }, [{ name: "custom", steps: [...steps, ...next] }]);
   const moving = (edge: string) => probe({ move: candidateRef(driving(performing).offered(configuration, edge)[0]!), session: tester });
 
-  assert.throws(moving("urn:t:status"), unsupported(/urn:t:status at o\d+ is not a current supported candidate/));
+  assert.throws(moving("urn:t:status"), unsupported(/ends while invocation urn:inv:ask \(o\d+\) is active/));
   assert.throws(moving("urn:t:leave-frame"), unsupported(/urn:t:leave-frame at o\d+ is proposed while invocation urn:inv:settings \(o\d+\) is active/));
   assert.throws(probe(), unsupported(/ends while invocation urn:inv:ask \(o\d+\) is active/));
   assert.throws(probe({ arrive: { session: tester, subject: "urn:s:frame" } }), unsupported(/arrives at urn:s:frame while invocation urn:inv:ask \(o\d+\) is active/));

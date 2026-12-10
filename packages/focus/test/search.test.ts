@@ -205,10 +205,11 @@ test("blockers name unsupported candidates with the kernel's reason and denied o
   assert.deepEqual(missOf(search(frame, commandless, takes("urn:t:none"))).blocked,
     [{ edge: "urn:inv:quiet", source: "urn:j:site / urn:j:body", kind: "unsupported", detail: reason }]);
 
-  const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-active" } }, takes("urn:t:none")));
+  // Footer's exit makes the Page continuation required, which defers what Body and Site offer meanwhile.
+  const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-exit" } }, takes("urn:t:none")));
   assert.deepEqual(busy.truncated, []);
   const denied = busy.blocked.filter((item) => item.kind === "denied");
-  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:t:footer-step at urn:j:site / urn:j:footer"]);
+  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:inv:share at urn:j:site / urn:j:body", "urn:t:leave-page at urn:j:site"]);
   assert.ok(denied.every((item) => /^not permitted in this configuration \(pending: .+\)$/.test(item.detail)));
 });
 
@@ -360,4 +361,12 @@ test("the visited key tells recursion depths, an invoker's CompositeState child 
     command("urn:c:go")
   ]));
   assert.notEqual(searchKey(taken(both, { entry: "urn:e:a" }, "urn:inv:s"), false), searchKey(taken(both, { entry: "urn:e:a" }, "urn:t:hold"), false));
+});
+
+test("a return that releases a sibling's deferred continuation ends only after the continuation is taken", async () => {
+  const notifications = await frameOf(new URL("executable/account-notifications.yamlld", fixtures));
+  const exitedWhileInvoked = (step: ResolvedMove) => step.invocationReturn?.edge === "urn:inv:settings"
+    && [...step.before.journeys.values()].some((item) => item.status === "exited");
+  assert.deepEqual(witnessOf(search(notifications, { entry: "urn:entry:application" }, exitedWhileInvoked)),
+    ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"]);
 });

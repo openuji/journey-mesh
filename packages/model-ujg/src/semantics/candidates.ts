@@ -40,13 +40,14 @@ export type Candidate = Readonly<{
 export type MoveInstruction = Readonly<{ instruction: Instruction; occurrence: OccurrenceId; entry: Id }>;
 
 /**
- * A mandatory completion constraint a rule imposes on the current configuration:
- * movements outside `scope` are deferred, and vertex stays in `suspended` neither originate movements nor may be mutated.
+ * What a rule holds in the current configuration until `scope` completes or is cancelled: vertex stays in `suspended`
+ * neither originate movements nor may be mutated, and the CompositeStates in `retained` take no parent movement.
+ * Everything else, inside or outside `scope`, stays as available as without it.
  */
 export type ScopeConstraint = Readonly<{
   scope: OccurrenceId;
   suspended: readonly OccurrenceId[];
-  /** CompositeState occurrences retained around a suspended stay: they take no parent movement while it holds. */
+  /** CompositeState occurrences retained around a suspended stay. */
   retained: readonly OccurrenceId[];
   description: string;
 }>;
@@ -56,7 +57,7 @@ export type UnsupportedCandidate = Candidate & Readonly<{ supported: false; reas
 
 type RuleBase = Readonly<{
   readonly rule: CandidateRule;
-  /** Mandatory scope and suspension constraints this rule imposes on `configuration`, if any. */
+  /** The suspensions and retentions this rule imposes on `configuration`, if any. */
   constraints?(configuration: Configuration): readonly ScopeConstraint[];
 }>;
 

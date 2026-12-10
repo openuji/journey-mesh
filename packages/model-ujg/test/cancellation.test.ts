@@ -192,7 +192,7 @@ test("invocation integrity verification rejects an incomplete nested cancellatio
 });
 
 test("invocation integrity verification rejects a missing, incorrect or reused destination arrival", () => {
-  const before = alongside(reach(dock, "urn:inv:settings"), "urn:e:help");
+  const before = alongside(reach(dock, "urn:inv:settings"), "urn:e:home");
   const { situation, after } = departing(model, before, "urn:out:sign-out");
   const arrived = occurrenceOf(after, "urn:j:account");
   const settings = occurrenceOf(before, "urn:j:settings");

@@ -10,6 +10,7 @@ import { buildUjgModel } from "../../model-ujg/src/model/build.js";
 import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
 import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
+import { followEdges } from "../../model-ujg/test/support/resolvers.js";
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusInvocationsResolver, focusRestoreCheckProvider } from "../src/extension.js";
 
@@ -252,4 +253,16 @@ test("focus/invocations targets only the selected Journey's invocations, not tho
   const plan = await compile(document);
   assert.deepEqual(plan.source!.references!.proposals, ["urn:inv:dialog -> urn:t:dialog-done"]);
   assert.deepEqual(transitions(plan.operations), ["urn:inv:dialog", "urn:t:dialog-done"]);
+});
+
+test("a return that releases a deferred exit continuation declares no check: its resumed source leaves before it can be observed", async () => {
+  const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
+  const checked = async (...edges: string[]) => {
+    const plan = await compileUjgJourneyPlan(new URL("account-notifications.yamlld", executable), {
+      ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider }
+    });
+    return plan.checks?.map((check) => check.label) ?? [];
+  };
+  assert.deepEqual(await checked("urn:inv:settings", "urn:t:read", "urn:t:close"), ["Focus returns after Close settings to Open settings"]);
+  assert.deepEqual(await checked("urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"), []);
 });

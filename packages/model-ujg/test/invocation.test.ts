@@ -246,7 +246,7 @@ test("guarded and Effect-bearing InvokingTransitions are valid UJG at the pinned
   assert.match(withEffect.reason!, /^urn:ujg:it:adjust-privacy-settings at o\d+: InvokingTransition with Effect is not supported$/);
 });
 
-test("replay enforces the invocation path constraint: rejects sibling moves, other sessions, opening, arriving and ending", async () => {
+test("replay accepts sibling movement during an invocation and rejects retained parent moves, other sessions, opening, arriving and ending", async () => {
   const document = withActor(observable(await readFixture(semanticsUrl)), "urn:j:site");
   const model = buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument));
   const openPage = { open: { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-active" }, session: tester } } as const;
@@ -258,9 +258,9 @@ test("replay enforces the invocation path constraint: rejects sibling moves, oth
 
   const probe = (steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom", steps }]);
 
-  // Moving an unrelated sibling during an active invocation is rejected as outside this binding's subset.
+  // An available sibling moves during the invocation, which still has to complete before the proposal can end.
   assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:footer-step", source: footer }, session: tester }]),
-    unsupported(/Resolver probe proposal custom: urn:t:footer-step at o\d+ is not a current supported candidate in urn:p:tester urn:tp:test$/));
+    unsupported(/Resolver probe proposal custom: ends while invocation urn:inv:share \(o\d+\) is active in urn:p:tester urn:tp:test$/));
 
   // Attempting to leave the source first via parent Transition is rejected.
   assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:leave-page", source: site }, session: tester }]),
@@ -289,34 +289,29 @@ test("replay enforces the invocation path constraint: rejects sibling moves, oth
     unsupported(/Resolver probe proposal custom: urn:t:other-close at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/)
   );
 
-  // Completing the invocation first allows subsequent sibling movement to replay cleanly.
-  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, followEdges(openPage.open, ["urn:inv:share", "urn:t:close", "urn:t:footer-step"]));
-  assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId), ["urn:inv:share", "urn:t:close", "urn:t:footer-step"]);
+  // Sibling movement interleaves with the invocation in the same session, before and after it completes.
+  const interleaved = ["urn:inv:share", "urn:t:footer-step", "urn:t:close"];
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, followEdges(openPage.open, interleaved));
+  assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId), interleaved);
 });
 
-test("kernel enforces invocation scope directly: permittedMoves defers sibling work and apply rejects moves outside the active invocation", () => {
+test("a sibling moves while the invocation is active, the retained CompositeState does not, and the return keeps the sibling's progress", () => {
   const { configuration: start } = page({ "urn:j:footer": "urn:e:footer-active" });
   const { after: opened } = take(start, "urn:inv:share");
 
-  // Structural discovery still sees the supported sibling move and unsupported parent move.
   const all = candidates(semantics, opened);
-  const footerStep = all.find((item) => item.edge === "urn:t:footer-step")!;
   const leavePage = all.find((item) => item.edge === "urn:t:leave-page")!;
-  assert.equal(footerStep.supported, true, "sibling move stays a supported candidate: the invocation only defers it");
   assert.equal(leavePage.supported, false, "leaving a suspended source is unsupported");
-
-  // Permitted moves restrict directly to the active invocation scope.
-  assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), ["urn:t:close"]);
-
-  // Direct kernel apply rejects movements outside the active invocation, even supported sibling transitions.
-  assert.throws(() => apply(semantics, opened, footerStep), /is not supported: this binding defers movement outside invocation urn:inv:share \(o\d+\) until it completes/);
+  assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), ["urn:t:footer-step", "urn:t:close"]);
   assert.throws(() => apply(semantics, opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
 
-  // Completing the invocation makes the deferred sibling move permitted and applicable again.
-  const { after: closed } = take(opened, "urn:t:close");
-  assert.ok(permittedMoves(semantics, closed).some((item) => item.edge === "urn:t:footer-step"));
-  const movedFooter = apply(semantics, closed, footerStep);
-  assert.deepEqual(leaves(movedFooter), ["urn:s:footer-1", "urn:s:home"]);
+  // The sibling advances while the dialog stays open and the source stays suspended; the return does not undo it.
+  const { after: stepped } = take(opened, "urn:t:footer-step");
+  assert.deepEqual(leaves(stepped), ["urn:s:dialog", "urn:s:footer-1"]);
+  assert.deepEqual(occurrence(stepped, "urn:j:dialog"), occurrence(opened, "urn:j:dialog"));
+  const { after: closed } = take(stepped, "urn:t:close");
+  assert.deepEqual(leaves(closed), ["urn:s:footer-1", "urn:s:home"]);
+  assert.deepEqual(occurrence(closed, "urn:j:body"), occurrence(start, "urn:j:body"));
 
   // resolveMove records invocationReturn only when exiting via the invoked Journey's own exit with the source still alive.
   const dialog = occurrence(opened, "urn:j:dialog")!;
@@ -326,13 +321,16 @@ test("kernel enforces invocation scope directly: permittedMoves defers sibling w
   assert.equal(resolveMove(semantics, all.find((item) => item.edge === "urn:t:close")!, opened, withoutBoth).invocationReturn, undefined);
 });
 
-test("a sibling's movement during an invocation is legal Graph the binding defers; only a retained CompositeState is constrained (spec 341, 343)", () => {
-  const { configuration: start } = page({ "urn:j:footer": "urn:e:footer-active" });
+test("only the retained CompositeState is Graph-constrained during an invocation; a sibling that would leave the suspended source is a binding deferral (spec 341, 343)", () => {
+  const { configuration: start } = page({ "urn:j:footer": "urn:e:footer-comp" });
   const { after: opened } = take(start, "urn:inv:share");
   const kernel = createKernel(semantics);
   const denial = (edge: string) => kernel.denialFor(opened, kernel.candidates(opened).find((item) => item.edge === edge)!)?.kind;
-  assert.equal(denial("urn:t:footer-step"), "unsupported");
+  assert.equal(denial("urn:t:close"), undefined);
   assert.equal(denial("urn:t:leave-page"), "constraint");
+  // Replacing or re-entering the suspended source is legal Graph that would cancel the invocation downward.
+  assert.deepEqual(["urn:ct:replace-body", "urn:ct:keep-body"].map(denial), ["unsupported", "unsupported"]);
+  assert.deepEqual(kernel.permittedMoves(opened).map((item) => item.edge), ["urn:t:close"]);
   assert.equal(kernel.completionBlocker(opened)?.kind, "constraint");
 });
 

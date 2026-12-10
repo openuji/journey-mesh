@@ -366,7 +366,7 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   assert.equal(backAtIntro.composites.size, 0);
 });
 
-test("invocation protection: permitted crossing inside invoked Journey preserves return; suspended source and direct/indirect departure are blocked; sibling is deferred", async () => {
+test("invocation protection: permitted crossing inside invoked Journey preserves return; suspended source and direct/indirect departure are blocked; sibling stays available", async () => {
   const raw = await readFixture(invocationSemanticsUrl);
   raw["@context"].push(edContext("operability"));
   // Wrap urn:j:site inside an outer CompositeState to test INDIRECT departure across a suspended source too.
@@ -425,14 +425,14 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
     );
   }
 
-  // 3. Unrelated sibling crossing stays a supported candidate: it is legal Graph that the binding only defers.
+  // 3. An unrelated sibling crossing is available, and replays up to the invocation's own completion requirement.
   const sibling = kernel.candidates(during).find((c) => c.edge === "urn:adj:sibling")!;
   assert.equal(sibling.supported, true);
-  assert.equal(kernel.permittedMoves(during).some((c) => c.edge === "urn:adj:sibling"), false);
-  assert.equal(kernel.denialFor(during, sibling)?.kind, "unsupported");
+  assert.equal(kernel.permittedMoves(during).some((c) => c.edge === "urn:adj:sibling"), true);
+  assert.equal(kernel.denialFor(during, sibling), undefined);
   assert.throws(
-    () => replayAfterInvoke("sibling-probe", "deferred-sibling", candidateRef(sibling)),
-    unsupported(/Resolver sibling-probe proposal deferred-sibling: urn:adj:sibling at o\d+ is not a current supported candidate/)
+    () => replayAfterInvoke("sibling-probe", "available-sibling", candidateRef(sibling)),
+    unsupported(/Resolver sibling-probe proposal available-sibling: ends while invocation urn:inv:share/)
   );
 
   // 4. Permitted AdjacentTransition INSIDE invoked Journey preserves invokedFrom and legitimate own-exit return.
