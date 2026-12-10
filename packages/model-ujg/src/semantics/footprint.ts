@@ -40,7 +40,13 @@ function continuedScope(model: UjgModel, configuration: Configuration, exited: J
   return outermost;
 }
 
-/** Extends a rule's direct footprint with any parent scope a reached JourneyExit would leave via continuations. */
+/** The Journey occurrences the continuations a reached JourneyExit triggers would leave: a scheduling dependency. */
+export function continuationWrites(model: UjgModel, configuration: Configuration, exited: JourneyOccurrence, exit: Id): readonly OccurrenceId[] {
+  const left = continuedScope(model, configuration, exited, exit);
+  return left ? subtree(configuration, left) : [];
+}
+
+/** Extends a direct footprint with any parent scope a reached JourneyExit would leave via continuations. */
 export function withExitContinuations(
   model: UjgModel,
   configuration: Configuration,
@@ -48,9 +54,8 @@ export function withExitContinuations(
   direct: Footprint
 ): Footprint {
   if (model.vertices.get(candidate.target ?? "")?.kind !== "exit") return direct;
-  const source = journeyOccurrence(configuration, candidate.source);
-  const left = continuedScope(model, configuration, source, candidate.target!);
-  return left ? { reads: direct.reads, writes: new Set([...direct.writes, ...subtree(configuration, left)]) } : direct;
+  const scheduled = continuationWrites(model, configuration, journeyOccurrence(configuration, candidate.source), candidate.target!);
+  return scheduled.length ? { reads: direct.reads, writes: new Set([...direct.writes, ...scheduled]) } : direct;
 }
 
 const meets = (left: ReadonlySet<OccurrenceId>, right: ReadonlySet<OccurrenceId>) => [...left].some((id) => right.has(id));

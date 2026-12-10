@@ -1,0 +1,167 @@
+// The current binding against the frozen baseline answers (reference/baseline). Stage 9R preserves them but for the
+// two changes named below; any other difference fails. The last test shows the comparison does report a changed answer.
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { isDeepStrictEqual } from "node:util";
+
+import type { UjgModel } from "../../src/model/model.js";
+import type { Candidate } from "../../src/semantics/candidates.js";
+import { withExitContinuations } from "../../src/semantics/footprint.js";
+import { createKernel, defaultRules, type SemanticKernel } from "../../src/semantics/kernel.js";
+import { calculate } from "../../src/semantics/lifecycle.js";
+import {
+  baseline, configurationAnswer, digest, modelOf, openAnswer, planAnswer, records, restore, searchAnswer,
+  type FootprintParts, type KernelRecord, type PlanRecord, type SearchRecord
+} from "./reference/answers.js";
+
+/** The current parts: the shared calculation of an executable rule's movement, or a discovery rule's own footprint. */
+const parts: FootprintParts = (model, configuration, candidate) => {
+  const rule = defaultRules.find((item) => item.rule === candidate.rule)!;
+  if (rule.executable) {
+    const lifecycle = calculate({ model, before: configuration, candidate }, rule.movement(model, configuration, candidate));
+    return { direct: lifecycle, scheduled: lifecycle.scheduled };
+  }
+  return {
+    direct: rule.footprint(model, configuration, candidate),
+    scheduled: withExitContinuations(model, configuration, candidate, { reads: new Set(), writes: new Set() }).writes
+  };
+};
+
+type Fields = Readonly<Record<string, unknown>>;
+type CandidateAnswer = Fields & Readonly<{ candidate: Candidate }>;
+type Answer = Fields & Readonly<{ offered: Readonly<{ value?: readonly CandidateAnswer[] }> }>;
+/** One answered field that differs, with the candidate it belongs to when it belongs to one. */
+type Difference = Readonly<{ document: string; where: string; field: string; candidate?: Candidate; actual: unknown; expected: unknown }>;
+
+const named = ({ rule, edge, source, direction, child }: Candidate) => [rule, edge, "at", source, direction, child && `from ${child}`].filter(Boolean).join(" ");
+
+type Where = Readonly<{ document: string; where: string }>;
+
+const fields = ({ document, where }: Where, actual: Fields, expected: Fields, candidate?: Candidate): Difference[] =>
+  Object.keys(expected).filter((field) => !isDeepStrictEqual(actual[field], expected[field])).map((field) => ({
+    document, where: candidate ? `${where} ${named(candidate)}` : where, field, ...(candidate ? { candidate } : {}), actual: actual[field], expected: expected[field]
+  }));
+
+/** Where two configuration answers differ: candidate by candidate where both list the same number of them. */
+function answerDifferences(where: Where, actual: Answer, expected: Answer): Difference[] {
+  const left = actual.offered.value;
+  const right = expected.offered.value;
+  if (!left || !right || left.length !== right.length) return fields(where, actual, expected);
+  const { offered: _actual, ...rest } = actual;
+  const { offered: _expected, ...wanted } = expected;
+  return [...fields(where, rest, wanted), ...right.flatMap((item, index) => fields(where, left[index], item, item.candidate))];
+}
+
+/** Where the kernel `create` builds answers differently from the baseline. */
+async function kernelDifferences(create: (model: UjgModel) => SemanticKernel): Promise<Difference[]> {
+  const differences: Difference[] = [];
+  for (const { document, openings, configurations } of await records<KernelRecord>("kernel.json.gz")) {
+    const model = await modelOf(document);
+    const kernel = create(model);
+    for (const { entry, answer } of openings) differences.push(...fields({ document, where: `${document} open ${entry}` }, { open: openAnswer(kernel, entry) }, { open: answer }));
+    configurations.forEach(({ configuration, answer }, index) => differences.push(...answerDifferences(
+      { document, where: `${document} configuration ${index}` }, configurationAnswer(model, kernel, parts, restore(configuration)) as Answer, answer as Answer)));
+  }
+  return differences;
+}
+
+const fixtures = "packages/model-ujg/test";
+const invocation = `${fixtures}/fixtures/ed/semantics/invocation.yamlld`;
+const stage9a = `${fixtures}/poc/fixtures/stage9a.yamlld`;
+
+/**
+ * Change 1 (implementation-plan §12). Graph forbids a movement outside an active invocation only to a retained
+ * CompositeState; every other one is legal Graph this binding defers. For these movements alone, by document and edge,
+ * the denial becomes `unsupported` and `apply` says so.
+ */
+const deferredMovements: Readonly<Record<string, readonly string[]>> = {
+  [invocation]: ["urn:ct:keep-body", "urn:ct:replace-body", "urn:t:footer-step"],
+  [stage9a]: [
+    "urn:inv:help", "urn:inv:settings", "urn:out:home", "urn:out:quiet-sign-out", "urn:out:sign-out",
+    "urn:t:cancel", "urn:t:privacy", "urn:t:save", "urn:t:security"
+  ]
+};
+const deferral = (description: string) => `this binding defers movement outside ${description} until it completes`;
+
+function isDeferred({ document, field, candidate, actual, expected }: Difference): boolean {
+  if (!candidate || !deferredMovements[document]?.includes(candidate.edge)) return false;
+  if (field === "denial") {
+    const { value } = expected as { value: { kind: string; description: string } };
+    return value.kind === "constraint" && isDeepStrictEqual(actual, { value: { kind: "unsupported", reason: deferral(value.description) } });
+  }
+  const description = /is not permitted while (.*) is active$/.exec((expected as { error?: string }).error ?? "")?.[1];
+  return field === "move" && description !== undefined
+    && isDeepStrictEqual(actual, { error: `Candidate ${candidate.edge} is not supported: ${deferral(description)}` });
+}
+
+/**
+ * Change 2 (approved 2026-12-09). In the hand-built nested configuration, Help's Sign out cancels both invocations
+ * (spec 365): the shared departure also writes Settings o3, which the baseline footprint left out.
+ */
+function isNestedDeparture({ document, field, candidate, actual, expected }: Difference): boolean {
+  if (document !== stage9a || candidate?.edge !== "urn:out:sign-out" || candidate.source !== "o5") return false;
+  const { value } = expected as { value: { reads: string[]; writes: string[] } };
+  return (field === "footprint" || field === "direct") && isDeepStrictEqual(actual, { value: { reads: value.reads, writes: [...value.writes, "o3"].sort() } });
+}
+
+const unexpected = (difference: Difference) => !isDeferred(difference) && !isNestedDeparture(difference);
+const described = (differences: readonly Difference[]) => differences.map(({ where, field }) => `${where}: ${field}`).slice(0, 30);
+
+it("the baseline records are the ones captured", async () => {
+  const manifest = JSON.parse(await readFile(new URL("MANIFEST.json", baseline), "utf8")) as { sha256: Record<string, string> };
+  for (const [file, sha256] of Object.entries(manifest.sha256)) assert.equal(digest(await readFile(new URL(file, baseline))), sha256, file);
+});
+
+it("the kernel answers every recorded opening and configuration as the baseline did, but for the named changes", async () => {
+  const differences = await kernelDifferences(createKernel);
+  assert.deepEqual(described(differences.filter(unexpected)), []);
+  const deferred = differences.filter(isDeferred);
+  const changed = deferred.filter(({ field }) => field === "denial");
+  assert.deepEqual(
+    Object.fromEntries(Object.keys(deferredMovements).map((document) => [document, [...new Set(changed.filter((item) => item.document === document).map((item) => item.candidate!.edge))].sort()])),
+    deferredMovements
+  );
+  assert.deepEqual([changed.length, deferred.length - changed.length], [97, 97]);
+  assert.deepEqual(differences.filter(isNestedDeparture).map(({ field }) => field).sort(), ["direct", "footprint"]);
+});
+
+it("every constraint denial that remains is at a CompositeState, 19 of the baseline's 116", async () => {
+  let remaining = 0;
+  for (const { document, configurations } of await records<KernelRecord>("kernel.json.gz")) {
+    const kernel = createKernel(await modelOf(document));
+    for (const configuration of configurations.map((item) => restore(item.configuration))) {
+      for (const candidate of kernel.candidates(configuration)) {
+        if (kernel.denialFor(configuration, candidate)?.kind !== "constraint") continue;
+        assert.ok(configuration.composites.has(candidate.sourceVertex), `${document} ${named(candidate)}`);
+        remaining++;
+      }
+    }
+  }
+  assert.equal(remaining, 116 - 97);
+});
+
+it("every recorded Scenario compiles to the baseline plan or diagnostic", async () => {
+  const differences: string[] = [];
+  for (const { document, journeyId, answer } of await records<PlanRecord>("plans.json.gz")) {
+    if (!isDeepStrictEqual(await planAnswer(document, journeyId), answer)) differences.push(`${document} ${journeyId ?? "(no selection)"}`);
+  }
+  assert.deepEqual(differences, []);
+});
+
+it("every recorded structural path search answers as the baseline did", async () => {
+  const differences: string[] = [];
+  for (const { document, journeyId, answer } of await records<SearchRecord>("search.json.gz")) {
+    if (!isDeepStrictEqual(await searchAnswer(document, journeyId), answer)) differences.push(`${document} ${journeyId}`);
+  }
+  assert.deepEqual(differences, []);
+});
+
+it("the comparison reports a kernel whose footprints omit their writes", async () => {
+  const forgetful = (model: UjgModel): SemanticKernel => {
+    const kernel = createKernel(model);
+    return { ...kernel, footprint: (configuration, candidate) => ({ reads: kernel.footprint(configuration, candidate).reads, writes: new Set() }) };
+  };
+  const [first] = (await kernelDifferences(forgetful)).filter(unexpected);
+  assert.equal(first?.field, "footprint");
+});

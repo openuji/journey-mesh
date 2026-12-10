@@ -1,0 +1,88 @@
+// Writes the reference once, from unmodified production sources: node --import tsx test/poc/reference/capture.ts
+// It refuses to overwrite. A new baseline is a deliberate act: remove baseline/ by hand first.
+import { execFileSync } from "node:child_process";
+import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { globSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+import { withExitContinuations } from "../../../src/semantics/footprint.js";
+import { createKernel, defaultRules } from "../../../src/semantics/kernel.js";
+import { buildCorpus, exploreFrom, openings } from "../harness.js";
+import * as scenarios from "../scenarios.js";
+import {
+  baseline, configurationAnswer, digest, modelOf, openAnswer, planAnswer, repository, searchAnswer, store,
+  type FootprintParts, type KernelRecord, type PlanRecord, type SearchRecord
+} from "./answers.js";
+
+const root = fileURLToPath(repository);
+const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const dirty = git("status", "--porcelain", "--", "packages/*/src");
+if (dirty) throw new Error(`Production sources differ from HEAD; the reference would not be the baseline:\n${dirty}`);
+
+const fixtures = "packages/model-ujg/test/fixtures/ed";
+const documents = [
+  `${fixtures}/semantics/*.yamlld`, `${fixtures}/executable/*.yamlld`,
+  "packages/model-ujg/test/poc/fixtures/*.yamlld", "examples/*/ujg/**/*.ujg.yamlld"
+].flatMap((pattern) => globSync(pattern, { cwd: root }).sort());
+
+/** Configurations no opening reaches, by the document they are written against. */
+const handBuilt = {
+  "packages/model-ujg/test/poc/fixtures/stage9a.yamlld": [scenarios.invoked, scenarios.twoTrees, scenarios.otherAccount, scenarios.withHome, scenarios.nested],
+  [`${fixtures}/semantics/invocation.yamlld`]: [scenarios.sourceSide, scenarios.siblingDuringInvocation, scenarios.deferredContinuation],
+  [`${fixtures}/semantics/moves.yamlld`]: [scenarios.continuationChain]
+};
+
+/** The baseline's parts: a rule's own footprint, then what exit continuations schedule on top of it. */
+const parts: FootprintParts = (model, configuration, candidate) => ({
+  direct: defaultRules.find((item) => item.rule === candidate.rule)!.footprint(model, configuration, candidate),
+  scheduled: withExitContinuations(model, configuration, candidate, { reads: new Set(), writes: new Set() }).writes
+});
+
+const kernelRecords: KernelRecord[] = [];
+const searchRecords: SearchRecord[] = [];
+const planRecords: PlanRecord[] = [];
+const skipped: string[] = [];
+for (const document of documents) {
+  const model = await modelOf(document);
+  const kernel = createKernel(model);
+  const reached = [...await buildCorpus([new URL(document, repository)]), exploreFrom(document, model, handBuilt[document as keyof typeof handBuilt] ?? [])];
+  skipped.push(...reached.flatMap((corpus) => corpus.skipped.map((reason) => `${document}: ${reason}`)));
+  const configurations = new Map(reached.flatMap((corpus) => corpus.visits.map(({ configuration }) => [JSON.stringify(store(configuration)), configuration] as const)));
+  kernelRecords.push({
+    document,
+    openings: openings(model).map((entry) => ({ entry, answer: openAnswer(kernel, entry) })),
+    configurations: [...configurations.values()].map((configuration) => ({ configuration: store(configuration), answer: configurationAnswer(model, kernel, parts, configuration) }))
+  });
+  const selections = model.scenarios.size ? [undefined, ...model.scenarios.keys()] : [];
+  for (const journeyId of selections) planRecords.push({ document, ...(journeyId ? { journeyId } : {}), answer: await planAnswer(document, journeyId) });
+  for (const journeyId of model.journeys.keys()) searchRecords.push({ document, journeyId, answer: await searchAnswer(document, journeyId) });
+}
+
+const files = {
+  "kernel.json.gz": gzipSync(JSON.stringify(kernelRecords), { level: 9 }),
+  "plans.json.gz": gzipSync(JSON.stringify(planRecords), { level: 9 }),
+  "search.json.gz": gzipSync(JSON.stringify(searchRecords), { level: 9 })
+};
+const manifest = {
+  baseline: git("rev-parse", "HEAD"),
+  node: process.version,
+  counts: {
+    documents: documents.length,
+    openings: kernelRecords.reduce((sum, record) => sum + record.openings.length, 0),
+    configurations: kernelRecords.reduce((sum, record) => sum + record.configurations.length, 0),
+    candidates: kernelRecords.reduce((sum, record) => sum + record.configurations.reduce((inner, { answer }) => inner + ((answer as { offered: { value?: unknown[] } }).offered.value?.length ?? 0), 0), 0),
+    plans: planRecords.length,
+    searches: searchRecords.length,
+    witnessed: searchRecords.filter((record) => (record.answer as { compiled?: unknown }).compiled !== undefined).length
+  },
+  skipped,
+  sha256: Object.fromEntries(Object.entries(files).map(([name, data]) => [name, digest(data)]))
+};
+
+await mkdir(baseline);
+for (const [name, data] of Object.entries({ ...files, "MANIFEST.json": `${JSON.stringify(manifest, null, 2)}\n` })) {
+  await writeFile(new URL(name, baseline), data, { flag: "wx" });
+  await chmod(new URL(name, baseline), 0o444);
+}
+console.log(JSON.stringify(manifest, null, 2));

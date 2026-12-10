@@ -61,15 +61,24 @@ export function journeyOccurrence(configuration: Configuration, id: OccurrenceId
   return found;
 }
 
-const invokingSource = (configuration: Configuration, invoked: JourneyOccurrence): JourneyOccurrence | undefined =>
+/** The Journey occurrence at the suspended source stay of an invoked one, if it is invoked. */
+export const invokingSource = (configuration: Configuration, invoked: JourneyOccurrence): JourneyOccurrence | undefined =>
   invoked.invokedFrom === undefined ? undefined : [...configuration.journeys.values()].find((item) => item.vertexOccurrence === invoked.invokedFrom!.source);
 
-function parentOf(configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined {
-  if (current.parentScope !== undefined) {
-    const scope = configuration.composites.get(current.parentScope);
-    return scope?.parentJourney === undefined ? undefined : configuration.journeys.get(scope.parentJourney);
-  }
-  return invokingSource(configuration, current);
+/** The Journey occurrence whose current CompositeState holds `current`: containment, never invocation. */
+function containerOf(configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined {
+  const parent = current.parentScope === undefined ? undefined : configuration.composites.get(current.parentScope)?.parentJourney;
+  return parent === undefined ? undefined : configuration.journeys.get(parent);
+}
+
+const parentOf = (configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined =>
+  current.parentScope === undefined ? invokingSource(configuration, current) : containerOf(configuration, current);
+
+/** The Journey occurrences from `id` up to the root scope that contains it; it never crosses an invocation. */
+export function containment(configuration: Configuration, id: OccurrenceId): readonly JourneyOccurrence[] {
+  const chain = [journeyOccurrence(configuration, id)];
+  for (let current = containerOf(configuration, chain[0]!); current; current = containerOf(configuration, current)) chain.push(current);
+  return chain;
 }
 
 /** The Journey occurrences from `id` up to its root, each with the CompositeState or invocation it sits in. */

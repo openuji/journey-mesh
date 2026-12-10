@@ -3,7 +3,7 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import {
-  allocate, journeyOccurrence, nestedIn, withComposite, withJourney,
+  allocate, containment, journeyOccurrence, nestedIn, withComposite, withJourney,
   type Configuration, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
 
@@ -127,19 +127,7 @@ export function exitJourney(configuration: Configuration, id: OccurrenceId, exit
   return withJourney(allocated, { ...occurrence, vertex: exit, vertexOccurrence, status: "exited" });
 }
 
-/** Completes a Journey reaching one of its own exits: an invoked Journey returns to its source; others become exited. */
-export function completeExit(configuration: Configuration, id: OccurrenceId, exit: Id): Configuration {
-  return journeyOccurrence(configuration, id).invokedFrom ? removeJourney(configuration, id) : exitJourney(configuration, id, exit);
-}
-
 /** The CompositeStates enclosing an occurrence, outermost first, for recursion detection. */
 function scopePath(configuration: Configuration, occurrence: JourneyOccurrence): Id[] {
-  const path: Id[] = [];
-  for (let scope = occurrence.parentScope; scope !== undefined; ) {
-    const composite = configuration.composites.get(scope);
-    if (!composite) break;
-    path.unshift(composite.composite);
-    scope = composite.parentJourney === undefined ? undefined : configuration.journeys.get(composite.parentJourney)?.parentScope;
-  }
-  return path;
+  return containment(configuration, occurrence.id).flatMap((item) => configuration.composites.get(item.parentScope ?? "")?.composite ?? []).reverse();
 }

@@ -2,6 +2,7 @@ import type { Instruction } from "../instruction.js";
 import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
 import { activeJourneys, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
+import type { Movement } from "./movement.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
 
@@ -45,6 +46,8 @@ export type MoveInstruction = Readonly<{ instruction: Instruction; occurrence: O
 export type ScopeConstraint = Readonly<{
   scope: OccurrenceId;
   suspended: readonly OccurrenceId[];
+  /** CompositeState occurrences retained around a suspended stay: they take no parent movement while it holds. */
+  retained: readonly OccurrenceId[];
   description: string;
 }>;
 
@@ -53,8 +56,6 @@ export type UnsupportedCandidate = Candidate & Readonly<{ supported: false; reas
 
 type RuleBase = Readonly<{
   readonly rule: CandidateRule;
-  /** Occurrences this movement directly reads and mutates/removes (excluding downstream exit continuations). */
-  footprint(model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint;
   /** Mandatory scope and suspension constraints this rule imposes on `configuration`, if any. */
   constraints?(configuration: Configuration): readonly ScopeConstraint[];
 }>;
@@ -63,7 +64,8 @@ type RuleBase = Readonly<{
 export type ExecutableMoveRule = RuleBase & Readonly<{
   readonly executable: true;
   candidates(model: UjgModel, configuration: Configuration): Candidate[];
-  apply(model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration;
+  /** The direct movement a candidate performs, or none when it names no occurrence to move. */
+  movement(model: UjgModel, configuration: Configuration, candidate: Candidate): Movement | undefined;
   instruction(model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction;
 }>;
 
@@ -71,9 +73,18 @@ export type ExecutableMoveRule = RuleBase & Readonly<{
 export type DiscoveryMoveRule = RuleBase & Readonly<{
   readonly executable: false;
   candidates(model: UjgModel, configuration: Configuration): UnsupportedCandidate[];
+  /** The occurrences the movement would read and write, as a conservative scheduling dependency. */
+  footprint(model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint;
 }>;
 
 export type MoveRule = ExecutableMoveRule | DiscoveryMoveRule;
+
+/** The direct sibling Journey occurrence that owns `entry`, in the source's own CompositeState occurrence. */
+export function siblingFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, entry: Id): JourneyOccurrence | undefined {
+  const owner = model.entries.get(entry)!.journey;
+  const scope = source.parentScope === undefined ? undefined : configuration.composites.get(source.parentScope);
+  return scope?.children.map((id) => journeyOccurrence(configuration, id)).find((child) => child.journey === owner && child.id !== source.id);
+}
 
 /** Shared instruction projection for entry transitions (CompositionTransition, InvokingTransition, and OutgoingTransition). */
 export function entryTransitionInstruction(_model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction {

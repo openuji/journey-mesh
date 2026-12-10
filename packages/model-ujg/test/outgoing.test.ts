@@ -12,10 +12,9 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type Comp
 import { buildUjgModel } from "../src/model/build.js";
 import { evaluateEligibility } from "../src/planner/conditions.js";
 import { replay } from "../src/planner/replay.js";
-import type { Candidate, ExecutableMoveRule } from "../src/semantics/candidates.js";
-import type { Configuration } from "../src/semantics/configuration.js";
-import { createKernel, defaultRules, type SemanticKernel } from "../src/semantics/kernel.js";
-import { outgoingRule } from "../src/semantics/rules/outgoing.js";
+import type { Candidate } from "../src/semantics/candidates.js";
+import { withJourney, type Configuration } from "../src/semantics/configuration.js";
+import { createKernel, verifyInvocations, type SemanticKernel } from "../src/semantics/kernel.js";
 import { activateRoot, removeJourney } from "../src/semantics/scope.js";
 import { checkpoint } from "../src/semantics/walk.js";
 import { edContext, find } from "./ed-fixtures.js";
@@ -282,14 +281,14 @@ test("D10 before application: an OutgoingTransition never leaves an active invoc
   // The footprint names everything such a departure would remove: the page with its suspended source, and the dialog.
   assert.deepEqual([...kernel.footprint(dialog, offered(kernel, dialog, "urn:out:escape")).writes].sort(), [...dialog.journeys.keys()].sort());
 
-  // Beside a suspended source: supported before the invocation, then denied by its constraint while it runs.
+  // Beside a suspended source: supported before the invocation, then unsupported and deferred while it runs.
   const page = kernel.open(site({ "urn:j:footer": "urn:e:footer-active" }));
   assert.equal(offered(kernel, page, "urn:out:footer-leave").supported, true);
   const shared = take(kernel, page, "urn:inv:share");
   const leave = offered(kernel, shared, "urn:out:footer-leave");
   assert.equal(leave.supported, false);
   assert.match(leave.reason!, /^leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported$/);
-  assert.equal(kernel.denialFor(shared, leave)?.kind, "constraint");
+  assert.equal(kernel.denialFor(shared, leave)?.kind, "unsupported");
 
   // Replay refuses both, so no invocation return is ever recorded for an illegal departure.
   const open: ProposedStep = { open: { ...site({ "urn:j:body": "urn:e:body-outgoing" }), session: tester } };
@@ -298,60 +297,43 @@ test("D10 before application: an OutgoingTransition never leaves an active invoc
     unsupported(/urn:out:escape at o\d+ is not a current supported candidate/));
   const openPage: ProposedStep = { open: { ...site({ "urn:j:footer": "urn:e:footer-active" }), session: tester } };
   assert.throws(() => replay(model, { name: "probe" }, [{ name: "leave", steps: [openPage, { move: candidateRef(offered(kernel, page, "urn:inv:share")), session: tester }, { move: candidateRef(leave), session: tester }] }]),
-    unsupported(/urn:out:footer-leave at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/));
+    unsupported(/urn:out:footer-leave at o\d+ is not a current supported candidate/));
 });
 
-/**
- * A deliberately faulty rule: it claims every outgoing candidate is supported and declares only its source as footprint,
- * so neither its own support check, nor `protectSuspended`, nor a scope constraint stops it before application. Only
- * the kernel's central D10 check after `apply` can.
- */
-function careless(apply: ExecutableMoveRule["apply"], target?: string) {
-  const applied: string[] = [];
-  const rule: ExecutableMoveRule = {
-    ...outgoingRule,
-    candidates: (model, configuration) => outgoingRule.candidates(model, configuration)
-      .map(({ reason: _reason, ...candidate }): Candidate => ({ ...candidate, ...(target === undefined ? {} : { target }), supported: true })),
-    footprint: (_model, _configuration, candidate) => ({ reads: new Set([candidate.source]), writes: new Set([candidate.source]) }),
-    apply(model, configuration, candidate) {
-      applied.push(candidate.edge);
-      return apply(model, configuration, candidate);
-    }
-  };
-  return { applied, rules: defaultRules.map((item) => (item === outgoingRule ? rule : item)) };
-}
-
-test("D10 after application: the kernel rejects any movement that ends or alters an invocation other than a declared Transition to its own JourneyExit", async () => {
+test("D10 after application: independent verification rejects an invocation ended or altered other than by its own JourneyExit", async () => {
   const { model, kernel } = await kernelOf(await invocations());
-  const dialogOpen = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-outgoing" })), "urn:inv:outgoing");
-  const body = occurrenceOf(dialogOpen, "urn:j:body");
-  const dialog = occurrenceOf(dialogOpen, "urn:j:dialog");
-  const leaveInvoked: ExecutableMoveRule["apply"] = (_model, configuration, candidate) => removeJourney(configuration, candidate.source);
-  const faulty = (rules: ReturnType<typeof careless>) => {
-    const careful = createKernel(model, rules.rules);
-    const escape = offered(careful, dialogOpen, "urn:out:escape");
-    assert.equal(careful.denialFor(dialogOpen, escape), undefined, "nothing stops the faulty rule before application");
-    return { apply: () => careful.apply(dialogOpen, escape), applied: rules.applied };
-  };
-  const rejected = (rules: ReturnType<typeof careless>, breach: string) => {
-    const { apply, applied } = faulty(rules);
-    assert.throws(apply, unsupported(new RegExp(`^unsupported-feature: urn:out:escape at ${dialog.id} would ${breach}invocation urn:inv:outgoing \\(${dialog.id}\\)[^;]*; invocation cancellation is not supported$`)));
-    assert.deepEqual(applied, ["urn:out:escape"], "the faulty apply ran before the rejection");
-  };
+  const rejected = (before: Configuration, candidate: Candidate, corrupted: Configuration, breach: string) =>
+    assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
+      unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would ${breach}.*; invocation cancellation is not supported$`)));
 
-  // The real departure from inside the dialog removes the page that holds the suspended source.
-  rejected(careless(outgoingRule.apply), `leave or replace the retained source ${body.vertexOccurrence} of `);
-  // Removing only the invoked occurrence is no completion, whatever exit the candidate claims: another Journey's, or the
-  // invoked Journey's own. An OutgoingTransition is no declared local Transition to an exit, so it never completes one.
-  rejected(careless(leaveInvoked), "end ");
-  rejected(careless(leaveInvoked, "urn:x:other-done"), "end ");
-  rejected(careless(leaveInvoked, "urn:x:dialog-closed"), "end ");
+  // A completion: the invoked Journey takes its own exit. Each corruption of its materialized result is rejected.
+  const shared = take(kernel, kernel.open(site()), "urn:inv:share");
+  const body = occurrenceOf(shared, "urn:j:body");
+  const close = offered(kernel, shared, "urn:t:close");
+  const closed = kernel.apply(shared, close);
+  assert.equal(verifyInvocations(model, shared, closed, close), closed);
+  const left = `leave or replace the retained source ${body.vertexOccurrence} of invocation urn:inv:share`;
+  rejected(shared, close, withJourney(closed, { ...body, vertexOccurrence: "o99" }), left);
+  rejected(shared, close, withJourney(closed, { ...body, journey: "urn:j:footer" }), left);
+  rejected(shared, close, withJourney(closed, { ...body, status: "exited" }), left);
+  rejected(shared, close, removeJourney(closed, body.id), left);
+
+  // A move that preserves the invocation: a nested child's exit inside the invoked Journey.
+  const wizard = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-wizard-exit" })), "urn:inv:wizard-exit");
+  const step = offered(kernel, wizard, "urn:t:step-done");
+  const pending = kernel.apply(wizard, step);
+  const invoked = [...pending.journeys.values()].find((item) => item.invokedFrom !== undefined)!;
+  assert.equal(verifyInvocations(model, wizard, pending, step), pending);
+  rejected(wizard, step, removeJourney(pending, invoked.id), "end invocation urn:inv:wizard-exit");
+  rejected(wizard, step, withJourney(pending, { ...invoked, invokedFrom: { ...invoked.invokedFrom!, edge: "urn:inv:other" } }), "alter invocation urn:inv:wizard-exit");
+
+  // Application runs the same verification: a valid calculation on a configuration whose invocation lost its origin.
+  const dialog = occurrenceOf(shared, "urn:j:dialog");
+  const orphaned = withJourney(shared, { ...dialog, invokedFrom: { ...dialog.invokedFrom!, source: "o99" } });
+  assert.throws(() => kernel.apply(orphaned, offered(kernel, orphaned, "urn:t:close")), unsupported(/would leave or replace the retained source o99 of invocation urn:inv:share/));
 
   // Only the real returns complete it, through a declared Transition and through a parent exit continuation, and they keep the exact source identity.
-  const shared = take(kernel, kernel.open(site()), "urn:inv:share");
-  assert.deepEqual(take(kernel, shared, "urn:t:close").journeys.get(occurrenceOf(shared, "urn:j:body").id), occurrenceOf(shared, "urn:j:body"));
-  const wizard = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-wizard-exit" })), "urn:inv:wizard-exit");
-  const pending = take(kernel, wizard, "urn:t:step-done");
+  assert.deepEqual(closed.journeys.get(body.id), body);
   assert.equal(offered(kernel, pending, "urn:t:dlg-to-exit").required, true);
   const returned = take(kernel, pending, "urn:t:dlg-to-exit");
   assert.deepEqual(returned.journeys.get(occurrenceOf(wizard, "urn:j:body").id), occurrenceOf(wizard, "urn:j:body"));

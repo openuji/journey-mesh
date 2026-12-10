@@ -425,14 +425,14 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
     );
   }
 
-  // 3. Unrelated sibling crossing stays supported (not unsupported!), only deferred (constraint denial).
+  // 3. Unrelated sibling crossing stays a supported candidate: it is legal Graph that the binding only defers.
   const sibling = kernel.candidates(during).find((c) => c.edge === "urn:adj:sibling")!;
   assert.equal(sibling.supported, true);
   assert.equal(kernel.permittedMoves(during).some((c) => c.edge === "urn:adj:sibling"), false);
-  assert.equal(kernel.denialFor(during, sibling)?.kind, "constraint");
+  assert.equal(kernel.denialFor(during, sibling)?.kind, "unsupported");
   assert.throws(
     () => replayAfterInvoke("sibling-probe", "deferred-sibling", candidateRef(sibling)),
-    unsupported(/Resolver sibling-probe proposal deferred-sibling: urn:adj:sibling .* is proposed while invocation urn:inv:share/)
+    unsupported(/Resolver sibling-probe proposal deferred-sibling: urn:adj:sibling at o\d+ is not a current supported candidate/)
   );
 
   // 4. Permitted AdjacentTransition INSIDE invoked Journey preserves invokedFrom and legitimate own-exit return.

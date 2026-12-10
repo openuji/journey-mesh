@@ -9,11 +9,10 @@ import { replay } from "../src/planner/replay.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { assignmentFor } from "../src/semantics/assignment.js";
 import { entryTransitionInstruction, type Candidate, type DiscoveryMoveRule, type ExecutableMoveRule } from "../src/semantics/candidates.js";
-import { emptyConfiguration, journeyOccurrence, withComposite, type Configuration } from "../src/semantics/configuration.js";
+import { emptyConfiguration, journeyOccurrence, type Configuration } from "../src/semantics/configuration.js";
 import { localFootprint } from "../src/semantics/footprint.js";
-import { apply, asKernelView, candidates, createKernel, defaultRules, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
-import { enterTarget } from "../src/semantics/rules/transition.js";
-import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/semantics/scope.js";
+import { apply, asKernelView, candidates, createKernel, defaultRules, observableLeaves, permittedMoves, type SemanticKernel } from "../src/semantics/kernel.js";
+import { activateRoot, exitJourney, replaceVertex } from "../src/semantics/scope.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 
 const model = buildUjgModel(await loadUjgDocumentGraph(new URL("./fixtures/ed/semantics/moves.yamlld", import.meta.url)));
@@ -149,8 +148,7 @@ test("architectural extensibility: a test-only MoveRule inherits central movemen
         })
       );
     },
-    footprint: localFootprint,
-    apply: enterTarget,
+    movement: (_ujg, _configuration, candidate) => ({ kind: "enter", occurrence: candidate.source, vertex: candidate.target! }),
     instruction(_ujg, configuration, candidate) {
       const source = journeyOccurrence(configuration, candidate.source);
       return { instruction: { kind: "transition", transition: candidate.edge }, occurrence: source.id, entry: source.entry };
@@ -171,7 +169,7 @@ test("architectural extensibility: a test-only MoveRule inherits central movemen
   const adjSlide = view.candidates(duringDialog).find((item) => item.edge === "urn:adj:footer-slide")!;
   assert.equal(adjSlide.supported, true, "unrelated sibling move stays supported, only deferred");
   assert.deepEqual(view.permittedMoves(duringDialog).map((item) => item.edge), ["urn:t:close"]);
-  assert.throws(() => view.apply(duringDialog, adjSlide), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
+  assert.throws(() => view.apply(duringDialog, adjSlide), /urn:adj:footer-slide is not supported: this binding defers movement outside invocation urn:inv:share \(o\d+\)/);
 
   // Suspended source offers no moves from the new rule either.
   const withLocal = view.open({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-with-local" } });
@@ -215,7 +213,7 @@ test("unified suspension: rule-declared ScopeConstraint governs both movement an
       const footer = [...configuration.journeys.values()].find((item) => item.journey === "urn:j:footer" && item.vertex === "urn:s:footer-0");
       const body = [...configuration.journeys.values()].find((item) => item.journey === "urn:j:body");
       if (!footer || !body) return [];
-      return [Object.freeze({ scope: footer.id, suspended: Object.freeze([body.vertexOccurrence]), description: "test lock" })];
+      return [Object.freeze({ scope: footer.id, suspended: Object.freeze([body.vertexOccurrence]), retained: [], description: "test lock" })];
     }
   };
 
@@ -251,21 +249,8 @@ test("unified suspension: rule-declared ScopeConstraint governs both movement an
   assert.deepEqual(observedAt(1), ["urn:s:footer-1", "urn:s:home-local", "urn:s:other"]);
 });
 
-test("architectural extensibility: a test-only MoveRule reusing an existing instruction shape compiles through Scenario, replay and lowering unchanged", async () => {
-  type Json = Record<string, unknown>;
-  const doc = withActor(observable(await readFixture(new URL("./fixtures/ed/semantics/invocation.yamlld", import.meta.url))), "urn:j:site");
-  (doc["@context"] as string[]).push("https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld");
-  const touchpoint = doc.nodes.find((node) => node.id === tester.touchpointId)!;
-  (touchpoint.journeys as string[]).push("urn:j:other");
-  const footerState = (doc.nodes.find((node) => node.id === "urn:j:footer")!.states as Json[]).find((state) => state.id === "urn:s:footer")!;
-  footerState.toEntryTransitions = [{ id: "urn:out:to-other", type: "OutgoingTransition", toEntry: "urn:e:other", command: "urn:c:escape" }];
-  doc.nodes.push(
-    { id: "urn:scenario:out", type: "Scenario" },
-    { id: "urn:step:out", type: "Step", scenario: "urn:scenario:out", subject: "urn:s:page" }
-  );
-  const modelWithOut = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
-
-  // Strictly test-only rule projecting to the normalized `entry-transition` instruction shape.
+test("architectural extensibility: a test-only MoveRule reusing the depart primitive gets the shared lifecycle and compiles unchanged", async () => {
+  // Strictly test-only rule: its own candidates and a `depart` intent, with no scope, cancellation or footprint logic.
   const testOutgoingRule: ExecutableMoveRule = {
     rule: "entry-transition",
     executable: true,
@@ -283,34 +268,32 @@ test("architectural extensibility: a test-only MoveRule reusing an existing inst
           }));
       });
     },
-    footprint: localFootprint,
-    apply(ujg, configuration, candidate) {
-      const source = journeyOccurrence(configuration, candidate.source);
-      const detached = source.parentScope === undefined
-        ? configuration
-        : withComposite(configuration, {
-            ...configuration.composites.get(source.parentScope)!,
-            children: configuration.composites.get(source.parentScope)!.children.filter((id) => id !== source.id)
-          });
-      return activateRoot(ujg, removeJourney(detached, source.id), candidate.toEntry!).configuration;
-    },
+    movement: (_ujg, _configuration, candidate) => ({ kind: "depart", occurrence: candidate.source, entry: candidate.toEntry }),
     instruction: entryTransitionInstruction
   };
+  const rules = [...defaultRules.filter((item) => item.rule !== "entry-transition"), testOutgoingRule];
 
-  const outKernel = createKernel(modelWithOut, [...defaultRules.filter((item) => item.rule !== "entry-transition"), testOutgoingRule]);
-  const proposals = scenarioResolver().resolve({ model: modelWithOut, kernel: asKernelView(outKernel), selection: "urn:scenario:out" });
-  const replayed = replay(modelWithOut, { name: "scenario" }, proposals, outKernel, scenarioAuthority(modelWithOut, "urn:scenario:out"));
+  // It compiles through the unchanged Scenario resolver, replay and lowering exactly as the production rule does.
+  const navigation = buildUjgModel(await loadUjgDocumentGraph(new URL("./fixtures/ed/executable/outgoing-navigation.yamlld", import.meta.url)));
+  const lowered = (kernel: SemanticKernel) => {
+    const proposals = scenarioResolver().resolve({ model: navigation, kernel: asKernelView(kernel), selection: "urn:scenario:checkout" });
+    return replay(navigation, { name: "scenario" }, proposals, kernel, scenarioAuthority(navigation, "urn:scenario:checkout"))
+      .instructions.map((item, sequence) => lowerStep(navigation, item.instruction, {
+        sequence, actorId: item.session.personaId, touchpointId: item.session.touchpointId, entry: item.entry, references: item.references
+      }));
+  };
+  const operations = lowered(createKernel(navigation, rules));
+  assert.deepEqual(operations, lowered(createKernel(navigation)));
+  assert.ok(operations.some((operation) => operation.kind === "transition" && operation.transition.id === "urn:out:checkout"));
 
-  const lowered = replayed.instructions.map((item, sequence) => lowerStep(modelWithOut, item.instruction, {
-    sequence, actorId: item.session.personaId, touchpointId: item.session.touchpointId, entry: item.entry, references: item.references
-  }));
-  const transitionIds = lowered.filter((operation) => operation.kind === "transition").map((operation) => operation.transition.id);
-  assert.deepEqual(transitionIds, ["urn:inv:share", "urn:t:close", "urn:out:to-other"]);
-
-  // Verify the new rule's own instruction lowered directly through unchanged lowerStep.
-  const outOp = lowered.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:out:to-other");
-  assert.ok(outOp?.kind === "transition");
-  assert.deepEqual([outOp.from.id, outOp.to.id, outOp.observation?.surface.id], ["urn:s:footer", "urn:s:other", "urn:c:escape#surface"]);
+  // Inside an invocation it inherits cancellation, its refusal and the whole departed footprint from the shared calculation.
+  const invocation = buildUjgModel(await loadUjgDocumentGraph(new URL("./fixtures/ed/semantics/invocation.yamlld", import.meta.url)));
+  const kernel = createKernel(invocation, rules);
+  const opened = kernel.open({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-outgoing" } });
+  const dialog = kernel.apply(opened, kernel.permittedMoves(opened).find((item) => item.edge === "urn:inv:outgoing")!);
+  const escape = kernel.candidates(dialog).find((item) => item.edge === "urn:out:escape")!;
+  assert.match(escape.reason!, /leaving active invocation urn:inv:outgoing \(o\d+\) would cancel it/);
+  assert.deepEqual([...kernel.footprint(dialog, escape).writes].sort(), [...dialog.journeys.keys()].sort());
 });
 
 test("assignment follows the actual ancestry and keeps conflict diagnostics", async () => {

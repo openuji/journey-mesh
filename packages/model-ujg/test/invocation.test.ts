@@ -15,7 +15,7 @@ import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js
 import { scenarioResolver, walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, kernelView, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
+import { apply, candidates, createKernel, kernelView, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
 import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
@@ -255,9 +255,9 @@ test("replay enforces the invocation path constraint: rejects sibling moves, oth
 
   const probe = (steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom", steps }]);
 
-  // Moving an unrelated sibling during an active invocation is rejected.
+  // Moving an unrelated sibling during an active invocation is rejected as outside this binding's subset.
   assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:footer-step", source: footer }, session: tester }]),
-    unsupported(/Resolver probe proposal custom: urn:t:footer-step at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/));
+    unsupported(/Resolver probe proposal custom: urn:t:footer-step at o\d+ is not a current supported candidate in urn:p:tester urn:tp:test$/));
 
   // Attempting to leave the source first via parent Transition is rejected.
   assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:leave-page", source: site }, session: tester }]),
@@ -299,14 +299,14 @@ test("kernel enforces invocation scope directly: permittedMoves defers sibling w
   const all = candidates(semantics, opened);
   const footerStep = all.find((item) => item.edge === "urn:t:footer-step")!;
   const leavePage = all.find((item) => item.edge === "urn:t:leave-page")!;
-  assert.equal(footerStep.supported, true, "sibling move is deferred, not unsupported");
+  assert.equal(footerStep.supported, true, "sibling move stays a supported candidate: the invocation only defers it");
   assert.equal(leavePage.supported, false, "leaving a suspended source is unsupported");
 
   // Permitted moves restrict directly to the active invocation scope.
   assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), ["urn:t:close"]);
 
   // Direct kernel apply rejects movements outside the active invocation, even supported sibling transitions.
-  assert.throws(() => apply(semantics, opened, footerStep), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
+  assert.throws(() => apply(semantics, opened, footerStep), /is not supported: this binding defers movement outside invocation urn:inv:share \(o\d+\) until it completes/);
   assert.throws(() => apply(semantics, opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
 
   // Completing the invocation makes the deferred sibling move permitted and applicable again.
@@ -321,6 +321,16 @@ test("kernel enforces invocation scope directly: permittedMoves defers sibling w
   assert.equal(resolveMove(semantics, synthetic, opened, removeJourney(opened, dialog.id)).invocationReturn, undefined);
   const withoutBoth = removeJourney(removeJourney(opened, dialog.id), occurrence(opened, "urn:j:body")!.id);
   assert.equal(resolveMove(semantics, all.find((item) => item.edge === "urn:t:close")!, opened, withoutBoth).invocationReturn, undefined);
+});
+
+test("a sibling's movement during an invocation is legal Graph the binding defers; only a retained CompositeState is constrained (spec 341, 343)", () => {
+  const { configuration: start } = page({ "urn:j:footer": "urn:e:footer-active" });
+  const { after: opened } = take(start, "urn:inv:share");
+  const kernel = createKernel(semantics);
+  const denial = (edge: string) => kernel.denialFor(opened, kernel.candidates(opened).find((item) => item.edge === edge)!)?.kind;
+  assert.equal(denial("urn:t:footer-step"), "unsupported");
+  assert.equal(denial("urn:t:leave-page"), "constraint");
+  assert.equal(kernel.completionBlocker(opened)?.kind, "constraint");
 });
 
 test("coverage evidence for invocation returns: alternative dialog exits are not scopeLeft, while removed nested children are", async () => {

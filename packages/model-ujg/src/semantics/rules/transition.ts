@@ -1,21 +1,19 @@
-// Ordinary Transitions from current vertices, and the movement both they and exit continuations perform.
+// Ordinary Transitions from current vertices, and the local movement they, adjacencies and exit continuations state.
 import type { UjgModel } from "../../model/model.js";
 import { edgeFields, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
 import { activeJourneys, journeyOccurrence, type Configuration } from "../configuration.js";
-import { localFootprint } from "../footprint.js";
-import { completeExit, replaceVertex } from "../scope.js";
+import { selectionOf, type Movement } from "../movement.js";
 
 function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate {
   if (candidate.command === undefined) return { ...candidate, supported: false, reason: "a movement without a Command needs an execution instruction that does not exist yet" };
   return { ...candidate, supported: true };
 }
 
-/** Enters the candidate's target: an exit completes its Journey occurrence; a vertex replaces the current one. */
-export function enterTarget(model: UjgModel, configuration: Configuration, candidate: Candidate): Configuration {
+/** Moving within the offering Journey: reaching its exit, or entering another vertex with the child entry selected. */
+export function localMovement(model: UjgModel, _configuration: Configuration, candidate: Candidate): Movement {
   const target = model.vertices.get(candidate.target!)!;
-  if (target.kind === "exit") return completeExit(configuration, candidate.source, target.id);
-  const owner = candidate.toEntry === undefined ? undefined : model.entries.get(candidate.toEntry)?.journey;
-  return replaceVertex(model, configuration, candidate.source, { vertex: target.id, ...(owner ? { selection: new Map([[owner, candidate.toEntry!]]) } : {}) });
+  if (target.kind === "exit") return { kind: "exit", occurrence: candidate.source, exit: target.id };
+  return { kind: "enter", occurrence: candidate.source, vertex: target.id, selection: selectionOf(model, candidate.toEntry) };
 }
 
 export const transitionRule: MoveRule = {
@@ -29,11 +27,7 @@ export const transitionRule: MoveRule = {
         rule: "transition", ...sourceFields(occurrence), target: transition.to, ...edgeFields(model, transition), required: false
       })));
   },
-  footprint: localFootprint,
-  apply: (model, configuration, candidate) => {
-    journeyOccurrence(configuration, candidate.source);
-    return enterTarget(model, configuration, candidate);
-  },
+  movement: localMovement,
   instruction(_model, configuration, candidate) {
     const source = journeyOccurrence(configuration, candidate.source);
     return { instruction: { kind: "transition", transition: candidate.edge }, occurrence: source.id, entry: source.entry };
