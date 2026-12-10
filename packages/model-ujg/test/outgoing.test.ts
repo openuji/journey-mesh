@@ -1,6 +1,6 @@
 // Stage 9 OutgoingTransition: a Command-backed navigation through a fixed JourneyEntry leaves the whole enclosing root
 // scope of its source and enters the destination as a fresh root Journey occurrence (a binding restriction), never
-// cancels an active invocation (D10), and lowers through the shared entry-transition instruction. Every variant is one
+// cancels an active invocation, and lowers through the shared entry-transition instruction. Every variant is one
 // edit of a real fixture: `outgoing-navigation.yamlld` or the Stage 6a `invocation.yamlld`.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -265,7 +265,7 @@ const invocations = () => edited(invocationUrl, (document) => {
 
 const site = (select: Record<string, string> = {}) => ({ entry: "urn:e:site", select });
 
-test("D10 before application: an OutgoingTransition never leaves an active invocation, directly or by removing its suspended source", async () => {
+test("binding restrictions refuse invocation cancellation: an OutgoingTransition never leaves an active invocation, directly or by removing its suspended source", async () => {
   const { model, kernel } = await kernelOf(await invocations());
   const dialog = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-outgoing" })), "urn:inv:outgoing");
   const nested = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-wizard-nested" })), "urn:inv:wizard-nested");
@@ -300,7 +300,7 @@ test("D10 before application: an OutgoingTransition never leaves an active invoc
     unsupported(/urn:out:footer-leave at o\d+ is not a current supported candidate/));
 });
 
-test("D10 after application: independent verification rejects an invocation ended or altered other than by its own JourneyExit", async () => {
+test("invocation integrity verification rejects an invocation ended, altered or preserved against what the Graph gives its movement", async () => {
   const { model, kernel } = await kernelOf(await invocations());
   const rejected = (before: Configuration, candidate: Candidate, corrupted: Configuration, breach: string) =>
     assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
@@ -317,6 +317,8 @@ test("D10 after application: independent verification rejects an invocation ende
   rejected(shared, close, withJourney(closed, { ...body, journey: "urn:j:footer" }), left);
   rejected(shared, close, withJourney(closed, { ...body, status: "exited" }), left);
   rejected(shared, close, removeJourney(closed, body.id), left);
+  // Only the invoked occurrence's own movement completes it, not another's claim to the same edge and exit.
+  rejected(shared, { ...close, source: body.id }, closed, "end invocation urn:inv:share");
 
   // A move that preserves the invocation: a nested child's exit inside the invoked Journey.
   const wizard = take(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-wizard-exit" })), "urn:inv:wizard-exit");
@@ -338,4 +340,11 @@ test("D10 after application: independent verification rejects an invocation ende
   const returned = take(kernel, pending, "urn:t:dlg-to-exit");
   assert.deepEqual(returned.journeys.get(occurrenceOf(wizard, "urn:j:body").id), occurrenceOf(wizard, "urn:j:body"));
   assert.equal([...returned.journeys.values()].some((item) => item.invokedFrom !== undefined), false);
+
+  // A completion must not preserve its invocation: a result that still holds the invoked occurrence is rejected.
+  const preserved = (before: Configuration, candidate: Candidate, corrupted: Configuration, edge: string) =>
+    assert.throws(() => verifyInvocations(model, before, corrupted, candidate),
+      unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would preserve invocation ${edge} \\(o\\d+\\) although it takes a declared Transition to one of its own JourneyExits$`)));
+  preserved(shared, close, withJourney(closed, dialog), "urn:inv:share");
+  preserved(pending, offered(kernel, pending, "urn:t:dlg-to-exit"), withJourney(returned, invoked), "urn:inv:wizard-exit");
 });

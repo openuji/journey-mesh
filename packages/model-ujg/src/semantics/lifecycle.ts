@@ -12,7 +12,10 @@ import { activateRoot, exitJourney, removeJourney, removeNested, replaceVertex, 
 
 type Change = (configuration: Configuration) => Configuration;
 
-/** A root scope left whole: a root Journey with everything inside it, or every child of an unowned root CompositeState. */
+/**
+ * A scope a departure leaves. Under the binding's current policy it is a whole root scope: a root Journey with everything
+ * inside it, or every child of an unowned root CompositeState.
+ */
 export type DepartedScope = Readonly<{ root: JourneyOccurrence; journeys: readonly OccurrenceId[]; leave: Change }>;
 
 export type Lifecycle = Readonly<{
@@ -95,7 +98,7 @@ function rootScope(configuration: Configuration, id: OccurrenceId): DepartedScop
 }
 
 /**
- * What departing leaves. Leaving the whole root scope is this binding's policy. Graph itself requires that leaving an
+ * What departing leaves. Leaving the whole root scope is this binding's current policy. Graph itself requires that leaving an
  * invoked Journey without completing it cancels its invocation and leaves the retained source too, which can cancel
  * further invocations.
  */

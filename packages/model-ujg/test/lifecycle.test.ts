@@ -146,17 +146,51 @@ for (const [name, fault] of Object.entries(faults)) {
   });
 }
 
-test("a candidate is grounded only while its source holds that stay, and only by its own edge", () => {
+test("footprint and application take only a candidate's identity from the caller", () => {
   const kernel = createKernel(moves.model);
   const start = kernel.open(site);
   const offered = (edge: string) => kernel.candidates(start).find((item) => item.edge === edge)!;
+  const help = offered("urn:ct:help");
+  const { targetJourney, ...noTarget } = help;
+  assert.ok(kernel.footprint(start, help).writes.has(targetJourney!));
+  const malformed: Readonly<Record<string, Candidate>> = {
+    "the target occurrence omitted": noTarget,
+    "the target occurrence omitted and support denied": { ...noTarget, supported: false },
+    "the source named as the target occurrence": { ...help, targetJourney: help.source },
+    "another vertex and entry": { ...help, target: "urn:s:second", toEntry: "urn:e:body-second" }
+  };
+  for (const [name, candidate] of Object.entries(malformed)) {
+    assert.deepEqual(kernel.footprint(start, candidate), kernel.footprint(start, help), name);
+    assert.deepEqual(kernel.apply(start, candidate), kernel.apply(start, help), name);
+  }
+  // An unsupported candidate keeps its footprint and stays unsupported, whatever the caller claims.
+  const adjacent = offered("urn:t:adjacent");
+  assert.deepEqual(kernel.footprint(start, { ...adjacent, supported: true }), kernel.footprint(start, adjacent));
+  assert.throws(() => kernel.apply(start, { ...adjacent, supported: true }), /is not supported/);
+
+  // What the configuration does not offer is refused by both: a stay that was left, and a suspended one.
   const left = kernel.apply(start, offered("urn:t:close"));
-  assert.throws(() => kernel.footprint(left, offered("urn:t:open-menu")), /the Graph does not ground enter/);
+  const invoking = createKernel(invocation.model);
+  const page = invoking.open(site);
+  const share = invoking.candidates(page).find((item) => item.edge === "urn:inv:share")!;
+  const shared = invoking.apply(page, share);
+  for (const ask of [() => kernel.footprint(left, help), () => kernel.apply(left, help), () => invoking.footprint(shared, share), () => invoking.apply(shared, share)]) {
+    assert.throws(ask, /^Error: Candidate urn:(ct:help|inv:share) is not offered by the current configuration$/);
+  }
+});
+
+test("a movement is grounded only while its source holds that stay, and only by its own edge", () => {
+  const kernel = createKernel(moves.model);
+  const start = kernel.open(site);
+  const offered = (configuration: Configuration, edge: string) => kernel.candidates(configuration).find((item) => item.edge === edge)!;
+  const refusal = (before: Configuration, candidate: Candidate) =>
+    unauthorized({ model: moves.model, before, candidate }, stated(moves.model, before, candidate)!) ?? "";
+  const left = kernel.apply(start, offered(start, "urn:t:close"));
+  assert.match(refusal(left, offered(start, "urn:t:open-menu")), /the Graph does not ground enter/);
   // An exit continuation is grounded only once its child has reached that exit.
   const wizard = kernel.open({ ...site, select: { "urn:j:body": "urn:e:body-wizard" } });
-  const stepped = kernel.apply(wizard, kernel.candidates(wizard).find((item) => item.edge === "urn:t:step-done")!);
-  const continuation = kernel.candidates(stepped).find((item) => item.edge === "urn:t:wizard-done")!;
-  assert.throws(() => kernel.footprint(wizard, continuation), /the Graph does not ground exit/);
+  const stepped = kernel.apply(wizard, offered(wizard, "urn:t:step-done"));
+  assert.match(refusal(wizard, offered(stepped, "urn:t:wizard-done")), /the Graph does not ground exit/);
   // An invocation's own exit, claimed as the target of an edge that does not lead there, grounds no completion.
   const { configuration, candidate } = reach({ ...dialogEscape, state: () => undefined });
   const claimed = { ...candidate, target: "urn:x:dialog-closed" };

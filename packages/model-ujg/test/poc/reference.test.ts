@@ -1,5 +1,10 @@
-// The current binding against the frozen baseline answers (reference/baseline). Stage 9R preserves them but for the
-// two changes named below; any other difference fails. The last test shows the comparison does report a changed answer.
+// A temporary migration artifact for Stages 9R and 9a, not a permanent regression suite: delete test/poc when Stage 9a
+// is accepted (stage9a.yamlld is that stage's starting material). It is type-checked with the other tests but is outside
+// `pnpm test`; run it from packages/model-ujg with `node --import tsx --test test/poc/reference.test.ts`. Never recapture
+// baseline/: no current source can produce it.
+//
+// The current binding against those frozen baseline answers. Stage 9R preserves them but for the two changes named
+// below; any other difference fails. The last test shows the comparison does report a changed answer.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
@@ -7,12 +12,13 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { UjgModel } from "../../src/model/model.js";
 import type { Candidate } from "../../src/semantics/candidates.js";
-import { withExitContinuations } from "../../src/semantics/footprint.js";
+import { conflicts, withExitContinuations, type Footprint } from "../../src/semantics/footprint.js";
 import { createKernel, defaultRules, type SemanticKernel } from "../../src/semantics/kernel.js";
 import { calculate } from "../../src/semantics/lifecycle.js";
+import { checkpoint } from "../../src/semantics/walk.js";
 import {
-  baseline, configurationAnswer, digest, modelOf, openAnswer, planAnswer, records, restore, searchAnswer,
-  type FootprintParts, type KernelRecord, type PlanRecord, type SearchRecord
+  baseline, configurationAnswer, digest, modelOf, openAnswer, planAnswer, records, restore, searchAnswer, unordered,
+  type FootprintParts, type KernelRecord, type PlanRecord, type SearchRecord, type Stored
 } from "./reference/answers.js";
 
 /** The current parts: the shared calculation of an executable rule's movement, or a discovery rule's own footprint. */
@@ -139,6 +145,64 @@ it("every constraint denial that remains is at a CompositeState, 19 of the basel
     }
   }
   assert.equal(remaining, 116 - 97);
+});
+
+type RecordedCandidate = Readonly<{
+  candidate: Candidate;
+  footprint: Readonly<{ value: Readonly<{ reads: readonly string[]; writes: readonly string[] }> }>;
+  move: Readonly<{ value?: Readonly<{ after: unknown; retained: readonly string[] }> }>;
+}>;
+type RecordedAnswer = Readonly<{ offered: Readonly<{ value: readonly RecordedCandidate[] }>; observable: Readonly<{ value: readonly string[] }> }>;
+
+/** Every recorded configuration of every document, with the current kernel of its document. */
+async function* recorded() {
+  for (const { document, configurations } of await records<KernelRecord>("kernel.json.gz")) {
+    const kernel = createKernel(await modelOf(document));
+    const all = configurations.map((item) => ({ stored: item.configuration as Stored, answer: item.answer as RecordedAnswer }));
+    for (const [index, { stored, answer }] of all.entries()) yield { where: `${document} configuration ${index}`, kernel, before: restore(stored), answer, all };
+  }
+}
+
+const pairs = <T>(items: readonly T[]): (readonly [T, T])[] => items.flatMap((left, index) => items.slice(index + 1).map((right) => [left, right] as const));
+const asSets = ({ reads, writes }: RecordedCandidate["footprint"]["value"]): Footprint => ({ reads: new Set(reads), writes: new Set(writes) });
+
+it("every pair of offered movements conflicts exactly as in the baseline", async () => {
+  const differences: string[] = [];
+  const seen = { pairs: 0, conflicting: 0 };
+  for await (const { where, kernel, before, answer } of recorded()) {
+    const prints = answer.offered.value.map(({ candidate, footprint }) => ({ candidate, was: asSets(footprint.value), is: kernel.footprint(before, candidate) }));
+    for (const [left, right] of pairs(prints)) {
+      const expected = conflicts(left.was, right.was);
+      seen.pairs++;
+      seen.conflicting += Number(expected);
+      if (conflicts(left.is, right.is) !== expected) differences.push(`${where}: ${named(left.candidate)} / ${named(right.candidate)}`);
+    }
+  }
+  assert.deepEqual(differences, []);
+  assert.ok(seen.conflicting > 0 && seen.conflicting < seen.pairs, JSON.stringify(seen));
+});
+
+it("every recorded movement observes the baseline's leaves with the baseline's continuity", async () => {
+  const differences: string[] = [];
+  const seen = { moves: 0, compared: 0, retained: 0, entered: 0 };
+  for await (const { where, kernel, before, answer, all } of recorded()) {
+    for (const { candidate, move } of answer.offered.value) {
+      if (!move.value) continue;
+      seen.moves++;
+      const { after: reached, retained } = move.value;
+      // The baseline's leaves of the result are known where the result is itself a recorded configuration.
+      const same = all.find((item) => isDeepStrictEqual(unordered(restore(item.stored)), reached));
+      if (!same) continue;
+      seen.compared++;
+      const after = kernel.apply(before, candidate);
+      const observed = checkpoint(after, 1, kernel.observableLeaves(after), before).observations.map((item) => `${item.occurrence} ${item.continuity}`).sort();
+      const expected = same.answer.observable.value.map((id) => `${id} ${retained.includes(id) ? "retained" : "entered"}`).sort();
+      for (const item of expected) seen[item.endsWith("retained") ? "retained" : "entered"]++;
+      if (!isDeepStrictEqual(observed, expected)) differences.push(`${where}: ${named(candidate)}`);
+    }
+  }
+  assert.deepEqual(differences, []);
+  assert.ok(seen.compared > 0 && seen.retained > 0 && seen.entered > 0, JSON.stringify(seen));
 });
 
 it("every recorded Scenario compiles to the baseline plan or diagnostic", async () => {

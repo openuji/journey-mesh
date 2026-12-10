@@ -1,8 +1,8 @@
-// The frozen Stage 9R reference: what the baseline binding answered, recorded before any production change. Capture and
-// verification share these functions, and they ask only through the surface Stage 9R keeps: createKernel, resolveMove,
-// compileUjgJourneyPlan and the focus package's invocations resolver. How a footprint splits into its direct and
-// scheduled parts is the one internal question, so each side supplies its own `FootprintParts`. Verification replays
-// stored configurations, so it depends on no PoC implementation.
+// The questions of the frozen Stage 9R reference. The records under baseline/ hold what the unmodified binding at the
+// MANIFEST's commit answered through these functions; reference.test.ts asks the current binding the same. They ask only
+// through createKernel, resolveMove, compileUjgJourneyPlan and the focus package's invocations resolver, and replay
+// stored configurations. How a footprint splits into its direct and scheduled parts is the one internal question, so the
+// test supplies it as `FootprintParts`.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -33,13 +33,12 @@ export type SearchRecord = Readonly<{ document: string; journeyId: Id; answer: u
 /** A candidate's footprint as composed: what the movement itself reads and writes, and what continuations schedule. */
 export type FootprintParts = (model: UjgModel, configuration: Configuration, candidate: Candidate) => Readonly<{ direct: Footprint; scheduled: ReadonlySet<OccurrenceId> }>;
 
-export const store = ({ journeys, composites, next }: Configuration): Stored => ({ journeys: [...journeys.values()], composites: [...composites.values()], next });
 export const restore = ({ journeys, composites, next }: Stored): Configuration => ({
   journeys: new Map(journeys.map((item) => [item.id, item])), composites: new Map(composites.map((item) => [item.id, item])), next
 });
 
 const byId = <T extends Readonly<{ id: string }>>(items: Iterable<T>) => [...items].sort((left, right) => left.id.localeCompare(right.id));
-const unordered = ({ journeys, composites, next }: Configuration) => ({ journeys: byId(journeys.values()), composites: byId(composites.values()), next });
+export const unordered = ({ journeys, composites, next }: Configuration) => ({ journeys: byId(journeys.values()), composites: byId(composites.values()), next });
 const sorted = (values: Iterable<string>) => [...values].sort();
 
 /** JSON as it is stored: absent fields dropped and the checkout location replaced, so records are relocatable. */

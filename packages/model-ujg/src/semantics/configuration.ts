@@ -74,19 +74,18 @@ function containerOf(configuration: Configuration, current: JourneyOccurrence): 
 const parentOf = (configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined =>
   current.parentScope === undefined ? invokingSource(configuration, current) : containerOf(configuration, current);
 
-/** The Journey occurrences from `id` up to the root scope that contains it; it never crosses an invocation. */
-export function containment(configuration: Configuration, id: OccurrenceId): readonly JourneyOccurrence[] {
-  const chain = [journeyOccurrence(configuration, id)];
-  for (let current = containerOf(configuration, chain[0]!); current; current = containerOf(configuration, current)) chain.push(current);
-  return chain;
+/** `id` and every Journey occurrence `up` leads to from it, nearest first. */
+function chain(configuration: Configuration, id: OccurrenceId, up: typeof parentOf): readonly JourneyOccurrence[] {
+  const found = [journeyOccurrence(configuration, id)];
+  for (let current = up(configuration, found[0]!); current; current = up(configuration, current)) found.push(current);
+  return found;
 }
 
+/** The Journey occurrences from `id` up to the root scope that contains it; it never crosses an invocation. */
+export const containment = (configuration: Configuration, id: OccurrenceId) => chain(configuration, id, containerOf);
+
 /** The Journey occurrences from `id` up to its root, each with the CompositeState or invocation it sits in. */
-export function ancestry(configuration: Configuration, id: OccurrenceId): readonly JourneyOccurrence[] {
-  const chain: JourneyOccurrence[] = [];
-  for (let current: JourneyOccurrence | undefined = journeyOccurrence(configuration, id); current; current = parentOf(configuration, current)) chain.push(current);
-  return chain;
-}
+export const ancestry = (configuration: Configuration, id: OccurrenceId) => chain(configuration, id, parentOf);
 
 /** Whether `occurrence` lies within `scope` (a Journey or CompositeState occurrence). */
 export const withinScope = (configuration: Configuration, occurrence: OccurrenceId, scope: OccurrenceId): boolean =>

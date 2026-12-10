@@ -80,6 +80,18 @@ test("a sibling CompositionTransition is a move of the whole frame, and the Head
   assert.ok(seen[0]!.retained.some((id) => journeyPath(seen[0]!.after, id) === "urn:journey:site / urn:journey:header"));
 });
 
+test("a witness runs through a sibling selection, a chain of required continuations and a return by continuation", async () => {
+  const moves = await frameOf(new URL("semantics/moves.yamlld", fixtures));
+  const site = { entry: "urn:e:site" };
+  assert.deepEqual(witnessOf(search(moves, site, takes("urn:t:retry"))), ["urn:ct:help", "urn:t:retry", "urn:t:again"]);
+  const wizard = { ...site, select: { "urn:j:body": "urn:e:body-wizard" } };
+  assert.deepEqual(witnessOf(search(moves, wizard, takes("urn:t:step-done"))), ["urn:t:step-done", "urn:t:wizard-done", "urn:t:leave-on-done"]);
+  const invocations = await frameOf(new URL("semantics/invocation.yamlld", fixtures));
+  const dialog = { ...site, select: { "urn:j:body": "urn:e:body-wizard-exit" } };
+  assert.deepEqual(witnessOf(search(invocations, dialog, returns("urn:inv:wizard-exit", "urn:t:dlg-to-exit"))),
+    ["urn:inv:wizard-exit", "urn:t:step-done", "urn:t:dlg-to-exit"]);
+});
+
 test("the visited key carries whether the target was taken: an earlier unmatched path to the same configuration does not hide it", async () => {
   const frame = await frameOf(documentOf([
     flow("urn:j:flow", "urn:e:flow", [state("urn:s:start"), state("urn:s:end")], [move("urn:t:a", "urn:s:start", "urn:s:end"), move("urn:t:b", "urn:s:start", "urn:s:end")]),
