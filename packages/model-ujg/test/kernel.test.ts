@@ -163,8 +163,8 @@ test("architectural extensibility: a test-only MoveRule inherits central movemen
   const duringDialog = view.apply(openedPage, view.permittedMoves(openedPage).find((item) => item.edge === "urn:inv:share")!);
 
   const adjLeave = view.candidates(duringDialog).find((item) => item.edge === "urn:adj:leave-page")!;
-  assert.equal(adjLeave.supported, false, "parent move leaving a suspended child is centrally blocked");
-  assert.match(adjLeave.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+  assert.equal(adjLeave.supported, true, "retention denies permission, not support");
+  assert.equal(customKernel.denialFor(duringDialog, adjLeave)?.kind, "constraint", "a parent move of a retained CompositeState is centrally blocked");
 
   const adjSlide = view.candidates(duringDialog).find((item) => item.edge === "urn:adj:footer-slide")!;
   assert.equal(adjSlide.supported, true, "unrelated sibling move stays available");

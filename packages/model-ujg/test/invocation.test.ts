@@ -186,12 +186,16 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
   assert.throws(() => walkWith(semantics, stuckStart, stuckScope, defaults), unsupported(/Step ends with unfinished invocation urn:inv:stuck \(o\d+\)/));
 
-  // 4. Leaving the source first (cancellation from outside): parent Transition, sibling CompositionTransition, and parent exit-continuation.
+  // 4. Leaving the source first (cancellation from outside). A sibling CompositionTransition is legal Graph this binding does not
+  // support; the retained CompositeState's own Transition and exit continuation are supported but not permitted.
+  const kernel = createKernel(semantics);
+  const held = (configuration: Configuration, edge: string) => {
+    const candidate = candidates(semantics, configuration).find((item) => item.edge === edge)!;
+    return [candidate.supported, kernel.denialFor(configuration, candidate)?.kind];
+  };
   const { configuration: compStart } = page({ "urn:j:footer": "urn:e:footer-comp" });
   const { after: compOpen } = take(compStart, "urn:inv:share");
-  const leavePage = candidates(semantics, compOpen).find((item) => item.edge === "urn:t:leave-page")!;
-  assert.equal(leavePage.supported, false);
-  assert.match(leavePage.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+  assert.deepEqual(held(compOpen, "urn:t:leave-page"), [true, "constraint"]);
   const replaceBody = candidates(semantics, compOpen).find((item) => item.edge === "urn:ct:replace-body")!;
   assert.equal(replaceBody.supported, false);
   assert.match(replaceBody.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
@@ -202,9 +206,7 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   const { configuration: contStart } = page({ "urn:j:footer": "urn:e:footer-exit" });
   const { after: contOpen } = take(contStart, "urn:inv:share");
   const footerExited = exitJourney(contOpen, occurrence(contOpen, "urn:j:footer")!.id, "urn:x:footer-done");
-  const contLeave = candidates(semantics, footerExited).find((item) => item.edge === "urn:t:footer-left")!;
-  assert.equal(contLeave.supported, false);
-  assert.match(contLeave.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+  assert.deepEqual(held(footerExited, "urn:t:footer-left"), [true, "constraint"]);
 });
 
 test("a nested invocation is performed, directly and from a nested composite; occurrence-once leaves the outer one unfinished", () => {
@@ -301,7 +303,7 @@ test("a sibling moves while the invocation is active, the retained CompositeStat
 
   const all = candidates(semantics, opened);
   const leavePage = all.find((item) => item.edge === "urn:t:leave-page")!;
-  assert.equal(leavePage.supported, false, "leaving a suspended source is unsupported");
+  assert.equal(leavePage.supported, true, "retention denies permission, not support");
   assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), ["urn:t:footer-step", "urn:t:close"]);
   assert.throws(() => apply(semantics, opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
 

@@ -412,11 +412,10 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
   assert.equal(kernel.candidates(during).some((c) => c.edge === "urn:adj:on-suspended"), false);
   assert.equal(kernel.denialFor(during, kernel.candidates(started).find((c) => c.edge === "urn:adj:on-suspended")!)?.kind, "not-offered");
 
-  // 2. Direct AND indirect CompositeState departure across suspended source are unsupported and denied.
+  // 2. Direct AND indirect CompositeState departure across suspended source are supported, and denied while retained.
   for (const edge of ["urn:adj:direct-leave", "urn:adj:outer-leave"]) {
     const dep = kernel.candidates(during).find((c) => c.edge === edge)!;
-    assert.equal(dep.supported, false, `${edge} must be blocked by protectSuspended`);
-    assert.match(dep.reason ?? "", /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+    assert.equal(dep.supported, true, `${edge}: retention denies permission, not support`);
     assert.equal(kernel.denialFor(during, dep)?.kind, "constraint");
     assert.throws(() => kernel.apply(during, dep), /not permitted while invocation urn:inv:share/);
     assert.throws(

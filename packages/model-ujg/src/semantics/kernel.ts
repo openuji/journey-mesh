@@ -133,20 +133,25 @@ function startsIndependentInvocation({ before, candidate }: Situation, { movemen
   return other && `invoking independently of ${other.description} is not supported`;
 }
 
-/** Why an active invocation keeps this binding from performing a calculated movement, if one does. */
-const deferral = (situation: Situation, lifecycle: Lifecycle, constraints: readonly ScopeConstraint[], suspended: Held) =>
-  leavesSuspendedSource(situation, lifecycle, suspended) ?? startsIndependentInvocation(situation, lifecycle, constraints);
+/**
+ * Why an active invocation keeps this binding from performing a calculated movement, if one does. A retained
+ * CompositeState's own movements are held by Graph itself: that denies permission and says nothing about support.
+ */
+function deferral(situation: Situation, lifecycle: Lifecycle, constraints: readonly ScopeConstraint[], suspended: Held, retained: Held): string | undefined {
+  if (retained.has(situation.candidate.sourceVertex)) return undefined;
+  return leavesSuspendedSource(situation, lifecycle, suspended) ?? startsIndependentInvocation(situation, lifecycle, constraints);
+}
 
 /** `withheld` marks a movement that an active invocation keeps from being performed: it is not permitted meanwhile. */
 type Assessed = Readonly<{ candidate: Candidate; lifecycle?: Lifecycle; withheld?: boolean }>;
 
 /** An offered candidate with its calculation, unsupported where a restriction of this binding applies. */
-function assess(rule: MoveRule, situation: Situation, constraints: readonly ScopeConstraint[], suspended: Held): Assessed {
+function assess(rule: MoveRule, situation: Situation, constraints: readonly ScopeConstraint[], suspended: Held, retained: Held): Assessed {
   const { candidate } = situation;
   if (!rule.executable) return { candidate };
   const lifecycle = lifecycleOf(rule, situation);
   if (!candidate.supported) return { candidate, lifecycle };
-  const deferred = deferral(situation, lifecycle, constraints, suspended);
+  const deferred = deferral(situation, lifecycle, constraints, suspended, retained);
   const reason = occupiesDestination(situation, lifecycle) ?? deferred;
   if (reason === undefined) return { candidate, lifecycle };
   return { candidate: { ...candidate, supported: false, reason }, lifecycle, withheld: deferred !== undefined };
@@ -217,7 +222,7 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
   const suspended = heldBy(constraints, "suspended");
   const retained = heldBy(constraints, "retained");
   const assessed = rules.flatMap((rule) =>
-    offeredBy(rule, model, configuration, suspended).map((candidate) => assess(rule, { model, before: configuration, candidate }, constraints, suspended))
+    offeredBy(rule, model, configuration, suspended).map((candidate) => assess(rule, { model, before: configuration, candidate }, constraints, suspended, retained))
   ).sort((left, right) => compareCandidates(left.candidate, right.candidate));
   const offered = Object.freeze(assessed.map(({ candidate }) => Object.freeze(candidate)));
   const lifecycles = new Map(assessed.flatMap(({ candidate, lifecycle }) => (lifecycle ? [[candidateKey(candidate), lifecycle] as const] : [])));

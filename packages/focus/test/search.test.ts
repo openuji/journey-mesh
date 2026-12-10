@@ -209,7 +209,8 @@ test("blockers name unsupported candidates with the kernel's reason and denied o
   const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-exit" } }, takes("urn:t:none")));
   assert.deepEqual(busy.truncated, []);
   const denied = busy.blocked.filter((item) => item.kind === "denied");
-  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:inv:share at urn:j:site / urn:j:body", "urn:t:leave-page at urn:j:site"]);
+  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:inv:share at urn:j:site / urn:j:body", "urn:t:footer-left at urn:j:site", "urn:t:leave-page at urn:j:site"]);
+  assert.ok(!busy.blocked.some((item) => item.kind === "unsupported" && item.edge === "urn:t:footer-left"), "a retained continuation is supported");
   assert.ok(denied.every((item) => /^not permitted in this configuration \(pending: .+\)$/.test(item.detail)));
 });
 

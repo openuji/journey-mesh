@@ -43,6 +43,9 @@ test("a sibling's exit during an invocation defers the retained CompositeState's
   const exited = reach(page("urn:e:body-wizard-summary"), "urn:inv:wizard-summary", "urn:t:footer-exit");
   assert.equal(occurrenceOf(exited, "urn:j:footer").status, "exited");
   assert.equal(denial(kernel, exited, "urn:t:footer-left"), "constraint");
+  const waiting = kernel.candidates(exited).find((item) => item.edge === "urn:t:footer-left")!;
+  assert.deepEqual([waiting.supported, waiting.reason], [true, undefined], "retention denies permission, not support");
+  assert.throws(() => kernel.apply(exited, waiting), /urn:t:footer-left at o\d+ is not permitted while invocation urn:inv:wizard-summary/);
   assert.equal(kernel.completionBlocker(exited)?.kind, "constraint", "a deferred continuation is not pending");
   assert.deepEqual(permittedEdges(kernel, exited), ["urn:t:step-summary"]);
 
