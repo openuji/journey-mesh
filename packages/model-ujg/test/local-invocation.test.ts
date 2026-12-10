@@ -1,6 +1,7 @@
 // Local invocation constraints: an invocation holds its suspended source and the CompositeStates around it, and nothing
 // else. Available siblings move, a sibling's exit defers the continuation of a retained CompositeState until the
-// invocation completes, and a cancellation discards it.
+// invocation completes, and a cancellation discards it. Independent invocations each hold only their own, so they
+// start, move and complete in any order, and a CompositeState several retain is released by the last of them.
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -9,11 +10,12 @@ import { buildUjgModel } from "../src/model/build.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { invokingSource, scopesOf, type Configuration } from "../src/semantics/configuration.js";
+import { invokingSource, scopesOf, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";
 import { conflicts } from "../src/semantics/footprint.js";
 import { createKernel, type OpenRef, type SemanticKernel } from "../src/semantics/kernel.js";
 import { removeJourney, replaceVertex } from "../src/semantics/scope.js";
-import { composites, driving, movements, occurrenceOf, rejected, shape, verified } from "./support/configurations.js";
+import { resolveMove } from "../src/semantics/walk.js";
+import { composites, departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { readFixture } from "./support/observable.js";
 
@@ -161,19 +163,14 @@ test("ending one invocation that releases continuations at several sources is un
   assert.throws(() => kernel.completionBlocker(returned), unsupported(/pending at several sources/));
 });
 
-test("an invocation is started only along the active chain; a sibling's own InvokingTransition is deferred", async () => {
+test("a sibling's own InvokingTransition is an independent invocation beside the one along the chain", async () => {
   const document = await readFixture(semantics("nested-invocation"));
   const status = find(document, "urn:s:status");
   status.toEntryTransitions = [...status.toEntryTransitions as unknown[], entering("InvokingTransition", "urn:inv:status-ask", "urn:e:ask")];
   const { kernel, reach, take } = await kernelOf(document as unknown as UjgDocument);
-  const framed: OpenRef = { entry: "urn:e:framed" };
-  assert.equal(kernel.candidates(kernel.open(framed)).find((item) => item.edge === "urn:inv:status-ask")!.supported, true);
-
-  const during = reach(framed, "urn:inv:settings");
-  const independent = kernel.candidates(during).find((item) => item.edge === "urn:inv:status-ask")!;
-  assert.match(independent.reason!, /^invoking independently of invocation urn:inv:settings \(o\d+\) is not supported$/);
-  assert.equal(denial(kernel, during, "urn:inv:status-ask"), "unsupported");
-  assert.throws(() => kernel.apply(during, independent), /urn:inv:status-ask is not supported: invoking independently of/);
+  const during = reach({ entry: "urn:e:framed" }, "urn:inv:settings");
+  assert.equal(kernel.candidates(during).find((item) => item.edge === "urn:inv:status-ask")!.supported, true);
+  assert.deepEqual(kernel.completionBlocker(take(during, "urn:inv:status-ask"))?.kind, "constraint");
   // Nesting along the chain is unaffected.
   take(take(during, "urn:inv:confirm"), "urn:inv:again");
 });
@@ -192,7 +189,11 @@ test("a sibling's exit conflicts with the sibling its future continuation would 
 });
 
 test("the default Scenario walk completes an invocation with available sibling work and a continuation", async () => {
-  const plan = await compileUjgJourneyPlan(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url), { journeyId: "urn:scenario:close" });
+  // The default progression takes no optional movement it cannot order: the document leaves Preferences out of Notifications.
+  const document = await readFixture(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url)) as { nodes: Json[] };
+  delete find(document, "urn:state:inbox").toEntryTransitions;
+  document.nodes = document.nodes.filter((node) => !String(node.id).startsWith("urn:material:open-preferences"));
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, { journeyId: "urn:scenario:close" });
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => operation.source!.references!.graphNodeId),
     ["urn:inv:settings", "urn:t:close", "urn:t:read", "urn:t:clear", "urn:t:all-clear"]);
 });
@@ -212,6 +213,164 @@ test("integrity verification rejects a sibling movement that ends the invocation
   rejected(situation, withoutScope, /would leave a CompositeState retained by invocation urn:inv:share \(o\d+\) without a departure from it$/);
 });
 
+// Independent branches: a CompositeState {A, B, C} whose A and B each invoke the same Help Journey and whose C exits, with
+// a continuation to After. Help may invoke Inner, or depart to Away.
+const branches = await kernelOf({
+  "@context": [edContext("core"), edContext("graph")], id: "urn:branches", type: "UJGDocument",
+  nodes: [
+    journey("root", [composite("urn:s:app", ["urn:j:a", "urn:j:b", "urn:j:c"]), state("urn:s:after")],
+      { transitions: [continuation("urn:t:done", "urn:s:app", "urn:x:c", "urn:s:after")] }),
+    journey("a", [state("urn:s:a", { toEntryTransitions: [entering("InvokingTransition", "urn:inv:ha", "urn:e:help")] }), state("urn:s:a2")],
+      { transitions: [step("urn:t:a-next", "urn:s:a", "urn:s:a2")] }),
+    journey("b", [state("urn:s:b", { toEntryTransitions: [entering("InvokingTransition", "urn:inv:hb", "urn:e:help")] }), state("urn:s:b2")],
+      { transitions: [step("urn:t:b-next", "urn:s:b", "urn:s:b2")] }),
+    journey("c", [state("urn:s:c"), state("urn:s:c2")],
+      { exits: exit("c"), transitions: [step("urn:t:c-step", "urn:s:c", "urn:s:c2"), step("urn:t:c-exit", "urn:s:c2", "urn:x:c")] }),
+    journey("help", [state("urn:s:help", { toEntryTransitions: [entering("InvokingTransition", "urn:inv:inner", "urn:e:inner"), entering("OutgoingTransition", "urn:out:away", "urn:e:away")] }), state("urn:s:help2")],
+      { exits: exit("help"), transitions: [step("urn:t:help-step", "urn:s:help", "urn:s:help2"), step("urn:t:help-close", "urn:s:help2", "urn:x:help")] }),
+    journey("inner", [state("urn:s:inner")], { exits: exit("inner"), transitions: [step("urn:t:inner-close", "urn:s:inner", "urn:x:inner")] }),
+    journey("away", [state("urn:s:away")]),
+    { id: "urn:c:go", type: "Command" }
+  ]
+} as unknown as UjgDocument);
+
+const rooted: OpenRef = { entry: "urn:e:root" };
+const bothInvoked = () => ["urn:inv:ha", "urn:inv:hb"].reduce(branches.take, branches.kernel.open(rooted));
+/** The Help occurrence an InvokingTransition started, and the Inner one that Help occurrence invoked. */
+const helpOf = (configuration: Configuration, invocation: string) => [...configuration.journeys.values()].find((item) => item.invokedFrom?.edge === invocation)!;
+const innerOf = (configuration: Configuration, invocation: string) =>
+  occurrencesOf(configuration, "urn:j:inner").find((item) => item.invokedFrom!.source === helpOf(configuration, invocation).vertexOccurrence)!;
+/** `edge` taken by `occurrence`, which the one same-named movement of another occurrence must not stand in for. */
+function takeBy(configuration: Configuration, occurrence: JourneyOccurrence, edge: string): Configuration {
+  const candidate = branches.kernel.permittedMoves(configuration).find((item) => item.edge === edge && item.source === occurrence.id);
+  assert.ok(candidate, `${edge} is not permitted at ${occurrence.id}`);
+  return branches.kernel.apply(configuration, candidate);
+}
+const completeHelp = (configuration: Configuration, invocation: string) =>
+  ["urn:t:help-step", "urn:t:help-close"].reduce((current, edge) => takeBy(current, helpOf(configuration, invocation), edge), configuration);
+const branchOrders = [["ha", "hb", "a", "b"], ["hb", "ha", "b", "a"]] as const;
+
+test("independent invocations start in either order, each holding its own source and retaining the same CompositeState", () => {
+  const { kernel } = branches;
+  const expected = [
+    "urn:j:a urn:s:a active", "urn:j:b urn:s:b active", "urn:j:c urn:s:c active", "urn:j:root urn:s:app active root",
+    "urn:j:help urn:s:help active root by urn:inv:ha", "urn:j:help urn:s:help active root by urn:inv:hb"
+  ].sort();
+  const during = bothInvoked();
+  assert.deepEqual(shape(during), expected);
+  assert.deepEqual(shape(["urn:inv:hb", "urn:inv:ha"].reduce(branches.take, kernel.open(rooted))), expected);
+  assert.notEqual(helpOf(during, "urn:inv:ha").id, helpOf(during, "urn:inv:hb").id, "one Journey definition, two occurrences");
+  assert.deepEqual(permittedEdges(kernel, during), ["urn:inv:inner", "urn:inv:inner", "urn:t:c-step", "urn:t:help-step", "urn:t:help-step"]);
+  assert.equal(kernel.completionBlocker(during)?.kind, "constraint");
+});
+
+for (const [first, second, resumed, other] of branchOrders) {
+  test(`completing ${first} before ${second} resumes only its own source while the other branch goes on`, () => {
+    const { kernel, take } = branches;
+    const opened = kernel.open(rooted);
+    const during = take(bothInvoked(), "urn:t:c-step");
+    const stepped = takeBy(during, helpOf(during, `urn:inv:${second}`), "urn:t:help-step");
+    const returned = completeHelp(stepped, `urn:inv:${first}`);
+
+    assert.deepEqual(occurrenceOf(returned, `urn:j:${resumed}`), occurrenceOf(opened, `urn:j:${resumed}`), "the exact retained source resumes");
+    assert.deepEqual(helpOf(returned, `urn:inv:${second}`), helpOf(stepped, `urn:inv:${second}`));
+    assert.deepEqual(occurrenceOf(returned, `urn:j:${other}`), occurrenceOf(opened, `urn:j:${other}`), "the other source stays suspended");
+    assert.equal(occurrenceOf(returned, "urn:j:c").vertex, "urn:s:c2", "sibling progress is kept");
+    assert.equal(kernel.candidates(returned).some((item) => item.source === occurrenceOf(returned, `urn:j:${other}`).id), false);
+    const blocker = kernel.completionBlocker(returned);
+    assert.deepEqual([blocker?.kind, blocker?.kind === "constraint" ? blocker.scope : undefined], ["constraint", helpOf(returned, `urn:inv:${second}`).id]);
+
+    const moved = take(returned, `urn:t:${resumed}-next`);
+    assert.equal(occurrenceOf(moved, `urn:j:${resumed}`).vertex, `urn:s:${resumed}2`, "the resumed source moves while the other invocation is active");
+    const done = takeBy(moved, helpOf(moved, `urn:inv:${second}`), "urn:t:help-close");
+    assert.deepEqual(occurrenceOf(done, `urn:j:${other}`), occurrenceOf(opened, `urn:j:${other}`));
+    assert.equal(kernel.completionBlocker(done), undefined);
+  });
+
+  test(`a continuation of the CompositeState both invocations retain waits for ${first} and ${second}, then is required`, () => {
+    const { kernel, take } = branches;
+    const exited = ["urn:t:c-step", "urn:t:c-exit"].reduce(take, bothInvoked());
+    assert.equal(denial(kernel, exited, "urn:t:done"), "constraint");
+    assert.equal(kernel.candidates(exited).find((item) => item.edge === "urn:t:done")!.supported, true);
+
+    const released = completeHelp(exited, `urn:inv:${first}`);
+    assert.equal(denial(kernel, released, "urn:t:done"), "constraint", "the other invocation still retains it");
+    assert.equal(kernel.completionBlocker(released)?.kind, "constraint");
+
+    const last = completeHelp(released, `urn:inv:${second}`);
+    assert.deepEqual([permittedEdges(kernel, last), kernel.completionBlocker(last)?.kind], [["urn:t:done"], "required"]);
+    assert.deepEqual(shape(take(last, "urn:t:done")), ["urn:j:root urn:s:after active root"]);
+  });
+}
+
+test("a nested return in one branch restores its own Help occurrence while the other branch, nested or not, stays active", () => {
+  const { kernel, take } = branches;
+  const during = bothInvoked();
+  const nested = takeBy(during, helpOf(during, "urn:inv:ha"), "urn:inv:inner");
+  assert.deepEqual(permittedEdges(kernel, nested), ["urn:inv:inner", "urn:t:c-step", "urn:t:help-step", "urn:t:inner-close"]);
+  assert.deepEqual(shape(takeBy(nested, innerOf(nested, "urn:inv:ha"), "urn:t:inner-close")), shape(during));
+  assert.deepEqual(helpOf(takeBy(nested, innerOf(nested, "urn:inv:ha"), "urn:t:inner-close"), "urn:inv:ha"), helpOf(during, "urn:inv:ha"));
+
+  const twice = takeBy(nested, helpOf(nested, "urn:inv:hb"), "urn:inv:inner");
+  assert.equal(occurrencesOf(twice, "urn:j:inner").length, 2);
+  const second = takeBy(twice, innerOf(twice, "urn:inv:hb"), "urn:t:inner-close");
+  assert.deepEqual([occurrencesOf(second, "urn:j:inner").length, helpOf(second, "urn:inv:hb")], [1, helpOf(during, "urn:inv:hb")]);
+  const first = takeBy(second, innerOf(second, "urn:inv:ha"), "urn:t:inner-close");
+  assert.deepEqual(shape(first), shape(during));
+  assert.equal(kernel.completionBlocker(completeHelp(completeHelp(first, "urn:inv:ha"), "urn:inv:hb")), undefined);
+  assert.equal(kernel.candidates(nested).some((item) => item.edge === "urn:t:a-next"), false, "a suspended source offers no movement");
+});
+
+test("a departure that would leave another branch's suspended source is unsupported; one that does not is supported", () => {
+  const { model, kernel, take } = branches;
+  const during = bothInvoked();
+  for (const [own, other] of [["ha", "hb"], ["hb", "ha"]]) {
+    const away = kernel.candidates(during).find((item) => item.edge === "urn:out:away" && item.source === helpOf(during, `urn:inv:${own}`).id)!;
+    assert.match(away.reason!, new RegExp(`^leaving suspended source o\\d+ while invocation urn:inv:${other} \\(o\\d+\\) is active is not supported$`));
+    assert.equal(kernel.denialFor(during, away)?.kind, "unsupported");
+    assert.equal(kernel.permittedMoves(during).some((item) => item.edge === "urn:out:away"), false);
+    assert.throws(() => kernel.apply(during, away), /urn:out:away is not supported: leaving suspended source/);
+  }
+  const single = take(kernel.open(rooted), "urn:inv:ha");
+  departsWhole(model, kernel, single, "urn:out:away", ["urn:j:away urn:s:away active root"]);
+  departsWhole(model, kernel, completeHelp(during, "urn:inv:hb"), "urn:out:away", ["urn:j:away urn:s:away active root"]);
+});
+
+test("independent branches commute: their movements do not conflict, a whole-root departure conflicts with what it leaves", () => {
+  const { kernel } = branches;
+  const during = bothInvoked();
+  const footprint = (edge: string, source: string) =>
+    kernel.footprint(during, kernel.candidates(during).find((item) => item.edge === edge && item.source === source)!);
+  const [ha, hb] = ["urn:inv:ha", "urn:inv:hb"].map((invocation) => helpOf(during, invocation).id);
+  const step = (id: string) => footprint("urn:t:help-step", id);
+  assert.equal(conflicts(step(ha), step(hb)), false);
+  assert.equal(conflicts(step(ha), footprint("urn:t:c-step", occurrenceOf(during, "urn:j:c").id)), false);
+  assert.equal(conflicts(footprint("urn:out:away", ha), footprint("urn:t:c-step", occurrenceOf(during, "urn:j:c").id)), true);
+});
+
+test("integrity verification rejects a completion that ends, alters or strands the other invocation", () => {
+  const { model, kernel } = branches;
+  const during = bothInvoked();
+  const before = takeBy(during, helpOf(during, "urn:inv:ha"), "urn:t:help-step");
+  const candidate = kernel.permittedMoves(before).find((item) => item.edge === "urn:t:help-close")!;
+  const after = kernel.apply(before, candidate);
+  const situation = { model, before, candidate };
+  assert.equal(verified(situation, after), after);
+  assert.deepEqual(resolveMove(model, candidate, before, after).invocationReturn,
+    { edge: "urn:inv:ha", source: occurrenceOf(before, "urn:j:a").vertexOccurrence, exit: "urn:x:help" }, "return evidence is of this invocation only");
+
+  const other = helpOf(before, "urn:inv:hb");
+  const source = occurrenceOf(before, "urn:j:b");
+  const reassigned = { ...other, invokedFrom: { ...other.invokedFrom!, source: occurrenceOf(before, "urn:j:a").id } };
+  const scope = occurrenceOf(before, "urn:j:root").vertexOccurrence;
+  rejected(situation, removeJourney(after, other.id), /would end invocation urn:inv:hb/);
+  rejected(situation, { ...after, journeys: new Map(after.journeys).set(other.id, reassigned) }, /would alter invocation urn:inv:hb/);
+  rejected(situation, replaceVertex(model, after, source.id, { vertex: "urn:s:b2" }), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
+  rejected(situation, removeJourney(after, source.id), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
+  rejected(situation, { ...after, composites: new Map([...after.composites].filter(([id]) => id !== scope)) },
+    /would leave a CompositeState retained by invocation urn:inv:h[ab] \(o\d+\) without a departure from it$/);
+});
+
 /** Whether `candidate` originates inside an invocation, or within a CompositeState an invocation retains. */
 function insideAnInvocation(configuration: Configuration, source: string): boolean {
   const invokedScopes = [...configuration.journeys.values()].filter((item) => item.invokedFrom).flatMap((item) => {
@@ -227,7 +386,8 @@ test("whatever the binding permits during an invocation lies in an invoked Journ
     [invocation.kernel, ["urn:e:body-with-local", "urn:e:body-wizard-summary", "urn:e:body-nested-inv"].map((body) => page(body))],
     [nested.kernel, [{ entry: "urn:e:account" }, { entry: "urn:e:framed" }]],
     [cancellation.kernel, [{ entry: "urn:e:signed-in" }, { entry: "urn:s:dock" }]],
-    [layered.kernel, [layeredStart]]
+    [layered.kernel, [layeredStart]],
+    [branches.kernel, [rooted]]
   ];
   let checked = 0;
   for (const [kernel, opens] of explorations) {

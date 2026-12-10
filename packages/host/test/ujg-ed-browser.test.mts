@@ -1059,12 +1059,12 @@ $("log-off").addEventListener("click", () => { ${signOutAll} });
 $("help").addEventListener("click", () => { $("guest").hidden = true; $("help-page").hidden = false; });
 </script>`;
 
-/** A variant of account-settings.yamlld, written beside the pages: `edit` changes its nodes. */
-async function accountVariant(name: string, edit: (nodes: Record<string, unknown>[]) => Record<string, unknown>[]): Promise<string> {
+/** A variant of account-settings.yamlld (or another `base` fixture), written beside the pages: `edit` changes its nodes. */
+async function accountVariant(name: string, edit: (nodes: Record<string, unknown>[]) => Record<string, unknown>[], base = "account-settings.yamlld"): Promise<string> {
   const { readUjgText } = await import("../../model-ujg/src/text.js");
-  const raw = readUjgText(await readFile(fixture("account-settings.yamlld"), "utf8")) as { nodes: Record<string, unknown>[] };
+  const raw = readUjgText(await readFile(fixture(base), "utf8")) as { nodes: Record<string, unknown>[] };
   raw.nodes = edit(raw.nodes);
-  const path = join(directory, `account-settings-${name}.yamlld`);
+  const path = join(directory, `${base.replace(".yamlld", "")}-${name}.yamlld`);
   await writeFile(path, stringify(raw));
   return path;
 }
@@ -1093,8 +1093,8 @@ const namedSurface = (id: string, graphNode: string, event: "presence" | "activa
 ];
 
 /** `transition` performed by a Tab move to each of `locators` in turn, then activation of the last. */
-function tabbedMaterialization(id: string, transition: string, locators: readonly string[]) {
-  const moves = locators.map((locator, index) => ({ id: `${id}:tab-${index}`, type: "MoveStep", stepMoveKind: "ujgoperability:nextStop", stepLocator: locator, ...(index ? { previousStep: `${id}:tab-${index - 1}` } : {}) }));
+function tabbedMaterialization(id: string, transition: string, locators: readonly string[], move = "ujgoperability:nextStop") {
+  const moves = locators.map((locator, index) => ({ id: `${id}:tab-${index}`, type: "MoveStep", stepMoveKind: move, stepLocator: locator, ...(index ? { previousStep: `${id}:tab-${index - 1}` } : {}) }));
   const activate = { id: `${id}:activate`, type: "ActivationStep", previousStep: moves.at(-1)!.id, stepLocator: locators.at(-1) };
   return [
     { id, type: "TransitionMaterialization", materializationTransition: transition, materializationModality: "ujgobservability:keyboard", materializationSteps: [...moves.map((step) => step.id), activate.id] },
@@ -1272,22 +1272,25 @@ test("Log off everywhere that only closes both dialogs fails at the signed-out d
   assert.deepEqual(run.steps, [...nestedInvoked, "urn:out:sign-out-all passed", "urn:state:guest failed"]);
 });
 
-type NotificationDefects = Readonly<{ show?: string; onRead?: string; onDismiss?: string; onClose?: string }>;
+type NotificationDefects = Readonly<{ show?: string; onRead?: string; onDismiss?: string; onClose?: string; onSave?: string; onSettingsClose?: string }>;
 
 /**
- * The account-notifications.yamlld application. Settings is a non-modal panel inside the Application, so Notifications
- * stays operable behind it, and All clear replaces the Application only once Settings is closed. A non-modal dialog does
- * not dismiss on Escape by itself; each defect changes what one interaction does.
+ * The account-notifications.yamlld application. Settings and Preferences are non-modal panels inside the Application, so
+ * Notifications stays operable behind Settings, and All clear replaces the Application only once Settings is closed. A
+ * non-modal dialog does not dismiss on Escape by itself; each defect changes what one interaction does. Preferences is
+ * saved by Alt+S, wherever focus is.
  */
 const notificationsPage = ({
   show = "show", onRead = `$("inbox").hidden = true; $("message").hidden = false; $("dismiss").focus();`,
-  onDismiss = "completeWhenClosed();", onClose = ""
+  onDismiss = "completeWhenClosed();", onClose = "", onSave = "", onSettingsClose = ""
 }: NotificationDefects) => `<title>Application</title>
 <main id="application">
+<dialog aria-label="Preferences" id="preferences" aria-keyshortcuts="Alt+S"><button id="save" autofocus>Save</button></dialog>
 <section role="region" aria-label="Account"><button id="open" aria-haspopup="dialog" aria-expanded="false">Open settings</button></section>
-<section role="region" aria-label="Inbox" id="inbox"><button id="mark">Mark read</button></section>
+<section role="region" aria-label="Inbox" id="inbox"><button id="open-preferences" aria-haspopup="dialog" aria-expanded="false">Open preferences</button> <button id="mark">Mark read</button></section>
 <section role="region" aria-label="Read message" id="message" hidden><button id="dismiss">Dismiss</button></section>
-<dialog aria-label="Settings" id="settings" aria-keyshortcuts="Escape"><button id="close" autofocus>Close</button> <button id="sign-out">Sign out</button></dialog>
+<dialog aria-label="Settings" id="settings" aria-keyshortcuts="Escape"><button id="close" autofocus>Close</button> <button id="sign-out">Sign out</button> <button id="delete" aria-haspopup="dialog" aria-expanded="false">Delete data</button></dialog>
+<dialog aria-label="Confirmation" id="confirm" aria-keyshortcuts="Alt+K"><button id="keep" autofocus>Keep</button></dialog>
 </main>
 <section role="region" aria-label="All clear" id="all-clear" tabindex="-1" hidden><p>No messages left</p></section>
 <section role="region" aria-label="Signed out" id="guest" tabindex="-1" hidden><p>Signed out</p></section>
@@ -1298,13 +1301,26 @@ const replaceApplication = (id) => { $("application").hidden = true; $(id).hidde
 const completeWhenClosed = () => { if (cleared && !$("settings").open) replaceApplication("all-clear"); };
 const closeSettings = () => {
   $("settings").close(); $("open").setAttribute("aria-expanded", "false"); $("open").focus(); ${onClose}
+  ${onSettingsClose}
   completeWhenClosed();
 };
+const closePreferences = () => {
+  $("preferences").close(); $("open-preferences").setAttribute("aria-expanded", "false"); $("open-preferences").focus(); ${onSave}
+};
+const closeConfirm = () => { $("confirm").close(); $("delete").setAttribute("aria-expanded", "false"); $("delete").focus(); };
+$("open-preferences").addEventListener("click", () => { $("preferences").show(); $("open-preferences").setAttribute("aria-expanded", "true"); });
+$("save").addEventListener("click", closePreferences);
+$("delete").addEventListener("click", () => { $("confirm").show(); $("delete").setAttribute("aria-expanded", "true"); });
+$("keep").addEventListener("click", closeConfirm);
 $("open").addEventListener("click", () => { $("settings").${show}(); $("open").setAttribute("aria-expanded", "true"); });
 $("mark").addEventListener("click", () => { ${onRead} });
 $("dismiss").addEventListener("click", () => { cleared = true; $("message").hidden = true; $("close").focus(); ${onDismiss} });
 $("close").addEventListener("click", closeSettings);
-document.addEventListener("keydown", (event) => { if (event.key === "Escape" && $("settings").open) closeSettings(); });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && $("settings").open && !$("confirm").open) closeSettings();
+  if (event.altKey && event.code === "KeyK" && $("confirm").open) closeConfirm();
+  if (event.altKey && event.code === "KeyS" && $("preferences").open) closePreferences();
+});
 $("sign-out").addEventListener("click", () => { $("settings").close(); replaceApplication("guest"); });
 </script>`;
 
@@ -1380,4 +1396,111 @@ test("All clear shown while Settings is still open fails in Chromium at the Sett
   const run = await runNotifications("notifications-early-all-clear", "exit", { onDismiss: `replaceApplication("all-clear");` });
   assert.equal(run.runResult.ok, false);
   assert.deepEqual(run.steps, [...readBehind, "urn:t:clear passed", "urn:state:settings failed"]);
+});
+
+/**
+ * account-notifications.yamlld reaches Open preferences by Tab from the start of the page, as when Preferences opens first;
+ * once Settings is open, focus is on Close, and two Shift+Tab reach it past Mark read.
+ */
+const preferencesAfterSettings = () => accountVariant("preferences-after-settings", (nodes) => [
+  ...nodes.filter((node) => !String(node.id).startsWith("urn:material:open-preferences")),
+  ...tabbedMaterialization("urn:material:open-preferences", "urn:inv:preferences", ["urn:locator:mark-read", "urn:locator:open-preferences"], "ujgoperability:previousStop")
+], "account-notifications.yamlld");
+
+/** Settings invokes Confirmation while Preferences is already open; Settings is observed as its collapsed Delete button. */
+const preferencesNestedConfiguration = () => accountVariant("preferences-nested", (nodes) => {
+  (find(nodes, "urn:state:settings").toEntryTransitions as unknown[]).push(
+    { type: "InvokingTransition", id: "urn:inv:confirm", label: "Delete data", toEntry: "urn:entry:confirmation", command: "urn:command:delete" });
+  find(nodes, "urn:binding:settings").locators = ["urn:locator:collapsed-delete"];
+  return [
+    ...nodes.filter((node) => !String(node.id).startsWith("urn:material:open-preferences")),
+    ...tabbedMaterialization("urn:material:open-preferences", "urn:inv:preferences", ["urn:locator:mark-read", "urn:locator:open-preferences"], "ujgoperability:previousStop"),
+    {
+      type: "Journey", id: "urn:journey:confirmation", label: "Confirmation", defaultEntry: "urn:entry:confirmation",
+      entries: [{ type: "JourneyEntry", id: "urn:entry:confirmation", state: "urn:state:confirmation" }],
+      states: [{ type: "State", id: "urn:state:confirmation", label: "Confirmation" }],
+      exits: [{ type: "JourneyExit", id: "urn:exit:kept", label: "Kept" }],
+      transitions: [{ type: "Transition", id: "urn:t:keep", label: "Keep data", from: "urn:state:confirmation", to: "urn:exit:kept", command: "urn:command:keep" }]
+    },
+    { type: "Command", id: "urn:command:delete", label: "Delete data" },
+    { type: "Command", id: "urn:command:keep", label: "Keep" },
+    ...namedSurface("confirmation", "urn:state:confirmation", "presence", "dialog", "Confirmation"),
+    ...namedSurface("delete", "urn:command:delete", "activate", "button", "Delete data"),
+    ...namedSurface("keep", "urn:command:keep", "activate", "button", "Keep"),
+    { id: "urn:locator:collapsed-delete", type: "AccessibleLocator", role: "button", accessibleName: "urn:name:delete", accessibleFeatures: ["urn:feature:collapsed"], contextLocators: ["urn:locator:settings"] },
+    ...tabbedMaterialization("urn:material:confirm", "urn:inv:confirm", ["urn:locator:open-settings", "urn:locator:open-preferences", "urn:locator:mark-read", "urn:locator:close", "urn:locator:sign-out", "urn:locator:delete"]),
+    ...shortcutMaterialization("urn:material:keep", "urn:t:keep", "urn:locator:confirmation")
+  ];
+}, "account-notifications.yamlld");
+
+/** A host-managed run in which Settings and Preferences are open at once, `start` and `finish` choosing which comes first. */
+const runPreferences = async (name: string, start: string, finish: string, defects: NotificationDefects = {}, nested = "none") => runOperable(name, notificationsPage(defects), {
+  source: nested === "confirm" ? await preferencesNestedConfiguration() : start === "settings" ? await preferencesAfterSettings() : fixture("account-notifications.yamlld"),
+  select: "urn:journey:app", resolver: { use: "test/account-preferences", policies: { start, nested, finish } }
+});
+
+const preferencesPaths = [
+  ["settings", "settings"], ["settings", "preferences"], ["preferences", "settings"], ["preferences", "preferences"]
+] as const;
+
+const bothOpenByStart = {
+  settings: ["urn:state:account passed", "urn:state:inbox passed", "urn:inv:settings passed", "urn:state:settings passed", "urn:state:inbox passed", "urn:inv:preferences passed", "urn:state:settings passed", "urn:state:preferences passed"],
+  preferences: ["urn:state:account passed", "urn:state:inbox passed", "urn:inv:preferences passed", "urn:state:account passed", "urn:state:preferences passed", "urn:inv:settings passed", "urn:state:settings passed", "urn:state:preferences passed"]
+} as const;
+const closeByFinish = {
+  settings: ["urn:t:close passed", "urn:state:account passed", "urn:state:preferences passed", "urn:t:save passed", "urn:state:account passed", "urn:state:inbox passed"],
+  preferences: ["urn:t:save passed", "urn:state:settings passed", "urn:state:inbox passed", "urn:t:close passed", "urn:state:account passed", "urn:state:inbox passed"]
+} as const;
+
+for (const [start, finish] of preferencesPaths) {
+  test(`Settings and Preferences open independently (${start} first) and complete in either order (${finish} first) in Chromium, each resuming its own source with focus restored`, async () => {
+    const run = await runPreferences(`preferences-${start}-${finish}`, start, finish);
+    assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+    assert.deepEqual(run.steps, [...bothOpenByStart[start], ...closeByFinish[finish]]);
+    assert.deepEqual(run.checks.map((check) => check.status), ["passed", "passed"]);
+    assert.deepEqual(run.openings, ["site.application"]);
+    const occurrence = (index: number) => run.operations[index]!.source!.references!.occurrenceId;
+    assert.equal(occurrence(finish === "settings" ? 9 : 12), occurrence(0), "Account resumes its own occurrence");
+    assert.equal(occurrence(13), occurrence(1), "Inbox resumes its own occurrence");
+    assert.equal(run.input("urn:t:close").at(-1)?.startsWith("shortcut Escape completed"), true);
+    assert.equal(run.input("urn:t:save").at(-1)?.startsWith("shortcut Alt+S completed"), true);
+  });
+}
+
+test("a nested Confirmation inside Settings completes while Preferences remains open in Chromium, restoring focus at every return", async () => {
+  const run = await runPreferences("preferences-nested-confirm", "settings", "settings", {}, "confirm");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, [
+    ...bothOpenByStart.settings,
+    "urn:inv:confirm passed", "urn:state:confirmation passed", "urn:state:preferences passed",
+    "urn:t:keep passed", "urn:state:settings passed", "urn:state:preferences passed",
+    ...closeByFinish.settings
+  ]);
+  assert.deepEqual(run.checks.map((check) => check.status), ["passed", "passed", "passed"]);
+  const occurrence = (index: number) => run.operations[index]!.source!.references!.occurrenceId;
+  assert.equal(occurrence(12), occurrence(3), "Settings resumes its own occurrence");
+  assert.equal(occurrence(15), occurrence(0), "Account resumes its own occurrence");
+  assert.equal(occurrence(19), occurrence(1), "Inbox resumes its own occurrence");
+});
+
+test("closing Settings in Chromium while it also closes Preferences fails at the remaining Preferences observation", async () => {
+  const run = await runPreferences("preferences-premature-close", "settings", "settings", { onSettingsClose: `$("preferences").close();` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, [...bothOpenByStart.settings, "urn:t:close passed", "urn:state:account passed", "urn:state:preferences failed"]);
+});
+
+test("Save returning focus to the Settings opener in Chromium fails only the Preferences focus-restore check", async () => {
+  const run = await runPreferences("preferences-wrong-focus", "settings", "settings", { onSave: `$("open").focus();` });
+  assert.equal(run.executed, true);
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, [...bothOpenByStart.settings, ...closeByFinish.settings]);
+  assert.deepEqual(run.checks.map((check) => check.status), ["passed", "failed"]);
+  assert.match(run.checks[1]!.message ?? "", /Focus did not return to the control that performed Open preferences/);
+});
+
+test("Save that hides Inbox in Chromium fails at the resumed Inbox observation, after the shortcut was performed", async () => {
+  const run = await runPreferences("preferences-inbox-gone", "settings", "settings", { onSave: `$("inbox").hidden = true;` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.input("urn:t:save"), ["shortcut Alt+S completed urn:material:save"]);
+  assert.deepEqual(run.steps, [...bothOpenByStart.settings, "urn:t:close passed", "urn:state:account passed", "urn:state:preferences passed", "urn:t:save passed", "urn:state:account passed", "urn:state:inbox failed"]);
 });

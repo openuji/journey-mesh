@@ -86,7 +86,7 @@ test("a resolver selection is a name and named policies: no traversal controls, 
   await rejects({ resolver: { use: "scenario", edges: ["urn:ct:open-category"] } }, /Unknown setting tests\.site\.journeys\[0\]\.resolver\.edges/);
   await rejects({ resolver: { use: "scenario", policies: { scheduling: 1 } } }, /tests\.site\.journeys\[0\]\.resolver\.policies\.scheduling must be a nonempty string/);
   await rejects({ model: { options: { executionChoices: [{ step: "urn:step:submit-category-form", edge: "urn:ct:open-category" }] } } }, /Unknown option executionChoices/);
-  await rejects({ resolver: { use: "test/nope" } }, /Unknown resolver test\/nope; available: scenario, test\/category-form, test\/account-confirmation, test\/account-notifications, test\/open-category/);
+  await rejects({ resolver: { use: "test/nope" } }, /Unknown resolver test\/nope; available: scenario, test\/category-form, test\/account-confirmation, test\/account-notifications, test\/account-preferences, test\/open-category/);
   await rejects({ resolver: { use: "test/category-form", policies: { submit: "sometimes" } } }, /category-form has no submit policy sometimes; it supports always, never/);
   await rejects({ resolver: { use: "test/open-category", policies: { submit: "always" } } }, /Resolver test\/open-category has no named policies; it accepts none/);
 });

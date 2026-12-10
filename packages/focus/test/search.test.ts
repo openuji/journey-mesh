@@ -371,3 +371,18 @@ test("a return that releases a sibling's deferred continuation ends only after t
   assert.deepEqual(witnessOf(search(notifications, { entry: "urn:entry:application" }, exitedWhileInvoked)),
     ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"]);
 });
+
+test("structural search tells independent invocation branches apart and finds each order of completion", async () => {
+  const notifications = await frameOf(new URL("executable/account-notifications.yamlld", fixtures));
+  const open = { entry: "urn:entry:application" };
+  const keyAfter = (...edges: string[]) => searchKey(taken(notifications, open, ...edges), false);
+  assert.equal(keyAfter("urn:inv:settings", "urn:inv:preferences"), keyAfter("urn:inv:preferences", "urn:inv:settings"), "one configuration, reached by either order");
+  assert.equal(new Set([keyAfter(), keyAfter("urn:inv:settings"), keyAfter("urn:inv:preferences"), keyAfter("urn:inv:settings", "urn:inv:preferences")]).size, 4);
+
+  const invoked = (step: ResolvedMove, edge: string) => [...step.before.journeys.values()].some((item) => item.invokedFrom?.edge === edge);
+  const closesPreferencesAfterSettings = (step: ResolvedMove) => returns("urn:inv:settings", "urn:t:close")(step) && invoked(step, "urn:inv:preferences");
+  assert.deepEqual(witnessOf(search(notifications, open, closesPreferencesAfterSettings)), ["urn:inv:preferences", "urn:inv:settings", "urn:t:close", "urn:t:save"]);
+  const savesWhileSettings = (step: ResolvedMove) => returns("urn:inv:preferences", "urn:t:save")(step) && invoked(step, "urn:inv:settings");
+  // Preferences is complete, so Sign out cancels Settings alone and is the smaller of the two clean ends.
+  assert.deepEqual(witnessOf(search(notifications, open, savesWhileSettings)), ["urn:inv:preferences", "urn:inv:settings", "urn:t:save", "urn:out:sign-out"]);
+});

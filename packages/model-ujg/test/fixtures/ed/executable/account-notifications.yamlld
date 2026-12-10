@@ -3,6 +3,9 @@
 # reaches Notifications' exit, whose parent continuation to All clear stays deferred while the Settings invocation retains
 # Application. Close reaches Settings' own exit and returns; Sign out departs, cancelling the invocation and discarding the
 # continuation. The Account observation is the settings invoker, collapsed, which only a dismissed Settings shows.
+# Notifications also invokes its own non-modal Preferences panel from its inbox, independently of Settings: Account and
+# Notifications are then both suspended, and either invocation completes first. Open preferences is reached by Tab from the
+# start of the page, as when Preferences opens first; Save is performed by the key its dialog announces.
 "@context":
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
@@ -50,7 +53,11 @@ nodes:
     entries:
       - { type: JourneyEntry, id: urn:entry:inbox, state: urn:state:inbox }
     states:
-      - { type: State, id: urn:state:inbox, label: Inbox }
+      - type: State
+        id: urn:state:inbox
+        label: Inbox
+        toEntryTransitions:
+          - { type: InvokingTransition, id: urn:inv:preferences, label: Open preferences, toEntry: urn:entry:preferences, command: urn:command:open-preferences }
       - { type: State, id: urn:state:read, label: Read message }
     exits:
       - { type: JourneyExit, id: urn:exit:cleared, label: Cleared }
@@ -75,6 +82,19 @@ nodes:
     transitions:
       - { type: Transition, id: urn:t:close, label: Close settings, from: urn:state:settings, to: urn:exit:closed, command: urn:command:close, condition: urn:condition:close }
 
+  - type: Journey
+    id: urn:journey:preferences
+    label: Preferences
+    defaultEntry: urn:entry:preferences
+    entries:
+      - { type: JourneyEntry, id: urn:entry:preferences, state: urn:state:preferences }
+    states:
+      - { type: State, id: urn:state:preferences, label: Preferences }
+    exits:
+      - { type: JourneyExit, id: urn:exit:saved, label: Saved }
+    transitions:
+      - { type: Transition, id: urn:t:save, label: Save preferences, from: urn:state:preferences, to: urn:exit:saved, command: urn:command:save }
+
   - { type: Condition, id: urn:condition:close }
   - { type: Condition, id: urn:condition:sign-out }
   - { type: ConditionalTransitionSet, id: urn:set:leave-settings, conditionTransitions: [urn:t:close, urn:out:sign-out] }
@@ -84,6 +104,8 @@ nodes:
   - { type: Command, id: urn:command:dismiss, label: Dismiss }
   - { type: Command, id: urn:command:close, label: Close }
   - { type: Command, id: urn:command:sign-out, label: Sign out }
+  - { type: Command, id: urn:command:open-preferences, label: Open preferences }
+  - { type: Command, id: urn:command:save, label: Save }
 
   - { id: urn:scenario:close, type: Scenario }
   - { id: urn:step:close, type: Step, scenario: urn:scenario:close, subject: urn:state:application, conditions: [urn:condition:close] }
@@ -93,6 +115,7 @@ nodes:
   - { id: urn:entry-binding:application, type: EntryBinding, entry: urn:entry:application, bindingValue: site.application }
   - { id: urn:entry-binding:signed-out, type: EntryBinding, entry: urn:entry:signed-out, bindingValue: site.signed-out }
   - { id: urn:entry-binding:settings, type: EntryBinding, entry: urn:entry:settings, bindingValue: site.settings }
+  - { id: urn:entry-binding:preferences, type: EntryBinding, entry: urn:entry:preferences, bindingValue: site.preferences }
 
   - { id: urn:observation-event:presence, type: ObservationEvent, label: Presence }
   - { id: urn:observation-event:activate, type: ObservationEvent, label: Activation, requiredInputModalityProfiles: [urn:profile:keyboard] }
@@ -125,6 +148,12 @@ nodes:
   - { id: urn:name:settings, type: MessageMeta, defaultLocale: urn:locale:en }
   - { id: urn:name:settings-en, type: Message, messageMeta: urn:name:settings, locale: urn:locale:en, messageValue: Settings }
 
+  - { id: urn:surface:preferences, type: Surface, graphNode: urn:state:preferences }
+  - { id: urn:binding:preferences, type: ObservationBinding, observeSurface: urn:surface:preferences, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:preferences] }
+  - { id: urn:locator:preferences, type: AccessibleLocator, role: dialog, accessibleName: urn:name:preferences }
+  - { id: urn:name:preferences, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:preferences-en, type: Message, messageMeta: urn:name:preferences, locale: urn:locale:en, messageValue: Preferences }
+
   - { id: urn:surface:all-clear, type: Surface, graphNode: urn:state:all-clear }
   - { id: urn:binding:all-clear, type: ObservationBinding, observeSurface: urn:surface:all-clear, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:all-clear] }
   - { id: urn:locator:all-clear, type: AccessibleLocator, role: region, accessibleName: urn:name:all-clear }
@@ -154,6 +183,18 @@ nodes:
   - { id: urn:locator:dismiss, type: AccessibleLocator, role: button, accessibleName: urn:name:dismiss }
   - { id: urn:name:dismiss, type: MessageMeta, defaultLocale: urn:locale:en }
   - { id: urn:name:dismiss-en, type: Message, messageMeta: urn:name:dismiss, locale: urn:locale:en, messageValue: Dismiss }
+
+  - { id: urn:surface:command-open-preferences, type: Surface, graphNode: urn:command:open-preferences }
+  - { id: urn:binding:command-open-preferences, type: ObservationBinding, observeSurface: urn:surface:command-open-preferences, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:open-preferences] }
+  - { id: urn:locator:open-preferences, type: AccessibleLocator, role: button, accessibleName: urn:name:open-preferences }
+  - { id: urn:name:open-preferences, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:open-preferences-en, type: Message, messageMeta: urn:name:open-preferences, locale: urn:locale:en, messageValue: Open preferences }
+
+  - { id: urn:surface:command-save, type: Surface, graphNode: urn:command:save }
+  - { id: urn:binding:command-save, type: ObservationBinding, observeSurface: urn:surface:command-save, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:save] }
+  - { id: urn:locator:save, type: AccessibleLocator, role: button, accessibleName: urn:name:save }
+  - { id: urn:name:save, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:save-en, type: Message, messageMeta: urn:name:save, locale: urn:locale:en, messageValue: Save }
 
   - { id: urn:surface:command-close, type: Surface, graphNode: urn:command:close }
   - { id: urn:binding:command-close, type: ObservationBinding, observeSurface: urn:surface:command-close, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:close] }
@@ -198,6 +239,22 @@ nodes:
     materializationModality: ujgobservability:keyboard
     materializationSteps: [urn:material:close:shortcut]
   - { id: urn:material:close:shortcut, type: ShortcutStep, stepLocator: urn:locator:settings }
+
+  - id: urn:material:open-preferences
+    type: TransitionMaterialization
+    materializationTransition: urn:inv:preferences
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:open-preferences:skip, urn:material:open-preferences:tab, urn:material:open-preferences:activate]
+  - { id: urn:material:open-preferences:skip, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:open-settings }
+  - { id: urn:material:open-preferences:tab, type: MoveStep, previousStep: urn:material:open-preferences:skip, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:open-preferences }
+  - { id: urn:material:open-preferences:activate, type: ActivationStep, previousStep: urn:material:open-preferences:tab, stepLocator: urn:locator:open-preferences }
+
+  - id: urn:material:save
+    type: TransitionMaterialization
+    materializationTransition: urn:t:save
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:save:shortcut]
+  - { id: urn:material:save:shortcut, type: ShortcutStep, stepLocator: urn:locator:preferences }
 
   - id: urn:material:sign-out
     type: TransitionMaterialization

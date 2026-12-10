@@ -4,7 +4,7 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, scopesOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
@@ -120,38 +120,27 @@ function leavesSuspendedSource({ before }: Situation, { writes, cancelled }: Lif
   return undefined;
 }
 
-/** The first active scope that does not hold `source`, if any: one walk up from `source` answers for all of them. */
-function scopeLeftBy(configuration: Configuration, source: OccurrenceId, constraints: readonly ScopeConstraint[]): ScopeConstraint | undefined {
-  if (!constraints.length) return undefined;
-  const scopes = scopesOf(configuration, source);
-  return constraints.find((constraint) => !scopes.has(constraint.scope));
-}
-
-/** An invocation is started only inside every active one, as long as independent invocations are not supported. */
-function startsIndependentInvocation({ before, candidate }: Situation, { movement }: Lifecycle, constraints: readonly ScopeConstraint[]): string | undefined {
-  const other = movement?.kind === "suspend" ? scopeLeftBy(before, candidate.source, constraints) : undefined;
-  return other && `invoking independently of ${other.description} is not supported`;
-}
-
 /**
  * Why an active invocation keeps this binding from performing a calculated movement, if one does. A retained
  * CompositeState's own movements are held by Graph itself: that denies permission and says nothing about support.
+ * Each invocation holds only its own source, so a departure that leaves the source of an invocation it does not cancel
+ * is deferred, whichever branch the other invocation belongs to.
  */
-function deferral(situation: Situation, lifecycle: Lifecycle, constraints: readonly ScopeConstraint[], suspended: Held, retained: Held): string | undefined {
+function deferral(situation: Situation, lifecycle: Lifecycle, suspended: Held, retained: Held): string | undefined {
   if (retained.has(situation.candidate.sourceVertex)) return undefined;
-  return leavesSuspendedSource(situation, lifecycle, suspended) ?? startsIndependentInvocation(situation, lifecycle, constraints);
+  return leavesSuspendedSource(situation, lifecycle, suspended);
 }
 
 /** `withheld` marks a movement that an active invocation keeps from being performed: it is not permitted meanwhile. */
 type Assessed = Readonly<{ candidate: Candidate; lifecycle?: Lifecycle; withheld?: boolean }>;
 
 /** An offered candidate with its calculation, unsupported where a restriction of this binding applies. */
-function assess(rule: MoveRule, situation: Situation, constraints: readonly ScopeConstraint[], suspended: Held, retained: Held): Assessed {
+function assess(rule: MoveRule, situation: Situation, suspended: Held, retained: Held): Assessed {
   const { candidate } = situation;
   if (!rule.executable) return { candidate };
   const lifecycle = lifecycleOf(rule, situation);
   if (!candidate.supported) return { candidate, lifecycle };
-  const deferred = deferral(situation, lifecycle, constraints, suspended, retained);
+  const deferred = deferral(situation, lifecycle, suspended, retained);
   const reason = occupiesDestination(situation, lifecycle) ?? deferred;
   if (reason === undefined) return { candidate, lifecycle };
   return { candidate: { ...candidate, supported: false, reason }, lifecycle, withheld: deferred !== undefined };
@@ -162,7 +151,8 @@ const requiredDescription = (candidate: Candidate) => `the required exit continu
 /**
  * The pending required exit continuations among the available movements, all at one source. A continuation is taken as
  * soon as it is available, so continuations pend at two sources only when ending an invocation releases several retained
- * CompositeStates at once. Those would need an order this binding does not define.
+ * CompositeStates at once: a CompositeState several invocations retain is released by the last of them. Those would need
+ * an order this binding does not define.
  */
 function pendingRequired(available: readonly Candidate[]): readonly Candidate[] {
   const required = available.filter((candidate) => candidate.required);
@@ -206,8 +196,9 @@ function denialsOf(
 }
 
 /**
- * What keeps a configuration from ending: a required continuation, else the active scope that has to complete first.
- * A scope is allocated after every scope that holds it, so the latest allocated one holds no other.
+ * What keeps a configuration from ending: a required continuation, else an active invocation that has to complete. The
+ * latest allocated one is a representative: it names one unfinished obligation and orders nothing, since independent
+ * invocations complete in any order and the configuration ends only when every one has.
  */
 function blockerOf(required: Candidate | undefined, constraints: readonly ScopeConstraint[]): CompletionBlocker | undefined {
   if (required) return Object.freeze({ kind: "required", candidate: required, description: requiredDescription(required) });
@@ -222,7 +213,7 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
   const suspended = heldBy(constraints, "suspended");
   const retained = heldBy(constraints, "retained");
   const assessed = rules.flatMap((rule) =>
-    offeredBy(rule, model, configuration, suspended).map((candidate) => assess(rule, { model, before: configuration, candidate }, constraints, suspended, retained))
+    offeredBy(rule, model, configuration, suspended).map((candidate) => assess(rule, { model, before: configuration, candidate }, suspended, retained))
   ).sort((left, right) => compareCandidates(left.candidate, right.candidate));
   const offered = Object.freeze(assessed.map(({ candidate }) => Object.freeze(candidate)));
   const lifecycles = new Map(assessed.flatMap(({ candidate, lifecycle }) => (lifecycle ? [[candidateKey(candidate), lifecycle] as const] : [])));

@@ -287,3 +287,21 @@ test("a return declares a check unless the very stay it resumed is gone at the f
   assert.deepEqual(await sourceCurrent(ended, exiting), [undefined]);
   await rejects(checks(ended, exiting), /urn:t:close\) has no following state checkpoint/);
 });
+
+test("independent invocations pair each return with the invoking move of its own source, whatever the order", async () => {
+  const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
+  const url = new URL("account-notifications.yamlld", executable);
+  const labels = { "urn:inv:settings": "Focus returns after Close settings to Open settings", "urn:inv:preferences": "Focus returns after Save preferences to Open preferences" };
+  const orders = [
+    ["urn:inv:settings", "urn:inv:preferences", "urn:t:close", "urn:t:save"],
+    ["urn:inv:settings", "urn:inv:preferences", "urn:t:save", "urn:t:close"],
+    ["urn:inv:preferences", "urn:inv:settings", "urn:t:close", "urn:t:save"],
+    ["urn:inv:preferences", "urn:inv:settings", "urn:t:save", "urn:t:close"]
+  ] as const;
+  for (const edges of orders) {
+    const plan = await compile(url, { ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider } });
+    const operation = (id: string) => plan.operations.find((item) => item.kind === "transition" && item.transition.id === id)!.id;
+    const returned = edges.slice(2).map((edge) => (edge === "urn:t:close" ? "urn:inv:settings" : "urn:inv:preferences") as keyof typeof labels);
+    assert.deepEqual(plan.checks?.map((check) => [check.label, check.target]), returned.map((invocation) => [labels[invocation], operation(invocation)]), edges.join(" "));
+  }
+});

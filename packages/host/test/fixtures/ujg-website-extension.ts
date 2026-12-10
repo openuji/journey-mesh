@@ -3,7 +3,8 @@
 // named policies, each changing the path: `submit` (always, never) and `revisit` (none, header: open the category
 // again from the retained Header after the form). `account-confirmation` has one, `leave`: how it leaves the
 // Confirmation that Settings invokes. `account-notifications` has one, `leave`: how it goes on after Notifications
-// advances while Settings is open. `open-category` has none.
+// advances while Settings is open. `account-preferences` has two, `start` and `finish`: which of the independent Settings
+// and Preferences invocations opens first, and which completes first. `open-category` has none.
 import { defineModelExtensionPlugin, noOptions } from "@journey-mesh/plugin";
 import {
   candidateRef, ujgModelExtension, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey, type UjgModelExtension
@@ -58,6 +59,15 @@ const accountNotifications: Slotted = {
   slots: { leave: { return: ["urn:t:close"], exit: ["urn:t:clear", "urn:t:close", "urn:t:all-clear"], cancel: ["urn:t:clear", "urn:out:sign-out"] } }
 };
 
+const accountPreferences: Slotted = {
+  name: "account-preferences", open: { ...account, entry: "urn:entry:application" }, edges: [],
+  slots: {
+    start: { settings: ["urn:inv:settings", "urn:inv:preferences"], preferences: ["urn:inv:preferences", "urn:inv:settings"] },
+    nested: { none: [], confirm: ["urn:inv:confirm", "urn:t:keep"] },
+    finish: { settings: ["urn:t:close", "urn:t:save"], preferences: ["urn:t:save", "urn:t:close"] }
+  }
+};
+
 const accountConfirmation: Slotted = {
   name: "account-confirmation", open: account, edges: ["urn:inv:settings", "urn:inv:confirm"],
   slots: { leave: { keep: ["urn:t:keep", "urn:t:cancel"], "sign-out": ["urn:out:sign-out-all", "urn:t:help"] } }
@@ -72,6 +82,7 @@ export const journeyMeshPlugin = defineModelExtensionPlugin<void, UjgModelExtens
       "category-form": slotted(categoryForm, { submit: "always", revisit: "none" }),
       "account-confirmation": slotted(accountConfirmation, { leave: "keep" }),
       "account-notifications": slotted(accountNotifications, { leave: "return" }),
+      "account-preferences": slotted(accountPreferences, { start: "settings", nested: "none", finish: "settings" }),
       "open-category": Object.freeze({ name: "open-category", resolve: following("open-category", page, ["urn:ct:open-category"]) })
     }
   })
