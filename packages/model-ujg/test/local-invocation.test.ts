@@ -13,7 +13,7 @@ import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { invokingSource, scopesOf, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";
 import { conflicts } from "../src/semantics/footprint.js";
 import { createKernel, type OpenRef, type SemanticKernel } from "../src/semantics/kernel.js";
-import { removeJourney, replaceVertex } from "../src/semantics/scope.js";
+import { activateRoot, removeJourney, replaceVertex } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { composites, departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
@@ -230,6 +230,7 @@ const branches = await kernelOf({
       { exits: exit("help"), transitions: [step("urn:t:help-step", "urn:s:help", "urn:s:help2"), step("urn:t:help-close", "urn:s:help2", "urn:x:help")] }),
     journey("inner", [state("urn:s:inner")], { exits: exit("inner"), transitions: [step("urn:t:inner-close", "urn:s:inner", "urn:x:inner")] }),
     journey("away", [state("urn:s:away")]),
+    journey("other", [state("urn:s:other", { toEntryTransitions: [entering("InvokingTransition", "urn:inv:other-inner", "urn:e:inner")] })]),
     { id: "urn:c:go", type: "Command" }
   ]
 } as unknown as UjgDocument);
@@ -369,6 +370,32 @@ test("integrity verification rejects a completion that ends, alters or strands t
   rejected(situation, removeJourney(after, source.id), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
   rejected(situation, { ...after, composites: new Map([...after.composites].filter(([id]) => id !== scope)) },
     /would leave a CompositeState retained by invocation urn:inv:h[ab] \(o\d+\) without a departure from it$/);
+});
+
+test("the default Scenario walk schedules and completes independent invocations when each branch is unambiguous", async () => {
+  const document = await readFixture(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url)) as { nodes: Json[] };
+  find(document, "urn:journey:notifications").transitions = [];
+  document.nodes = document.nodes.filter((node) => !["urn:material:read", "urn:material:dismiss"].some((prefix) => String(node.id).startsWith(prefix)));
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, { journeyId: "urn:scenario:close" });
+  assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => operation.source!.references!.graphNodeId),
+    ["urn:inv:settings", "urn:t:close", "urn:inv:preferences", "urn:t:save"]);
+});
+
+test("cancelling one invocation leaves an unaffected independent invocation in a separate retained root scope intact", () => {
+  const { model, kernel } = branches;
+  const withOther = activateRoot(model, branches.take(kernel.open(rooted), "urn:inv:ha"), "urn:e:other").configuration;
+  const both = takeBy(withOther, occurrenceOf(withOther, "urn:j:other"), "urn:inv:other-inner");
+  const departed = takeBy(both, helpOf(both, "urn:inv:ha"), "urn:out:away");
+  assert.deepEqual(shape(departed), [
+    "urn:j:away urn:s:away active root",
+    "urn:j:inner urn:s:inner active root by urn:inv:other-inner",
+    "urn:j:other urn:s:other active root"
+  ]);
+  assert.deepEqual(departed.journeys.get(occurrenceOf(both, "urn:j:other").id), occurrenceOf(both, "urn:j:other"));
+  assert.deepEqual(departed.journeys.get(occurrenceOf(both, "urn:j:inner").id), occurrenceOf(both, "urn:j:inner"));
+  const completed = takeBy(departed, occurrenceOf(departed, "urn:j:inner"), "urn:t:inner-close");
+  assert.deepEqual(shape(completed), ["urn:j:away urn:s:away active root", "urn:j:other urn:s:other active root"]);
+  assert.equal(kernel.completionBlocker(completed), undefined);
 });
 
 /** Whether `candidate` originates inside an invocation, or within a CompositeState an invocation retains. */
