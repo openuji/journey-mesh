@@ -232,13 +232,18 @@ function departureFrom(situation: Situation, movement: Movement, invoked: Journe
   return containment(situation.before, movement.occurrence).some((item) => item.id === invoked.id) ? movement : undefined;
 }
 
-/** Whether the occurrence's current vertex holds exactly what the Graph gives it: each child of a CompositeState, else nothing. */
+/**
+ * Whether the occurrence's current vertex holds exactly what the Graph gives it: each child of a CompositeState, linked
+ * both ways, else nothing.
+ */
 function holdsScopeOf(model: UjgModel, configuration: Configuration, item: JourneyOccurrence): boolean {
   const vertex = model.vertices.get(item.vertex);
-  const [composite, subjourneys] = vertex?.kind === "composite" ? [item.vertex, vertex.subjourneys] : [undefined, []];
   const held = configuration.composites.get(item.vertexOccurrence);
-  const children = held?.children.map((id) => configuration.journeys.get(id)?.journey) ?? [];
-  return held?.composite === composite && children.length === subjourneys.length && subjourneys.every((journey) => children.includes(journey));
+  if (vertex?.kind !== "composite") return held === undefined;
+  if (held?.composite !== item.vertex || held.parentJourney !== item.id) return false;
+  const children = held.children.map((id) => configuration.journeys.get(id));
+  return children.length === vertex.subjourneys.length
+    && vertex.subjourneys.every((journey) => children.some((child) => child?.journey === journey && child.parentScope === item.vertexOccurrence));
 }
 
 /** Whether a Journey occurrence stands as activation at `entry` leaves it. */

@@ -250,7 +250,10 @@ test("invocation integrity verification checks the whole scope a CompositeState 
     "a child at another State": withJourney(after, { ...child, vertex: "urn:state:help" }),
     "no CompositeState": { ...after, composites: new Map() },
     "a CompositeState beside the destination": withComposite(after, { ...frame!, id: beside, children: [] }),
-    "a Journey beside the destination": withJourney(after, { ...child, id: beside, parentScope: beside })
+    "a Journey beside the destination": withJourney(after, { ...child, id: beside, parentScope: beside }),
+    // The upward links, which later lifecycle calculations follow.
+    "a child that points at another scope": withJourney(after, { ...child, parentScope: beside }),
+    "a CompositeState that points at another Journey": withComposite(after, { ...frame!, parentJourney: beside })
   };
   for (const [name, corrupted] of Object.entries(missed)) {
     assert.doesNotThrow(() => rejected(situation, corrupted, /would not arrive at urn:entry:signed-out while cancelling/), name);
