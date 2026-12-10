@@ -366,7 +366,7 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   assert.equal(backAtIntro.composites.size, 0);
 });
 
-test("invocation protection: permitted crossing inside invoked Journey preserves return; suspended source and direct/indirect departure are blocked; sibling is deferred", async () => {
+test("invocation protection: permitted crossing inside invoked Journey preserves return; suspended source and direct/indirect departure are blocked; sibling stays available", async () => {
   const raw = await readFixture(invocationSemanticsUrl);
   raw["@context"].push(edContext("operability"));
   // Wrap urn:j:site inside an outer CompositeState to test INDIRECT departure across a suspended source too.
@@ -412,11 +412,10 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
   assert.equal(kernel.candidates(during).some((c) => c.edge === "urn:adj:on-suspended"), false);
   assert.equal(kernel.denialFor(during, kernel.candidates(started).find((c) => c.edge === "urn:adj:on-suspended")!)?.kind, "not-offered");
 
-  // 2. Direct AND indirect CompositeState departure across suspended source are unsupported and denied.
+  // 2. Direct AND indirect CompositeState departure across suspended source are supported, and denied while retained.
   for (const edge of ["urn:adj:direct-leave", "urn:adj:outer-leave"]) {
     const dep = kernel.candidates(during).find((c) => c.edge === edge)!;
-    assert.equal(dep.supported, false, `${edge} must be blocked by protectSuspended`);
-    assert.match(dep.reason ?? "", /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+    assert.equal(dep.supported, true, `${edge}: retention denies permission, not support`);
     assert.equal(kernel.denialFor(during, dep)?.kind, "constraint");
     assert.throws(() => kernel.apply(during, dep), /not permitted while invocation urn:inv:share/);
     assert.throws(
@@ -425,14 +424,14 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
     );
   }
 
-  // 3. Unrelated sibling crossing stays supported (not unsupported!), only deferred (constraint denial).
+  // 3. An unrelated sibling crossing is available, and replays up to the invocation's own completion requirement.
   const sibling = kernel.candidates(during).find((c) => c.edge === "urn:adj:sibling")!;
   assert.equal(sibling.supported, true);
-  assert.equal(kernel.permittedMoves(during).some((c) => c.edge === "urn:adj:sibling"), false);
-  assert.equal(kernel.denialFor(during, sibling)?.kind, "constraint");
+  assert.equal(kernel.permittedMoves(during).some((c) => c.edge === "urn:adj:sibling"), true);
+  assert.equal(kernel.denialFor(during, sibling), undefined);
   assert.throws(
-    () => replayAfterInvoke("sibling-probe", "deferred-sibling", candidateRef(sibling)),
-    unsupported(/Resolver sibling-probe proposal deferred-sibling: urn:adj:sibling .* is proposed while invocation urn:inv:share/)
+    () => replayAfterInvoke("sibling-probe", "available-sibling", candidateRef(sibling)),
+    unsupported(/Resolver sibling-probe proposal available-sibling: ends while invocation urn:inv:share/)
   );
 
   // 4. Permitted AdjacentTransition INSIDE invoked Journey preserves invokedFrom and legitimate own-exit return.

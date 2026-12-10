@@ -1,19 +1,10 @@
 // CompositionTransition: from a current State in one child Journey, select a fixed entry of a distinct direct sibling
 // of the same CompositeState occurrence. The source keeps its vertex; only the destination sibling changes.
 import type { ModelEntryTransition, UjgModel } from "../../model/model.js";
-import { edgeFields, entryTransitionInstruction, entryTransitionsAt, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
-import { activeJourneys, journeyOccurrence, type Configuration, type JourneyOccurrence } from "../configuration.js";
-import { subtree } from "../footprint.js";
-import { selectVertex } from "../scope.js";
+import { edgeFields, entryTransitionInstruction, entryTransitionsAt, siblingFor, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
+import { activeJourneys, type Configuration, type JourneyOccurrence } from "../configuration.js";
 
 type Draft = Omit<Candidate, "supported" | "reason">;
-
-/** The direct sibling Journey occurrence that owns the target entry, in the source's own CompositeState occurrence. */
-function siblingFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): JourneyOccurrence | undefined {
-  const owner = model.entries.get(edge.toEntry!)!.journey;
-  const scope = source.parentScope === undefined ? undefined : configuration.composites.get(source.parentScope);
-  return scope?.children.map((id) => journeyOccurrence(configuration, id)).find((child) => child.journey === owner && child.id !== source.id);
-}
 
 function unsupportedReason(model: UjgModel, source: JourneyOccurrence, edge: ModelEntryTransition, sibling: JourneyOccurrence | undefined): string | undefined {
   if (!sibling) return `${model.entries.get(edge.toEntry!)!.journey} is not a direct sibling of ${source.journey} in its CompositeState`;
@@ -23,7 +14,7 @@ function unsupportedReason(model: UjgModel, source: JourneyOccurrence, edge: Mod
 }
 
 function candidateFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): Candidate {
-  const sibling = siblingFor(model, configuration, source, edge);
+  const sibling = siblingFor(model, configuration, source, edge.toEntry!);
   const draft: Draft = {
     rule: "composition", ...sourceFields(source), target: model.entries.get(edge.toEntry!)!.state,
     ...(sibling ? { targetJourney: sibling.id } : {}), ...edgeFields(model, edge), required: false
@@ -39,15 +30,8 @@ export const compositionRule: MoveRule = {
     return activeJourneys(configuration)
       .flatMap((source) => entryTransitionsAt(model, source, "composition").map((edge) => candidateFor(model, configuration, source, edge)));
   },
-  footprint(_model, configuration, candidate) {
-    if (!candidate.targetJourney) return { reads: new Set([candidate.source]), writes: new Set() };
-    const target = journeyOccurrence(configuration, candidate.targetJourney);
-    return {
-      reads: new Set([candidate.source, target.id]),
-      writes: new Set(target.vertex === candidate.target ? [target.id] : subtree(configuration, target))
-    };
-  },
-  /** Replaces the sibling's vertex and nested scopes; an already-current target keeps them and records the entry. */
-  apply: (model, configuration, candidate) => selectVertex(model, configuration, candidate.targetJourney!, { vertex: candidate.target!, entry: candidate.toEntry! }),
+  movement: (_model, _configuration, candidate) => candidate.targetJourney === undefined
+    ? undefined
+    : { kind: "select", occurrence: candidate.targetJourney, vertex: candidate.target!, entry: candidate.toEntry! },
   instruction: entryTransitionInstruction
 };

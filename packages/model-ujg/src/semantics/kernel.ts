@@ -1,10 +1,13 @@
-// The semantic kernel: structural discovery, central invariant enforcement, permitted moves, footprints,
-// observable leaves, rule application and lowering-instruction projection. It holds no path policy.
+// The semantic kernel: structural discovery, Graph authorization, the shared lifecycle calculation, the binding's
+// restrictions, movement precedence, application, footprints, observable leaves and lowering-instruction projection.
+// It holds no path policy.
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
-import { candidateKey, compareCandidates, type Candidate, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { currentLeaves, emptyConfiguration, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
+import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
+import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
+import { unauthorized, type Movement, type Situation } from "./movement.js";
 import { adjacencyRule } from "./rules/adjacency.js";
 import { compositionRule } from "./rules/composition.js";
 import { stateCollectionRule } from "./rules/discovery.js";
@@ -12,14 +15,14 @@ import { exitContinuationRule } from "./rules/exit-continuation.js";
 import { invocationRule } from "./rules/invocation.js";
 import { outgoingRule } from "./rules/outgoing.js";
 import { transitionRule } from "./rules/transition.js";
-import { activateComposite, activateRoot } from "./scope.js";
-import { returnedInvocation } from "./walk.js";
+import { activateComposite, activateRoot, childEntry } from "./scope.js";
+import { completingExit } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
   transitionRule, exitContinuationRule, compositionRule, invocationRule, outgoingRule, adjacencyRule, stateCollectionRule
 ]);
 
-/** Why a configuration cannot cleanly end, open or arrive yet: a pending required movement or active scope constraint. */
+/** Why a configuration cannot cleanly end, open or arrive yet: a pending required movement or an active invocation. */
 export type CompletionBlocker =
   | Readonly<{ kind: "required"; candidate: Candidate; description: string }>
   | Readonly<{ kind: "constraint"; scope: OccurrenceId; description: string }>;
@@ -55,6 +58,8 @@ type Evaluation = Readonly<{
   offered: readonly Candidate[];
   permitted: readonly Candidate[];
   denials: ReadonlyMap<string, MoveDenial>;
+  /** The calculation of every offered candidate an executable rule offers, by `candidateKey`; application consumes it. */
+  lifecycles: ReadonlyMap<string, Lifecycle>;
   blocker?: CompletionBlocker;
 }>;
 
@@ -63,54 +68,126 @@ type MoveCheck = Readonly<{ ok: true; candidate: Candidate }> | Readonly<{ ok: f
 const collectConstraints = (rules: readonly MoveRule[], configuration: Configuration): readonly ScopeConstraint[] =>
   rules.flatMap((rule) => rule.constraints?.(configuration) ?? []);
 
-const suspendedMap = (constraints: readonly ScopeConstraint[]): ReadonlyMap<OccurrenceId, ScopeConstraint> =>
-  new Map(constraints.flatMap((constraint) => constraint.suspended.map((vertex) => [vertex, constraint] as const)));
+/** Occurrences active constraints hold in one way, each with a constraint that holds it. */
+type Held = ReadonlyMap<OccurrenceId, ScopeConstraint>;
 
-function protectSuspended(
-  model: UjgModel,
-  configuration: Configuration,
-  rule: MoveRule,
-  candidate: Candidate,
-  suspended: ReadonlyMap<OccurrenceId, ScopeConstraint>
-): Candidate {
-  if (!candidate.supported || !suspended.size) return candidate;
-  for (const id of rule.footprint(model, configuration, candidate).writes) {
-    const vertex = configuration.journeys.get(id)?.vertexOccurrence;
+const heldBy = (constraints: readonly ScopeConstraint[], how: "suspended" | "retained"): Held =>
+  new Map(constraints.flatMap((constraint) => constraint[how].map((id) => [id, constraint] as const)));
+
+/** The candidates a rule offers: its structural discovery, except what a suspended stay would originate. */
+const offeredBy = (rule: MoveRule, model: UjgModel, configuration: Configuration, suspended: Held) =>
+  rule.candidates(model, configuration).filter((candidate) => !suspended.has(candidate.sourceVertex));
+
+/** The offered candidate a caller's candidate identifies: nothing but its identity is taken from the caller. */
+function identified(offered: readonly Candidate[], requested: Candidate): Candidate | undefined {
+  const key = candidateKey(requested);
+  return offered.find((item) => candidateKey(item) === key);
+}
+
+const notOffered = ({ edge }: Candidate) => `Candidate ${edge} is not offered by the current configuration`;
+
+const at = ({ candidate }: Situation) => `${candidate.edge} at ${candidate.source}`;
+
+/**
+ * The authorized calculation of a candidate. A rule whose intent the Graph does not ground, or that supports a
+ * candidate it cannot perform, is a binding defect and fails every question about it.
+ */
+function lifecycleOf(rule: ExecutableMoveRule, situation: Situation): Lifecycle {
+  const movement = rule.movement(situation.model, situation.before, situation.candidate);
+  const defect = movement && unauthorized(situation, movement);
+  if (defect) throw new Error(defect);
+  const lifecycle = calculate(situation, movement);
+  if (situation.candidate.supported && !lifecycle.change) throw new Error(`${at(situation)}: a supported candidate has no executable movement`);
+  return lifecycle;
+}
+
+/** A departure enters a fresh root occurrence, or re-enters the root Journey it left. */
+function occupiesDestination(situation: Situation, { movement, departed }: Lifecycle): string | undefined {
+  if (movement?.kind !== "depart") return undefined;
+  const destination = situation.model.entries.get(movement.entry!)!.journey;
+  const reentered = departed.filter(({ root }) => root.parentScope === undefined).map(({ root }) => root.id);
+  const existing = [...situation.before.journeys.values()].find((item) => item.journey === destination && !reentered.includes(item.id));
+  return existing && `${at(situation)}: ${destination} already has occurrence ${existing.id}; only a fresh root occurrence or re-entry of the departed root Journey is supported`;
+}
+
+/** A suspended stay is neither changed nor left, unless the movement cancels what suspends it. */
+function leavesSuspendedSource({ before }: Situation, { writes, cancelled }: Lifecycle, suspended: Held): string | undefined {
+  for (const id of writes) {
+    const vertex = before.journeys.get(id)?.vertexOccurrence;
     const blocker = vertex === undefined ? undefined : suspended.get(vertex);
-    if (blocker) return { ...candidate, supported: false, reason: `leaving suspended source ${id} while ${blocker.description} is active is not supported` };
+    if (blocker && !cancelled.some((invoked) => invoked.id === blocker.scope)) return `leaving suspended source ${id} while ${blocker.description} is active is not supported`;
   }
-  return candidate;
+  return undefined;
+}
+
+/**
+ * Why an active invocation keeps this binding from performing a calculated movement, if one does. A retained
+ * CompositeState's own movements are held by Graph itself: that denies permission and says nothing about support.
+ * Each invocation holds only its own source, so a departure that leaves the source of an invocation it does not cancel
+ * is deferred, whichever branch the other invocation belongs to.
+ */
+function deferral(situation: Situation, lifecycle: Lifecycle, suspended: Held, retained: Held): string | undefined {
+  if (retained.has(situation.candidate.sourceVertex)) return undefined;
+  return leavesSuspendedSource(situation, lifecycle, suspended);
+}
+
+/** `withheld` marks a movement that an active invocation keeps from being performed: it is not permitted meanwhile. */
+type Assessed = Readonly<{ candidate: Candidate; lifecycle?: Lifecycle; withheld?: boolean }>;
+
+/** An offered candidate with its calculation, unsupported where a restriction of this binding applies. */
+function assess(rule: MoveRule, situation: Situation, suspended: Held, retained: Held): Assessed {
+  const { candidate } = situation;
+  if (!rule.executable) return { candidate };
+  const lifecycle = lifecycleOf(rule, situation);
+  if (!candidate.supported) return { candidate, lifecycle };
+  const deferred = deferral(situation, lifecycle, suspended, retained);
+  const reason = occupiesDestination(situation, lifecycle) ?? deferred;
+  if (reason === undefined) return { candidate, lifecycle };
+  return { candidate: { ...candidate, supported: false, reason }, lifecycle, withheld: deferred !== undefined };
 }
 
 const requiredDescription = (candidate: Candidate) => `the required exit continuation ${candidate.edge}`;
 
 /**
- * The pending required exit continuations, all at one source. Only movement into a JourneyExit exits a Journey, it
- * exits only its own source, and a pending continuation is taken before any other movement, so continuations never
- * pend at two sources at once. Pending at several, they would need an order this binding does not define.
+ * The pending required exit continuations among the available movements, all at one source. A continuation is taken as
+ * soon as it is available, so continuations pend at two sources only when ending an invocation releases several retained
+ * CompositeStates at once: a CompositeState several invocations retain is released by the last of them. Those would need
+ * an order this binding does not define.
  */
-function pendingRequired(scoped: readonly Candidate[]): readonly Candidate[] {
-  const required = scoped.filter((candidate) => candidate.required);
+function pendingRequired(available: readonly Candidate[]): readonly Candidate[] {
+  const required = available.filter((candidate) => candidate.required);
   const sources = [...new Set(required.map((candidate) => candidate.source))];
   if (sources.length > 1) unsupported(`Required exit continuations are pending at several sources (${sources.join(", ")}); they have no defined order`);
   return required;
 }
 
-/** Authoritative denial map for every offered candidate, preserving precedence: active constraint, then support, then required continuation. */
+const unsupportedDenial = ({ reason }: Candidate): MoveDenial => Object.freeze({ kind: "unsupported", reason: reason ?? "unsupported movement" });
+
+/**
+ * Why an active invocation keeps a candidate from being available now. Graph forbids a retained CompositeState its parent
+ * movements, an exit continuation included, which stays offered until released; anything else is a binding deferral.
+ */
+function unavailable({ candidate, withheld }: Assessed, retained: Held): MoveDenial | undefined {
+  const by = retained.get(candidate.sourceVertex);
+  if (by) return Object.freeze({ kind: "constraint", scope: by.scope, description: by.description });
+  return withheld ? unsupportedDenial(candidate) : undefined;
+}
+
+/** Authoritative denial map for every offered candidate, preserving precedence: active invocation, then support, then required continuation. */
 function denialsOf(
   offered: readonly Candidate[],
-  scopeViolations: ReadonlyMap<string, ScopeConstraint>,
+  unavailableDenials: ReadonlyMap<string, MoveDenial>,
   permittedKeys: ReadonlySet<string>,
   pendingRequired: Candidate | undefined
 ): ReadonlyMap<string, MoveDenial> {
   const denials = new Map<string, MoveDenial>();
   for (const candidate of offered) {
     const key = candidateKey(candidate);
-    const violated = scopeViolations.get(key);
-    if (violated) {
-      denials.set(key, Object.freeze({ kind: "constraint", scope: violated.scope, description: violated.description }));
+    const held = unavailableDenials.get(key);
+    if (held) {
+      denials.set(key, held);
     } else if (!candidate.supported) {
-      denials.set(key, Object.freeze({ kind: "unsupported", reason: candidate.reason ?? "unsupported movement" }));
+      denials.set(key, unsupportedDenial(candidate));
     } else if (!permittedKeys.has(key) && pendingRequired) {
       denials.set(key, Object.freeze({ kind: "required", candidate: pendingRequired, description: requiredDescription(pendingRequired) }));
     }
@@ -118,71 +195,175 @@ function denialsOf(
   return denials;
 }
 
-/** Single authoritative evaluation of candidates, scope restrictions, required precedence, denials and completion blocker. */
+/**
+ * What keeps a configuration from ending: a required continuation, else an active invocation that has to complete. The
+ * latest allocated one is a representative: it names one unfinished obligation and orders nothing, since independent
+ * invocations complete in any order and the configuration ends only when every one has.
+ */
+function blockerOf(required: Candidate | undefined, constraints: readonly ScopeConstraint[]): CompletionBlocker | undefined {
+  if (required) return Object.freeze({ kind: "required", candidate: required, description: requiredDescription(required) });
+  if (!constraints.length) return undefined;
+  const { scope, description } = constraints.reduce((found, next) => (allocationOrder(next.scope) > allocationOrder(found.scope) ? next : found));
+  return Object.freeze({ kind: "constraint", scope, description });
+}
+
+/** Single authoritative evaluation of candidates, invocation constraints, required precedence, denials and completion blocker. */
 function evaluate(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): Evaluation {
   const constraints = collectConstraints(rules, configuration);
-  const suspended = suspendedMap(constraints);
-  const offered = Object.freeze(
-    rules.flatMap((rule) =>
-      rule.candidates(model, configuration)
-        .filter((candidate) => !suspended.has(candidate.sourceVertex))
-        .map((candidate) => protectSuspended(model, configuration, rule, candidate, suspended))
-    ).sort(compareCandidates).map((item) => Object.freeze(item))
-  );
-  const scoped: Candidate[] = [];
-  const scopeViolations = new Map<string, ScopeConstraint>();
-  for (const candidate of offered) {
-    const violated = constraints.find((constraint) => !withinScope(configuration, candidate.source, constraint.scope));
-    if (violated) scopeViolations.set(candidateKey(candidate), violated);
-    else scoped.push(candidate);
-  }
-  const required = pendingRequired(scoped);
-  const permitted = Object.freeze(required.length ? required : scoped);
-  const denials = denialsOf(offered, scopeViolations, new Set(permitted.map(candidateKey)), required[0]);
-  const blocker: CompletionBlocker | undefined = required.length
-    ? Object.freeze({ kind: "required", candidate: required[0], description: requiredDescription(required[0]) })
-    : constraints.length
-      ? Object.freeze({ kind: "constraint", scope: constraints[0].scope, description: constraints[0].description })
-      : undefined;
-  return { offered, permitted, denials, ...(blocker ? { blocker } : {}) };
+  const suspended = heldBy(constraints, "suspended");
+  const retained = heldBy(constraints, "retained");
+  const assessed = rules.flatMap((rule) =>
+    offeredBy(rule, model, configuration, suspended).map((candidate) => assess(rule, { model, before: configuration, candidate }, suspended, retained))
+  ).sort((left, right) => compareCandidates(left.candidate, right.candidate));
+  const offered = Object.freeze(assessed.map(({ candidate }) => Object.freeze(candidate)));
+  const lifecycles = new Map(assessed.flatMap(({ candidate, lifecycle }) => (lifecycle ? [[candidateKey(candidate), lifecycle] as const] : [])));
+  const held = new Map(assessed.flatMap((item) => {
+    const denial = unavailable(item, retained);
+    return denial ? [[candidateKey(item.candidate), denial] as const] : [];
+  }));
+  const available = offered.filter((candidate) => !held.has(candidateKey(candidate)));
+  const required = pendingRequired(available);
+  const permitted = Object.freeze(required.length ? required : available);
+  const denials = denialsOf(offered, held, new Set(permitted.map(candidateKey)), required[0]);
+  const blocker = blockerOf(required[0], constraints);
+  return { offered, permitted, denials, lifecycles, ...(blocker ? { blocker } : {}) };
 }
+
+const invocationName = (invoked: JourneyOccurrence) => `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`;
 
 const sameRetainedSource = (suspended: JourneyOccurrence, after: JourneyOccurrence | undefined) =>
   after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active";
+
+/** Whether `after` still holds every CompositeState around `source`, each current in the Journey that owns it. */
+const keepsRetainedScope = (before: Configuration, after: Configuration, source: JourneyOccurrence) =>
+  containment(before, source.id).flatMap((item) => item.parentScope ?? []).every((id) => {
+    const { composite, parentJourney } = before.composites.get(id)!;
+    return after.composites.get(id)?.composite === composite && (parentJourney === undefined || after.journeys.get(parentJourney)?.vertexOccurrence === id);
+  });
 
 const sameInvocation = (invoked: JourneyOccurrence, after: JourneyOccurrence) =>
   after.journey === invoked.journey && after.status === "active"
     && after.invokedFrom?.edge === invoked.invokedFrom!.edge && after.invokedFrom?.source === invoked.invokedFrom!.source;
 
-/** How a movement from `before` to `after` breaks one active invocation, if it does. */
-function invocationBreach(model: UjgModel, before: Configuration, after: Configuration, invoked: JourneyOccurrence, candidate: Candidate): string | undefined {
-  const name = `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`;
-  const source = [...before.journeys.values()].find((item) => item.vertexOccurrence === invoked.invokedFrom!.source);
-  if (!source || !sameRetainedSource(source, after.journeys.get(source.id))) return `would leave or replace the retained source ${invoked.invokedFrom!.source} of ${name}`;
-  const kept = after.journeys.get(invoked.id);
-  if (kept) return sameInvocation(invoked, kept) ? undefined : `would alter ${name}`;
-  const completed = candidate.source === invoked.id && returnedInvocation(model, candidate, before, after) !== undefined;
-  return completed ? undefined : `would end ${name} without a declared Transition to one of its own JourneyExits`;
+/** The root scope an occurrence lies in: its outermost containing Journey, or its unowned root CompositeState. */
+function rootOf(configuration: Configuration, id: OccurrenceId): OccurrenceId {
+  const root = containment(configuration, id).at(-1)!;
+  return root.parentScope ?? root.id;
 }
 
 /**
- * D10, checked where every movement is applied: an active invocation stays intact, and its retained source exactly as
- * suspended, until the invoked Journey itself takes a declared Transition to one of its own JourneyExits.
+ * The departure a movement makes, if the Graph authorizes one: its entry, what it leaves from where it is taken upward,
+ * through containment and through each retained source, and the invocations that cancels. Nothing calculated from the
+ * movement is consulted.
  */
-function assertInvocationsPreserved(model: UjgModel, before: Configuration, after: Configuration, candidate: Candidate): Configuration {
-  for (const invoked of before.journeys.values()) {
-    if (invoked.invokedFrom === undefined) continue;
-    const breach = invocationBreach(model, before, after, invoked, candidate);
-    if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}; invocation cancellation is not supported`);
+function departureOf(situation: Situation, movement: Movement) {
+  if (movement.kind !== "depart" || unauthorized(situation, movement)) return undefined;
+  const leaving = ancestry(situation.before, movement.occurrence);
+  return { entry: movement.entry!, leaving, cancelled: leaving.filter((item) => item.invokedFrom) };
+}
+type Departure = NonNullable<ReturnType<typeof departureOf>>;
+
+/**
+ * Whether the occurrence's current vertex holds exactly what the Graph gives it: each child of a CompositeState, linked
+ * both ways, else nothing.
+ */
+function holdsScopeOf(model: UjgModel, configuration: Configuration, item: JourneyOccurrence): boolean {
+  const vertex = model.vertices.get(item.vertex);
+  const held = configuration.composites.get(item.vertexOccurrence);
+  if (vertex?.kind !== "composite") return held === undefined;
+  if (held?.composite !== item.vertex || held.parentJourney !== item.id) return false;
+  const children = held.children.map((id) => configuration.journeys.get(id));
+  return children.length === vertex.subjourneys.length
+    && vertex.subjourneys.every((journey) => children.some((child) => child?.journey === journey && child.parentScope === item.vertexOccurrence));
+}
+
+/** Whether a Journey occurrence stands as activation at `entry` leaves it. */
+function activatedAt(model: UjgModel, configuration: Configuration, item: JourneyOccurrence, entry: Id): boolean {
+  const declared = model.entries.get(entry);
+  return item.status === "active" && !item.invokedFrom && item.entry === entry
+    && declared?.journey === item.journey && declared.state === item.vertex && holdsScopeOf(model, configuration, item);
+}
+
+/**
+ * How a result falls short of a departure's arrival: what is new is one root occurrence activated at the declared entry,
+ * with exactly the scope it opens, under identities this movement allocated.
+ */
+function arrivalBreach(model: UjgModel, before: Configuration, after: Configuration, entry: Id): string | undefined {
+  const missed = `would not arrive at ${entry}`;
+  const journeys = [...after.journeys.values()].filter((item) => !before.journeys.has(item.id));
+  const destination = journeys.find((item) => item.parentScope === undefined);
+  const entryOf = (item: JourneyOccurrence) => (item === destination ? entry : childEntry(model, item.journey));
+  if (!destination || !journeys.every((item) => activatedAt(model, after, item, entryOf(item)))) return missed;
+  const scope = nestedIn(after, destination.vertexOccurrence);
+  const opened = new Set([destination.id, ...scope.journeys]);
+  const composites = [...after.composites.keys()].filter((id) => !before.composites.has(id));
+  if (opened.size !== journeys.length || !journeys.every((item) => opened.has(item.id)) || !composites.every((id) => scope.composites.includes(id))) return missed;
+  const identities = journeys.flatMap((item) => [item.id, item.vertexOccurrence]);
+  const fresh = new Set(identities).size === identities.length
+    && identities.every((id) => allocationOrder(id) >= before.next && allocationOrder(id) < after.next);
+  return fresh ? undefined : `would reuse an occurrence identity on arriving at ${entry}`;
+}
+
+/** Each Journey and CompositeState occurrence of `before`, with its root scope and what `after` still holds of it. */
+const outcomes = (before: Configuration, after: Configuration) => [
+  ...[...before.journeys.values()].map((occurrence) => ({ occurrence, root: rootOf(before, occurrence.id), kept: after.journeys.get(occurrence.id) })),
+  ...[...before.composites.values()].map((occurrence) => ({
+    occurrence, root: occurrence.parentJourney === undefined ? occurrence.id : rootOf(before, occurrence.parentJourney), kept: after.composites.get(occurrence.id)
+  }))
+];
+
+/**
+ * How a result falls short of a departure that cancels invocations: the root scope of everything it leaves goes whole,
+ * everything else stays as it was, and the departure arrives at its entry.
+ */
+function cancellationBreach({ model, before }: Situation, after: Configuration, { entry, leaving, cancelled }: Departure): string | undefined {
+  if (!cancelled.length) return undefined;
+  const cancelling = `cancelling ${cancelled.map(invocationName).join(" and ")}`;
+  const left = new Set(leaving.map((item) => rootOf(before, item.id)));
+  for (const { occurrence, root, kept } of outcomes(before, after)) {
+    if (left.has(root) && kept) return `would keep ${occurrence.id}, which ${cancelling} leaves`;
+    if (!left.has(root) && kept !== occurrence) return `would change ${occurrence.id}, which ${cancelling} does not leave`;
   }
+  const arrival = arrivalBreach(model, before, after, entry);
+  return arrival && `${arrival} while ${cancelling}`;
+}
+
+/** How a result breaks what the Graph gives one active invocation that no departure cancels, if it does. */
+function invocationBreach({ model, before, candidate }: Situation, after: Configuration, invoked: JourneyOccurrence): string | undefined {
+  const name = invocationName(invoked);
+  const source = invokingSource(before, invoked);
+  if (!source || !sameRetainedSource(source, after.journeys.get(source.id))) return `would leave or replace the retained source ${invoked.invokedFrom!.source} of ${name} without a departure from it`;
+  if (!keepsRetainedScope(before, after, source)) return `would leave a CompositeState retained by ${name} without a departure from it`;
+  const kept = after.journeys.get(invoked.id);
+  if (completingExit(model, invoked, candidate) !== undefined) return kept && `would preserve ${name} although it takes a declared Transition to one of its own JourneyExits`;
+  if (!kept) return `would end ${name} without a declared Transition to one of its own JourneyExits or a departure from it`;
+  return sameInvocation(invoked, kept) ? undefined : `would alter ${name}`;
+}
+
+/**
+ * Invocation integrity verification, run where a movement is applied, on what actually happened and independently of
+ * the calculation. The movement and the Graph give each active invocation its outcome: its own Journey taking a declared
+ * Transition to one of its JourneyExits completes it, and the invoked occurrence is gone while its retained source stays
+ * exactly as suspended, inside the same CompositeStates; a departure from inside it cancels it, leaving that source's scope
+ * too, and so on outwards; any other movement preserves both intact. `movement` is what the rule stated: it grounds a
+ * cancellation only if the Graph authorizes it, and nothing calculated from it is consulted. Returns `after`.
+ */
+export function verifyInvocations(situation: Situation, movement: Movement, after: Configuration): Configuration {
+  const { before, candidate } = situation;
+  const departure = departureOf(situation, movement);
+  const preserved = [...before.journeys.values()].filter((item) => item.invokedFrom && !departure?.cancelled.includes(item));
+  const breach = [
+    departure && cancellationBreach(situation, after, departure),
+    ...preserved.map((invoked) => invocationBreach(situation, after, invoked))
+  ].find(Boolean);
+  if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}`);
   return after;
 }
 
-function checkMove(state: Evaluation, candidate: Candidate): MoveCheck {
-  const key = candidateKey(candidate);
-  const canonical = state.offered.find((item) => candidateKey(item) === key);
-  if (!canonical) return { ok: false, denial: Object.freeze({ kind: "not-offered", reason: `Candidate ${candidate.edge} is not offered by the current configuration` }) };
-  const denial = state.denials.get(key);
+function checkMove(state: Evaluation, requested: Candidate): MoveCheck {
+  const canonical = identified(state.offered, requested);
+  if (!canonical) return { ok: false, denial: Object.freeze({ kind: "not-offered", reason: notOffered(requested) }) };
+  const denial = state.denials.get(candidateKey(canonical));
   return denial ? { ok: false, denial } : { ok: true, candidate: canonical };
 }
 
@@ -199,6 +380,21 @@ function ruleFor(rules: readonly MoveRule[], candidate: Candidate): MoveRule {
   return rule;
 }
 
+/**
+ * What a movement relies on and changes, or would schedule. It answers for the current candidate the caller's one
+ * identifies, found by its own rule's discovery without a full evaluation, and refuses one the configuration does not
+ * offer, as application does.
+ */
+function footprintOf(model: UjgModel, rules: readonly MoveRule[], configuration: Configuration, requested: Candidate): Footprint {
+  const rule = ruleFor(rules, requested);
+  const suspended = heldBy(collectConstraints(rules, configuration), "suspended");
+  const candidate = identified(offeredBy(rule, model, configuration, suspended), requested);
+  if (!candidate) throw new Error(notOffered(requested));
+  if (!rule.executable) return withExitContinuations(model, configuration, candidate, rule.footprint(model, configuration, candidate));
+  const { reads, writes, scheduled } = lifecycleOf(rule, { model, before: configuration, candidate });
+  return { reads, writes: new Set([...writes, ...scheduled]) };
+}
+
 function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
   const select = new Map(Object.entries(open.select ?? {}));
   if (model.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;
@@ -210,7 +406,7 @@ function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
 
 /** Active non-composite leaves excluding any vertex stays suspended by active rule constraints. */
 export function observableLeaves(configuration: Configuration, rules: readonly MoveRule[] = defaultRules): readonly JourneyOccurrence[] {
-  const suspended = new Set(suspendedMap(collectConstraints(rules, configuration)).keys());
+  const suspended = new Set(heldBy(collectConstraints(rules, configuration), "suspended").keys());
   return currentLeaves(configuration, suspended);
 }
 
@@ -221,18 +417,19 @@ export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defau
     permittedMoves: (configuration: Configuration) => evaluate(model, configuration, rules).permitted,
     completionBlocker: (configuration: Configuration) => evaluate(model, configuration, rules).blocker,
     observableLeaves: (configuration: Configuration) => observableLeaves(configuration, rules),
-    footprint: (configuration: Configuration, candidate: Candidate) =>
-      withExitContinuations(model, configuration, candidate, ruleFor(rules, candidate).footprint(model, configuration, candidate)),
+    footprint: (configuration: Configuration, candidate: Candidate) => footprintOf(model, rules, configuration, candidate),
     denialFor(configuration: Configuration, candidate: Candidate) {
       const checked = checkMove(evaluate(model, configuration, rules), candidate);
       return checked.ok ? undefined : checked.denial;
     },
     apply(configuration: Configuration, candidate: Candidate) {
-      const checked = checkMove(evaluate(model, configuration, rules), candidate);
+      const state = evaluate(model, configuration, rules);
+      const checked = checkMove(state, candidate);
       if (!checked.ok) throw new Error(denialMessage(candidate, checked.denial));
-      const rule = ruleFor(rules, checked.candidate);
-      if (!rule.executable) throw new Error(`No executable rule applies ${checked.candidate.rule} candidates`);
-      return assertInvocationsPreserved(model, configuration, rule.apply(model, configuration, checked.candidate), checked.candidate);
+      const lifecycle = state.lifecycles.get(candidateKey(checked.candidate));
+      if (!lifecycle) throw new Error(`No executable rule applies ${checked.candidate.rule} candidates`);
+      const situation = { model, before: configuration, candidate: checked.candidate };
+      return verifyInvocations(situation, lifecycle.movement!, applyLifecycle(configuration, lifecycle));
     },
     instruction(configuration: Configuration, candidate: Candidate) {
       const rule = ruleFor(rules, candidate);
@@ -259,7 +456,7 @@ export const kernelView = (model: UjgModel, rules: readonly MoveRule[] = default
 /** Every structural candidate of the active configuration, supported or not, in a stable order. */
 export const candidates = (model: UjgModel, configuration: Configuration): readonly Candidate[] => evaluate(model, configuration, defaultRules).offered;
 
-/** Candidates permitted right now under active scope constraints and required-movement precedence. */
+/** Candidates permitted right now: not held by an active invocation, and under required-movement precedence. */
 export const permittedMoves = (model: UjgModel, configuration: Configuration): readonly Candidate[] => evaluate(model, configuration, defaultRules).permitted;
 
 /** Applies a candidate that the current configuration permits and this binding supports. */

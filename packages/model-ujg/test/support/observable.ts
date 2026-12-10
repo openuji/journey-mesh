@@ -1,6 +1,8 @@
 // Adds what lowering needs to a semantic fixture: a Surface and a presence ObservationBinding for each State, and a
-// Surface with a keyboard activation binding for each Command.
+// Surface with a keyboard activation binding for each Command. Also reads back what a lowered plan performs.
 import { readFile } from "node:fs/promises";
+
+import type { JourneyPlan, TransitionPlanOperation } from "@journey-mesh/execution-model";
 
 import { readUjgText } from "../../src/text.js";
 
@@ -35,6 +37,18 @@ export function observable(document: JsonDocument): JsonDocument {
       ...ids(document.nodes, "Command").flatMap((command) => binding(command, "urn:observation-event:activate"))
     ]
   };
+}
+
+/** A keyboard materialization of `transition` from `state`, activating what `observable` gives `command`. */
+export const activationFrom = (id: string, transition: string, state: string, command: string): Json[] => [
+  { id, type: "TransitionMaterialization", materializationTransition: transition, materializationModality: "ujgobservability:keyboard", materializationSourceState: state, materializationSteps: [`${id}:activate`] },
+  { id: `${id}:activate`, type: "ActivationStep", stepLocator: `${command}#locator` }
+];
+
+/** The input materializations and the Effects with which the plan performs the movement `edge`. */
+export function performedWith(plan: JourneyPlan, edge: string) {
+  const { interaction, effects } = plan.operations.find((item): item is TransitionPlanOperation => item.kind === "transition" && item.transition.id === edge)!;
+  return [interaction.kind === "input" ? interaction.materializations.map((item) => item.id) : [], effects.map((effect) => effect.id)];
 }
 
 /** Adds one Persona on one Touchpoint that names `journey`, so a semantic fixture can be compiled and replayed. */

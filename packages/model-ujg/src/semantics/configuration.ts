@@ -42,6 +42,9 @@ export type Configuration = Readonly<{
 
 export const emptyConfiguration: Configuration = Object.freeze({ journeys: new Map(), composites: new Map(), next: 1 });
 
+/** The order in which an identity was allocated. */
+export const allocationOrder = (id: OccurrenceId) => Number(id.slice(1));
+
 /** A fresh identity and the configuration that has used it. */
 export function allocate(configuration: Configuration): readonly [OccurrenceId, Configuration] {
   return [`o${configuration.next}`, { ...configuration, next: configuration.next + 1 }];
@@ -61,27 +64,39 @@ export function journeyOccurrence(configuration: Configuration, id: OccurrenceId
   return found;
 }
 
-const invokingSource = (configuration: Configuration, invoked: JourneyOccurrence): JourneyOccurrence | undefined =>
+/** The Journey occurrence at the suspended source stay of an invoked one, if it is invoked. */
+export const invokingSource = (configuration: Configuration, invoked: JourneyOccurrence): JourneyOccurrence | undefined =>
   invoked.invokedFrom === undefined ? undefined : [...configuration.journeys.values()].find((item) => item.vertexOccurrence === invoked.invokedFrom!.source);
 
-function parentOf(configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined {
-  if (current.parentScope !== undefined) {
-    const scope = configuration.composites.get(current.parentScope);
-    return scope?.parentJourney === undefined ? undefined : configuration.journeys.get(scope.parentJourney);
-  }
-  return invokingSource(configuration, current);
+/** The Journey occurrence whose current CompositeState holds `current`: containment, never invocation. */
+function containerOf(configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined {
+  const parent = current.parentScope === undefined ? undefined : configuration.composites.get(current.parentScope)?.parentJourney;
+  return parent === undefined ? undefined : configuration.journeys.get(parent);
 }
 
-/** The Journey occurrences from `id` up to its root, each with the CompositeState or invocation it sits in. */
-export function ancestry(configuration: Configuration, id: OccurrenceId): readonly JourneyOccurrence[] {
-  const chain: JourneyOccurrence[] = [];
-  for (let current: JourneyOccurrence | undefined = journeyOccurrence(configuration, id); current; current = parentOf(configuration, current)) chain.push(current);
-  return chain;
+const parentOf = (configuration: Configuration, current: JourneyOccurrence): JourneyOccurrence | undefined =>
+  current.parentScope === undefined ? invokingSource(configuration, current) : containerOf(configuration, current);
+
+/** `id` and every Journey occurrence `up` leads to from it, nearest first. */
+function chain(configuration: Configuration, id: OccurrenceId, up: typeof parentOf): readonly JourneyOccurrence[] {
+  const found = [journeyOccurrence(configuration, id)];
+  for (let current = up(configuration, found[0]!); current; current = up(configuration, current)) found.push(current);
+  return found;
 }
+
+/** The Journey occurrences from `id` up to the root scope that contains it; it never crosses an invocation. */
+export const containment = (configuration: Configuration, id: OccurrenceId) => chain(configuration, id, containerOf);
+
+/** The Journey occurrences from `id` up to its root, each with the CompositeState or invocation it sits in. */
+export const ancestry = (configuration: Configuration, id: OccurrenceId) => chain(configuration, id, parentOf);
+
+/** Every Journey and CompositeState occurrence `occurrence` lies within, itself included. */
+export const scopesOf = (configuration: Configuration, occurrence: OccurrenceId): ReadonlySet<OccurrenceId | undefined> =>
+  new Set(ancestry(configuration, occurrence).flatMap((item) => [item.id, item.parentScope]));
 
 /** Whether `occurrence` lies within `scope` (a Journey or CompositeState occurrence). */
 export const withinScope = (configuration: Configuration, occurrence: OccurrenceId, scope: OccurrenceId): boolean =>
-  ancestry(configuration, occurrence).some((item) => item.id === scope || item.parentScope === scope);
+  scopesOf(configuration, occurrence).has(scope);
 
 /** Journey occurrences that are current, not exited. */
 export const activeJourneys = (configuration: Configuration): readonly JourneyOccurrence[] =>

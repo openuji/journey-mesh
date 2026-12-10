@@ -3,8 +3,7 @@
 import { matchingMaterializations, type Id, type UjgModel } from "../../model/model.js";
 import { sourceFields, type Candidate, type ExecutableMoveRule } from "../candidates.js";
 import { activeJourneys, journeyOccurrence, nestedIn, type Configuration, type JourneyOccurrence } from "../configuration.js";
-import { localFootprint } from "../footprint.js";
-import { enterTarget } from "./transition.js";
+import { localMovement } from "./transition.js";
 
 const operabilityDirection = { forward: "operability:forward", backward: "operability:backward" } as const;
 
@@ -52,8 +51,7 @@ export const adjacencyRule: ExecutableMoveRule = {
       });
     });
   },
-  footprint: localFootprint,
-  apply: enterTarget,
+  movement: localMovement,
   instruction(model, configuration, candidate) {
     if (candidate.direction !== "forward" && candidate.direction !== "backward") {
       throw new Error(`AdjacentTransition ${candidate.edge} candidate requires direction "forward" or "backward"`);

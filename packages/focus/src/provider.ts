@@ -39,7 +39,7 @@ function checkLabel(returnMove: ResolvedPathMove, invoking: ResolvedPathMove, mo
   return `Focus returns after ${returnName} to ${invokeName}`;
 }
 
-/** Pure check provider declaring a focus-restore check after every invocation return in a resolved UJG path. */
+/** Pure check provider declaring a focus-restore check after every invocation return whose resumed source stays. */
 export const focusRestoreCheckProvider: CheckProvider = Object.freeze({
   checks(path: ResolvedPathView, model: ModelView): readonly ProposedCheck[] {
     const matched = new Set<MoveRef>();
@@ -49,6 +49,9 @@ export const focusRestoreCheckProvider: CheckProvider = Object.freeze({
       if (!move.invocationReturn) continue;
       const invoking = findInvokingMove(path.moves, index, matched, model);
       matched.add(invoking.ref);
+      // A resumed source known to be gone where the check would run leaves nothing to restore focus to: no check, hence
+      // no verdict. Where that is not established the check is declared, and compilation fails if it cannot be placed.
+      if (move.invocationReturn.sourceCurrent === false) continue;
       proposed.push(Object.freeze({
         kind: focusRestoreCheckKind,
         after: move.ref,

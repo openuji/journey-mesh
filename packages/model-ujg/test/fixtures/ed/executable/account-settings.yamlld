@@ -1,0 +1,199 @@
+# Executable accessible-dismissal fixture. Account invokes the Settings dialog. Save and Cancel reach JourneyExits and
+# return to the same Account stay. A Transition has one primary materialization per input modality, so the browser suite
+# derives the Escape configuration by performing the Cancel Transition with a ShortcutStep instead. Sign out is an OutgoingTransition that cancels the invocation and enters
+# Account's signed-out entry, where a second Step goes on. The signed-in observation is the settings invoker, collapsed:
+# a role locator still matches content behind an open modal dialog, so the Account region alone would not show that
+# Settings was dismissed.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+id: urn:document:account-settings
+type: UJGDocument
+nodes:
+  - type: Journey
+    id: urn:journey:account
+    label: Account
+    defaultEntry: urn:entry:signed-in
+    entries:
+      - { type: JourneyEntry, id: urn:entry:signed-in, state: urn:state:signed-in }
+      - { type: JourneyEntry, id: urn:entry:signed-out, state: urn:state:signed-out }
+    states:
+      - { type: CompositeState, id: urn:state:signed-in, label: Signed in, subjourneys: [urn:journey:member] }
+      - { type: CompositeState, id: urn:state:signed-out, label: Signed out, subjourneys: [urn:journey:guest] }
+
+  - type: Journey
+    id: urn:journey:member
+    label: Member
+    defaultEntry: urn:entry:overview
+    entries:
+      - { type: JourneyEntry, id: urn:entry:overview, state: urn:state:overview }
+    states:
+      - type: State
+        id: urn:state:overview
+        label: Account
+        toEntryTransitions:
+          - { type: InvokingTransition, id: urn:inv:settings, label: Open settings, toEntry: urn:entry:settings, command: urn:command:open-settings }
+
+  - type: Journey
+    id: urn:journey:guest
+    label: Guest
+    defaultEntry: urn:entry:guest
+    entries:
+      - { type: JourneyEntry, id: urn:entry:guest, state: urn:state:guest }
+    states:
+      - { type: State, id: urn:state:guest, label: Signed out }
+      - { type: State, id: urn:state:help, label: Sign-in help }
+    transitions:
+      - { type: Transition, id: urn:t:help, from: urn:state:guest, to: urn:state:help, command: urn:command:help }
+
+  - type: Journey
+    id: urn:journey:settings
+    label: Settings
+    defaultEntry: urn:entry:settings
+    entries:
+      - { type: JourneyEntry, id: urn:entry:settings, state: urn:state:settings }
+    states:
+      - type: State
+        id: urn:state:settings
+        label: Settings
+        toEntryTransitions:
+          - { type: OutgoingTransition, id: urn:out:sign-out, label: Sign out, toEntry: urn:entry:signed-out, command: urn:command:sign-out, condition: urn:condition:sign-out }
+    exits:
+      - { type: JourneyExit, id: urn:exit:saved, label: Saved }
+      - { type: JourneyExit, id: urn:exit:dismissed, label: Dismissed }
+    transitions:
+      - { type: Transition, id: urn:t:save, label: Save settings, from: urn:state:settings, to: urn:exit:saved, command: urn:command:save, condition: urn:condition:save }
+      - { type: Transition, id: urn:t:cancel, label: Dismiss settings, from: urn:state:settings, to: urn:exit:dismissed, command: urn:command:cancel, condition: urn:condition:cancel }
+
+  - { type: Condition, id: urn:condition:save }
+  - { type: Condition, id: urn:condition:cancel }
+  - { type: Condition, id: urn:condition:sign-out }
+  - { type: ConditionalTransitionSet, id: urn:set:leave-settings, conditionTransitions: [urn:t:save, urn:t:cancel, urn:out:sign-out] }
+
+  - { type: Command, id: urn:command:open-settings, label: Open settings }
+  - { type: Command, id: urn:command:save, label: Save }
+  - { type: Command, id: urn:command:cancel, label: Dismiss }
+  - { type: Command, id: urn:command:sign-out, label: Sign out }
+  - { type: Command, id: urn:command:help, label: Sign-in help }
+
+  - { id: urn:scenario:save, type: Scenario }
+  - { id: urn:step:save, type: Step, scenario: urn:scenario:save, subject: urn:state:signed-in, conditions: [urn:condition:save] }
+  - { id: urn:scenario:cancel, type: Scenario }
+  - { id: urn:step:cancel, type: Step, scenario: urn:scenario:cancel, subject: urn:state:signed-in, conditions: [urn:condition:cancel] }
+  - { id: urn:scenario:sign-out, type: Scenario }
+  - { id: urn:step:sign-out, type: Step, scenario: urn:scenario:sign-out, subject: urn:state:signed-in, conditions: [urn:condition:sign-out] }
+  - { id: urn:step:sign-in-help, type: Step, scenario: urn:scenario:sign-out, subject: urn:state:signed-out, previous: urn:step:sign-out }
+
+  - { id: urn:touchpoint:web, type: Touchpoint, journeys: [urn:journey:account] }
+  - { id: urn:persona:member, type: Persona, touchpoints: [urn:touchpoint:web] }
+  - { id: urn:entry-binding:signed-in, type: EntryBinding, entry: urn:entry:signed-in, bindingValue: site.account }
+  - { id: urn:entry-binding:signed-out, type: EntryBinding, entry: urn:entry:signed-out, bindingValue: site.signed-out }
+  - { id: urn:entry-binding:settings, type: EntryBinding, entry: urn:entry:settings, bindingValue: site.settings }
+
+  - { id: urn:observation-event:presence, type: ObservationEvent, label: Presence }
+  - { id: urn:observation-event:activate, type: ObservationEvent, label: Activation, requiredInputModalityProfiles: [urn:profile:keyboard] }
+  - { id: urn:profile:keyboard, type: InputModalityProfile, inputModalities: [ujgobservability:keyboard] }
+  - { id: urn:locale:en, type: Locale, localeCode: en }
+
+  # The signed-in Account: its settings invoker, collapsed, inside the Account region.
+  - { id: urn:surface:overview, type: Surface, graphNode: urn:state:overview }
+  - { id: urn:binding:overview, type: ObservationBinding, observeSurface: urn:surface:overview, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:collapsed-invoker] }
+  - { id: urn:locator:collapsed-invoker, type: AccessibleLocator, role: button, accessibleName: urn:name:open-settings, accessibleFeatures: [urn:feature:collapsed], contextLocators: [urn:locator:account] }
+  - { id: urn:feature:collapsed, type: AccessibleFeature, accessibleFeatureName: expanded, accessibleFeatureValue: "false" }
+  - { id: urn:locator:account, type: AccessibleLocator, role: region, accessibleName: urn:name:account }
+  - { id: urn:name:account, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:account-en, type: Message, messageMeta: urn:name:account, locale: urn:locale:en, messageValue: Account }
+
+  - { id: urn:surface:settings, type: Surface, graphNode: urn:state:settings }
+  - { id: urn:binding:settings, type: ObservationBinding, observeSurface: urn:surface:settings, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:settings] }
+  - { id: urn:locator:settings, type: AccessibleLocator, role: dialog, accessibleName: urn:name:settings }
+  - { id: urn:name:settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:settings-en, type: Message, messageMeta: urn:name:settings, locale: urn:locale:en, messageValue: Settings }
+
+  - { id: urn:surface:guest, type: Surface, graphNode: urn:state:guest }
+  - { id: urn:binding:guest, type: ObservationBinding, observeSurface: urn:surface:guest, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:guest] }
+  - { id: urn:locator:guest, type: AccessibleLocator, role: region, accessibleName: urn:name:guest }
+  - { id: urn:name:guest, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:guest-en, type: Message, messageMeta: urn:name:guest, locale: urn:locale:en, messageValue: Signed out }
+
+  - { id: urn:surface:help, type: Surface, graphNode: urn:state:help }
+  - { id: urn:binding:help, type: ObservationBinding, observeSurface: urn:surface:help, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:help] }
+  - { id: urn:locator:help, type: AccessibleLocator, role: region, accessibleName: urn:name:help }
+  - { id: urn:name:help, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:help-en, type: Message, messageMeta: urn:name:help, locale: urn:locale:en, messageValue: Sign-in help }
+
+  - { id: urn:surface:command-open-settings, type: Surface, graphNode: urn:command:open-settings }
+  - { id: urn:binding:command-open-settings, type: ObservationBinding, observeSurface: urn:surface:command-open-settings, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:open-settings] }
+  - { id: urn:locator:open-settings, type: AccessibleLocator, role: button, accessibleName: urn:name:open-settings }
+  - { id: urn:name:open-settings, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:open-settings-en, type: Message, messageMeta: urn:name:open-settings, locale: urn:locale:en, messageValue: Open settings }
+
+  - { id: urn:surface:command-save, type: Surface, graphNode: urn:command:save }
+  - { id: urn:binding:command-save, type: ObservationBinding, observeSurface: urn:surface:command-save, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:save] }
+  - { id: urn:locator:save, type: AccessibleLocator, role: button, accessibleName: urn:name:save }
+  - { id: urn:name:save, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:save-en, type: Message, messageMeta: urn:name:save, locale: urn:locale:en, messageValue: Save }
+
+  - { id: urn:surface:command-cancel, type: Surface, graphNode: urn:command:cancel }
+  - { id: urn:binding:command-cancel, type: ObservationBinding, observeSurface: urn:surface:command-cancel, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:cancel] }
+  - { id: urn:locator:cancel, type: AccessibleLocator, role: button, accessibleName: urn:name:cancel }
+  - { id: urn:name:cancel, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:cancel-en, type: Message, messageMeta: urn:name:cancel, locale: urn:locale:en, messageValue: Cancel }
+
+  - { id: urn:surface:command-sign-out, type: Surface, graphNode: urn:command:sign-out }
+  - { id: urn:binding:command-sign-out, type: ObservationBinding, observeSurface: urn:surface:command-sign-out, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:sign-out] }
+  - { id: urn:locator:sign-out, type: AccessibleLocator, role: button, accessibleName: urn:name:sign-out }
+  - { id: urn:name:sign-out, type: MessageMeta, defaultLocale: urn:locale:en }
+  - { id: urn:name:sign-out-en, type: Message, messageMeta: urn:name:sign-out, locale: urn:locale:en, messageValue: Sign out }
+
+  - { id: urn:surface:command-help, type: Surface, graphNode: urn:command:help }
+  - { id: urn:binding:command-help, type: ObservationBinding, observeSurface: urn:surface:command-help, observationEvent: urn:observation-event:activate, expectedMatchCount: 1, locators: [urn:locator:command-help] }
+  - { id: urn:locator:command-help, type: AccessibleLocator, role: button, accessibleName: urn:name:help }
+
+  # Keyboard paths: the dialog focuses Save when it opens, followed by Cancel and Sign out.
+  - id: urn:material:open-settings
+    type: TransitionMaterialization
+    materializationTransition: urn:inv:settings
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:open-settings:tab, urn:material:open-settings:activate]
+  - { id: urn:material:open-settings:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:open-settings }
+  - { id: urn:material:open-settings:activate, type: ActivationStep, previousStep: urn:material:open-settings:tab, stepLocator: urn:locator:open-settings }
+
+  - id: urn:material:save
+    type: TransitionMaterialization
+    materializationTransition: urn:t:save
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:save:activate]
+  - { id: urn:material:save:activate, type: ActivationStep, stepLocator: urn:locator:save }
+
+  - id: urn:material:cancel
+    type: TransitionMaterialization
+    materializationTransition: urn:t:cancel
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:cancel:tab, urn:material:cancel:activate]
+  - { id: urn:material:cancel:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:cancel }
+  - { id: urn:material:cancel:activate, type: ActivationStep, previousStep: urn:material:cancel:tab, stepLocator: urn:locator:cancel }
+
+  - id: urn:material:sign-out
+    type: TransitionMaterialization
+    materializationTransition: urn:out:sign-out
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:sign-out:to-cancel, urn:material:sign-out:to-sign-out, urn:material:sign-out:activate]
+  - { id: urn:material:sign-out:to-cancel, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:cancel }
+  - { id: urn:material:sign-out:to-sign-out, type: MoveStep, stepMoveKind: ujgoperability:nextStop, previousStep: urn:material:sign-out:to-cancel, stepLocator: urn:locator:sign-out }
+  - { id: urn:material:sign-out:activate, type: ActivationStep, previousStep: urn:material:sign-out:to-sign-out, stepLocator: urn:locator:sign-out }
+
+  - id: urn:material:help
+    type: TransitionMaterialization
+    materializationTransition: urn:t:help
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:material:help:tab, urn:material:help:activate]
+  - { id: urn:material:help:tab, type: MoveStep, stepMoveKind: ujgoperability:nextStop, stepLocator: urn:locator:command-help }
+  - { id: urn:material:help:activate, type: ActivationStep, previousStep: urn:material:help:tab, stepLocator: urn:locator:command-help }

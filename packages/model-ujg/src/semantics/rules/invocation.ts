@@ -2,12 +2,15 @@
 // suspending the source until the invoked Journey reaches one of its own JourneyExits.
 import type { ModelEntryTransition } from "../../model/model.js";
 import { entryCandidates, entryTransitionInstruction, type MoveRule, type ScopeConstraint } from "../candidates.js";
-import { ancestry, journeyOccurrence, withJourney, type Configuration, type JourneyOccurrence } from "../configuration.js";
-import { activateRoot } from "../scope.js";
+import { containment, invokingSource, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../configuration.js";
 
-function unsupportedReason(configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): string | undefined {
-  const active = ancestry(configuration, source.id).find((item) => item.invokedFrom !== undefined);
-  if (active) return `invoking ${edge.id} from inside active invocation ${active.invokedFrom!.edge} (${active.id}) at ${source.id} is not supported`;
+/** The CompositeState occurrences around the suspended stay of an invoked Journey's source. */
+function retainedAround(configuration: Configuration, invoked: JourneyOccurrence): readonly OccurrenceId[] {
+  const source = invokingSource(configuration, invoked);
+  return Object.freeze(source ? containment(configuration, source.id).flatMap((item) => item.parentScope ?? []) : []);
+}
+
+function unsupportedReason(source: JourneyOccurrence, edge: ModelEntryTransition): string | undefined {
   if (edge.toEntry === undefined) return `${edge.id} at ${source.id}: InvokingTransition with EntrySelector is not supported`;
   if (edge.condition !== undefined) return "guarded movement selection needs Condition resolution";
   if (edge.effect !== undefined) return `${edge.id} at ${source.id}: InvokingTransition with Effect is not supported`;
@@ -18,27 +21,19 @@ function unsupportedReason(configuration: Configuration, source: JourneyOccurren
 export const invocationRule: MoveRule = {
   rule: "invocation",
   executable: true,
-  candidates: (model, configuration) =>
-    entryCandidates(model, configuration, "invoking", "invocation", (source, edge) => unsupportedReason(configuration, source, edge)),
-  footprint(_model, _configuration, candidate) {
-    return { reads: new Set([candidate.source]), writes: new Set([candidate.source]) };
-  },
+  candidates: (model, configuration) => entryCandidates(model, configuration, "invoking", "invocation", unsupportedReason),
+  movement: (_model, _configuration, candidate) => ({
+    kind: "suspend", occurrence: candidate.source, edge: candidate.edge, ...(candidate.toEntry ? { entry: candidate.toEntry } : {})
+  }),
   constraints(configuration) {
     return [...configuration.journeys.values()]
       .filter((item) => item.invokedFrom !== undefined)
       .map((invoked): ScopeConstraint => Object.freeze({
         scope: invoked.id,
         suspended: Object.freeze([invoked.invokedFrom!.source]),
+        retained: retainedAround(configuration, invoked),
         description: `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`
       }));
-  },
-  apply(model, configuration, candidate) {
-    const source = journeyOccurrence(configuration, candidate.source);
-    const { configuration: activated, occurrence } = activateRoot(model, configuration, candidate.toEntry!);
-    return withJourney(activated, {
-      ...journeyOccurrence(activated, occurrence),
-      invokedFrom: Object.freeze({ edge: candidate.edge, source: source.vertexOccurrence })
-    });
   },
   instruction: entryTransitionInstruction
 };
