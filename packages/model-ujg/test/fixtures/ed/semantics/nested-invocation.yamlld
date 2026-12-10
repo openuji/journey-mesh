@@ -1,0 +1,161 @@
+# Semantic fixture for nested invocation. Account invokes Settings and Settings invokes Confirmation, whose confirm
+# State invokes Confirmation again: one Journey and State at any depth. The framed entry puts the Account invoker in a
+# CompositeState beside a Status sibling. The Settings Panels invoke Confirmation from one child while the other
+# completes Settings through a required exit continuation; Review holds the same two without the Panels' parent
+# movement, so that the Scenario walk has one order through both returns. Confirmation's OutgoingTransitions name each place a
+# departure can lead, and its steps hold a child exit whose continuation reaches Confirmation's own exit.
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+id: urn:nested
+type: UJGDocument
+nodes:
+  - id: urn:j:account
+    type: Journey
+    defaultEntry: urn:e:account
+    entries:
+      - { id: urn:e:account, type: JourneyEntry, state: urn:s:account }
+      - { id: urn:e:signed-out, type: JourneyEntry, state: urn:s:signed-out }
+      - { id: urn:e:framed, type: JourneyEntry, state: urn:s:frame }
+      - { id: urn:e:review-account, type: JourneyEntry, state: urn:s:review-account }
+    states:
+      - id: urn:s:account
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:settings, type: InvokingTransition, toEntry: urn:e:settings, command: urn:c:open }
+      - { id: urn:s:signed-out, type: State }
+      - { id: urn:s:frame, type: CompositeState, label: Frame, subjourneys: [urn:j:member, urn:j:status] }
+      - id: urn:s:review-account
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:review, type: InvokingTransition, toEntry: urn:e:review, command: urn:c:open }
+    transitions:
+      - { id: urn:t:leave-frame, type: Transition, from: urn:s:frame, to: urn:s:signed-out, command: urn:c:go }
+
+  - id: urn:j:member
+    type: Journey
+    defaultEntry: urn:e:member
+    entries:
+      - { id: urn:e:member, type: JourneyEntry, state: urn:s:member }
+    states:
+      - { id: urn:s:member, type: State, toEntryTransitions: [urn:inv:settings] }
+
+  - id: urn:j:status
+    type: Journey
+    defaultEntry: urn:e:status
+    entries:
+      - { id: urn:e:status, type: JourneyEntry, state: urn:s:status }
+    states:
+      - { id: urn:s:status, type: State, toEntryTransitions: [urn:out:signed-out] }
+      - { id: urn:s:status-read, type: State }
+    transitions:
+      - { id: urn:t:status, type: Transition, from: urn:s:status, to: urn:s:status-read, command: urn:c:go }
+
+  - id: urn:j:settings
+    type: Journey
+    defaultEntry: urn:e:settings
+    entries:
+      - { id: urn:e:settings, type: JourneyEntry, state: urn:s:general }
+      - { id: urn:e:review, type: JourneyEntry, state: urn:s:review }
+    states:
+      - id: urn:s:general
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:confirm, type: InvokingTransition, toEntry: urn:e:confirm, command: urn:c:confirm }
+      - { id: urn:s:panels, type: CompositeState, label: Panels, subjourneys: [urn:j:editor, urn:j:reviewer] }
+      - { id: urn:s:review, type: CompositeState, label: Review, subjourneys: [urn:j:editor, urn:j:reviewer] }
+    exits:
+      - { id: urn:x:saved, type: JourneyExit }
+    transitions:
+      - { id: urn:t:save, type: Transition, from: urn:s:general, to: urn:x:saved, command: urn:c:save }
+      - { id: urn:t:panels, type: Transition, from: urn:s:general, to: urn:s:panels, command: urn:c:go }
+      - { id: urn:t:panels-close, type: Transition, from: urn:s:panels, to: urn:s:general, command: urn:c:go }
+      - { id: urn:t:panels-done, type: Transition, from: urn:s:panels, fromExit: urn:x:reviewed, to: urn:x:saved }
+      - { id: urn:t:review-done, type: Transition, from: urn:s:review, fromExit: urn:x:reviewed, to: urn:x:saved }
+
+  - id: urn:j:editor
+    type: Journey
+    defaultEntry: urn:e:editor
+    entries:
+      - { id: urn:e:editor, type: JourneyEntry, state: urn:s:editing }
+    states:
+      - id: urn:s:editing
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:ask, type: InvokingTransition, toEntry: urn:e:ask, command: urn:c:confirm }
+
+  - id: urn:j:reviewer
+    type: Journey
+    defaultEntry: urn:e:reviewer
+    entries:
+      - { id: urn:e:reviewer, type: JourneyEntry, state: urn:s:reading }
+    states:
+      - { id: urn:s:reading, type: State }
+      - { id: urn:s:reviewing, type: State }
+    exits:
+      - { id: urn:x:reviewed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:read, type: Transition, from: urn:s:reading, to: urn:s:reviewing, command: urn:c:go }
+      - { id: urn:t:reviewed, type: Transition, from: urn:s:reviewing, to: urn:x:reviewed, command: urn:c:accept }
+
+  - id: urn:j:confirmation
+    type: Journey
+    defaultEntry: urn:e:confirm
+    entries:
+      - { id: urn:e:confirm, type: JourneyEntry, state: urn:s:confirm }
+      - { id: urn:e:ask, type: JourneyEntry, state: urn:s:ask }
+    states:
+      - id: urn:s:confirm
+        type: State
+        toEntryTransitions:
+          - { id: urn:inv:again, type: InvokingTransition, toEntry: urn:e:confirm, command: urn:c:confirm }
+          - { id: urn:out:signed-out, type: OutgoingTransition, toEntry: urn:e:signed-out, command: urn:c:go }
+          - { id: urn:out:account, type: OutgoingTransition, toEntry: urn:e:account, command: urn:c:go }
+          - { id: urn:out:settings, type: OutgoingTransition, toEntry: urn:e:settings, command: urn:c:go }
+          - { id: urn:out:confirm, type: OutgoingTransition, toEntry: urn:e:confirm, command: urn:c:go }
+          - { id: urn:out:home, type: OutgoingTransition, toEntry: urn:e:home, command: urn:c:go }
+      - { id: urn:s:ask, type: State }
+      - { id: urn:s:escalated, type: State, toEntryTransitions: [urn:out:signed-out] }
+      - { id: urn:s:steps, type: CompositeState, label: Steps, subjourneys: [urn:j:step, urn:j:link] }
+    exits:
+      - { id: urn:x:confirmed, type: JourneyExit }
+    transitions:
+      - { id: urn:t:accept, type: Transition, from: urn:s:confirm, to: urn:x:confirmed, command: urn:c:accept }
+      - { id: urn:t:answer, type: Transition, from: urn:s:ask, to: urn:x:confirmed, command: urn:c:accept }
+      - { id: urn:t:escalate, type: Transition, from: urn:s:confirm, to: urn:s:escalated, command: urn:c:go }
+      - { id: urn:t:steps, type: Transition, from: urn:s:confirm, to: urn:s:steps, command: urn:c:go }
+      - { id: urn:t:steps-done, type: Transition, from: urn:s:steps, fromExit: urn:x:step-done, to: urn:x:confirmed }
+
+  - id: urn:j:step
+    type: Journey
+    defaultEntry: urn:e:step
+    entries:
+      - { id: urn:e:step, type: JourneyEntry, state: urn:s:step }
+    states:
+      - { id: urn:s:step, type: State }
+    exits:
+      - { id: urn:x:step-done, type: JourneyExit }
+    transitions:
+      - { id: urn:t:step-done, type: Transition, from: urn:s:step, to: urn:x:step-done, command: urn:c:accept }
+
+  - id: urn:j:link
+    type: Journey
+    defaultEntry: urn:e:link
+    entries:
+      - { id: urn:e:link, type: JourneyEntry, state: urn:s:link }
+    states:
+      - { id: urn:s:link, type: State, toEntryTransitions: [urn:out:signed-out] }
+
+  - id: urn:j:home
+    type: Journey
+    defaultEntry: urn:e:home
+    entries:
+      - { id: urn:e:home, type: JourneyEntry, state: urn:s:home }
+    states:
+      - { id: urn:s:home, type: State }
+
+  - { id: urn:c:open, type: Command }
+  - { id: urn:c:confirm, type: Command }
+  - { id: urn:c:save, type: Command }
+  - { id: urn:c:accept, type: Command }
+  - { id: urn:c:go, type: Command }

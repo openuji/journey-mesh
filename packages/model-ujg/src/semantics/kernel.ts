@@ -4,7 +4,7 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { allocationOrder, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
@@ -101,12 +101,6 @@ function lifecycleOf(rule: ExecutableMoveRule, situation: Situation): Lifecycle 
   return lifecycle;
 }
 
-const invocationName = (invoked: JourneyOccurrence) => `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`;
-
-/** A departure cancels at most the invocation it is taken from. */
-const cancelsNestedInvocations = (situation: Situation, { cancelled: [invoked, retaining] }: Lifecycle) => retaining
-  && `${at(situation)}: leaving ${invocationName(invoked!)} would also cancel ${invocationName(retaining)}; nested invocation cancellation is not supported`;
-
 /** A departure enters a fresh root occurrence, or re-enters the root Journey it left. */
 function occupiesDestination(situation: Situation, { movement, departed }: Lifecycle): string | undefined {
   if (movement?.kind !== "depart") return undefined;
@@ -128,7 +122,7 @@ function leavesSuspendedSource({ before }: Situation, { writes, cancelled }: Lif
 
 /** Why this binding does not perform a calculated movement, if it does not, in the order the reasons take precedence. */
 const restriction = (situation: Situation, lifecycle: Lifecycle, suspended: Suspensions) =>
-  cancelsNestedInvocations(situation, lifecycle) ?? occupiesDestination(situation, lifecycle) ?? leavesSuspendedSource(situation, lifecycle, suspended);
+  occupiesDestination(situation, lifecycle) ?? leavesSuspendedSource(situation, lifecycle, suspended);
 
 type Assessed = Readonly<{ candidate: Candidate; lifecycle?: Lifecycle }>;
 
@@ -186,6 +180,17 @@ function denialsOf(
   return denials;
 }
 
+/**
+ * What keeps a configuration from ending: a required continuation, else the active scope that has to complete first.
+ * A scope is allocated after every scope that holds it, so the latest allocated one holds no other.
+ */
+function blockerOf(required: Candidate | undefined, constraints: readonly ScopeConstraint[]): CompletionBlocker | undefined {
+  if (required) return Object.freeze({ kind: "required", candidate: required, description: requiredDescription(required) });
+  if (!constraints.length) return undefined;
+  const { scope, description } = constraints.reduce((found, next) => (allocationOrder(next.scope) > allocationOrder(found.scope) ? next : found));
+  return Object.freeze({ kind: "constraint", scope, description });
+}
+
 /** Single authoritative evaluation of candidates, scope restrictions, required precedence, denials and completion blocker. */
 function evaluate(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[]): Evaluation {
   const constraints = collectConstraints(rules, configuration);
@@ -205,13 +210,11 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
   const required = pendingRequired(scoped);
   const permitted = Object.freeze(required.length ? required : scoped);
   const denials = denialsOf(offered, scopeDenials, new Set(permitted.map(candidateKey)), required[0]);
-  const blocker: CompletionBlocker | undefined = required.length
-    ? Object.freeze({ kind: "required", candidate: required[0], description: requiredDescription(required[0]) })
-    : constraints.length
-      ? Object.freeze({ kind: "constraint", scope: constraints[0].scope, description: constraints[0].description })
-      : undefined;
+  const blocker = blockerOf(required[0], constraints);
   return { offered, permitted, denials, lifecycles, ...(blocker ? { blocker } : {}) };
 }
+
+const invocationName = (invoked: JourneyOccurrence) => `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`;
 
 const sameRetainedSource = (suspended: JourneyOccurrence, after: JourneyOccurrence | undefined) =>
   after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active";
@@ -226,11 +229,17 @@ function rootOf(configuration: Configuration, id: OccurrenceId): OccurrenceId {
   return root.parentScope ?? root.id;
 }
 
-/** The departure by which a movement cancels `invoked`, if it does: one the Graph authorizes, taken from inside it. */
-function departureFrom(situation: Situation, movement: Movement, invoked: JourneyOccurrence) {
+/**
+ * The departure a movement makes, if the Graph authorizes one: its entry, what it leaves from where it is taken upward,
+ * through containment and through each retained source, and the invocations that cancels. Nothing calculated from the
+ * movement is consulted.
+ */
+function departureOf(situation: Situation, movement: Movement) {
   if (movement.kind !== "depart" || unauthorized(situation, movement)) return undefined;
-  return containment(situation.before, movement.occurrence).some((item) => item.id === invoked.id) ? movement : undefined;
+  const leaving = ancestry(situation.before, movement.occurrence);
+  return { entry: movement.entry!, leaving, cancelled: leaving.filter((item) => item.invokedFrom) };
 }
+type Departure = NonNullable<ReturnType<typeof departureOf>>;
 
 /**
  * Whether the occurrence's current vertex holds exactly what the Graph gives it: each child of a CompositeState, linked
@@ -282,14 +291,13 @@ const outcomes = (before: Configuration, after: Configuration) => [
 ];
 
 /**
- * How a result falls short of cancelling an invocation: the root scopes of the invoked Journey and of its retained
- * source leave whole, everything else stays as it was, and the departure arrives at its entry.
+ * How a result falls short of a departure that cancels invocations: the root scope of everything it leaves goes whole,
+ * everything else stays as it was, and the departure arrives at its entry.
  */
-function cancellationBreach(
-  { model, before }: Situation, after: Configuration, invoked: JourneyOccurrence, source: JourneyOccurrence, entry: Id
-): string | undefined {
-  const cancelling = `cancelling ${invocationName(invoked)}`;
-  const left = new Set([rootOf(before, invoked.id), rootOf(before, source.id)]);
+function cancellationBreach({ model, before }: Situation, after: Configuration, { entry, leaving, cancelled }: Departure): string | undefined {
+  if (!cancelled.length) return undefined;
+  const cancelling = `cancelling ${cancelled.map(invocationName).join(" and ")}`;
+  const left = new Set(leaving.map((item) => rootOf(before, item.id)));
   for (const { occurrence, root, kept } of outcomes(before, after)) {
     if (left.has(root) && kept) return `would keep ${occurrence.id}, which ${cancelling} leaves`;
     if (!left.has(root) && kept !== occurrence) return `would change ${occurrence.id}, which ${cancelling} does not leave`;
@@ -298,13 +306,10 @@ function cancellationBreach(
   return arrival && `${arrival} while ${cancelling}`;
 }
 
-/** How the result of a movement breaks what the Graph gives one active invocation, if it does. */
-function invocationBreach(situation: Situation, movement: Movement, after: Configuration, invoked: JourneyOccurrence): string | undefined {
-  const { model, before, candidate } = situation;
+/** How a result breaks what the Graph gives one active invocation that no departure cancels, if it does. */
+function invocationBreach({ model, before, candidate }: Situation, after: Configuration, invoked: JourneyOccurrence): string | undefined {
   const name = invocationName(invoked);
   const source = invokingSource(before, invoked);
-  const departure = departureFrom(situation, movement, invoked);
-  if (source && departure) return cancellationBreach(situation, after, invoked, source, departure.entry!);
   if (!source || !sameRetainedSource(source, after.journeys.get(source.id))) return `would leave or replace the retained source ${invoked.invokedFrom!.source} of ${name} without a departure from it`;
   const kept = after.journeys.get(invoked.id);
   if (completingExit(model, invoked, candidate) !== undefined) return kept && `would preserve ${name} although it takes a declared Transition to one of its own JourneyExits`;
@@ -316,17 +321,19 @@ function invocationBreach(situation: Situation, movement: Movement, after: Confi
  * Invocation integrity verification, run where a movement is applied, on what actually happened and independently of
  * the calculation. The movement and the Graph give each active invocation its outcome: its own Journey taking a declared
  * Transition to one of its JourneyExits completes it, and the invoked occurrence is gone while its retained source stays
- * exactly as suspended; a departure from inside it cancels it, leaving that source's scope too; any other movement
- * preserves both intact. `movement` is what the rule stated: it grounds a cancellation only if the Graph authorizes it,
- * and nothing calculated from it is consulted. Returns `after`.
+ * exactly as suspended; a departure from inside it cancels it, leaving that source's scope too, and so on outwards; any
+ * other movement preserves both intact. `movement` is what the rule stated: it grounds a cancellation only if the Graph
+ * authorizes it, and nothing calculated from it is consulted. Returns `after`.
  */
 export function verifyInvocations(situation: Situation, movement: Movement, after: Configuration): Configuration {
   const { before, candidate } = situation;
-  for (const invoked of before.journeys.values()) {
-    if (invoked.invokedFrom === undefined) continue;
-    const breach = invocationBreach(situation, movement, after, invoked);
-    if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}`);
-  }
+  const departure = departureOf(situation, movement);
+  const preserved = [...before.journeys.values()].filter((item) => item.invokedFrom && !departure?.cancelled.includes(item));
+  const breach = [
+    departure && cancellationBreach(situation, after, departure),
+    ...preserved.map((invoked) => invocationBreach(situation, after, invoked))
+  ].find(Boolean);
+  if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}`);
   return after;
 }
 

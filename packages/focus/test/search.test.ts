@@ -309,4 +309,55 @@ test("structural path search crosses an invocation cancellation and goes on in t
   // Save taken in the Settings a departure opened is an exit, not a return.
   const saveWithoutReturn = (step: ResolvedMove) => step.candidate.edge === "urn:t:save" && step.invocationReturn === undefined;
   assert.deepEqual(witnessOf(search(frame, open, saveWithoutReturn)), ["urn:inv:settings", "urn:t:privacy", "urn:out:restart-settings", "urn:t:save"]);
+
+  // From two invocations deep.
+  const deeper = await frameOf(new URL("semantics/nested-invocation.yamlld", fixtures));
+  assert.deepEqual(witnessOf(search(deeper, { entry: "urn:e:account" }, saveWithoutReturn)), ["urn:inv:settings", "urn:inv:confirm", "urn:out:settings", "urn:t:save"]);
+});
+
+const invoking = (id: string, toEntry: string) => ({ id, type: "InvokingTransition", toEntry, command: "urn:c:go" });
+const closable = (id: string) => ({ exits: [{ id, type: "JourneyExit" }] });
+const taken = ({ kernel }: Frame, open: OpenRef, ...edges: string[]) =>
+  edges.reduce((configuration, edge) => kernel.apply(configuration, kernel.permittedMoves(configuration).find((item) => item.edge === edge)!), kernel.open(open));
+
+/** Asking asks again: one Journey invoked at any depth, each completing by its own exit. */
+const recursive = await frameOf(documentOf([
+  flow("urn:j:app", "urn:e:app", [state("urn:s:app", { toEntryTransitions: [invoking("urn:inv:ask", "urn:e:ask")] })]),
+  flow("urn:j:ask", "urn:e:ask", [state("urn:s:ask", { toEntryTransitions: [invoking("urn:inv:again", "urn:e:ask")] })],
+    [move("urn:t:done", "urn:s:ask", "urn:x:done")], closable("urn:x:done")),
+  command("urn:c:go")
+]));
+
+test("structural path search completes every invocation around a nested return", async () => {
+  const frame = await frameOf(new URL("semantics/nested-invocation.yamlld", fixtures));
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:account" }, returns("urn:inv:confirm", "urn:t:accept"))),
+    ["urn:inv:settings", "urn:inv:confirm", "urn:t:accept", "urn:t:save"]);
+  const nested = search(recursive, { entry: "urn:e:app" }, returns("urn:inv:again", "urn:t:done"));
+  assert.deepEqual(witnessOf(nested), ["urn:inv:ask", "urn:inv:again", "urn:t:done", "urn:t:done"]);
+  assert.deepEqual(search(recursive, { entry: "urn:e:app" }, returns("urn:inv:again", "urn:t:done")), nested);
+});
+
+test("a recursive invocation is explored to a limit, which is reported and never read as unreachability", () => {
+  const open = { entry: "urn:e:app" };
+  assert.deepEqual(missOf(search(recursive, open, takes("urn:t:none"), { maxDepth: 6, maxConfigurations: 512 })).truncated, ["depth"]);
+  assert.deepEqual(missOf(search(recursive, open, takes("urn:t:none"), { maxDepth: 64, maxConfigurations: 6 })).truncated, ["configurations"]);
+});
+
+test("the visited key tells recursion depths, an invoker's CompositeState child and containment apart", async () => {
+  const frame = await frameOf(new URL("semantics/nested-invocation.yamlld", fixtures));
+  const account = { entry: "urn:e:account" };
+  const keys = [
+    [], ["urn:inv:confirm"], ["urn:inv:confirm", "urn:inv:again"], ["urn:inv:confirm", "urn:inv:again", "urn:inv:again"], ["urn:t:panels", "urn:inv:ask"]
+  ].map((edges) => searchKey(taken(frame, account, "urn:inv:settings", ...edges), false));
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(searchKey(taken(frame, account, "urn:inv:settings", "urn:inv:confirm", "urn:t:accept", "urn:inv:confirm"), false), keys[1]);
+
+  // One Journey path, "urn:j:a / urn:j:s", reached by invocation and by containment.
+  const both = await frameOf(documentOf([
+    flow("urn:j:a", "urn:e:a", [state("urn:s:a", { toEntryTransitions: [invoking("urn:inv:s", "urn:e:s")] }), { id: "urn:s:held", type: "CompositeState", label: "Held", subjourneys: ["urn:j:s"] }],
+      [move("urn:t:hold", "urn:s:a", "urn:s:held")]),
+    flow("urn:j:s", "urn:e:s", [state("urn:s:s")], [move("urn:t:done", "urn:s:s", "urn:x:done")], closable("urn:x:done")),
+    command("urn:c:go")
+  ]));
+  assert.notEqual(searchKey(taken(both, { entry: "urn:e:a" }, "urn:inv:s"), false), searchKey(taken(both, { entry: "urn:e:a" }, "urn:t:hold"), false));
 });

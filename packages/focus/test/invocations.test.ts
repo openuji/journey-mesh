@@ -7,6 +7,7 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type Comp
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
 import { buildUjgModel } from "../../model-ujg/src/model/build.js";
+import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
 import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
 import { focusRestoreCheckKind } from "../src/index.js";
@@ -229,4 +230,26 @@ test("replay still validates every proposal: a removed invocation or a reopening
     const invoking = proposal.steps.findIndex((step) => "move" in step && step.move.edge.startsWith("urn:inv:"));
     return { ...proposal, steps: [...proposal.steps.slice(0, invoking + 1), proposal.steps[0]!, ...proposal.steps.slice(invoking + 1)] };
   }), /^unsupported-feature: Resolver tampered proposal urn:inv:settings -> urn:t:settings-done: opens urn:entry:app while invocation urn:inv:settings \(o\d+\) is active/);
+});
+
+test("focus/invocations targets only the selected Journey's invocations, not those a Journey it invokes makes", async () => {
+  const invoke = (id: string, toEntry: string) => ({ id, type: "InvokingTransition", toEntry, command: "urn:c:go" });
+  const journey = (id: string, entry: string, state: Json, exit?: string) => ({
+    id, type: "Journey", entries: [{ id: entry, type: "JourneyEntry", state: state.id }], states: [state],
+    ...(exit ? { exits: [{ id: `${id}:closed`, type: "JourneyExit" }], transitions: [{ id: exit, type: "Transition", from: state.id, to: `${id}:closed`, command: "urn:c:go" }] } : {})
+  });
+  const document = withActor(observable({
+    "@context": ["core", "graph", "entry-binding"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
+    id: "urn:nested-coverage", type: "UJGDocument",
+    nodes: [
+      journey("urn:journey:app", "urn:entry:app", { id: "urn:s:app", type: "State", toEntryTransitions: [invoke("urn:inv:dialog", "urn:entry:dialog")] }),
+      journey("urn:journey:dialog", "urn:entry:dialog", { id: "urn:s:dialog", type: "State", toEntryTransitions: [invoke("urn:inv:confirm", "urn:entry:confirm")] }, "urn:t:dialog-done"),
+      journey("urn:journey:confirm", "urn:entry:confirm", { id: "urn:s:confirm", type: "State" }, "urn:t:confirm-done"),
+      { id: "urn:c:go", type: "Command" },
+      { id: "urn:binding:app", type: "EntryBinding", entry: "urn:entry:app", bindingValue: "app" }
+    ]
+  } as unknown as JsonDocument), "urn:journey:app") as unknown as UjgDocument;
+  const plan = await compile(document);
+  assert.deepEqual(plan.source!.references!.proposals, ["urn:inv:dialog -> urn:t:dialog-done"]);
+  assert.deepEqual(transitions(plan.operations), ["urn:inv:dialog", "urn:t:dialog-done"]);
 });

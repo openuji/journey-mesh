@@ -182,22 +182,11 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   assert.match(sel.reason!, /urn:inv:select at o\d+: InvokingTransition with EntrySelector is not supported/);
   assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:select:.*EntrySelector/));
 
-  // 3. Invoking from inside an invoked Journey (directly and from a nested composite).
-  const { configuration: nestedStart, pageScope: nestedScope } = page({ "urn:j:body": "urn:e:body-nested-inv" });
-  const { after: nestedOpen } = take(nestedStart, "urn:inv:nested");
-  const inner = candidates(semantics, nestedOpen).find((item) => item.edge === "urn:inv:inner")!;
-  assert.equal(inner.supported, false);
-  assert.match(inner.reason!, /invoking urn:inv:inner from inside active invocation urn:inv:nested \(o\d+\) at o\d+ is not supported/);
-  assert.throws(() => walkWith(semantics, nestedStart, nestedScope, defaults), unsupported(/urn:j:dialog \(o\d+\): urn:inv:inner: invoking urn:inv:inner from inside active invocation/));
-
-  const { configuration: deepStart, pageScope: deepScope } = page({ "urn:j:body": "urn:e:body-wizard-nested" });
-  assert.throws(() => walkWith(semantics, deepStart, deepScope, defaults), unsupported(/urn:j:step-nested \(o\d+\): urn:inv:deep-inner: invoking urn:inv:deep-inner from inside active invocation urn:inv:wizard-nested/));
-
-  // 4. Step ending inside an invocation.
+  // 3. Step ending inside an invocation.
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
   assert.throws(() => walkWith(semantics, stuckStart, stuckScope, defaults), unsupported(/Step ends with unfinished invocation urn:inv:stuck \(o\d+\)/));
 
-  // 5. Leaving the source first (cancellation from outside): parent Transition, sibling CompositionTransition, and parent exit-continuation.
+  // 4. Leaving the source first (cancellation from outside): parent Transition, sibling CompositionTransition, and parent exit-continuation.
   const { configuration: compStart } = page({ "urn:j:footer": "urn:e:footer-comp" });
   const { after: compOpen } = take(compStart, "urn:inv:share");
   const leavePage = candidates(semantics, compOpen).find((item) => item.edge === "urn:t:leave-page")!;
@@ -216,6 +205,21 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   const contLeave = candidates(semantics, footerExited).find((item) => item.edge === "urn:t:footer-left")!;
   assert.equal(contLeave.supported, false);
   assert.match(contLeave.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
+});
+
+test("a nested invocation is performed, directly and from a nested composite; occurrence-once leaves the outer one unfinished", () => {
+  // Once the inner invocation returns, its source stay has already decided, so the Scenario walk cannot complete the outer one.
+  const nested = [
+    ["urn:e:body-nested-inv", "urn:inv:nested", "urn:inv:inner"],
+    ["urn:e:body-wizard-nested", "urn:inv:wizard-nested", "urn:inv:deep-inner"]
+  ] as const;
+  for (const [entry, outer, inner] of nested) {
+    const { configuration: start, pageScope } = page({ "urn:j:body": entry });
+    const { after: opened } = take(start, outer);
+    assert.equal(candidates(semantics, opened).find((item) => item.edge === inner)!.supported, true);
+    assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), [inner]);
+    assert.throws(() => walkWith(semantics, start, pageScope, defaults), unsupported(new RegExp(`Step ends with unfinished invocation ${outer} \\(o\\d+\\)`)));
+  }
 });
 
 test("guarded and Effect-bearing InvokingTransitions are valid UJG at the pinned ED but stay unsupported for execution", async () => {

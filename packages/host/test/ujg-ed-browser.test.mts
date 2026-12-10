@@ -25,6 +25,7 @@ import { keyboardOnlyModalitySelector } from "../../modality-selectors/src/index
 import { candidateRef, type ProposedStep, type Resolver } from "../../model-ujg/src/extension.js";
 import { compileUjgJourneyPlan } from "../../model-ujg/src/index.js";
 import { journeyMeshPlugin } from "../../model-ujg/src/plugin.js";
+import { find } from "../../model-ujg/test/ed-fixtures.js";
 import { isOperabilityOutput, operabilityObserver } from "../../observer-operability/src/index.js";
 import { runSuite } from "../src/index.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
@@ -276,7 +277,12 @@ function pointerDialogPlan(moveToUnrelated = false): JourneyPlan {
  * client opens every entry at `url` and appends the binding of each opening it resolves to `openings`; `observers`
  * are further executor observer plugins.
  */
-type HostSuite = Readonly<{ url: string; source: string; select: string; openings?: string; focus?: boolean; observers?: readonly Readonly<{ use: string; options?: Record<string, unknown> }>[] }>;
+type HostSuite = Readonly<{
+  url: string; source: string; select: string; openings?: string; focus?: boolean;
+  /** A resolver of the test model extension; omitted, the model's default. */
+  resolver?: Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
+  observers?: readonly Readonly<{ use: string; options?: Record<string, unknown> }>[];
+}>;
 
 async function runHostSuite(name: string, suite: HostSuite) {
   const clientPlugin = join(directory, "local-file-client.mjs");
@@ -303,9 +309,13 @@ export const journeyMeshPlugin = {
   const outputDir = join(directory, `out-${name}`);
   const focus = suite.focus === true;
   const observers = [...(focus ? [{ use: join(packages, "focus/src/observer.ts") }] : []), ...(suite.observers ?? [])];
+  const extensions = [
+    ...(focus ? [{ id: "focus", use: join(packages, "focus/src/extension.ts") }] : []),
+    ...(suite.resolver ? [{ id: "test", use: join(packages, "host/test/fixtures/ujg-website-extension.ts") }] : [])
+  ];
   await writeFile(configPath, stringify({
     kind: "suite", outputDir,
-    model: { use: join(packages, "model-ujg/src/plugin.ts"), ...(focus ? { extensions: [{ id: "focus", use: join(packages, "focus/src/extension.ts") }] } : {}) },
+    model: { use: join(packages, "model-ujg/src/plugin.ts"), ...(extensions.length ? { extensions } : {}) },
     modalitySelectors: { keyboard: { use: join(packages, "modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
     executors: {
       web: {
@@ -320,7 +330,7 @@ export const journeyMeshPlugin = {
     },
     tests: {
       [name]: {
-        journeys: [{ id: "pages", source: suite.source, select: suite.select, ...(focus ? { checks: ["focus/restore"] } : {}), executor: "web" }],
+        journeys: [{ id: "pages", source: suite.source, select: suite.select, ...(suite.resolver ? { resolver: suite.resolver } : {}), ...(focus ? { checks: ["focus/restore"] } : {}), executor: "web" }],
         inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }]
       }
     }
@@ -1015,17 +1025,24 @@ test("AdjacentTransition in Chromium negative fixture: focus movement completes 
   assert.equal(failedAt(result), "urn:state:delivery-info");
 });
 
-type AccountDefects = Readonly<{ onKeydown?: string; onClose?: string; signOut?: string }>;
+type AccountDefects = Readonly<{ onKeydown?: string; onClose?: string; signOut?: string; onConfirmKeydown?: string; onConfirmClose?: string; signOutAll?: string }>;
+
+/** What signing out shows from the open Settings dialog. */
+const showSignedOut = `$("settings").close(); $("account").hidden = true; $("guest").hidden = false; $("guest").focus();`;
 
 /**
  * The account-settings.yamlld application. The native modal dialog dismisses on Escape by itself and returns focus to
- * its opener; each defect changes what one interaction does.
+ * its opener, also when Settings opens a Confirmation over itself; each defect changes what one interaction does.
  */
-const accountPage = ({ onKeydown = "", onClose = "", signOut = `$("settings").close(); $("account").hidden = true; $("guest").hidden = false; $("guest").focus();` }: AccountDefects) => `<title>Account</title>
+const accountPage = ({
+  onKeydown = "", onClose = "", signOut = showSignedOut,
+  onConfirmKeydown = "", onConfirmClose = "", signOutAll = `$("confirm").close(); ${showSignedOut}`
+}: AccountDefects) => `<title>Account</title>
 <section role="region" aria-label="Account" id="account"><button id="open" aria-haspopup="dialog" aria-expanded="false">Open settings</button></section>
 <section role="region" aria-label="Signed out" id="guest" tabindex="-1" hidden><button id="help">Sign-in help</button></section>
 <section role="region" aria-label="Sign-in help" id="help-page" hidden><p>Reset your password</p></section>
-<dialog aria-label="Settings" id="settings" aria-keyshortcuts="Escape"><button id="save" autofocus>Save</button> <button id="cancel">Cancel</button> <button id="sign-out">Sign out</button></dialog>
+<dialog aria-label="Settings" id="settings" aria-keyshortcuts="Escape"><button id="save" autofocus>Save</button> <button id="cancel">Cancel</button> <button id="sign-out">Sign out</button> <button id="delete" aria-haspopup="dialog" aria-expanded="false">Delete data</button></dialog>
+<dialog aria-label="Confirmation" id="confirm" aria-keyshortcuts="Escape"><button id="keep" autofocus>Keep</button> <button id="log-off">Log off everywhere</button></dialog>
 <script>
 const $ = (id) => document.getElementById(id);
 $("open").addEventListener("click", () => { $("settings").showModal(); $("open").setAttribute("aria-expanded", "true"); });
@@ -1034,34 +1051,100 @@ $("settings").addEventListener("close", () => { $("open").setAttribute("aria-exp
 $("save").addEventListener("click", () => $("settings").close());
 $("cancel").addEventListener("click", () => $("settings").close());
 $("sign-out").addEventListener("click", () => { ${signOut} });
+$("delete").addEventListener("click", () => { $("confirm").showModal(); $("delete").setAttribute("aria-expanded", "true"); });
+$("confirm").addEventListener("keydown", (event) => { ${onConfirmKeydown} });
+$("confirm").addEventListener("close", () => { $("delete").setAttribute("aria-expanded", "false"); ${onConfirmClose} });
+$("keep").addEventListener("click", () => $("confirm").close());
+$("log-off").addEventListener("click", () => { ${signOutAll} });
 $("help").addEventListener("click", () => { $("guest").hidden = true; $("help-page").hidden = false; });
 </script>`;
 
-/**
- * account-settings.yamlld with the Cancel Transition performed by Escape instead of by its button: the same Command and
- * Transition, with the key the dialog announces through aria-keyshortcuts.
- */
-async function escapeConfiguration(): Promise<string> {
+/** A variant of account-settings.yamlld, written beside the pages: `edit` changes its nodes. */
+async function accountVariant(name: string, edit: (nodes: Record<string, unknown>[]) => Record<string, unknown>[]): Promise<string> {
   const { readUjgText } = await import("../../model-ujg/src/text.js");
   const raw = readUjgText(await readFile(fixture("account-settings.yamlld"), "utf8")) as { nodes: Record<string, unknown>[] };
-  raw.nodes = [
-    ...raw.nodes.filter((node) => !String(node.id).startsWith("urn:material:cancel")),
-    { id: "urn:material:escape", type: "TransitionMaterialization", materializationTransition: "urn:t:cancel", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:material:escape:shortcut"] },
-    { id: "urn:material:escape:shortcut", type: "ShortcutStep", stepLocator: "urn:locator:settings" }
-  ];
-  const path = join(directory, "account-settings-escape.yamlld");
+  raw.nodes = edit(raw.nodes);
+  const path = join(directory, `account-settings-${name}.yamlld`);
   await writeFile(path, stringify(raw));
   return path;
 }
 
-/** A host-managed run of one account-settings Scenario with focus-restore checks and Operability evidence. */
-async function runAccount(name: string, scenario: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld")) {
+/** `transition` performed by the key that the object at `locator` announces through aria-keyshortcuts. */
+const shortcutMaterialization = (id: string, transition: string, locator: string) => [
+  { id, type: "TransitionMaterialization", materializationTransition: transition, materializationModality: "ujgobservability:keyboard", materializationSteps: [`${id}:shortcut`] },
+  { id: `${id}:shortcut`, type: "ShortcutStep", stepLocator: locator }
+];
+
+/** The Cancel Transition performed by Escape instead of by its button: the same Command and Transition. */
+const escapingCancel = (nodes: Record<string, unknown>[]) => [
+  ...nodes.filter((node) => !String(node.id).startsWith("urn:material:cancel")),
+  ...shortcutMaterialization("urn:material:escape", "urn:t:cancel", "urn:locator:settings")
+];
+
+const escapeConfiguration = () => accountVariant("escape", escapingCancel);
+
+/** A Surface of `graphNode`, observed as the one object of `role` named `name`. */
+const namedSurface = (id: string, graphNode: string, event: "presence" | "activate", role: string, name: string) => [
+  { id: `urn:surface:${id}`, type: "Surface", graphNode },
+  { id: `urn:binding:${id}`, type: "ObservationBinding", observeSurface: `urn:surface:${id}`, observationEvent: `urn:observation-event:${event}`, expectedMatchCount: 1, locators: [`urn:locator:${id}`] },
+  { id: `urn:locator:${id}`, type: "AccessibleLocator", role, accessibleName: `urn:name:${id}` },
+  { id: `urn:name:${id}`, type: "MessageMeta", defaultLocale: "urn:locale:en" },
+  { id: `urn:name:${id}-en`, type: "Message", messageMeta: `urn:name:${id}`, locale: "urn:locale:en", messageValue: name }
+];
+
+/** `transition` performed by a Tab move to each of `locators` in turn, then activation of the last. */
+function tabbedMaterialization(id: string, transition: string, locators: readonly string[]) {
+  const moves = locators.map((locator, index) => ({ id: `${id}:tab-${index}`, type: "MoveStep", stepMoveKind: "ujgoperability:nextStop", stepLocator: locator, ...(index ? { previousStep: `${id}:tab-${index - 1}` } : {}) }));
+  const activate = { id: `${id}:activate`, type: "ActivationStep", previousStep: moves.at(-1)!.id, stepLocator: locators.at(-1) };
+  return [
+    { id, type: "TransitionMaterialization", materializationTransition: transition, materializationModality: "ujgobservability:keyboard", materializationSteps: [...moves.map((step) => step.id), activate.id] },
+    ...moves, activate
+  ];
+}
+
+/**
+ * account-settings.yamlld with a Confirmation that Settings invokes from its last control, dismissed by Escape or left
+ * by an OutgoingTransition to the signed-out Account. A dismissal returns focus to that control, so Settings is dismissed
+ * by Escape too. Settings is observed as that control collapsed: only a dismissed Confirmation shows it.
+ */
+const confirmationConfiguration = () => accountVariant("confirmation", (nodes) => {
+  (find(nodes, "urn:state:settings").toEntryTransitions as unknown[]).push(
+    { type: "InvokingTransition", id: "urn:inv:confirm", label: "Delete data", toEntry: "urn:entry:confirmation", command: "urn:command:delete" });
+  find(nodes, "urn:binding:settings").locators = ["urn:locator:collapsed-delete"];
+  return [
+    ...escapingCancel(nodes),
+    {
+      type: "Journey", id: "urn:journey:confirmation", label: "Confirmation", defaultEntry: "urn:entry:confirmation",
+      entries: [{ type: "JourneyEntry", id: "urn:entry:confirmation", state: "urn:state:confirmation" }],
+      states: [{
+        type: "State", id: "urn:state:confirmation", label: "Confirmation",
+        toEntryTransitions: [{ type: "OutgoingTransition", id: "urn:out:sign-out-all", label: "Log off everywhere", toEntry: "urn:entry:signed-out", command: "urn:command:sign-out-all" }]
+      }],
+      exits: [{ type: "JourneyExit", id: "urn:exit:kept", label: "Kept" }],
+      transitions: [{ type: "Transition", id: "urn:t:keep", label: "Keep data", from: "urn:state:confirmation", to: "urn:exit:kept", command: "urn:command:keep" }]
+    },
+    { type: "Command", id: "urn:command:delete", label: "Delete data" },
+    { type: "Command", id: "urn:command:keep", label: "Keep" },
+    { type: "Command", id: "urn:command:sign-out-all", label: "Log off everywhere" },
+    ...namedSurface("confirmation", "urn:state:confirmation", "presence", "dialog", "Confirmation"),
+    ...namedSurface("delete", "urn:command:delete", "activate", "button", "Delete data"),
+    ...namedSurface("keep", "urn:command:keep", "activate", "button", "Keep"),
+    ...namedSurface("sign-out-all", "urn:command:sign-out-all", "activate", "button", "Log off everywhere"),
+    { id: "urn:locator:collapsed-delete", type: "AccessibleLocator", role: "button", accessibleName: "urn:name:delete", accessibleFeatures: ["urn:feature:collapsed"], contextLocators: ["urn:locator:settings"] },
+    ...tabbedMaterialization("urn:material:confirm", "urn:inv:confirm", ["urn:locator:cancel", "urn:locator:sign-out", "urn:locator:delete"]),
+    ...shortcutMaterialization("urn:material:keep", "urn:t:keep", "urn:locator:confirmation"),
+    ...tabbedMaterialization("urn:material:sign-out-all", "urn:out:sign-out-all", ["urn:locator:sign-out-all"])
+  ];
+});
+
+/** A host-managed run of one account-settings Scenario or test resolver path, with focus-restore checks and Operability evidence. */
+async function runAccount(name: string, select: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld"), resolver?: HostSuite["resolver"]) {
   const htmlPath = join(directory, `${name}.html`);
   const openings = join(directory, `${name}.openings`);
   await writeFile(htmlPath, accountPage(defects));
   await writeFile(openings, "");
   const { runResult, saved } = await runHostSuite(name, {
-    url: pathToFileURL(htmlPath).href, source, select: scenario, openings, focus: true,
+    url: pathToFileURL(htmlPath).href, source, select, openings, focus: true, ...(resolver ? { resolver } : {}),
     observers: [{ use: join(packages, "observer-operability/src/plugin.ts"), options: { id: "operability" } }]
   });
   const operations = saved.tests[0]!.result.evidence.executions[0]!.operations;
@@ -1133,4 +1216,55 @@ test("Sign out that only closes the dialog fails at the signed-out destination, 
   assert.equal(run.runResult.ok, false);
   assert.deepEqual(run.input("urn:out:sign-out"), signOutInput);
   assert.deepEqual(run.steps, [...invoked, "urn:out:sign-out passed", "urn:state:guest failed"]);
+});
+
+const nestedInvoked = [...invoked, "urn:inv:confirm passed", "urn:state:confirmation passed"];
+const kept = [...nestedInvoked, "urn:t:keep passed", "urn:state:settings passed", "urn:t:cancel passed", "urn:state:overview passed"];
+
+/** A host-managed run through the Confirmation that Settings invokes, leaving it by the `leave` path. */
+const runConfirmation = async (name: string, leave: string, defects: AccountDefects = {}) =>
+  runAccount(name, "urn:journey:account", defects, await confirmationConfiguration(), { use: "test/account-confirmation", policies: { leave } });
+
+test("Escape dismisses Confirmation, then Settings, in Chromium: each stay resumes with focus on the control that opened it", async () => {
+  const run = await runConfirmation("account-confirm-keep", "keep");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, kept);
+  assert.deepEqual(run.input("urn:inv:confirm"), ["move Tab completed urn:material:confirm", "move Tab completed urn:material:confirm", "move Tab completed urn:material:confirm", "activate Space completed urn:material:confirm"]);
+  assert.deepEqual(run.input("urn:t:keep"), ["shortcut Escape completed urn:material:keep"]);
+  assert.deepEqual(run.input("urn:t:cancel"), ["shortcut Escape completed urn:material:escape"]);
+  const occurrence = (index: number) => run.operations[index]!.source!.references!.occurrenceId;
+  assert.deepEqual([occurrence(6), occurrence(8)], [occurrence(2), occurrence(0)], "Settings and Account resume their own occurrences");
+  assert.deepEqual(run.checks.map((check) => check.status), ["passed", "passed"]);
+  assert.deepEqual(run.openings, ["site.account"]);
+});
+
+test("Escape that leaves Confirmation open fails in Chromium at the Settings observation, after the key was performed", async () => {
+  const run = await runConfirmation("account-confirm-stays", "keep", { onConfirmKeydown: `if (event.key === "Escape") event.preventDefault();` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.input("urn:t:keep"), ["shortcut Escape completed urn:material:keep"]);
+  assert.deepEqual(run.steps, [...nestedInvoked, "urn:t:keep passed", "urn:state:settings failed"]);
+});
+
+test("A Confirmation that returns focus to the wrong Settings control fails only its own focus-restore check", async () => {
+  const run = await runConfirmation("account-confirm-wrong-focus", "keep", { onConfirmClose: `$("save").focus();` });
+  assert.equal(run.executed, true);
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, kept);
+  assert.deepEqual(run.checks.map((check) => check.status), ["failed", "passed"]);
+  assert.match(run.checks[0]!.message ?? "", /Focus did not return to the control that performed Delete data/);
+});
+
+test("Log off everywhere from Confirmation leaves both invocations for a fresh signed-out Account, with no return to verify", async () => {
+  const run = await runConfirmation("account-confirm-sign-out", "sign-out");
+  assert.equal(run.runResult.ok, true, JSON.stringify(run.runResult.tests[0]));
+  assert.deepEqual(run.steps, [...nestedInvoked, "urn:out:sign-out-all passed", "urn:state:guest passed", "urn:t:help passed", "urn:state:help passed"]);
+  assert.deepEqual(run.input("urn:out:sign-out-all"), ["move Tab completed urn:material:sign-out-all", "activate Space completed urn:material:sign-out-all"]);
+  assert.deepEqual(run.checks, []);
+  assert.deepEqual(run.openings, ["site.account"]);
+});
+
+test("Log off everywhere that only closes both dialogs fails at the signed-out destination, after the input was performed", async () => {
+  const run = await runConfirmation("account-confirm-sign-out-stays", "sign-out", { signOutAll: `$("confirm").close(); $("settings").close();` });
+  assert.equal(run.runResult.ok, false);
+  assert.deepEqual(run.steps, [...nestedInvoked, "urn:out:sign-out-all passed", "urn:state:guest failed"]);
 });

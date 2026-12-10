@@ -7,6 +7,9 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgD
 import { candidateRef, type ModelView, type ProposedStep, type ResolvedPathView, type Resolver } from "@journey-mesh/model-ujg/extension";
 import type { RunResult } from "@journey-mesh/runner";
 
+import { observable, readFixture, tester, withActor } from "../../model-ujg/test/support/observable.js";
+import { followEdges } from "../../model-ujg/test/support/resolvers.js";
+
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusRestoreCheckProvider, journeyMeshPlugin as extensionPlugin } from "../src/extension.js";
 import { focusRestoreObserver, journeyMeshPlugin as observerPlugin } from "../src/observer.js";
@@ -14,6 +17,7 @@ import { focusRestoreObserver, journeyMeshPlugin as observerPlugin } from "../sr
 const dialogUrl = new URL("../../model-ujg/test/fixtures/ed/executable/dialog.yamlld", import.meta.url);
 const websiteUrl = new URL("../../model-ujg/test/fixtures/ed/executable/website.yamlld", import.meta.url);
 const minimalUrl = new URL("../../model-ujg/test/fixtures/ed/executable/minimal.yamlld", import.meta.url);
+const nestedUrl = new URL("../../model-ujg/test/fixtures/ed/semantics/nested-invocation.yamlld", import.meta.url);
 
 const unsupported = (message: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message);
@@ -86,6 +90,20 @@ test("focusRestoreCheckProvider pairs repeated invocations, session reopenings, 
   // Each check attaches to the state immediately following its own close transition.
   const closeIndices = plan.operations.flatMap((op, index) => op.kind === "transition" && op.transition.id === "urn:t:close" ? [index] : []);
   assert.deepEqual(plan.checks!.map((check) => check.at), closeIndices.map((index) => plan.operations[index + 1]!.id));
+});
+
+test("focusRestoreCheckProvider pairs nested and recursive returns each with the invoking move of its own stay", async () => {
+  const document = withActor(observable(await readFixture(nestedUrl)), "urn:j:account") as unknown as UjgDocument;
+  const edges = ["urn:inv:settings", "urn:inv:confirm", "urn:inv:again", "urn:inv:again", "urn:t:accept", "urn:t:accept", "urn:t:accept", "urn:t:save"];
+  const plan = await compileUjgJourneyPlan(document, {
+    ...followEdges({ entry: "urn:e:account", session: tester }, edges),
+    checks: ["focus/restore"],
+    checkProviders: { "focus/restore": focusRestoreCheckProvider }
+  });
+  const moves = plan.operations.flatMap((op, index) => (op.kind === "transition" ? [{ op, index }] : []));
+  // Innermost first: both returns of the recursive edge, then Confirmation's own and Settings', to the control that invoked each.
+  assert.deepEqual(plan.checks!.map((check) => check.target), [3, 2, 1, 0].map((index) => moves[index]!.op.id));
+  assert.deepEqual(plan.checks!.map((check) => check.at), [4, 5, 6, 7].map((index) => plan.operations[moves[index]!.index + 1]!.id));
 });
 
 test("focusRestoreCheckProvider fails closed on an unmatched invocation return (including across reopenings or double-return)", async () => {

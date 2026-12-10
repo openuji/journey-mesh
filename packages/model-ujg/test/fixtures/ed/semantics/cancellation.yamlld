@@ -2,7 +2,7 @@
 # each OutgoingTransition inside Settings leaves the invocation by another destination: Account's signed-out entry,
 # another Journey, Account's signed-in State again, Settings itself, and from a CompositeState nested in Settings.
 # The Dock is an unowned root CompositeState whose Toolbar invokes Settings. Panel's exit makes a continuation required,
-# its re-entry names a nested destination, and Help (invoked from Settings) is for hand-built nested configurations only.
+# its re-entry names a nested destination, and a departure from Help (invoked from Settings) cancels two invocations.
 "@context":
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
