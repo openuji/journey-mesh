@@ -7,7 +7,7 @@ import type { Replay, ReplayedInstruction, ReplayedMove } from "./planner/replay
 import { sameAddress, type Layout } from "./semantics/concrete.js";
 import type { ConcreteObjective, Witness } from "./semantics/witness.js";
 
-import { compilePath } from "./compile.js";
+import { compileInspectionPath } from "./compile.js";
 import { buildUjgModel } from "./model/build.js";
 import { createConcreteKernel } from "./semantics/kernel.js";
 
@@ -16,7 +16,7 @@ export function inspectEdCompilation(graph: ResolvedUjgDocumentGraph, layout: La
   const model = buildUjgModel(graph), kernel = createConcreteKernel(model, layout, root);
   const results = snapshot(objectives).map(objective => {
     try {
-      const { operations, checks, replayed, references: graphEvidence } = compilePath(model, kernel, options, objective);
+      const { operations, checks, replayed, references: graphEvidence } = compileInspectionPath(model, kernel, options, objective);
       const { steps, matches } = inspectProjection(model, replayed, operations, objective);
       const disposition = matches.length ? { status: "compiled" as const, matches } : { status: "blocked" as const, reason: "Proposed path did not reach the requested movement" };
       return { objective, ...disposition, steps, checks, graphEvidence };
@@ -68,14 +68,13 @@ const requested = (objective: ConcreteObjective, witness: Movement, address: Con
   && (objective.direction === undefined || objective.direction === witness.direction);
 
 /** A match must reach the requested member in this move's own following checkpoint, directly or as a leaf's owner. */
-export function inspectProjection(model: UjgModel, replay: Replay, operations: readonly JourneyPlanOperation[], objective: ConcreteObjective) {
+export function inspectProjection(model: UjgModel, replay: Replay, operations: readonly (JourneyPlanOperation & { readonly inspection: Witness })[], objective: ConcreteObjective) {
   const checkpoints = new Map<number, Checkpoint[]>();
   if (operations.length !== replay.instructions.length) throw new Error("Incomplete concrete instruction projection");
   const steps: Step[] = operations.map((operation, i) => {
-    const item = replay.instructions[i], inspection = item.inspection;
-    if (!inspection) throw new Error(`Missing inspection witness at ${operation.id}`);
+    const inspection = operation.inspection;
     if (inspection.kind === "checkpoint") {
-      verifyCheckpoint(inspection, item, operation);
+      verifyCheckpoint(inspection, replay.instructions[i], operation);
       const leaves = checkpoints.get(inspection.index) ?? [];
       leaves.push(inspection);
       checkpoints.set(inspection.index, leaves);
@@ -83,9 +82,9 @@ export function inspectProjection(model: UjgModel, replay: Replay, operations: r
     // Control flow has no performer. Inspection still preserves the Effect of the authored continuation.
     if (operation.kind === "control-flow") {
       const effect = model.transitions.get(operation.transition.id)!.effect;
-      return { ...operation, inspection, effects: resolveTransitionEffects(model, effect) };
+      return { ...operation, effects: resolveTransitionEffects(model, effect) };
     }
-    return { ...operation, inspection };
+    return operation;
   });
   const matches = replay.moves.flatMap(move => {
     const step = steps[move.instructionIndex], witness = step.inspection;

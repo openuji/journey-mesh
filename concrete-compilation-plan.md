@@ -4,10 +4,10 @@ Journey Mesh prepares a test from an authored UJG, a realization of its concrete
 
 | Checkpoint | Review status | Boundary |
 |---|---|---|
-| A · Canonical local edges | Accepted through `e544971` | One oriented reading of local declarations and one shared candidate discovery pass per evaluation. |
-| B · Concrete semantic binding | Accepted at `7e51d10` | Handwritten realizations, scoped stay bindings and authorized movement in the production kernel. |
-| C · Resolution | Accepted at `ea3fdf2` | Concrete candidate references, independent replay, bounded search and Scenario progression. |
-| D · Inspection | Implemented, awaiting maintainer review | Internal inspection of independently witnessed, lowered concrete movements. |
+| A · Canonical local edges | Accepted through `e544971` · [CI passed](https://github.com/openuji/journey-mesh/actions/runs/48881049302) | One oriented reading of local declarations and one shared candidate discovery pass per evaluation. |
+| B · Concrete semantic binding | Accepted at `7e51d10` · [CI passed](https://github.com/openuji/journey-mesh/actions/runs/48886469967) | Handwritten realizations, scoped stay bindings and authorized movement in the production kernel. |
+| C · Resolution | Accepted at `ea3fdf2` · [CI passed](https://github.com/openuji/journey-mesh/actions/runs/48890636347) | Concrete candidate references, independent replay, bounded search and Scenario progression. |
+| D · Inspection | Functional results accepted at `b2ad55b` · [CI passed](https://github.com/openuji/journey-mesh/actions/runs/48895273342). Closure correction in the next commit on `review/concrete-compilation-inspection`. | Every concrete lowered operation carries its inspection witness from the first result the compiler returns. |
 
 The test-only experiment at `1eb92cb` established the need for scoped endpoints. The canonical interpretation at `3207d63` and its performance correction at `e544971` are the accepted baseline. Concrete execution, automated discovery, preparation infrastructure, recognition extensions, prepared interaction alternatives, primary/fallback migration and specification changes are outside these checkpoints.
 
@@ -52,7 +52,9 @@ A movement carries its authorized reference and exact source and destination sta
 
 The same File B→C objective selects the forward materialization on L1 and the backward materialization on L2. Both layout dumps include the directed Shortcut S and T alternatives, a composite destination observed through its child, required continuation, invocation return and ordinary re-entry. They preserve the authored Command, resolved Effects and the check's target and checkpoint anchors. Independent tests corrupt the movement, checkpoint and return witnesses. The blocked cases distinguish an absent child placement, an absent observation and a valid proposal for a different destination. [L1 dump](packages/focus/test/fixtures/concrete-compilation/L1.json) · [L2 dump](packages/focus/test/fixtures/concrete-compilation/L2.json) · [Blocked dispositions](packages/focus/test/fixtures/concrete-compilation/blocked.json) · [Acceptance tests](packages/focus/test/concrete-inspection.test.ts)
 
-The output is an immutable inspection of expectations. Each active Journey occurrence still requires a recognized Surface, and an addressable movement destination requires a witness at its following stable checkpoint. An inspection has no runnable plan. The host rejects inspected steps before starting services, and the runner rejects inspection output before preflight or session creation. Physical attempts supply no relationship or completion evidence to the compiler. Execution requires independently verifiable scoped observation and executor contracts. Discovery and execution remain outside these checkpoints.
+The output is an immutable inspection of expectations. Each active Journey occurrence still requires a recognized Surface, and an addressable movement destination requires a witness at its following stable checkpoint. No executor currently verifies scoped instances. Inspection preserves authored control-flow Effects, which ordinary execution does not yet verify.
+
+The closure correction makes the shared compiler path private. Its concrete entry returns an inspection-marked result and requires a replay witness on every operation as it lowers it. Projection now verifies the witness carried by the operation. The runner rejects the serialized intermediate result and individually repackaged operations before preflight, acquisition or session creation. The host applies the same guard before starting services. Ordinary abstract compilation continues through the shared lowerer. [Compiler](packages/model-ujg/src/compile.ts) · [Inspection](packages/model-ujg/src/inspection.ts) · [Host](packages/host/src/compile.ts) · [Runner](packages/runner/src/run-journey.ts)
 
 ## Measured production changes
 
@@ -60,9 +62,28 @@ The output is an immutable inspection of expectations. Each active Journey occur
 |---|---:|
 | B · Concrete binding | +205 |
 | C · Resolution and replay | +52 |
-| D · Inspection | +170 |
-| **B–D total** | **+427** |
+| D · Inspection, including closure | +178 |
+| **B–D total** | **+435** |
 
-D added 192 production lines and removed 22 against `ea3fdf2`. The 35–70 estimate accounted for carrying witnesses through existing lowering. The implemented change also grounds full stay ancestry, checks independent checkpoint and invocation-return evidence, preserves control-flow Effects, and rejects inspection data at both execution boundaries. The semantic witness projection uses 44 lines. The compiler-level inspection entry, verification and objective dispositions use 102. Counts exclude tests, fixtures, benchmarks and documentation.
+Reviewed D added 192 production lines and removed 22. Closure added 19 and removed 11 against `b2ad55b` (+8 net). Against accepted C, the final D diff adds 201 and removes 23 across 12 production files. The 35–70 estimate accounted for carrying witnesses through existing lowering. The implementation also grounds stay ancestry, checks independent checkpoint and invocation-return evidence, preserves control-flow Effects, and enforces the execution boundary. Counts use `git diff --shortstat <base> <head> -- 'packages/*/src/**'`.
 
-The focused regressions passed all 116 tests. The repository build, typecheck, lint and all 1,006 tests passed. Across eight alternating pairs on nine abstract workloads, witnesses and limit classifications matched C. Median paired time changes ranged from −0.86% to +1.13%. At depth 256 the median was 2618.89 ms on D and 2616.71 ms on C. The seven abstract equivalence frames matched byte for byte.
+At reviewed D, 116 focused tests, the repository build, typecheck, lint, 1,006 repository tests and 85 additional browser tests passed. Across eight alternating pairs on nine abstract workloads, witnesses and limit classifications matched C. Median paired time changes ranged from −0.86% to +1.13%. At depth 256 the median was 2618.89 ms on D and 2616.71 ms on C. The seven abstract equivalence frames matched byte for byte. These performance measurements apply to `b2ad55b`.
+
+The closure regression first reproduced the defect at the runner's Effect preflight. After the correction, all 117 focused tests passed, including the runner rejection and both layout dumps. The build, typecheck, lint and all 1,007 repository tests passed. Run the first command for the inspection boundary and representative dumps, or the second for the broader focused regressions (Bash or Zsh).
+
+```sh
+node --import tsx --test packages/focus/test/concrete-inspection.test.ts
+node --import tsx --test packages/focus/test/{concrete-inspection,concrete-resolution,invocations,search}.test.ts packages/model-ujg/test/{boundaries,concrete-binding,resolver,scenario-resolver}.test.ts packages/host/test/preflight.test.ts
+```
+
+## Handover for scoped physical execution
+
+Preserve shared authored Graph definitions, immutable configurations and the five existing movement primitives. Keep authorization, replay and lifecycle verification independent. Reuse canonical edge interpretation and the existing concrete identities for addresses, stays, owners and returns. Extend the existing compiler, runner and executors in place. [Canonical edges](packages/model-ujg/src/model/local-edges.ts) · [Movement authorization](packages/model-ujg/src/semantics/movement.ts) · [Lifecycle](packages/model-ujg/src/semantics/lifecycle.ts) · [Replay](packages/model-ujg/src/planner/replay.ts) · [Scoped witnesses](packages/model-ujg/src/semantics/witness.ts)
+
+Discovery belongs to preparation. Execution observations stay in execution evidence and never feed back into Graph resolution. Expected semantic identity alone cannot establish physical focus, actual arrival or continuity. Authored conformance tests what the declared interaction achieves. Discovered reachability records what preparation found reachable. Diagnostic continuation can collect later evidence while preserving the original interaction's verdict.
+
+**Next checkpoint, pending maintainer approval.** Use a handwritten layout to compile File B→C and execute its authored keyboard materialization through the existing runner and Playwright executor. With B, C and another member all present, require observed arrival at the scoped C in the existing witness. A run that stays at B or reaches the other member must fail the same expectation. [Handwritten layouts](packages/model-ujg/test/support/concrete-browser.ts) · [Authored Graph](packages/model-ujg/test/fixtures/ed/semantics/concrete-browser.yamlld) · [Playwright materialization](packages/executor-playwright/src/materialization.ts) · [Focus observation](packages/executor-playwright/src/focus.ts)
+
+During integration, identify which parts of `compileInspectionPath`, the inspection envelope and the inspection-only step projection can be removed once the ordinary execution contract carries and verifies those witnesses. Keep the independent witness checks and objective dispositions. Retire the inspection-only control-flow Effect projection only when ordinary execution preserves and verifies those Effects. Keep rejection in force for unsupported expectations.
+
+After scoped execution, the remaining work is unified authored and prepared interaction alternatives, browser discovery and preparation, then a complete test from the list through the options menu and form to submission or cancellation.

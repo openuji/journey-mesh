@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 import { loadUjgDocumentGraph, parseUjgDocument } from "@journey-mesh/model-ujg";
 import { runJourney } from "@journey-mesh/runner";
+import { compileInspectionPath } from "../../model-ujg/src/compile.js";
 import { inspectEdCompilation, inspectProjection } from "../../model-ujg/src/inspection.js";
 import { replay } from "../../model-ujg/src/planner/replay.js";
 import { sameAddress } from "../../model-ujg/src/semantics/concrete.js";
@@ -116,15 +117,11 @@ test("missing child placement or observable destination blocks only the affected
   compiled(result[1]);
 });
 
-/** Corrupt one instruction before publication; its lowered witness carries the same defect. The other semantic facts stay intact. */
+/** Change one lowered witness while preserving the independently replayed facts. */
 function corrupt(request: ConcreteObjective, index: number, change: (w: Witness) => Witness) {
-  const kernel = createConcreteKernel(model, layout("L1"), "main");
-  const proposals = resolver.resolve({ model, kernel, objective: request });
-  const original = replay(model, resolver, proposals, kernel);
-  const steps = compiled(inspectEdCompilation(graph, layout("L1"), "main", [request], options).results[0]);
-  const altered = change(steps[index].inspection);
-  const instructions = original.instructions.map((item, i) => i === index ? { ...item, inspection: altered } : item);
-  inspectProjection(model, { ...original, instructions }, steps, request);
+  const path = compileInspectionPath(model, createConcreteKernel(model, layout("L1"), "main"), options, request);
+  const altered = path.operations.map((op, i) => i === index ? { ...op, inspection: change(op.inspection) } : op);
+  inspectProjection(model, path.replayed, altered, request);
 }
 
 const jump = objective("jump", shortcut("B"), shortcut("S"));
@@ -156,17 +153,27 @@ test("the invocation-return witness cannot substitute a fresh stay at the same O
   }), /Incorrect retained invocation-return witness/);
 });
 
-test("the runner rejects serialized inspection output and repackaged steps before preflight or acquisition", async () => {
-  const raw = JSON.parse(JSON.stringify(examples("L1")));
+async function assertRejectedBeforeAcquisition(input: unknown) {
   const calls: string[] = [];
   const touched = (name: string): never => { calls.push(name); throw new Error(name); };
-  for (const plan of [raw, { id: "repackaged", operations: raw.results[0].steps }]) {
-    await assert.rejects(runJourney({ plan, inputModes: [{ id: "keyboard", selectInputModality: () => touched("select") }],
-      environment: { setup: () => touched("acquire") }, executor: { name: "probe", createSession: () => touched("create session") },
-      progress: [{ publish: () => touched("progress") }]
-    }), /Inspection-only expectations cannot execute/);
-  }
+  await assert.rejects(runJourney({ plan: JSON.parse(JSON.stringify(input)), inputModes: [{ id: "keyboard", selectInputModality: () => touched("select") }],
+    environment: { setup: () => touched("acquire") }, executor: { name: "probe", createSession: () => touched("create session") },
+    progress: [{ publish: () => touched("progress") }]
+  }), /Inspection-only expectations cannot execute/);
   assert.deepEqual(calls, []);
+}
+
+test("the runner rejects serialized inspection output and repackaged steps before preflight or acquisition", async () => {
+  const inspection = examples("L1");
+  await assertRejectedBeforeAcquisition(inspection);
+  await assertRejectedBeforeAcquisition({ id: "repackaged", operations: compiled(inspection.results[0]) });
+});
+
+test("the runner rejects concrete lowering before inspection projection, including individual operations", async () => {
+  const path = compileInspectionPath(model, createConcreteKernel(model, layout("L1"), "main"), options, jump);
+  await assertRejectedBeforeAcquisition(path);
+  assert.ok(path.operations.length > 0);
+  for (const operation of path.operations) await assertRejectedBeforeAcquisition({ id: path.id, operations: [operation] });
 });
 
 test("missing observable destination cannot be supplied by the movement's own endpoint", () => {

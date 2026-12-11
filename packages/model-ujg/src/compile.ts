@@ -24,11 +24,20 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(graph);
-  const { id, references, operations, checks } = compilePath(model, createKernel(model), options);
+  const { id, references, operations, checks } = compilePath(model, createKernel(model), options, operationFor);
   return immutableJourneyPlan({ id, source: { model: "ujg", documentId: model.documentId, references }, operations, ...(checks.length ? { checks } : {}) });
 }
 
-export function compilePath(model: UjgModel, kernel: SemanticKernel, options: CompileUjgJourneyPlanOptions, objective?: ConcreteObjective) {
+export function compileInspectionPath(model: UjgModel, kernel: SemanticKernel, options: CompileUjgJourneyPlanOptions, objective: ConcreteObjective) {
+  const path = compilePath(model, kernel, options, (model, item, sequence) => {
+    if (!item.inspection) throw new Error(`Missing inspection witness at instruction ${sequence}`);
+    return { ...operationFor(model, item, sequence), inspection: item.inspection };
+  }, objective);
+  return { inspection: "concrete" as const, ...path };
+}
+
+function compilePath<T extends JourneyPlanOperation>(model: UjgModel, kernel: SemanticKernel, options: CompileUjgJourneyPlanOptions,
+  lower: (model: UjgModel, item: ReplayedInstruction, sequence: number) => T, objective?: ConcreteObjective) {
   const { name, resolver, authority } = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
   const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(objective && { objective }), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
@@ -36,7 +45,7 @@ export function compilePath(model: UjgModel, kernel: SemanticKernel, options: Co
   const names = proposals.map((proposal) => proposal.name);
   const identity = { specVersion, compilerId, proposals: names };
   for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
-  const operations = replayed.instructions.map((item, sequence) => operationFor(model, item, sequence));
+  const operations = replayed.instructions.map((item, sequence) => lower(model, item, sequence));
   const plannedChecks = collectChecks(model, replayed.moves, checkProviders);
   const checks = plannedChecks.map((check, sequence) => lowerCheck(model, check, operations, sequence));
   return { id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`, references: { ...identity, ...replayed.evidence }, operations, checks, replayed };
