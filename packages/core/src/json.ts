@@ -4,7 +4,7 @@ export type JsonObject = { readonly [key: string]: JsonValue };
 export type JsonValue = JsonPrimitive | JsonArray | JsonObject;
 
 export type Immutable<T> = T extends readonly (infer U)[]
-  ? readonly Immutable<U>[]
+  ? number extends T["length"] ? readonly Immutable<U>[] : { readonly [K in keyof T]: Immutable<T[K]> }
   : T extends object ? { readonly [K in keyof T]: Immutable<T[K]> } : T;
 
 function assertPlainObject(value: object, path: string): void {

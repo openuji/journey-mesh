@@ -17,6 +17,7 @@ import type {
   JourneyExecutionContext,
   JourneyInputMode
 } from "./executors/contracts.js";
+import { describeExecutorOperation } from "./executors/routed-executor.js";
 import { assertExecutorSession } from "./executors/validate-session.js";
 import type { JourneyEnvironment } from "./environment/contracts.js";
 import { declaredEffectIds } from "./environment/effects.js";
@@ -297,7 +298,7 @@ async function runInputModeBody(
     // Routing is resolved before shared fixture setup can change service state.
     executors = new Map(input.context.plan.operations.map((operation) => [
       operation,
-      Object.freeze(componentDescriptor(input.executor.describeOperation?.(operation) ?? input.executor))
+      describeExecutorOperation(input.executor, operation)
     ]));
   } catch (error) {
     // Nothing is acquired before the resource scope opens, so nothing can be left behind.

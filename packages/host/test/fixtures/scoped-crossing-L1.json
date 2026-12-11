@@ -1,0 +1,372 @@
+[
+  {
+    "id": "urn:doc:browser:operation:000:options",
+    "sequence": 0,
+    "actorId": "urn:p:browser",
+    "touchpointId": "urn:tp:browser",
+    "entry": {
+      "id": "urn:e:options",
+      "stateId": "urn:s:options"
+    },
+    "source": {
+      "references": {
+        "resolver": "target",
+        "proposal": "selected movement",
+        "occurrenceId": "o3",
+        "checkpoint": "0",
+        "graphNodeId": "urn:s:options",
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "sourceDocumentIds": [
+          "urn:doc:browser"
+        ]
+      }
+    },
+    "kind": "state",
+    "state": {
+      "id": "urn:s:options"
+    },
+    "surface": {
+      "id": "urn:surface:options"
+    },
+    "target": {
+      "observation": {
+        "stateId": "urn:s:options",
+        "surfaceId": "urn:surface:options",
+        "expectedMatchCount": 1,
+        "bindings": [
+          {
+            "id": "urn:binding:options",
+            "surfaceId": "urn:surface:options",
+            "eventId": "urn:observation-event:presence",
+            "expectedMatchCount": 1,
+            "requiredInputModalityProfiles": [],
+            "locators": [
+              {
+                "id": "urn:locator:options",
+                "role": "button",
+                "features": [],
+                "contexts": []
+              }
+            ],
+            "surfaceInstanceResolver": {
+              "id": "urn:resolver:member",
+              "instanceKeyFeature": {
+                "id": "urn:feature:key",
+                "name": "data-key",
+                "value": "*"
+              }
+            }
+          }
+        ]
+      },
+      "expectedMatchCount": 1,
+      "bindings": [
+        {
+          "id": "urn:binding:options",
+          "surfaceId": "urn:surface:options",
+          "eventId": "urn:observation-event:presence",
+          "expectedMatchCount": 1,
+          "requiredInputModalityProfiles": [],
+          "locators": [
+            {
+              "id": "urn:locator:options",
+              "role": "button",
+              "features": [],
+              "contexts": []
+            }
+          ],
+          "surfaceInstanceResolver": {
+            "id": "urn:resolver:member",
+            "instanceKeyFeature": {
+              "id": "urn:feature:key",
+              "name": "data-key",
+              "value": "*"
+            }
+          }
+        }
+      ]
+    },
+    "opensEntry": true,
+    "entryOpening": {
+      "entry": {
+        "id": "urn:e:file",
+        "stateId": "urn:s:file"
+      },
+      "entryBinding": {
+        "id": "urn:b:file",
+        "value": "files"
+      }
+    },
+    "scopedFocus": {
+      "path": [
+        [
+          "main/actions/B",
+          "urn:surface:options",
+          "menu"
+        ],
+        [
+          "main",
+          "urn:surface:file",
+          "B"
+        ]
+      ],
+      "binding": {
+        "id": "urn:binding:options",
+        "surfaceId": "urn:surface:options",
+        "eventId": "urn:observation-event:presence",
+        "expectedMatchCount": 1,
+        "requiredInputModalityProfiles": [],
+        "locators": [
+          {
+            "id": "urn:locator:options",
+            "role": "button",
+            "features": [],
+            "contexts": []
+          }
+        ],
+        "surfaceInstanceResolver": {
+          "id": "urn:resolver:member",
+          "instanceKeyFeature": {
+            "id": "urn:feature:key",
+            "name": "data-key",
+            "value": "*"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "urn:doc:browser:operation:001:neighbor",
+    "sequence": 1,
+    "actorId": "urn:p:browser",
+    "touchpointId": "urn:tp:browser",
+    "entry": {
+      "id": "urn:e:file",
+      "stateId": "urn:s:file"
+    },
+    "source": {
+      "references": {
+        "resolver": "target",
+        "proposal": "selected movement",
+        "occurrenceId": "o1",
+        "graphNodeId": "urn:t:neighbor",
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "sourceDocumentIds": [
+          "urn:doc:browser"
+        ]
+      }
+    },
+    "entryBinding": {
+      "id": "urn:b:file",
+      "value": "files"
+    },
+    "kind": "transition",
+    "transition": {
+      "id": "urn:t:neighbor",
+      "from": "urn:s:file",
+      "to": "urn:s:file"
+    },
+    "from": {
+      "id": "urn:s:file",
+      "label": "File row",
+      "type": "CompositeState"
+    },
+    "to": {
+      "id": "urn:s:file",
+      "label": "File row",
+      "type": "CompositeState"
+    },
+    "effects": [],
+    "interaction": {
+      "kind": "input",
+      "requiredInputModalityProfiles": [],
+      "materializations": [
+        {
+          "id": "urn:m:forward",
+          "transitionId": "urn:t:neighbor",
+          "modality": {
+            "id": "observability:keyboard"
+          },
+          "direction": "operability:forward",
+          "steps": [
+            {
+              "id": "urn:step:f",
+              "kind": "move",
+              "moveKind": {
+                "id": "operability:nextItem",
+                "type": "focus"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "opensEntry": false,
+    "scopedFocus": {
+      "path": [
+        [
+          "main/actions/B",
+          "urn:surface:options",
+          "menu"
+        ],
+        [
+          "main",
+          "urn:surface:file",
+          "B"
+        ]
+      ],
+      "binding": {
+        "id": "urn:binding:options",
+        "surfaceId": "urn:surface:options",
+        "eventId": "urn:observation-event:presence",
+        "expectedMatchCount": 1,
+        "requiredInputModalityProfiles": [],
+        "locators": [
+          {
+            "id": "urn:locator:options",
+            "role": "button",
+            "features": [],
+            "contexts": []
+          }
+        ],
+        "surfaceInstanceResolver": {
+          "id": "urn:resolver:member",
+          "instanceKeyFeature": {
+            "id": "urn:feature:key",
+            "name": "data-key",
+            "value": "*"
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "urn:doc:browser:operation:002:options",
+    "sequence": 2,
+    "actorId": "urn:p:browser",
+    "touchpointId": "urn:tp:browser",
+    "entry": {
+      "id": "urn:e:options",
+      "stateId": "urn:s:options"
+    },
+    "source": {
+      "references": {
+        "resolver": "target",
+        "proposal": "selected movement",
+        "occurrenceId": "o6",
+        "checkpoint": "1",
+        "graphNodeId": "urn:s:options",
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "sourceDocumentIds": [
+          "urn:doc:browser"
+        ]
+      }
+    },
+    "kind": "state",
+    "state": {
+      "id": "urn:s:options"
+    },
+    "surface": {
+      "id": "urn:surface:options"
+    },
+    "target": {
+      "observation": {
+        "stateId": "urn:s:options",
+        "surfaceId": "urn:surface:options",
+        "expectedMatchCount": 1,
+        "bindings": [
+          {
+            "id": "urn:binding:options",
+            "surfaceId": "urn:surface:options",
+            "eventId": "urn:observation-event:presence",
+            "expectedMatchCount": 1,
+            "requiredInputModalityProfiles": [],
+            "locators": [
+              {
+                "id": "urn:locator:options",
+                "role": "button",
+                "features": [],
+                "contexts": []
+              }
+            ],
+            "surfaceInstanceResolver": {
+              "id": "urn:resolver:member",
+              "instanceKeyFeature": {
+                "id": "urn:feature:key",
+                "name": "data-key",
+                "value": "*"
+              }
+            }
+          }
+        ]
+      },
+      "expectedMatchCount": 1,
+      "bindings": [
+        {
+          "id": "urn:binding:options",
+          "surfaceId": "urn:surface:options",
+          "eventId": "urn:observation-event:presence",
+          "expectedMatchCount": 1,
+          "requiredInputModalityProfiles": [],
+          "locators": [
+            {
+              "id": "urn:locator:options",
+              "role": "button",
+              "features": [],
+              "contexts": []
+            }
+          ],
+          "surfaceInstanceResolver": {
+            "id": "urn:resolver:member",
+            "instanceKeyFeature": {
+              "id": "urn:feature:key",
+              "name": "data-key",
+              "value": "*"
+            }
+          }
+        }
+      ]
+    },
+    "opensEntry": false,
+    "scopedFocus": {
+      "path": [
+        [
+          "main/actions/C",
+          "urn:surface:options",
+          "menu"
+        ],
+        [
+          "main",
+          "urn:surface:file",
+          "C"
+        ]
+      ],
+      "binding": {
+        "id": "urn:binding:options",
+        "surfaceId": "urn:surface:options",
+        "eventId": "urn:observation-event:presence",
+        "expectedMatchCount": 1,
+        "requiredInputModalityProfiles": [],
+        "locators": [
+          {
+            "id": "urn:locator:options",
+            "role": "button",
+            "features": [],
+            "contexts": []
+          }
+        ],
+        "surfaceInstanceResolver": {
+          "id": "urn:resolver:member",
+          "instanceKeyFeature": {
+            "id": "urn:feature:key",
+            "name": "data-key",
+            "value": "*"
+          }
+        }
+      }
+    }
+  }
+]

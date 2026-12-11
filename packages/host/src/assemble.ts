@@ -1,7 +1,7 @@
 import { immutableJourneyPlan } from "@journey-mesh/execution-model";
 import { timeoutMs, type Contract, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type ExecutorObserverPlugin, type TransitionSelection } from "@journey-mesh/plugin";
 import {
-  declaredEffectIds, declaredInputModalityDecision, routedExecutor,
+  assertScopedFocusSupport, declaredEffectIds, declaredInputModalityDecision, routedExecutor,
   type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode
 } from "@journey-mesh/runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
@@ -136,6 +136,7 @@ async function prepareExecutor(
     : undefined;
   const ownedSelections = Object.freeze(selections.filter((selection) => ownedBy(selection.operation)));
   // Single preflight pass: validate owned operations and every preflight decision before any service starts.
+  for (const operation of operations) assertScopedFocusSupport(operation, component.plugin);
   component.validate({ client: preflightClient, selections: ownedSelections });
   const observers: LoadedExecutorObserver[] = [];
   if (!discovery) {

@@ -20,6 +20,8 @@ export type WebEntryTarget = Readonly<{
 export type WebJourneyClient = Readonly<{
   name: string;
   version?: string;
+  /** DOM attributes identifying a surface and its nearest enclosing physical scope. */
+  instanceAttributes?: Readonly<{ surface: string; scope: string }>;
   resolveEntry(operation: JourneyPlanOperation): WebEntryTarget;
   resolveTransitionValue(operation: TransitionPlanOperation): string | undefined;
 }>;

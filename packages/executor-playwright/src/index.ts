@@ -28,6 +28,7 @@ import {
 } from "@journey-mesh/runner";
 import { PlaywrightActivationTracker } from "./activation.js";
 import { ensureChromiumInstalled } from "./browser-binary.js";
+import { assertScopedFocus, focusAttributes } from "./scoped-focus.js";
 import type { PlaywrightTargetFocusStatus } from "./focus.js";
 import type { PlaywrightExecutionObserver } from "./observers/contracts.js";
 import { PlaywrightObserverDispatcher } from "./observers/playwright-observer-dispatcher.js";
@@ -123,7 +124,13 @@ function createPlaywrightExecutor(options: PlaywrightExecutorOptions, discovery?
   return Object.freeze({
     name: playwrightExecutorName,
     version: "0.1.0",
+    verifiesScopedFocus: true,
     describeOperation(operation) {
+      if ("scopedFocus" in operation) {
+        if (discovery || operation.kind === "control-flow" || !operation.scopedFocus
+          || (operation.kind === "transition" && operation.interaction.kind !== "input")) throw new Error("Unsupported scoped focus operation");
+        focusAttributes(operation.scopedFocus, configured.client.instanceAttributes);
+      }
       if (operation.kind === "state") validatePlaywrightBindings(operation.target.bindings);
       if (operation.kind === "transition") validatePlaywrightTransition(operation, keyboard, discovery);
       return Object.freeze({ name: playwrightExecutorName, version: "0.1.0" });
@@ -259,7 +266,9 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
 
   async assertState(operation: StatePlanOperation): Promise<void> {
     const page = await this.pageForOperation(operation);
-    const locator = await toPlaywrightObservationLocator(page, operation.target.bindings);
+    const locator = operation.scopedFocus
+      ? await assertScopedFocus(page, operation.scopedFocus, this.options.client.instanceAttributes, this.assertionTimeoutMs, this.context.signal)
+      : await toPlaywrightObservationLocator(page, operation.target.bindings);
     await assertPlaywrightLocator(locator, operation.target.expectedMatchCount, {
       timeoutMs: this.assertionTimeoutMs,
       signal: this.context.signal
@@ -380,10 +389,10 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     try {
       await work(
         (value) => { gesture = value; },
-        (dispatch) => this.activations.observeCommand(
-          { operationId: operation.id, modalityId: decision.modality.id, page, observationLocator, command },
-          dispatch
-        )
+        async (dispatch) => {
+          if (operation.scopedFocus) await assertScopedFocus(page, operation.scopedFocus, this.options.client.instanceAttributes, this.assertionTimeoutMs, this.context.signal);
+          await this.activations.observeCommand({ operationId: operation.id, modalityId: decision.modality.id, page, observationLocator, command }, dispatch);
+        }
       );
     } catch (error) {
       await this.observers.action({

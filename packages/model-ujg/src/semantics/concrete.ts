@@ -1,5 +1,6 @@
 // Handwritten preparation facts. The Graph owns declarations, the fixture owns intended relations,
 // and recognized Surfaces identify their scoped endpoints. Physical attempts are not an input.
+import type { ScopedAddress as Address } from "@journey-mesh/execution-model";
 import { createHash } from "node:crypto";
 import { canonicalNode, snapshot, unsupported } from "../document.js";
 import { collectionOf, localEdgesAt } from "../model/local-edges.js";
@@ -10,7 +11,7 @@ import type { Movement, Situation } from "./movement.js";
 import type { Candidate } from "./candidates.js";
 import { activeJourneys, type Configuration, type JourneyOccurrence } from "./configuration.js";
 
-export type Address = readonly [scope: string, surface: Id, key: string];
+export type { Address };
 type Row = readonly [surface: Id, key: string];
 type Region = Readonly<{ id: string; owner?: Address; recognized: readonly Row[] }>;
 type Relation = Readonly<{ edge: Id; direction?: Candidate["direction"]; from: string; to: readonly string[] }>;

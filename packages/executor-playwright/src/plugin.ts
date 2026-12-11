@@ -9,7 +9,7 @@ import { parsePlaywrightTransientUi } from "./transient.js";
 const browsers = { chromium, firefox, webkit };
 
 export const journeyMeshPlugin = defineExecutorPlugin({
-  kind: "executor", observationContract: playwrightObservationContract, clientContract: webClientContract,
+  kind: "executor", verifiesScopedFocus: true, observationContract: playwrightObservationContract, clientContract: webClientContract,
   parse(options) {
     knownOptions(options, ["browser", "headless", "launchOptions", "contextOptions", "assertionTimeoutMs", "actionTimeoutMs", "navigationTimeoutMs", "keyboard", "transientUi"]);
     const browser = String(options.browser ?? "chromium");

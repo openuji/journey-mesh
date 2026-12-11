@@ -149,6 +149,8 @@ export type JourneyPlanOperationBase<K extends JourneyPlanOperationKind> = CoreJ
    * Hosts route execution by segment; `source` stays provenance only.
    */
   segment?: string;
+  /** Required physical focus at this checkpoint or immediately before its input. */
+  readonly scopedFocus?: ScopedFocus;
   actorId: string;
   touchpointId: string;
   entry: JourneyEntryRef;
@@ -183,6 +185,10 @@ export function entryOpeningProblem(operation: EntryContext): string | undefined
   if (operation.opensEntry === true && !entryOpeningOf(operation)) return `Operation ${operation.id} opens an entry but has no entry binding to open`;
   return undefined;
 }
+
+export type ScopedAddress = readonly [scope: string, surface: string, key: string];
+/** The focused instance followed by its containing instances, in physical containment order. */
+export type ScopedFocus = Readonly<{ path: readonly ScopedAddress[]; binding: ResolvedObservationBinding }>;
 
 export type StatePlanOperation = JourneyPlanOperationBase<"state"> & {
   state: LabeledRef;

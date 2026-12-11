@@ -43,6 +43,14 @@ test("the host rejects inspection steps from an untyped model plugin before star
   await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
 });
 
+test("the host rejects a scoped checkpoint assigned to an unadvertised executor before starting services", async t => {
+  const suite = await createPreflightSuite(t, undefined, { model: { use: fixture("plan-model") } });
+  const [checkpoint] = JSON.parse(await readFile(new URL("./fixtures/scoped-crossing-L1.json", import.meta.url), "utf8"));
+  await writeFile(join(suite.directory, "model.json"), JSON.stringify([checkpoint]));
+  await assert.rejects(runSuite(suite.path), /cannot verify scoped focus/);
+  await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
+});
+
 test("invalid test timeoutMs fails preflight before any service starts", async (t) => {
   for (const invalid of [-10, 0, 1.5, "not-a-number", 2_147_483_648, "${MISSING_TIMEOUT}"]) {
     const suite = await createPreflightSuite(t, invalid);

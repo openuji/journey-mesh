@@ -14,6 +14,16 @@ import type {
 import { componentDescriptor } from "../observers/contracts.js";
 import { assertExecutorSession } from "./validate-session.js";
 
+export function assertScopedFocusSupport(operation: JourneyPlanOperation, capability: Pick<JourneyExecutor, "verifiesScopedFocus">) {
+  if ("scopedFocus" in operation && capability.verifiesScopedFocus !== true)
+    throw new Error(`Executor cannot verify scoped focus for ${operation.id}`);
+}
+
+export function describeExecutorOperation(executor: JourneyExecutor, operation: JourneyPlanOperation) {
+  assertScopedFocusSupport(operation, executor);
+  return componentDescriptor(executor.describeOperation?.(operation) ?? executor);
+}
+
 /** Route operations without introducing runtime or model-specific configuration. */
 export function routedExecutor(resolve: (operation: JourneyPlanOperation) => JourneyExecutor): JourneyExecutor {
   const cache = new WeakMap<JourneyPlanOperation, JourneyExecutor>();
@@ -25,9 +35,9 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
   return {
     name: "@journey-mesh/runner/routed-executor",
     version: "0.1.0",
+    verifiesScopedFocus: true,
     describeOperation(operation) {
-      const executor = select(operation);
-      return componentDescriptor(executor.describeOperation?.(operation) ?? executor);
+      return describeExecutorOperation(select(operation), operation);
     },
     validateTransitionDecision(operation, decision) {
       select(operation).validateTransitionDecision?.(operation, decision);

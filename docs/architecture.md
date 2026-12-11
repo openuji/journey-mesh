@@ -86,7 +86,7 @@ the boundary contract that reporting reads.
 - **Resolution:** Resolvers propose paths, the Graph permits each movement, and configuration selects a resolver but never a path.
 - **Concrete binding:** Preparation binds shared Graph definitions to scoped instances, and the intended relationships between those instances are independent of observed navigation outcomes.
 - **Replay:** Replay establishes each proposed concrete movement independently from the pinned realization and the session's current arrival.
-- **Concrete execution:** Concrete expectations remain inspection-only until the execution and observation contracts can verify their scoped instances.
+- **Concrete execution:** Scoped execution requires an executor that can independently observe the physical instance required by each expectation.
 - **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose paths over the structural Graph without consuming Scenario circumstances or asserting guard truth.
 - **Supported subset:** Binding limitations fail as unsupported and never redefine what the model permits.
 - **Co-presence:** Co-present Journeys imply no order, and composition retains both its source and its destination.

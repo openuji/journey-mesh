@@ -1,0 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Files</title>
+<script type="module">
+const params = new URLSearchParams(location.search);
+const keys = params.get("layout") === "L2" ? ["C", "B", "A"] : ["A", "B", "C"];
+const mode = params.get("mode");
+for (const pane of ["main", "other"]) {
+  const section = document.createElement("section");
+  section.dataset.scope = pane;
+  section.innerHTML = keys.map(key => `<article data-surface="urn:surface:file" data-key="${key}">
+    <h2>File ${key}</h2><div data-scope="${pane}/actions/${key}">
+      <button id="${pane}-${key}" data-surface="urn:surface:options" data-key="menu">Options</button>
+      <button id="${pane}-${key}-rename" data-surface="urn:surface:rename" data-key="rename">Rename</button>
+    </div></article>`).join("");
+  document.body.append(section);
+}
+if (mode === "ambiguous") {
+  const button = document.getElementById("main-C");
+  const duplicate = button.cloneNode(true);
+  duplicate.removeAttribute("id");
+  button.after(duplicate);
+}
+const start = mode === "wrong-start" ? "main-A" : mode === "wrong-object" ? "main-B-rename" : "main-B";
+document.getElementById(start).focus();
+document.addEventListener("keydown", event => {
+  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
+  if (mode === "stalled") return;
+  const row = event.target.closest("article");
+  const next = keys[keys.indexOf(row.dataset.key) + (event.key === "ArrowDown" ? 1 : -1)];
+  const pane = mode === "other" ? "other" : row.closest("section").dataset.scope;
+  document.getElementById(`${pane}-${mode === "wrong-member" ? "A" : next}`)?.focus();
+});
+</script>
+<body></body>

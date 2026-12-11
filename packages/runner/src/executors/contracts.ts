@@ -35,6 +35,8 @@ export type ExecutorSessionContext = JourneyExecutionContext;
  */
 export type JourneyExecutor = {
   readonly name: string;
+  /** Verifies scoped focus on the operations this executor accepts in preflight. */
+  readonly verifiesScopedFocus?: true;
   readonly version?: string;
   /**
    * Describe the child before setup; may reject unsupported model targets or unperformable

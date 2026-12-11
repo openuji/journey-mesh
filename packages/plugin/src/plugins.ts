@@ -124,7 +124,7 @@ export type TransitionSelection = Readonly<{
   decision: InputModalityDecision;
 }>;
 
-export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Plugin<"executor", S, JourneyExecutor, ExecutorDependencies<C, O, I>> & InputDeclarations & {
+export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Plugin<"executor", S, JourneyExecutor, ExecutorDependencies<C, O, I>> & InputDeclarations & Pick<JourneyExecutor, "verifiesScopedFocus"> & {
   /** The observation contract this executor publishes; its executor observers must declare the same one. */
   readonly observationContract: Contract<O>;
   /**
