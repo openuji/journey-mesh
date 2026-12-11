@@ -135,6 +135,9 @@ function scopePath(configuration: Configuration, occurrence: JourneyOccurrence):
 /** What an independent arrival activates: a JourneyEntry, or a CompositeState no Journey owns, with child entries. */
 export type OpenRef = Readonly<{ entry: Id; select?: Readonly<Record<Id, Id>> }>;
 
+/** Zero-based proposal index and ordinal among the independent opens in that proposal. */
+export type OpenPosition = Readonly<{ proposalIndex: number; openIndex: number }>;
+
 export function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
   const select = new Map(Object.entries(open.select ?? {}));
   if (model.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;

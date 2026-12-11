@@ -1,5 +1,6 @@
 // The occurrence tree: every active Journey has its own current vertex and identity, and a current CompositeState
 // holds one occurrence of each child Journey. Identities come from a counter and are never reused.
+import type { InstanceBindings } from "./concrete.js";
 import type { Id } from "../model/model.js";
 
 export type OccurrenceId = string;
@@ -33,7 +34,7 @@ export type CompositeOccurrence = Readonly<{
   children: readonly OccurrenceId[];
 }>;
 
-export type Configuration = Readonly<{
+export type Configuration = InstanceBindings & Readonly<{
   journeys: ReadonlyMap<OccurrenceId, JourneyOccurrence>;
   composites: ReadonlyMap<OccurrenceId, CompositeOccurrence>;
   /** The next identity to allocate. */

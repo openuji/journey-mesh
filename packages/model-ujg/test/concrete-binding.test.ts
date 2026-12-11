@@ -1,24 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { loadUjgDocumentGraph } from "../src/imports.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { edge, file, layout, model, row } from "./support/concrete-browser.js";
 import { candidateKey } from "../src/semantics/candidates.js";
-import { endpointsOf, realize, staysOf, verifyBindings, type Address, type Layout } from "../src/semantics/concrete.js";
+import { realize, staysOf, verifyBindings, type Layout } from "../src/semantics/concrete.js";
 import type { Configuration } from "../src/semantics/configuration.js";
 import { createKernel } from "../src/semantics/kernel.js";
 import { unauthorized } from "../src/semantics/movement.js";
 import { driving, occurrenceOf } from "./support/configurations.js";
 import { statedMovement } from "./support/movement.js";
 
-const model = buildUjgModel(await loadUjgDocumentGraph(new URL("./fixtures/ed/semantics/concrete-browser.yamlld", import.meta.url)));
 const kernel = createKernel(model);
 const { offered, permitted, take } = driving(kernel);
-const row = (surface: string, key: string) => [`urn:surface:${surface}`, key] as const;
-const file = (key: string, pane = "main"): Address => [pane, ...row("file", key)];
-const edge = (id: string) => `urn:t:${id}`;
 const neighbors = (configuration: Configuration) => offered(configuration, edge("neighbor"));
-const destination = (candidate: ReturnType<typeof permitted>) => endpointsOf(candidate)!.to;
+const destination = (candidate: ReturnType<typeof permitted>) => candidate.concrete!.to;
 const occurrence = (configuration: Configuration, journey: string) => occurrenceOf(configuration, "urn:j:" + journey);
 const place = (configuration: Configuration, journey: string) => staysOf(configuration)[occurrence(configuration, journey).vertexOccurrence];
 
@@ -26,40 +21,8 @@ const dump = (configuration: Configuration) => ({
   next: configuration.next, journeys: [...configuration.journeys.values()], composites: [...configuration.composites.values()], stays: staysOf(configuration)
 });
 
-function layout(revision: "L1" | "L2"): Layout {
-  const keys = revision === "L1" ? ["A", "B", "C"] : ["C", "B", "A"];
-  const shortcuts = revision === "L1" ? ["B", "S", "T"] : ["T", "S", "B"];
-  const files = {
-    scope: "main", collection: "urn:g:files", surface: "urn:surface:file", keys, entry: "B",
-    relations: keys.flatMap((from, i) => [
-      { edge: edge("neighbor"), direction: "forward" as const, from, to: keys.slice(i + 1, i + 2) },
-      { edge: edge("neighbor"), direction: "backward" as const, from, to: i ? [keys[i - 1]] : [] },
-      { edge: edge("continue"), from, to: keys.slice(i + 1, i + 2) }
-    ])
-  };
-  return {
-    revision, groups: [files, { ...files, scope: "other" }, {
-      scope: "main", collection: "urn:g:shortcuts", surface: "urn:surface:shortcut", keys: shortcuts, entry: "B",
-      relations: [{ edge: edge("jump"), from: "B", to: ["S", "T"] }]
-    }],
-    regions: [
-      ...["main", "other"].flatMap(id => [
-        { id, recognized: [row("home", "start"), row("landing", "home"), row("tools", "bar"), ...["C", "A", "B"].map(k => row("file", k)), ...shortcuts.map(k => row("shortcut", k))] },
-        ...keys.flatMap(k => {
-          const actions = `${id}/actions/${k}`;
-          return [
-            { id: actions, owner: file(k, id), recognized: [row("options", "menu"), row("alternate", "details")] },
-            { id: actions + "/dialog", owner: [actions, ...row("options", "menu")] as Address, recognized: [row("form", "form")] }
-          ];
-        })
-      ]),
-      { id: "shortcut-dialog", owner: ["main", ...row("shortcut", "B")], recognized: [row("form", "form")] }
-    ]
-  };
-}
-
-function open(input: Layout, entry: string, root = "main", arrival = "browser/1") {
-  return realize(model, input)({ entry: "urn:s:browser", select: { "urn:j:items": "urn:e:" + entry } }, root, arrival);
+function open(input: Layout, entry: string, root = "main", openIndex = 0) {
+  return realize(model, input, root)({ entry: "urn:s:browser", select: { "urn:j:items": "urn:e:" + entry } }, { proposalIndex: 0, openIndex });
 }
 
 for (const [revision, previous, next] of [["L1", "A", "C"], ["L2", "C", "A"]] as const) {
@@ -72,7 +35,7 @@ for (const [revision, previous, next] of [["L1", "A", "C"], ["L2", "C", "A"]] as
     assert.deepEqual(place(viaLanding, "items"), file("B"));
     for (const [direction, key, reverse] of [["forward", next, "backward"], ["backward", previous, "forward"]] as const) {
       const found = neighbors(initial).find(c => c.direction === direction)!;
-      assert.deepEqual([found.rule, found.supported, endpointsOf(found)!.from, destination(found)], ["adjacent", true, file("B"), file(key)]);
+      assert.deepEqual([found.rule, found.supported, found.concrete!.from, destination(found)], ["adjacent", true, file("B"), file(key)]);
       const after = kernel.apply(initial, found);
       if (direction === "forward") t.diagnostic(JSON.stringify({ revision, before: dump(initial), candidates: neighbors(initial), after: dump(after) }));
       assert.equal(occurrence(after, "items").id, occurrence(initial, "items").id);
@@ -154,7 +117,7 @@ test("invocation returns to the exact nested source or cancels and drops every d
 test("authorization and candidate lookup reject independently corrupted claims", () => {
   const before = open(layout("L1"), "file");
   const forward = neighbors(before).find(c => c.direction === "forward")!;
-  const concrete = endpointsOf(forward)!;
+  const concrete = forward.concrete!;
   const movement = statedMovement(model, before, forward)!;
   for (const corrupted of [
     { ...forward, concrete: { ...concrete, from: file("B", "other") } },
@@ -167,7 +130,7 @@ test("authorization and candidate lookup reject independently corrupted claims",
     assert.match(unauthorized({ model, before, candidate: corrupted }, movement)!, /does not ground/);
     assert.equal(kernel.denialFor(before, corrupted)?.kind, "not-offered");
   }
-  for (const other of [open(layout("L2"), "file"), open(layout("L1"), "file", "other"), open(layout("L1"), "file", "main", "browser/2")]) {
+  for (const other of [open(layout("L2"), "file"), open(layout("L1"), "file", "other"), open(layout("L1"), "file", "main", 1)]) {
     assert.throws(() => kernel.apply(other, forward), /not offered/);
   }
   const changed = kernel.apply(before, forward);
@@ -190,6 +153,7 @@ test("failed nested binding is atomic and independent postconditions detect plau
   const full = open(input, "file");
   const crossing = neighbors(full).find(c => c.direction === "forward")!;
   const after = kernel.apply(full, crossing);
+  assert.ok(after.stays);
   for (const [journey, wrong] of [["items", file("A")], ["actions", place(full, "actions")], ["toolbar", ["other", ...row("tools", "bar")]]] as const) {
     const corrupted = { ...after, stays: { ...staysOf(after), [occurrence(after, journey).vertexOccurrence]: wrong } };
     assert.throws(() => verifyBindings({ model, before: full, candidate: crossing }, statedMovement(model, full, crossing)!, corrupted), /concrete (binding|destination)/);
@@ -205,7 +169,7 @@ test("successful, stalled, wrong-row and missing physical attempts leave the exp
     assert.deepEqual(destination(forward), file("C"));
     assert.deepEqual(place(kernel.apply(before, forward), "items"), file("C"));
     for (const attempt of preparation.attempts) {
-      const claimed = { ...forward, concrete: { ...endpointsOf(forward)!, to: attempt.reached } };
+      const claimed = { ...forward, concrete: { ...forward.concrete!, to: attempt.reached } };
       assert.equal(kernel.denialFor(before, claimed)?.kind, reached === "C" ? undefined : "not-offered");
     }
   }
@@ -224,9 +188,9 @@ test("handwritten relations require unique, Graph-owned, oriented endpoints and 
     [{ ...files, relations: [{ ...forward, direction: undefined }] }, /stated direction/],
     [{ ...files, relations: [{ ...forward, to: ["absent"] }] }, /Invalid endpoints/]
   ] as const) {
-    assert.throws(() => realize(model, { ...input, groups: [invalid, ...others] }), reason);
+    assert.throws(() => realize(model, { ...input, groups: [invalid, ...others] }, "main"), reason);
   }
-  assert.throws(() => realize(model, { ...input, regions: input.regions.map(r => r.id === "main" ? { ...r, owner: file("B") } : r) }), /Invalid owner/);
+  assert.throws(() => realize(model, { ...input, regions: input.regions.map(r => r.id === "main" ? { ...r, owner: file("B") } : r) }, "main"), /Invalid owner/);
   const missing = { ...input, groups: [{ ...files, entry: undefined }, ...others] };
   assert.throws(() => open(missing, "file"), /Cannot bind urn:s:file/);
   const offeredEntry = permitted(open(missing, "landing"), edge("files"));
@@ -245,15 +209,15 @@ for (const [name, direction, to] of [
       ...group, relations: group.relations.map(relation =>
         relation.edge === edge(name) && relation.direction === direction && relation.from === "B" ? { ...relation, to } : relation)
     });
-    assert.throws(() => realize(model, { ...input, groups }), { message: `Invalid endpoints for ${edge(name)}` });
+    assert.throws(() => realize(model, { ...input, groups }, "main"), { message: `Invalid endpoints for ${edge(name)}` });
   });
 }
 
 test("a realization pins the handwritten facts before its first open", () => {
   const input = structuredClone(layout("L1"));
-  const start = realize(model, input);
+  const start = realize(model, input, "main");
   Object.assign(input.groups[0], { entry: "A", relations: [] });
-  const before = start({ entry: "urn:e:file" }, "main", "direct/1");
+  const before = start({ entry: "urn:e:file" });
   assert.deepEqual(place(before, "items"), file("B"));
   assert.deepEqual(neighbors(before).map(destination), [file("A"), file("C")]);
 });

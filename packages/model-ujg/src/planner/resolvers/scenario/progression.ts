@@ -1,8 +1,8 @@
 // Progression policies of the Scenario resolver: which offered work a Step still owes, given what its walk has taken.
 // They select alternatives at a source occurrence; ordering selected work between occurrences is scheduling.
 import { unsupported } from "../../../document.js";
-import type { Id } from "../../../model/model.js";
 import { candidateKey, type Candidate } from "../../../semantics/candidates.js";
+import { sameAddress } from "../../../semantics/concrete.js";
 import { journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
 
 /** A movement the walk has taken, with the configuration it was taken in. */
@@ -18,12 +18,13 @@ export type Progression = (
   unresolvedReasons?: ReadonlyMap<string, string>
 ) => Progress;
 
-type IncomingCrossing = Readonly<{ edge: Id; direction: NonNullable<Candidate["direction"]> }>;
+type IncomingCrossing = Pick<Candidate, "edge" | "direction" | "concrete">;
 
 const where = (configuration: Configuration, source: OccurrenceId) => `${journeyOccurrence(configuration, source).journey} (${source})`;
 
 const isImmediateReverse = (candidate: Candidate, entered: IncomingCrossing | undefined) =>
-  entered !== undefined && candidate.direction !== undefined && candidate.edge === entered.edge && candidate.direction !== entered.direction;
+  entered !== undefined && candidate.direction !== undefined && candidate.edge === entered.edge && candidate.direction !== entered.direction
+  && sameAddress(candidate.concrete?.from, entered.concrete?.to) && sameAddress(candidate.concrete?.to, entered.concrete?.from);
 
 /**
  * For each live vertex occurrence currently in `configuration`, the bidirectional crossing (edge and direction) that
@@ -37,7 +38,7 @@ export function incomingCrossings(configuration: Configuration, history: readonl
     if (candidate.direction === undefined) continue;
     const entered = (history[index + 1]?.before ?? configuration).journeys.get(candidate.source)?.vertexOccurrence;
     if (entered && configuration.journeys.get(candidate.source)?.vertexOccurrence === entered) {
-      incoming.set(entered, { edge: candidate.edge, direction: candidate.direction });
+      incoming.set(entered, candidate);
     }
   }
   return incoming;

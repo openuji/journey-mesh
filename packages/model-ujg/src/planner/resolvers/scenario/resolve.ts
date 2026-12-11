@@ -208,8 +208,9 @@ function resolutionState(configuration: Configuration, history: readonly TakenMo
   const journeys = [...configuration.journeys.values()]
     .map((item) => {
       const crossed = incoming.get(item.vertexOccurrence);
-      const via = crossed ? `${crossed.edge}\u0000${crossed.direction}` : "";
-      return `${journeyPath(configuration, item.id)}=${item.vertex}:${item.entry}:${item.status}:${moved.has(item.vertexOccurrence)}:${via}`;
+      return JSON.stringify([journeyPath(configuration, item.id), item.vertex, item.entry, item.status, moved.has(item.vertexOccurrence),
+        crossed?.edge, crossed?.direction, crossed?.concrete?.from, configuration.stays?.[item.vertexOccurrence],
+        configuration.stays && item.invokedFrom?.edge]);
     }).sort();
   return [...journeys, `last=${last ? journeyPath(last.before, last.candidate.source) : ""}`].join("\n");
 }
@@ -247,7 +248,7 @@ function arrive(input: ResolveInput, sessions: ReadonlyMap<string, Session>, ste
 
 function independentArrival(input: ResolveInput, sessions: ReadonlyMap<string, Session>, step: ExperienceStep, provenance: JourneySourceReferences): Arrival {
   const open = rootFor(input.model, step.subject);
-  const configuration = input.kernel.open(open);
+  const configuration = input.kernel.open(open, { proposalIndex: 0, openIndex: sessions.size });
   const subjects = compositeOccurrences(configuration, step.subject);
   if (subjects.length !== 1) unsupported(`${step.scenarioPath.join(" > ")}: opening ${open.entry} makes ${step.subject} current ${subjects.length} times`);
   const assignment = assignmentFor(input.model, configuration, subjects[0]!.children, step.subject);

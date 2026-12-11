@@ -1,10 +1,10 @@
 // The semantic kernel: structural discovery, Graph authorization, the shared lifecycle calculation, the binding's
 // restrictions, movement precedence, application, footprints, observable leaves and lowering-instruction projection.
 // It holds no path policy.
-import { unsupported } from "../document.js";
+import { UjgCompileError, unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type CandidateBuckets, type CandidateFamily, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { bindingOf } from "./concrete.js";
+import { bindingOf, realize, type Layout } from "./concrete.js";
 import { allocationOrder, ancestry, containment, currentLeaves, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
@@ -13,7 +13,7 @@ import { localRules } from "./rules/local.js";
 import { compositionRule } from "./rules/composition.js";
 import { invocationRule } from "./rules/invocation.js";
 import { outgoingRule } from "./rules/outgoing.js";
-import { childEntry, openConfiguration, type OpenRef } from "./scope.js";
+import { childEntry, openConfiguration, type OpenPosition, type OpenRef } from "./scope.js";
 import { completingExit } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
@@ -32,11 +32,11 @@ export type MoveDenial =
   | Readonly<{ kind: "unsupported"; reason: string }>
   | Readonly<{ kind: "required"; candidate: Candidate; description: string }>;
 
-export type { OpenRef } from "./scope.js";
+export type { OpenPosition, OpenRef } from "./scope.js";
 
 /** The kernel as resolvers see it: Graph discovery and legal movement over configurations. */
 export type KernelView = Readonly<{
-  open(open: OpenRef): Configuration;
+  open(open: OpenRef, position?: OpenPosition): Configuration;
   candidates(configuration: Configuration): readonly Candidate[];
   permittedMoves(configuration: Configuration): readonly Candidate[];
   completionBlocker(configuration: Configuration): CompletionBlocker | undefined;
@@ -365,6 +365,11 @@ function invocationBreach({ model, before, candidate }: Situation, after: Config
   return sameInvocation(invoked, kept) ? undefined : `would alter ${name}`;
 }
 
+/** Preserve the verifier's existing diagnostic while identifying a defective result to search. */
+class InvocationIntegrityError extends UjgCompileError {
+  override get isUnsupportedFeature() { return false; }
+}
+
 /**
  * Invocation integrity verification, run where a movement is applied, on what actually happened and independently of
  * the calculation. The movement and the Graph give each active invocation its outcome: its own Journey taking a declared
@@ -381,7 +386,7 @@ export function verifyInvocations(situation: Situation, movement: Movement, afte
     departure && cancellationBreach(situation, after, departure),
     ...preserved.map((invoked) => invocationBreach(situation, after, invoked))
   ].find(Boolean);
-  if (breach) unsupported(`${candidate.edge} at ${candidate.source} ${breach}`);
+  if (breach) throw new InvocationIntegrityError("unsupported-feature", `${candidate.edge} at ${candidate.source} ${breach}`);
   return after;
 }
 
@@ -456,6 +461,11 @@ export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defau
       return rule.instruction(model, configuration, candidate);
     }
   });
+}
+
+/** Internal semantic entry point for resolution and replay over a pinned realization. */
+export function createConcreteKernel(model: UjgModel, layout: Layout, root: string): SemanticKernel {
+  return Object.freeze({ ...createKernel(model), open: realize(model, layout, root) });
 }
 
 /** Narrows an internal `SemanticKernel` to the resolver-facing `KernelView`. */

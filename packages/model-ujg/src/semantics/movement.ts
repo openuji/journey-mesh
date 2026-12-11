@@ -3,8 +3,8 @@
 // against the declared edge and the current configuration, apart from what this binding supports.
 import { localEdgesAt, type LocalEdge } from "../model/local-edges.js";
 import type { Id, ModelEntryTransition, UjgModel } from "../model/model.js";
-import { bindingOf, type Offer } from "./concrete.js";
-import { entryTransitionsAt, siblingFor } from "./candidates.js";
+import { bindingOf } from "./concrete.js";
+import { entryTransitionsAt, siblingFor, type Candidate } from "./candidates.js";
 import type { Configuration, JourneyOccurrence, OccurrenceId } from "./configuration.js";
 import type { EntrySelection } from "./scope.js";
 
@@ -22,7 +22,7 @@ export type Movement =
   | Readonly<{ kind: "depart"; occurrence: OccurrenceId; entry?: Id }>;
 
 /** A candidate in its configuration. */
-export type Situation = Readonly<{ model: UjgModel; before: Configuration; candidate: Offer }>;
+export type Situation = Readonly<{ model: UjgModel; before: Configuration; candidate: Candidate }>;
 
 /** The child entries `toEntry` selects: its owning child Journey's, if any. */
 export const selectionOf = (model: UjgModel, toEntry: Id | undefined): EntrySelection =>

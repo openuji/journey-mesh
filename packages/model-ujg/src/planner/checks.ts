@@ -4,6 +4,7 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { snapshot, UjgCompileError, unsupported } from "../document.js";
 import type { Id } from "../model/model.js";
+import type { Candidate } from "../semantics/candidates.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
 import type { InvocationReturn } from "../semantics/walk.js";
 import type { ModelView, SessionKey } from "./resolver.js";
@@ -25,6 +26,7 @@ export type ResolvedPathMove = Readonly<{
   source: OccurrenceId;
   /** The concrete source vertex stay that offered the movement. */
   sourceVertex: OccurrenceId;
+  concrete?: Candidate["concrete"];
   /** The JourneyEntry context of the movement. */
   entry: Id;
   /**

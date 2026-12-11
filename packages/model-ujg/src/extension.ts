@@ -52,7 +52,7 @@ function parseExtension(value: unknown): UjgModelExtension {
 export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v1", parseExtension);
 
 export type {
-  CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
+  CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenPosition, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
 } from "./planner/resolver.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
 export type { Candidate } from "./semantics/candidates.js";

@@ -4,17 +4,17 @@
 import { UjgCompileError } from "@journey-mesh/model-ujg";
 import {
   candidateKey, candidateRef, journeyPath, resolveMove,
-  type Candidate, type Configuration, type KernelView, type ModelView, type OpenRef, type ProposedStep, type ResolvedMove, type SessionKey
+  type Candidate, type Configuration, type KernelView, type ModelView, type OpenPosition, type OpenRef, type ProposedStep, type ResolvedMove, type SessionKey
 } from "@journey-mesh/model-ujg/extension";
 
 /** The independent arrival every witness starts with, and the session it is performed in. */
-export type SessionStart = Readonly<{ open: OpenRef; session: SessionKey }>;
+export type SessionStart = Readonly<{ open: OpenRef; session: SessionKey; position?: OpenPosition }>;
 
 /** `maxDepth` counts applied movements; `maxConfigurations` counts distinct visited search keys, the start included. */
 export type SearchLimits = Readonly<{ maxDepth: number; maxConfigurations: number }>;
 
 /** A candidate the search met but could not take, by edge and Journey path of the occurrence that offered it. */
-export type BlockedCandidate = Readonly<{ edge: string; source: string; kind: "unsupported" | "denied"; detail: string }>;
+export type BlockedCandidate = Readonly<{ edge: string; source: string; kind: "unsupported" | "denied"; detail: string; concrete?: Candidate["concrete"]; direction?: Candidate["direction"] }>;
 
 export type SearchLimit = "depth" | "configurations";
 
@@ -65,7 +65,8 @@ const sortedTuples = (tuples: readonly (readonly (string | null)[])[]) =>
 /**
  * The visited key: the configuration with occurrence identities replaced by Journey paths, which carry every relation
  * the kernel reads (parent scope and Journey, children, invoking source). Equal keys of configurations whose Journey
- * paths are unique differ only by identities, so fresh identities are never progress. Unique paths are asserted.
+ * paths are unique carry the same scoped Surface addresses, including retained owners and invokers, when concretely
+ * bound. Fresh allocation is never progress. Unique paths are asserted.
  */
 export function searchKey(configuration: Configuration, matched: boolean): string {
   const paths = new Set<string>();
@@ -73,17 +74,21 @@ export function searchKey(configuration: Configuration, matched: boolean): strin
     const path = journeyPath(configuration, occurrence.id);
     if (paths.has(path)) throw new UjgCompileError("unsupported-feature", `Journey path ${path} is current twice; the search cannot tell its occurrences apart`);
     paths.add(path);
-    return [path, occurrence.vertex, occurrence.entry, occurrence.status, occurrence.invokedFrom?.edge ?? null];
+    const tuple = [path, occurrence.vertex, occurrence.entry, occurrence.status, occurrence.invokedFrom?.edge ?? null];
+    const instance = configuration.stays?.[occurrence.vertexOccurrence];
+    if (instance) tuple.push(...instance);
+    return tuple;
   });
   const composites = [...configuration.composites.values()].map((composite) =>
     [composite.parentJourney === undefined ? null : journeyPath(configuration, composite.parentJourney), composite.composite]);
   return JSON.stringify({ journeys: sortedTuples(journeys), composites: sortedTuples(composites), matched });
 }
 
-/** The witness tie-break: edge IRI, then the offering occurrence's Journey path, then direction and exited child. */
+/** The witness tie-break uses edge, Journey path, direction and exited child, then the exact concrete offer for ties. */
 const orderOf = (configuration: Configuration, candidate: Candidate): readonly string[] => [
   candidate.edge, journeyPath(configuration, candidate.source), candidate.direction ?? "",
-  candidate.child === undefined ? "" : journeyPath(configuration, candidate.child)
+  candidate.child === undefined ? "" : journeyPath(configuration, candidate.child),
+  candidate.concrete ? candidateKey(candidate) : ""
 ];
 
 function evaluate(kernel: KernelView, configuration: Configuration): Evaluated {
@@ -101,15 +106,16 @@ function applyMove(kernel: KernelView, configuration: Configuration, candidate: 
   try {
     return { ok: true, evaluated: evaluate(kernel, kernel.apply(configuration, candidate)) };
   } catch (error) {
-    if (error instanceof UjgCompileError && error.code === "unsupported-feature") return { ok: false, reason: withoutCode(error) };
+    if (error instanceof UjgCompileError && error.isUnsupportedFeature) return { ok: false, reason: withoutCode(error) };
     throw error;
   }
 }
 
 function block(search: Search, configuration: Configuration, candidate: Candidate, kind: BlockedCandidate["kind"], detail: string): void {
   const source = journeyPath(configuration, candidate.source);
-  const key = JSON.stringify([candidate.edge, source, kind]);
-  if (!search.blocked.has(key)) search.blocked.set(key, Object.freeze({ edge: candidate.edge, source, kind, detail }));
+  const { edge, direction, concrete } = candidate;
+  const key = JSON.stringify([edge, source, kind, concrete && [direction, concrete.from, concrete.to]]);
+  if (!search.blocked.has(key)) search.blocked.set(key, Object.freeze({ edge, source, kind, detail, ...(concrete && { concrete, direction }) }));
 }
 
 /** Offered candidates the node cannot take: unsupported ones, and supported ones the configuration does not permit. */
@@ -171,7 +177,7 @@ export function findPath(
   isTarget: (step: ResolvedMove) => boolean,
   limits: SearchLimits
 ): PathResult {
-  const root: SearchNode = { ...evaluate(input.kernel, input.kernel.open(start.open)), matched: false, depth: 0 };
+  const root: SearchNode = { ...evaluate(input.kernel, input.kernel.open(start.open, start.position)), matched: false, depth: 0 };
   const search: Search = {
     ...input, isTarget, limits, queue: [root], visited: new Set([searchKey(root.configuration, false)]), blocked: new Map(), truncated: new Set()
   };

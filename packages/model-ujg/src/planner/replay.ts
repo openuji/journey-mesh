@@ -86,6 +86,7 @@ type Replayer = {
   proposalIndex: number;
   proposal: string;
   nextSessionInstance: number;
+  openIndex: number;
   sessions: Map<string, Session>;
   instructions: ReplayedInstruction[];
   moves: MutableReplayedMove[];
@@ -108,12 +109,13 @@ export function replay(
   if (proposals.length + steps > replayLimit) unsupported(`Resolver ${resolver.name}: ${proposals.length} proposals with ${steps} steps exceed the replay limit of ${replayLimit}`);
   const state: Replayer = {
     model, kernel, resolver: resolver.name, stamp: stampOf(resolver), scenario, nextStepIndex: 0,
-    proposalIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], moves: [],
+    proposalIndex: 0, openIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], moves: [],
     checkpoints: 0, scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverified: [], discovered: new Set()
   };
   if (scenario) assertScenarioProposalShape(state, proposals, scenario);
   for (const [index, proposal] of proposals.entries()) {
     state.proposalIndex = index;
+    state.openIndex = 0;
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
     finishProposal(state);
@@ -309,7 +311,7 @@ function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): 
   if (!state.scenario) assertExtensionProvenance(state, step.provenance);
   const key = step.open.session;
   assertNothingPending(state, `opens ${step.open.entry}`);
-  const configuration = state.kernel.open(step.open);
+  const configuration = state.kernel.open(step.open, { proposalIndex: state.proposalIndex, openIndex: state.openIndex++ });
   assertOpenAssignment(state, configuration, step.open.entry, key);
   const scenario = expected ? bindScenarioOpen(state, expected, step.open.entry, configuration) : undefined;
   if (scenario) harvestActiveScenarioStep(state);
@@ -463,6 +465,7 @@ function recordReplayedMove(
     ref: `m${state.moves.length}`, proposalIndex: state.proposalIndex, proposal: state.proposal,
     sessionInstance: session.instance, session: session.key, edge: candidate.edge, source: candidate.source,
     sourceVertex: candidate.sourceVertex, entry: planned.entry, instructionIndex, references,
+    ...(candidate.concrete && { concrete: candidate.concrete }),
     ...(resolved.invocationReturn ? { invocationReturn: resolved.invocationReturn } : {})
   });
   Object.assign(session, { configuration: after, dirty: true, provenance: baseProvenance });
@@ -474,7 +477,9 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   if (!state.scenario) assertExtensionProvenance(state, step.provenance);
   const before = session.configuration;
   const offered = state.kernel.candidates(before);
-  const checked = assertStructuralPermission(state, session, step, offered.find((item) => refersTo(step.move, item)));
+  const matches = offered.filter(item => refersTo(step.move, item));
+  if (matches.length > 1) reject(state, `ambiguous movement reference for ${step.move.edge}`);
+  const checked = assertStructuralPermission(state, session, step, matches[0]);
   const scenarioMove = state.scenario ? prepareScenarioMove(state, session, step, before, checked.candidate) : undefined;
   if (checked.unsupportedReason !== undefined) {
     reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);

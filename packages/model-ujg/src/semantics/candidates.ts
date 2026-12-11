@@ -1,4 +1,4 @@
-import type { Offer } from "./concrete.js";
+import type { Endpoints } from "./concrete.js";
 import type { Instruction } from "../instruction.js";
 import type { Crossing } from "../model/local-edges.js";
 import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
@@ -14,6 +14,8 @@ export type CandidateRule = "transition" | "exit-continuation" | "composition" |
  */
 export type Candidate = Readonly<{
   rule: CandidateRule;
+  collection?: Id;
+  concrete?: Endpoints;
   edge: Id;
   /**
    * The Journey occurrence that offers the movement. Its effects may land elsewhere: a CompositionTransition changes a
@@ -166,7 +168,7 @@ export function compareCandidates(left: Candidate, right: Candidate): number {
 }
 
 export function candidateKey(candidate: Candidate): string {
-  const { concrete: endpoints, collection } = candidate as Offer;
+  const { concrete: endpoints, collection } = candidate;
   if (endpoints) {
     const { revision, arrival, from, to, relatedStay } = endpoints;
     return JSON.stringify([revision, arrival, candidate.rule, candidate.edge, candidate.direction, candidate.source, candidate.sourceVertex,

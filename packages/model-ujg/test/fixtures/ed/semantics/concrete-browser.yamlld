@@ -1,12 +1,15 @@
 "@context":
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
 id: urn:doc:browser
 type: UJGDocument
 nodes:
+  - { id: urn:p:browser, type: Persona, touchpoints: [urn:tp:browser] }
+  - { id: urn:tp:browser, type: Touchpoint, journeys: [urn:j:items, urn:j:toolbar, urn:j:form, urn:j:home] }
   - { id: urn:s:browser, type: CompositeState, label: Browser, subjourneys: [urn:j:items, urn:j:toolbar] }
   - id: urn:j:items
     type: Journey
@@ -83,3 +86,4 @@ nodes:
   - { id: urn:surface:alternate, type: Surface, graphNode: urn:s:alternate }
   - { id: urn:surface:form, type: Surface, graphNode: urn:s:form }
   - { id: urn:surface:landing, type: Surface, graphNode: urn:s:landing }
+  - { id: urn:b:shortcut, type: EntryBinding, entry: urn:e:shortcut, bindingValue: shortcuts }

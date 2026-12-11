@@ -50,6 +50,9 @@ export type CompileUjgJourneyPlanOptions = {
 export type UjgInput = UjgDocument | ResolvedUjgDocumentGraph | URL | string;
 
 export class UjgCompileError extends Error {
+  /** Search may skip a supported-subset limit. A failed kernel postcondition must propagate. */
+  get isUnsupportedFeature(): boolean { return this.code === "unsupported-feature"; }
+
   constructor(readonly code: "invalid-document" | "unsupported-feature" | "unsupported-version" | "import-error", message: string, options?: ErrorOptions) {
     super(`${code}: ${message}`, options);
     this.name = "UjgCompileError";

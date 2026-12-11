@@ -91,7 +91,8 @@ function resolveInvocations(input: ResolveInput): readonly PathProposal[] {
   const entry = boundEntry(input.model, journey);
   const opened = input.kernel.open({ entry });
   const start: SessionStart = { open: { entry }, session: assignmentFor(input.model, opened, [...opened.journeys.keys()], entry) };
-  return Object.freeze(returnTargets(input.model, journey).map((target) => proposalFor(input, start, target)));
+  return Object.freeze(returnTargets(input.model, journey).map((target, proposalIndex) =>
+    proposalFor(input, { ...start, position: { proposalIndex, openIndex: 0 } }, target)));
 }
 
 export const focusInvocationsResolver: Resolver = Object.freeze({

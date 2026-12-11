@@ -1,9 +1,11 @@
 // Handwritten preparation facts. The Graph owns declarations, the fixture owns intended relations,
 // and recognized Surfaces identify their scoped endpoints. Physical attempts are not an input.
-import { snapshot, unsupported } from "../document.js";
+import { createHash } from "node:crypto";
+import { canonicalNode, snapshot, unsupported } from "../document.js";
 import { collectionOf, localEdgesAt } from "../model/local-edges.js";
 import type { Id, UjgModel } from "../model/model.js";
-import { openConfiguration, type OpenRef } from "./scope.js";
+import { assignmentFor } from "./assignment.js";
+import { openConfiguration, type OpenRef, type OpenPosition } from "./scope.js";
 import type { Movement, Situation } from "./movement.js";
 import type { Candidate } from "./candidates.js";
 import { activeJourneys, type Configuration, type JourneyOccurrence } from "./configuration.js";
@@ -15,16 +17,19 @@ type Relation = Readonly<{ edge: Id; direction?: Candidate["direction"]; from: s
 type Group = Readonly<{ scope: string; surface: Id; collection: Id; keys: readonly string[]; entry?: string; relations: readonly Relation[] }>;
 export type Layout = Readonly<{ revision: string; regions: readonly Region[]; groups: readonly Group[] }>;
 
-type Endpoints = Readonly<{ revision: string; arrival: string; from: Address; to?: Address; relatedStay?: string }>;
-export type Offer = Candidate & Readonly<{ collection?: Id; concrete?: Endpoints }>;
+export type Endpoints = Readonly<{ revision: string; arrival: string; from: Address; to?: Address; relatedStay?: string }>;
+const authority = Symbol("concrete binding");
 type Stays = Readonly<Record<string, Address>>;
-type Bound = Configuration & Readonly<{ binding: Binding; stays: Stays }>;
+type Bound = Readonly<{ [authority]: Binding; stays: Stays }>;
+export type InstanceBindings = Bound | Readonly<{ [authority]?: undefined; stays?: undefined }>;
 
-export const bindingOf = (configuration: Configuration) => (configuration as Partial<Bound>).binding;
-export const staysOf = (configuration: Configuration) => (configuration as Bound).stays;
-export const endpointsOf = (candidate: Offer) => candidate.concrete;
+export const bindingOf = (configuration: Configuration) => configuration[authority];
+export function staysOf(configuration: Configuration): Stays {
+  if (!configuration.stays) throw new Error("Missing concrete stay bindings");
+  return configuration.stays;
+}
 
-const same = (a?: Address, b?: Address) => a === b || (a !== undefined && b !== undefined && a.length === b.length && a.every((part, i) => part === b[i]));
+export const sameAddress = (a?: Address, b?: Address) => a === b || (a !== undefined && b !== undefined && a.length === b.length && a.every((part, i) => part === b[i]));
 const unique = (values: readonly string[]) => new Set(values).size === values.length;
 const address = (group: Group, key: string): Address => Object.freeze([group.scope, group.surface, key]);
 const regionFor = (layout: Layout, scope: string) => layout.regions.find(region => region.id === scope);
@@ -69,7 +74,7 @@ class Binding {
   constructor(readonly model: UjgModel, readonly layout: Layout, readonly root: string, readonly arrival: string) {}
 
   entry(vertex: Id, owner: Address | undefined): Destination {
-    const regions = this.layout.regions.filter(r => owner ? same(r.owner, owner) : r.id === this.root);
+    const regions = this.layout.regions.filter(r => owner ? sameAddress(r.owner, owner) : r.id === this.root);
     const collection = collectionOf(this.model, vertex);
     const choices = regions.flatMap((region): Address[] => {
       if (collection) {
@@ -81,14 +86,14 @@ class Binding {
     return choices.length === 1 ? { to: choices[0] } : unresolved(`entry for ${vertex} under ${JSON.stringify(owner ?? this.root)}`);
   }
 
-  private members(candidate: Offer, from: Address): Destination[] {
+  private members(candidate: Candidate, from: Address): Destination[] {
     const group = this.layout.groups.find(g => g.collection === candidate.collection && g.scope === from[0] && g.surface === from[1]);
     const relation = group?.relations.find(r => r.edge === candidate.edge && r.direction === candidate.direction && r.from === from[2]);
     if (!group || !relation || (!relation.to.length && candidate.required)) return [unresolved(`member relation for ${candidate.edge}`)];
     return relation.to.map(key => ({ to: address(group, key) }));
   }
 
-  private destinations(configuration: Configuration, candidate: Offer, from: Address): Destination[] {
+  private destinations(configuration: Configuration, candidate: Candidate, from: Address): Destination[] {
     if (candidate.collection) return this.members(candidate, from);
     const target = candidate.target;
     if (!target || this.model.vertices.get(target)?.kind === "exit") return [{}];
@@ -107,7 +112,7 @@ class Binding {
     return { revision: this.layout.revision, arrival: this.arrival, from, relatedStay: related?.vertexOccurrence };
   }
 
-  offers(configuration: Configuration, candidate: Offer): Offer[] {
+  offers(configuration: Configuration, candidate: Candidate): Candidate[] {
     const origin = this.origin(configuration, candidate);
     return this.destinations(configuration, candidate, origin.from).map(({ to, reason }) => {
       const concrete = Object.freeze({ ...origin, to });
@@ -117,40 +122,50 @@ class Binding {
   }
 
   /** Check a rule's claim directly against the live stay and expected destinations. */
-  permits(before: Configuration, candidate: Offer, movement: Movement) {
+  permits(before: Configuration, candidate: Candidate, movement: Movement) {
     if (candidate.collection && movement.kind !== "enter") return false;
     if ("entry" in movement && (candidate.toEntry !== movement.entry || candidate.target !== this.model.entries.get(movement.entry!)?.state)) return false;
     const claim = candidate.concrete, origin = this.origin(before, candidate);
-    if (!claim || claim.revision !== origin.revision || claim.arrival !== origin.arrival || claim.relatedStay !== origin.relatedStay || !same(claim.from, origin.from)) return false;
-    return this.destinations(before, candidate, origin.from).some(d => same(claim.to, d.to) && (!d.reason || !candidate.supported));
+    if (!claim || claim.revision !== origin.revision || claim.arrival !== origin.arrival || claim.relatedStay !== origin.relatedStay || !sameAddress(claim.from, origin.from)) return false;
+    return this.destinations(before, candidate, origin.from).some(d => sameAddress(claim.to, d.to) && (!d.reason || !candidate.supported));
   }
 
   apply(situation: Situation, movement: Movement, after: Configuration) {
     return verifyBindings(situation, movement, this.bind(after, staysOf(situation.before), situation.candidate));
   }
 
-  bind(after: Configuration, previous: Stays, candidate?: Offer): Bound {
+  bind(after: Configuration, previous: Stays, candidate?: Candidate): Configuration & Bound {
     const stays: Record<string, Address> = {};
     for (const stay of activeJourneys(after)) {
       const id = stay.vertexOccurrence;
       const selected = candidate && stay.id === affectedJourney(candidate) ? candidate.concrete?.to : undefined;
       const place = previous[id] ?? selected ?? this.entry(stay.vertex, stays[ownerStay(stay)]).to;
-      if (!place || !recognized(this.layout, place) || this.model.surfaces.get(place[1])?.graphNode !== stay.vertex)
+      if (!place || !recognized(this.layout, place)) {
+        if (previous[id] || selected) throw new Error(`Unrecognized address for bound stay ${id}`);
         unsupported(`Cannot bind ${stay.vertex} at ${id} in ${this.layout.revision}`);
+      }
+      if (this.model.surfaces.get(place[1])?.graphNode !== stay.vertex) throw new Error(`Concrete address does not belong to ${stay.vertex}`);
       stays[id] = place;
     }
-    return Object.freeze({ ...after, binding: this, stays: Object.freeze(stays) });
+    return Object.freeze({ ...after, [authority]: this, stays: Object.freeze(stays) });
   }
 }
 
-/** Pin the realization once. Each independent open identifies its root region and arrival within that revision. */
-export function realize(model: UjgModel, input: Layout) {
+const fingerprint = (value: unknown) => createHash("sha256").update(canonicalNode(value)).digest("hex");
+
+/** Pin the Graph and layout once. Each logical open is reproducible from its position and assigned session. */
+export function realize(model: UjgModel, input: Layout, root: string) {
   const layout = snapshot(input);
   validate(model, layout);
-  return (open: OpenRef, root: string, arrival: string): Configuration => {
-    const region = regionFor(layout, root);
-    if (!region || region.owner) throw new Error(`Invalid root region ${root}`);
-    return Object.freeze(new Binding(model, layout, root, arrival)).bind(openConfiguration(model, open), {});
+  const region = regionFor(layout, root);
+  if (!region || region.owner) throw new Error(`Invalid root region ${root}`);
+  const graph = Object.fromEntries(Object.entries(model).map(([k, v]) => [k, v instanceof Map ? Object.fromEntries(v) : v]));
+  const pin = fingerprint([graph, layout, root]);
+  return ({ entry, select }: OpenRef, { proposalIndex, openIndex }: OpenPosition = { proposalIndex: 0, openIndex: 0 }) => {
+    const configuration = openConfiguration(model, { entry, select });
+    const session = assignmentFor(model, configuration, [...configuration.journeys.keys()], entry);
+    const arrival = fingerprint([pin, proposalIndex, openIndex, session, entry, select ?? {}]);
+    return Object.freeze(new Binding(model, layout, root, arrival)).bind(configuration, {});
   };
 }
 
@@ -169,13 +184,13 @@ export function verifyBindings({ before, candidate }: Situation, movement: Movem
   const prior = staysOf(before), current = staysOf(after), binding = bindingOf(before)!;
   const active = activeJourneys(after);
   if (bindingOf(after) !== binding || active.length !== Object.keys(current).length) throw new Error("Incorrect concrete binding domain");
-  const destination = endpointsOf(candidate)?.to;
-  if (destination && !active.some(stay => isDestination(before, movement, stay) && same(current[stay.vertexOccurrence], destination)))
+  const destination = candidate.concrete?.to;
+  if (destination && !active.some(stay => isDestination(before, movement, stay) && sameAddress(current[stay.vertexOccurrence], destination)))
     throw new Error("Movement did not reach its concrete destination");
   for (const stay of active) {
     const id = stay.vertexOccurrence;
     const expected = prior[id] ?? (isDestination(before, movement, stay) ? destination : binding.entry(stay.vertex, current[ownerStay(stay)]).to);
-    if (!expected || !same(expected, current[id])) throw new Error(`Incorrect concrete binding of ${stay.vertex} at ${id}`);
+    if (!expected || !sameAddress(expected, current[id])) throw new Error(`Incorrect concrete binding of ${stay.vertex} at ${id}`);
   }
   return after;
 }
