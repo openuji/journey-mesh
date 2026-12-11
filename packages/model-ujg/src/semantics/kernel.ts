@@ -3,7 +3,7 @@
 // It holds no path policy.
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
-import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
+import { candidateKey, compareCandidates, type Candidate, type CandidateBuckets, type CandidateFamily, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
 import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
@@ -71,9 +71,24 @@ type Held = ReadonlyMap<OccurrenceId, ScopeConstraint>;
 const heldBy = (constraints: readonly ScopeConstraint[], how: "suspended" | "retained"): Held =>
   new Map(constraints.flatMap((constraint) => constraint[how].map((id) => [id, constraint] as const)));
 
-/** The candidates a rule offers: its structural discovery, except what a suspended stay would originate. */
-const offeredBy = (rule: MoveRule, model: UjgModel, configuration: Configuration, suspended: Held) =>
-  rule.candidates(model, configuration).filter((candidate) => !suspended.has(candidate.sourceVertex));
+/** One discovery pass. Each family fills only installed rules' buckets. Suspended stays cannot offer candidates. */
+function offersByRule(model: UjgModel, configuration: Configuration, rules: readonly MoveRule[], suspended: Held) {
+  const families = new Map<CandidateFamily, CandidateBuckets>();
+  function shared(source: CandidateFamily): CandidateBuckets {
+    let offers = families.get(source);
+    if (!offers) {
+      offers = {};
+      for (const peer of rules) if (peer.candidates === source) offers[peer.rule] = [];
+      source.discover(model, configuration, offers);
+      families.set(source, offers);
+    }
+    return offers;
+  }
+  return (rule: MoveRule) => {
+    const candidates = typeof rule.candidates === "function" ? rule.candidates(model, configuration) : shared(rule.candidates)[rule.rule]!;
+    return suspended.size ? candidates.filter(candidate => !suspended.has(candidate.sourceVertex)) : candidates;
+  };
+}
 
 /** The offered candidate a caller's candidate identifies: nothing but its identity is taken from the caller. */
 function identified(offered: readonly Candidate[], requested: Candidate): Candidate | undefined {
@@ -129,18 +144,22 @@ function deferral(situation: Situation, lifecycle: Lifecycle, suspended: Held, r
 }
 
 /** `withheld` marks a movement that an active invocation keeps from being performed: it is not permitted meanwhile. */
-type Assessed = Readonly<{ candidate: Candidate; lifecycle?: Lifecycle; withheld?: boolean }>;
+type Assessed = Readonly<{ key: string; candidate: Candidate; lifecycle?: Lifecycle; withheld?: boolean }>;
 
 /** An offered candidate with its calculation, unsupported where a restriction of this binding applies. */
 function assess(rule: MoveRule, situation: Situation, suspended: Held, retained: Held): Assessed {
   const { candidate } = situation;
-  if (!rule.executable) return { candidate };
+  const key = candidateKey(candidate);
+  if (!rule.executable) {
+    if (candidate.supported) throw new Error(`Discovery-only rule ${rule.rule} offered a supported candidate`);
+    return { key, candidate };
+  }
   const lifecycle = lifecycleOf(rule, situation);
-  if (!candidate.supported) return { candidate, lifecycle };
+  if (!candidate.supported) return { key, candidate, lifecycle };
   const deferred = deferral(situation, lifecycle, suspended, retained);
   const reason = occupiesDestination(situation, lifecycle) ?? deferred;
-  if (reason === undefined) return { candidate, lifecycle };
-  return { candidate: { ...candidate, supported: false, reason }, lifecycle, withheld: deferred !== undefined };
+  if (reason === undefined) return { key, candidate, lifecycle };
+  return { key, candidate: { ...candidate, supported: false, reason }, lifecycle, withheld: deferred !== undefined };
 }
 
 const requiredDescription = (candidate: Candidate) => `the required exit continuation ${candidate.edge}`;
@@ -172,20 +191,19 @@ function unavailable({ candidate, withheld }: Assessed, retained: Held): MoveDen
 
 /** Authoritative denial map for every offered candidate, preserving precedence: active invocation, then support, then required continuation. */
 function denialsOf(
-  offered: readonly Candidate[],
+  assessed: readonly Assessed[],
   unavailableDenials: ReadonlyMap<string, MoveDenial>,
-  permittedKeys: ReadonlySet<string>,
+  requiredKeys: ReadonlySet<string>,
   pendingRequired: Candidate | undefined
 ): ReadonlyMap<string, MoveDenial> {
   const denials = new Map<string, MoveDenial>();
-  for (const candidate of offered) {
-    const key = candidateKey(candidate);
+  for (const { candidate, key } of assessed) {
     const held = unavailableDenials.get(key);
     if (held) {
       denials.set(key, held);
     } else if (!candidate.supported) {
       denials.set(key, unsupportedDenial(candidate));
-    } else if (!permittedKeys.has(key) && pendingRequired) {
+    } else if (pendingRequired && !requiredKeys.has(key)) {
       denials.set(key, Object.freeze({ kind: "required", candidate: pendingRequired, description: requiredDescription(pendingRequired) }));
     }
   }
@@ -209,19 +227,26 @@ function evaluate(model: UjgModel, configuration: Configuration, rules: readonly
   const constraints = collectConstraints(rules, configuration);
   const suspended = heldBy(constraints, "suspended");
   const retained = heldBy(constraints, "retained");
-  const assessed = rules.flatMap((rule) =>
-    offeredBy(rule, model, configuration, suspended).map((candidate) => assess(rule, { model, before: configuration, candidate }, suspended, retained))
-  ).sort((left, right) => compareCandidates(left.candidate, right.candidate));
+  const discover = offersByRule(model, configuration, rules, suspended);
+  const assessed: Assessed[] = [];
+  for (const rule of rules) {
+    for (const candidate of discover(rule)) {
+      assessed.push(assess(rule, { model, before: configuration, candidate }, suspended, retained));
+    }
+  }
+  assessed.sort((left, right) => compareCandidates(left.candidate, right.candidate));
   const offered = Object.freeze(assessed.map(({ candidate }) => Object.freeze(candidate)));
-  const lifecycles = new Map(assessed.flatMap(({ candidate, lifecycle }) => (lifecycle ? [[candidateKey(candidate), lifecycle] as const] : [])));
-  const held = new Map(assessed.flatMap((item) => {
+  const lifecycles = new Map<string, Lifecycle>();
+  const held = new Map<string, MoveDenial>();
+  for (const item of assessed) {
+    if (item.lifecycle) lifecycles.set(item.key, item.lifecycle);
     const denial = unavailable(item, retained);
-    return denial ? [[candidateKey(item.candidate), denial] as const] : [];
-  }));
-  const available = offered.filter((candidate) => !held.has(candidateKey(candidate)));
+    if (denial) held.set(item.key, denial);
+  }
+  const available = assessed.filter(item => !held.has(item.key)).map(item => item.candidate);
   const required = pendingRequired(available);
   const permitted = Object.freeze(required.length ? required : available);
-  const denials = denialsOf(offered, held, new Set(permitted.map(candidateKey)), required[0]);
+  const denials = denialsOf(assessed, held, new Set(required.map(candidateKey)), required[0]);
   const blocker = blockerOf(required[0], constraints);
   return { offered, permitted, denials, lifecycles, ...(blocker ? { blocker } : {}) };
 }
@@ -385,7 +410,8 @@ function ruleFor(rules: readonly MoveRule[], candidate: Candidate): MoveRule {
 function footprintOf(model: UjgModel, rules: readonly MoveRule[], configuration: Configuration, requested: Candidate): Footprint {
   const rule = ruleFor(rules, requested);
   const suspended = heldBy(collectConstraints(rules, configuration), "suspended");
-  const candidate = identified(offeredBy(rule, model, configuration, suspended), requested);
+  const discover = offersByRule(model, configuration, [rule], suspended);
+  const candidate = identified(discover(rule), requested);
   if (!candidate) throw new Error(notOffered(requested));
   if (!rule.executable) return withExitContinuations(model, configuration, candidate, rule.footprint(model, configuration, candidate));
   const { reads, writes, scheduled } = lifecycleOf(rule, { model, before: configuration, candidate });

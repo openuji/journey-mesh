@@ -56,6 +56,15 @@ export type ScopeConstraint = Readonly<{
 /** A candidate this binding discovers structurally but cannot execute. */
 export type UnsupportedCandidate = Candidate & Readonly<{ supported: false; reason: string }>;
 
+export type CandidateBuckets = Partial<Record<CandidateRule, Candidate[]>>;
+
+/** One declaration traversal can supply several independently replaceable rules. */
+export type CandidateFamily = Readonly<{
+  discover(model: UjgModel, configuration: Configuration, offers: Readonly<CandidateBuckets>): void;
+}>;
+
+type CandidateSource<C extends Candidate> = CandidateFamily | ((model: UjgModel, configuration: Configuration) => C[]);
+
 type RuleBase = Readonly<{
   readonly rule: CandidateRule;
   /** The suspensions and retentions this rule imposes on `configuration`, if any. */
@@ -65,7 +74,7 @@ type RuleBase = Readonly<{
 /** A movement rule this binding executes and projects into a lowering instruction. */
 export type ExecutableMoveRule = RuleBase & Readonly<{
   readonly executable: true;
-  candidates(model: UjgModel, configuration: Configuration): Candidate[];
+  candidates: CandidateSource<Candidate>;
   /** The direct movement a candidate performs, or none when it names no occurrence to move. */
   movement(model: UjgModel, configuration: Configuration, candidate: Candidate): Movement | undefined;
   instruction(model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction;
@@ -74,7 +83,7 @@ export type ExecutableMoveRule = RuleBase & Readonly<{
 /** A discovery-only rule: surfaces structural candidates so policies never mistake unsupported work for completion. */
 export type DiscoveryMoveRule = RuleBase & Readonly<{
   readonly executable: false;
-  candidates(model: UjgModel, configuration: Configuration): UnsupportedCandidate[];
+  candidates: CandidateSource<UnsupportedCandidate>;
   /** The occurrences the movement would read and write, as a conservative scheduling dependency. */
   footprint(model: UjgModel, configuration: Configuration, candidate: Candidate): Footprint;
 }>;

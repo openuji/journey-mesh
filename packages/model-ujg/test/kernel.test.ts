@@ -8,7 +8,7 @@ import { buildUjgModel } from "../src/model/build.js";
 import { replay } from "../src/planner/replay.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { assignmentFor } from "../src/semantics/assignment.js";
-import { entryTransitionInstruction, type Candidate, type DiscoveryMoveRule, type ExecutableMoveRule } from "../src/semantics/candidates.js";
+import { entryTransitionInstruction, type Candidate, type CandidateFamily, type DiscoveryMoveRule, type ExecutableMoveRule } from "../src/semantics/candidates.js";
 import { emptyConfiguration, journeyOccurrence, type Configuration } from "../src/semantics/configuration.js";
 import { localFootprint } from "../src/semantics/footprint.js";
 import { apply, asKernelView, candidates, createKernel, defaultRules, observableLeaves, permittedMoves, type SemanticKernel } from "../src/semantics/kernel.js";
@@ -33,6 +33,35 @@ test("candidates cover every active occurrence, supported or not, in a stable fr
   assert.ok(Object.isFrozen(candidates(model, configuration)) && Object.isFrozen(candidates(model, configuration)[0]));
   const composition = candidates(model, configuration).find((item) => item.rule === "composition")!;
   assert.equal(composition.targetJourney, occurrence(configuration, "urn:j:body").id);
+});
+
+test("shared discovery follows installed rules on each evaluation and only the requested rule for a footprint", () => {
+  const ordinary = defaultRules.find(item => item.rule === "transition")!;
+  const adjacent = defaultRules.find(item => item.rule === "adjacent")!;
+  const family = ordinary.candidates;
+  assert.ok(typeof family !== "function" && family === adjacent.candidates);
+  const passes: string[][] = [];
+  const observed: CandidateFamily = {
+    discover(model, configuration, offers) {
+      passes.push(Object.keys(offers));
+      family.discover(model, configuration, offers);
+    }
+  };
+  const shared = { ...ordinary, candidates: observed };
+  const config = start().configuration;
+  const kernel = createKernel(model, [shared, { ...adjacent, candidates: observed }]);
+  const offered = kernel.candidates(config);
+  assert.deepEqual(kernel.candidates(config), offered);
+  assert.deepEqual(passes, [[ordinary.rule, adjacent.rule], [ordinary.rule, adjacent.rule]]);
+  assert.deepEqual(offered, candidates(model, config).filter(item => item.rule === ordinary.rule || item.rule === adjacent.rule));
+  const move = offered.find(item => item.supported)!;
+  assert.deepEqual(kernel.footprint(config, move), createKernel(model).footprint(config, move));
+  assert.deepEqual(passes[2], [move.rule]);
+
+  // A replacement with its own provider exclusively owns the slot, even on the same configuration.
+  const replaced = createKernel(model, [shared, { ...adjacent, candidates: () => [] }]);
+  assert.deepEqual(replaced.candidates(config), offered.filter(item => item.rule === ordinary.rule));
+  assert.deepEqual(passes.slice(3), [[ordinary.rule]]);
 });
 
 test("a child exit without a continuation leaves its siblings; a continuation is required and leaves the whole scope", () => {

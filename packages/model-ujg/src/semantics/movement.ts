@@ -33,7 +33,7 @@ const sameSelection = (stated: EntrySelection = new Map(), declared: EntrySelect
 /** Which rule offers a declaration. Collection ownership also distinguishes a member move from ordinary self-re-entry. */
 export function localRule(edge: LocalEdge): "state-collection" | "transition" | "adjacent" | "exit-continuation" {
   if (edge.collection !== undefined) return "state-collection";
-  return edge.fromExit === undefined ? edge.kind : "exit-continuation";
+  return edge.declaration.fromExit === undefined ? edge.declaration.kind : "exit-continuation";
 }
 
 /** Re-read the declaration and separately verify the live child whose exit the candidate claims. */
@@ -41,8 +41,8 @@ export function declaredLocalEdge({ model, before, candidate }: Situation, sourc
   if (candidate.required !== (candidate.child !== undefined)) return;
   const child = candidate.child === undefined ? undefined : before.journeys.get(candidate.child);
   if (candidate.child !== undefined && (child?.status !== "exited" || child.parentScope !== source.vertexOccurrence)) return;
-  return localEdgesAt(model, source, child?.vertex).find(edge => edge.id === candidate.edge && localRule(edge) === candidate.rule
-    && edge.direction === candidate.direction && edge.to === candidate.target && edge.toEntry === candidate.toEntry);
+  return localEdgesAt(model, source, child?.vertex).find(edge => edge.declaration.id === candidate.edge && localRule(edge) === candidate.rule
+    && edge.direction === candidate.direction && edge.to === candidate.target && edge.declaration.toEntry === candidate.toEntry);
 }
 
 /** The entry transition of `kind` that the source's current State offers as the candidate's edge. */
@@ -56,9 +56,9 @@ const grounds: { [K in Movement["kind"]]: Ground<K> } = {
   enter(situation, source, { occurrence, vertex, selection }) {
     const edge = declaredLocalEdge(situation, source);
     return edge !== undefined && occurrence === source.id && vertex === situation.candidate.target
-      && situation.model.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.toEntry));
+      && situation.model.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.declaration.toEntry));
   },
-  exit: (situation, source, { occurrence, exit }) => declaredLocalEdge(situation, source)?.kind === "transition" && occurrence === source.id
+  exit: (situation, source, { occurrence, exit }) => declaredLocalEdge(situation, source)?.declaration.kind === "transition" && occurrence === source.id
     && exit === situation.candidate.target && situation.model.journeys.get(source.journey)!.exits.includes(exit),
   select(situation, source, { occurrence, vertex, entry }) {
     const { model, before, candidate } = situation;

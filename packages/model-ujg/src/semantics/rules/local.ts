@@ -1,7 +1,7 @@
 // Local declarations supply ownership, oriented endpoints and the trigger. Occurrences supply the live source and child.
 import { crossingDirections, localEdgesAt, type LocalEdge } from "../../model/local-edges.js";
 import { matchingMaterializations, type Id, type UjgModel } from "../../model/model.js";
-import { edgeFields, sourceFields, type Candidate, type ExecutableMoveRule, type MoveRule } from "../candidates.js";
+import { edgeFields, sourceFields, type Candidate, type CandidateBuckets, type CandidateFamily, type ExecutableMoveRule, type MoveRule } from "../candidates.js";
 import { activeJourneys, journeyOccurrence, nestedIn, type Configuration, type JourneyOccurrence } from "../configuration.js";
 import { localFootprint } from "../footprint.js";
 import { localRule, selectionOf, type Movement } from "../movement.js";
@@ -20,21 +20,33 @@ function adjacencyQuery(model: UjgModel, before: Configuration, source: JourneyO
 
 type LocalRule = ReturnType<typeof localRule>;
 
-function candidatesFor<S extends Pick<Candidate, "supported" | "reason">>(
-  rule: LocalRule, support: (edge: LocalEdge, model: UjgModel, configuration: Configuration, source: JourneyOccurrence) => S
+function collect(
+  model: UjgModel, configuration: Configuration, offers: Readonly<CandidateBuckets>, source: JourneyOccurrence, child?: JourneyOccurrence
 ) {
-  return (model: UjgModel, configuration: Configuration) => activeJourneys(configuration).flatMap(source => {
-    const children = configuration.composites.get(source.vertexOccurrence)?.children ?? [];
-    const exited = children.map(id => journeyOccurrence(configuration, id)).filter(child => child.status === "exited");
-    return [undefined, ...exited].flatMap(child => localEdgesAt(model, source, child?.vertex)
-      .filter(edge => localRule(edge) === rule)
-      .map(edge => ({
-        rule, ...sourceFields(source), ...edgeFields(model, edge), target: edge.to,
-        ...(edge.direction && { direction: edge.direction }), ...(child && { child: child.id }), required: child !== undefined,
-        ...support(edge, model, configuration, source)
-      })));
-  });
+  for (const edge of localEdgesAt(model, source, child?.vertex)) {
+    const rule = localRule(edge);
+    const bucket = offers[rule];
+    if (!bucket) continue;
+    const reason = handlers[rule].unsupported(edge, model, configuration, source);
+    bucket.push({
+      rule, ...sourceFields(source), ...edgeFields(model, edge.declaration), target: edge.to,
+      ...(edge.direction && { direction: edge.direction }), ...(child && { child: child.id }), required: child !== undefined,
+      supported: reason === undefined, ...(reason === undefined ? {} : { reason })
+    });
+  }
 }
+
+const localCandidates: CandidateFamily = {
+  discover(model, configuration, offers) {
+    for (const source of activeJourneys(configuration)) {
+      collect(model, configuration, offers, source);
+      for (const id of configuration.composites.get(source.vertexOccurrence)?.children ?? []) {
+        const child = journeyOccurrence(configuration, id);
+        if (child.status === "exited") collect(model, configuration, offers, source, child);
+      }
+    }
+  }
+};
 
 function localMovement(model: UjgModel, _before: Configuration, candidate: Candidate): Movement {
   const target = model.vertices.get(candidate.target!)!;
@@ -52,28 +64,23 @@ const instruction: ExecutableMoveRule["instruction"] = (model, before, candidate
   return { ...context, instruction: { kind: "transition", transition, ...query } };
 };
 
-function executable(
-  rule: Exclude<LocalRule, "state-collection">,
-  unsupported: (edge: LocalEdge, model: UjgModel, before: Configuration, source: JourneyOccurrence) => string | undefined
-): ExecutableMoveRule {
-  const candidates = candidatesFor(rule, (edge, model, before, source) => {
-    const reason = unsupported(edge, model, before, source);
-    return reason === undefined ? { supported: true } : { supported: false, reason };
-  });
-  return { rule, executable: true, candidates, movement: localMovement, instruction };
-}
+type UnsupportedReason = (edge: LocalEdge, model: UjgModel, before: Configuration, source: JourneyOccurrence) => string | undefined;
 
-export const localRules: readonly MoveRule[] = [
-  executable("transition", edge => edge.command ? undefined : "a movement without a Command needs an execution instruction that does not exist yet"),
-  executable("exit-continuation", edge => edge.command && "an exit continuation with a Command is not supported"),
-  executable("adjacent", (edge, model, before, source) => {
-    const query = adjacencyQuery(model, before, source, edge.id, edge.direction);
-    if (!matchingMaterializations(model, edge.id, query).length) return `AdjacentTransition ${edge.id} (${query.direction}) has no applicable TransitionMaterialization`;
+const executable = (unsupported: UnsupportedReason) => ({ executable: true, movement: localMovement, instruction, unsupported }) as const;
+
+const handlers = {
+  transition: executable(({ declaration }) => declaration.command ? undefined : "a movement without a Command needs an execution instruction that does not exist yet"),
+  "exit-continuation": executable(({ declaration }) => declaration.command && "an exit continuation with a Command is not supported"),
+  adjacent: executable(({ declaration, direction }, model, before, source) => {
+    const query = adjacencyQuery(model, before, source, declaration.id, direction);
+    if (!matchingMaterializations(model, declaration.id, query).length) return `AdjacentTransition ${declaration.id} (${query.direction}) has no applicable TransitionMaterialization`;
   }),
-  {
-    rule: "state-collection", executable: false, footprint: localFootprint,
-    candidates: candidatesFor("state-collection", edge => ({
-      supported: false as const, reason: `StateCollection ${edge.collection} execution is not implemented`
-    }))
+  "state-collection": {
+    executable: false as const, footprint: localFootprint,
+    unsupported: (edge: LocalEdge) => `StateCollection ${edge.collection} execution is not implemented`
   }
-];
+};
+
+export const localRules: readonly MoveRule[] = Object.entries(handlers).map(([rule, handler]) => ({
+  rule: rule as LocalRule, candidates: localCandidates, ...handler
+}));
