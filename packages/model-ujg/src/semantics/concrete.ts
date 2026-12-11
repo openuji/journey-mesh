@@ -41,7 +41,8 @@ function validateGroup(model: UjgModel, layout: Layout, group: Group) {
     const edges = localEdgesAt(model, source, model.transitions.get(edge)?.fromExit);
     if (!edges.some(e => e.collection === collection.id && e.declaration.id === edge && e.direction === direction))
       throw new Error(`${collection.id} does not own ${edge} in the stated direction`);
-    if (!unique(to) || ![from, ...to].every(key => group.keys.includes(key))) throw new Error(`Invalid endpoints for ${edge}`);
+    const endpoints = [from, ...to];
+    if (!unique(endpoints) || !endpoints.every(key => group.keys.includes(key))) throw new Error(`Invalid endpoints for ${edge}`);
   });
   if (!unique(group.relations.map(r => JSON.stringify([r.edge, r.direction, r.from])))) throw new Error("Ambiguous member relation");
 }

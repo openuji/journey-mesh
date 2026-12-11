@@ -234,6 +234,21 @@ test("handwritten relations require unique, Graph-owned, oriented endpoints and 
   assert.match(offeredEntry.reason!, /Unresolved concrete entry/);
 });
 
+for (const [name, direction, to] of [
+  ["jump", undefined, ["S", "B", "T"]],
+  ["neighbor", "forward", ["B"]],
+  ["neighbor", "backward", ["B"]]
+] as const) {
+  test(`realization rejects a self-targeting ${direction ?? "directed"} member relation`, () => {
+    const input = layout("L1");
+    const groups = input.groups.map(group => group.scope !== "main" ? group : {
+      ...group, relations: group.relations.map(relation =>
+        relation.edge === edge(name) && relation.direction === direction && relation.from === "B" ? { ...relation, to } : relation)
+    });
+    assert.throws(() => realize(model, { ...input, groups }), { message: `Invalid endpoints for ${edge(name)}` });
+  });
+}
+
 test("a realization pins the handwritten facts before its first open", () => {
   const input = structuredClone(layout("L1"));
   const start = realize(model, input);
