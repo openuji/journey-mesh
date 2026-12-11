@@ -12,14 +12,15 @@ import { assignmentFor } from "../semantics/assignment.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
 import { createKernel, type SemanticKernel } from "../semantics/kernel.js";
-import { checkpoint, resolveMove, type ResolvedMove } from "../semantics/walk.js";
+import { checkpoint, resolveMove, type Observation, type ResolvedMove } from "../semantics/walk.js";
+import { checkpointWitness, type Witness } from "../semantics/witness.js";
 import type { ReplayedMove } from "./checks.js";
 import {
   conditionContextFor, eligibilityOf, evaluateEligibility, formatPremises,
   type ConditionContext, type EligibilityBasis, type EligibilityResult
 } from "./conditions.js";
 import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
-import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
+import { candidateRef, refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { scenarioProvenanceKeys, stepCandidates, stepProvenance, subjectArrivals, type ScenarioAuthority } from "./authority.js";
 import type { PlannedInstruction } from "./walk.js";
 
@@ -29,6 +30,8 @@ export type ReplayedInstruction = PlannedInstruction & Readonly<{
   session: SessionKey;
   references: JourneySourceReferences;
   opensEntry: boolean;
+  inspection?: Witness;
+  observation?: Readonly<{ leaf: Observation; stays: NonNullable<Configuration["stays"]> }>;
   /** The frame entry to open, when it is not the instruction's own entry. Only with `opensEntry`. */
   entryOpening?: Id;
 }>;
@@ -454,7 +457,7 @@ function recordReplayedMove(
 ): void {
   const { candidate, after } = resolved;
   if (resolved.entered.length) assertSessionAssignment(state, session, after, candidate.edge);
-  const planned = state.kernel.instruction(resolved.before, candidate);
+  const planned = state.kernel.instruction(resolved.before, candidate, resolved);
   const instructionIndex = state.instructions.length;
   const references: JourneySourceReferences = Object.freeze({
     ...baseProvenance, ...guardProvenance(candidate, basis), ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence
@@ -465,7 +468,7 @@ function recordReplayedMove(
     ref: `m${state.moves.length}`, proposalIndex: state.proposalIndex, proposal: state.proposal,
     sessionInstance: session.instance, session: session.key, edge: candidate.edge, source: candidate.source,
     sourceVertex: candidate.sourceVertex, entry: planned.entry, instructionIndex, references,
-    ...(candidate.concrete && { concrete: candidate.concrete }),
+    ...(candidate.concrete && { concrete: candidate.concrete, authorized: candidateRef(candidate) }),
     ...(resolved.invocationReturn ? { invocationReturn: resolved.invocationReturn } : {})
   });
   Object.assign(session, { configuration: after, dirty: true, provenance: baseProvenance });
@@ -515,6 +518,7 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
   const point = checkpoint(session.configuration, state.checkpoints++, state.kernel.observableLeaves(session.configuration), session.observed);
   for (const item of point.observations) {
     state.instructions.push({
+      ...(session.configuration.stays && { observation: { leaf: item, stays: session.configuration.stays }, inspection: checkpointWitness(session.configuration, point.index, item) }),
       instruction: { kind: "state", vertex: item.vertex }, occurrence: item.occurrence, entry: item.entry, checkpoint: point.index, session: session.key,
       references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
     });

@@ -275,7 +275,8 @@ export type PlanCheck = Readonly<{
   source?: JourneyOperationSource;
 }>;
 
-export type JourneyPlan = CoreJourneyPlan<JourneyPlanOperation> & {
+export type JourneyPlan = CoreJourneyPlan<JourneyPlanOperation & { readonly inspection?: never }> & {
+  readonly inspection?: never;
   readonly source?: JourneyPlanSource;
   readonly checks?: readonly PlanCheck[];
 };

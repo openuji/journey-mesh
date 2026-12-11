@@ -14,7 +14,8 @@ import { compositionRule } from "./rules/composition.js";
 import { invocationRule } from "./rules/invocation.js";
 import { outgoingRule } from "./rules/outgoing.js";
 import { childEntry, openConfiguration, type OpenPosition, type OpenRef } from "./scope.js";
-import { completingExit } from "./walk.js";
+import { movementWitness, type Witness } from "./witness.js";
+import { completingExit, type ResolvedMove } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
   ...localRules, compositionRule, invocationRule, outgoingRule
@@ -48,7 +49,7 @@ export type KernelView = Readonly<{
 export type SemanticKernel = KernelView & Readonly<{
   observableLeaves(configuration: Configuration): readonly JourneyOccurrence[];
   denialFor(configuration: Configuration, candidate: Candidate): MoveDenial | undefined;
-  instruction(configuration: Configuration, candidate: Candidate): MoveInstruction;
+  instruction(configuration: Configuration, candidate: Candidate, outcome?: Pick<ResolvedMove, "after" | "invocationReturn">): MoveInstruction & { inspection?: Witness };
 }>;
 
 type Evaluation = Readonly<{
@@ -455,10 +456,14 @@ export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defau
       const bound = bindingOf(configuration)?.apply(situation, lifecycle.movement!, after) ?? after;
       return verifyInvocations(situation, lifecycle.movement!, bound);
     },
-    instruction(configuration: Configuration, candidate: Candidate) {
+    instruction(configuration: Configuration, candidate: Candidate, outcome?: Pick<ResolvedMove, "after" | "invocationReturn">) {
       const rule = ruleFor(rules, candidate);
       if (!rule.executable) unsupported(`${candidate.edge}: ${candidate.rule} movements have no execution instruction`);
-      return rule.instruction(model, configuration, candidate);
+      const instruction = rule.instruction(model, configuration, candidate);
+      if (!configuration.stays && !candidate.concrete) return instruction;
+      if (!outcome || !candidate.concrete) throw new Error("Concrete instructions require an applied movement");
+      const movement = rule.movement(model, configuration, candidate)!;
+      return { ...instruction, inspection: movementWitness({ ...outcome, before: configuration, candidate }, movement) };
     }
   });
 }

@@ -2,7 +2,8 @@ import { loadUjgDocumentGraph } from "../../src/imports.js";
 import { buildUjgModel } from "../../src/model/build.js";
 import type { Address, Layout } from "../../src/semantics/concrete.js";
 
-export const model = buildUjgModel(await loadUjgDocumentGraph(new URL("../fixtures/ed/semantics/concrete-browser.yamlld", import.meta.url)));
+export const graph = await loadUjgDocumentGraph(new URL("../fixtures/ed/semantics/concrete-browser.yamlld", import.meta.url));
+export const model = buildUjgModel(graph);
 export const row = (surface: string, key: string) => [`urn:surface:${surface}`, key] as const;
 export const file = (key: string, pane = "main"): Address => [pane, ...row("file", key)];
 export const edge = (id: string) => `urn:t:${id}`;

@@ -14,7 +14,7 @@ export {
 export { createFunctionalBudget } from "./clock.js";
 export { abortable, maxTimeoutMs, timeoutError, withDeadline } from "./deadlines.js";
 export { errorToJourneyRunError } from "./errors.js";
-export { defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from "./run-journey.js";
+export { assertExecutablePlan, defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from "./run-journey.js";
 export { defaultProgressTimeoutMs } from "./progress/progress-dispatcher.js";
 export { routedExecutor } from "./executors/routed-executor.js";
 export { withAcquisitionScope, withResourceScope } from "./resource-scope.js";

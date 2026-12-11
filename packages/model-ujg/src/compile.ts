@@ -5,6 +5,7 @@ import { immutableJourneyPlan, type JourneyPlan, type JourneyPlanOperation, type
 
 import { unsupported, type CompileUjgJourneyPlanOptions, type ResolvedUjgDocumentGraph } from "./document.js";
 import { lowerStep } from "./lowering/lower.js";
+import type { ConcreteObjective } from "./semantics/witness.js";
 import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/operability.js";
 import { buildUjgModel } from "./model/build.js";
@@ -15,7 +16,7 @@ import type { Resolver } from "./planner/resolver.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
-import { asKernelView, createKernel } from "./semantics/kernel.js";
+import { asKernelView, createKernel, type SemanticKernel } from "./semantics/kernel.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
 
 /** Identifies this binding of the pinned editor's draft. */
@@ -23,10 +24,14 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(graph);
-  const kernel = createKernel(model);
+  const { id, references, operations, checks } = compilePath(model, createKernel(model), options);
+  return immutableJourneyPlan({ id, source: { model: "ujg", documentId: model.documentId, references }, operations, ...(checks.length ? { checks } : {}) });
+}
+
+export function compilePath(model: UjgModel, kernel: SemanticKernel, options: CompileUjgJourneyPlanOptions, objective?: ConcreteObjective) {
   const { name, resolver, authority } = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
-  const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
+  const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(objective && { objective }), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
   const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel, authority);
   const names = proposals.map((proposal) => proposal.name);
   const identity = { specVersion, compilerId, proposals: names };
@@ -34,12 +39,7 @@ export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: C
   const operations = replayed.instructions.map((item, sequence) => operationFor(model, item, sequence));
   const plannedChecks = collectChecks(model, replayed.moves, checkProviders);
   const checks = plannedChecks.map((check, sequence) => lowerCheck(model, check, operations, sequence));
-  return immutableJourneyPlan({
-    id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
-    source: { model: "ujg", documentId: model.documentId, references: { ...identity, ...replayed.evidence } },
-    operations,
-    ...(checks.length ? { checks } : {})
-  });
+  return { id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`, references: { ...identity, ...replayed.evidence }, operations, checks, replayed };
 }
 
 type SelectedResolver = Readonly<{ name: string; resolver: Resolver; authority?: ScenarioAuthority }>;

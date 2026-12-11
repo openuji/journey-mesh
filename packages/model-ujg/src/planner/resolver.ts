@@ -5,6 +5,7 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
+import type { ConcreteObjective } from "../semantics/witness.js";
 import type { KernelView, OpenRef } from "../semantics/kernel.js";
 
 export type { Footprint } from "../semantics/footprint.js";
@@ -41,6 +42,8 @@ export type PathProposal = Readonly<{
 export type ResolveInput = Readonly<{
   model: ModelView;
   kernel: KernelView;
+  /** Independently requested expectation for an inspection. */
+  objective?: ConcreteObjective;
   /** The journey item's `select`, if any. */
   selection?: string;
 }>;

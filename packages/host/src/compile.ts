@@ -2,7 +2,7 @@ import { immutableSnapshot } from "@journey-mesh/core";
 import { dirname, relative, resolve, sep } from "node:path";
 import { entryOpeningProblem, immutableJourneyPlan, planCheckProblem, type JourneySourceReferences, type PlanCheck } from "@journey-mesh/execution-model";
 import type { JourneyModelCompiler, JourneyModelView, ModelCompileRequest } from "@journey-mesh/plugin";
-import { planTransitionProblem, type JourneyPlan, type JourneyPlanOperation } from "@journey-mesh/runner";
+import { assertExecutablePlan, planTransitionProblem, type JourneyPlan, type JourneyPlanOperation } from "@journey-mesh/runner";
 import { interpolate, type Environment } from "./config/load.js";
 import type { JourneyItemConfig, TestConfig } from "./config/schema.js";
 
@@ -77,6 +77,7 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = relative(dirname(configPath), source).split(sep).join("/");
     const child = await compiler.compile(source, item.select, compileRequest(test.id, item));
+    assertExecutablePlan(child);
     if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = `${encodeURIComponent(item.id)}/`;
     appendPrefixedChecks(checks, child, item.id, prefix);

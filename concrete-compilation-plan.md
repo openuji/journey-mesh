@@ -1,13 +1,13 @@
 # Concrete instance binding and compilation
 
-Journey Mesh prepares a test from an authored UJG, a realization of its concrete experience and a resolver's testing objective. Materialization resolution and lowering produce an immutable execution plan. The runner performs and verifies that plan. Authority flows from preparation to execution. A physical navigation attempt supplies evidence about what happened.
+Journey Mesh prepares a test from an authored UJG, a realization of its concrete experience and a resolver's testing objective. Materialization resolution and lowering produce an immutable execution plan for supported execution contracts or an inspection of concrete expectations. The runner performs and verifies that plan. Authority flows from preparation to execution. A physical navigation attempt supplies evidence about what happened.
 
 | Checkpoint | Review status | Boundary |
 |---|---|---|
 | A · Canonical local edges | Accepted through `e544971` | One oriented reading of local declarations and one shared candidate discovery pass per evaluation. |
 | B · Concrete semantic binding | Accepted at `7e51d10` | Handwritten realizations, scoped stay bindings and authorized movement in the production kernel. |
-| C · Resolution | Implemented, awaiting maintainer review | Concrete candidate references, independent replay, bounded search and Scenario progression. |
-| D · Inspection | Pending approval | Internal or experimental inspection through the existing compilation and lowering pipeline. |
+| C · Resolution | Accepted at `ea3fdf2` | Concrete candidate references, independent replay, bounded search and Scenario progression. |
+| D · Inspection | Implemented, awaiting maintainer review | Internal inspection of independently witnessed, lowered concrete movements. |
 
 The test-only experiment at `1eb92cb` established the need for scoped endpoints. The canonical interpretation at `3207d63` and its performance correction at `e544971` are the accepted baseline. Concrete execution, automated discovery, preparation infrastructure, recognition extensions, prepared interaction alternatives, primary/fallback migration and specification changes are outside these checkpoints.
 
@@ -42,20 +42,27 @@ The semantic opener pins the typed Graph, validated layout and root. Each logica
 
 Bounded search compares each current Journey path and its scoped address, including retained owners and invokers. Re-entering the same member with a fresh stay yields the same search state. A reference to the old stay expires. Scenario progression uses the incoming endpoints to recognize an immediate reverse crossing. A missing nested placement records a blocked movement with its endpoints and lets search continue. Authorization and postcondition defects propagate.
 
-The concrete opener requires a Graph-assigned session and a recognized Surface address for every active Journey occurrence. Failure to bind the initial configuration prevents that open. The representative use case fits these restrictions. Root selection and layout preparation remain internal. Concrete replay establishes semantic movements, with executable witness lowering reserved for a later checkpoint.
+The concrete opener requires a Graph-assigned session and a recognized Surface address for every active Journey occurrence. Failure to bind the initial configuration prevents that open. The representative use case fits these restrictions. Root selection and layout preparation remain internal. Concrete replay establishes the semantic movements that D projects into inspection output.
 
-## D · Inspection proposal
+## D · Concrete compilation and inspection
 
-An internal or experimental compiler path would use the same validated model, resolver, replay, materialization resolution and lowering as ordinary compilation. The resolver supplies the selected testing objectives. Inspection would preserve each chosen movement's scoped source and destination and derive the following checkpoint's witnesses independently from the applied configuration. Missing witnesses or unsupported movements would carry a blocking reason for the affected objective.
+Each selected objective names an edge and scoped endpoints, with an optional direction. The internal inspection entry uses the same validated Graph, resolver selection, kernel replay, check providers, materialization resolution and operation lowering as ordinary compilation. It resolves each objective independently against the pinned layout. A disposition records either the matching lowered steps or a blocking reason. A legal alternative keeps its own lowered destination. Graph-level omission and discovery evidence has a separate field and cannot discharge a concrete objective.
 
-An inspection result must stay outside the runnable plan boundary until an executor can verify concrete witnesses. Downstream execution must never feed observations back into resolution. D awaits maintainer approval after review of C.
+A movement carries its authorized reference and exact source and destination stays. A checkpoint starts from the actual observable leaves of the applied configuration. Its witness carries the entry, scoped Surface address and containment or invocation ancestry for that stay. Inspection checks the leaf against the semantic observation and lowered Surface, then finds the destination in the following checkpoint of that movement. A return must identify the retained invoking stay. A child exit and its required continuation share the next stable checkpoint.
 
-## Remaining estimate
+The same File B→C objective selects the forward materialization on L1 and the backward materialization on L2. Both layout dumps include the directed Shortcut S and T alternatives, a composite destination observed through its child, required continuation, invocation return and ordinary re-entry. They preserve the authored Command, resolved Effects and the check's target and checkpoint anchors. Independent tests corrupt the movement, checkpoint and return witnesses. The blocked cases distinguish an absent child placement, an absent observation and a valid proposal for a different destination. [L1 dump](packages/focus/test/fixtures/concrete-compilation/L1.json) · [L2 dump](packages/focus/test/fixtures/concrete-compilation/L2.json) · [Blocked dispositions](packages/focus/test/fixtures/concrete-compilation/blocked.json) · [Acceptance tests](packages/focus/test/concrete-inspection.test.ts)
 
-The original estimate was 140–285 net production lines for B through D. B added 205 net lines against `e544971`. C added 119 production lines and removed 67 against `7e51d10`, for a net increase of 52. That is 13 below the 65–120 estimate. Reusing the existing candidate key, permission checks, bounded search and unsupported-movement handling kept the integration smaller, and the typed contracts replaced the B casts and accessors.
+The output is an immutable inspection of expectations. Each active Journey occurrence still requires a recognized Surface, and an addressable movement destination requires a witness at its following stable checkpoint. An inspection has no runnable plan. The host rejects inspected steps before starting services, and the runner rejects inspection output before preflight or session creation. Physical attempts supply no relationship or completion evidence to the compiler. Execution requires independently verifiable scoped observation and executor contracts. Discovery and execution remain outside these checkpoints.
 
-| Remaining work | Estimated net production lines | Basis |
-|---|---:|---|
-| D · Inspection | 35–70 | Carry witnesses through the existing replay instructions and lowering pipeline, and expose an internal inspection result. |
+## Measured production changes
 
-The remaining estimate is **35–70 net production lines** for D, giving a projected B–D total of **292–327**. Counts exclude tests, fixtures, benchmarks and documentation.
+| Checkpoint | Net production lines |
+|---|---:|
+| B · Concrete binding | +205 |
+| C · Resolution and replay | +52 |
+| D · Inspection | +170 |
+| **B–D total** | **+427** |
+
+D added 192 production lines and removed 22 against `ea3fdf2`. The 35–70 estimate accounted for carrying witnesses through existing lowering. The implemented change also grounds full stay ancestry, checks independent checkpoint and invocation-return evidence, preserves control-flow Effects, and rejects inspection data at both execution boundaries. The semantic witness projection uses 44 lines. The compiler-level inspection entry, verification and objective dispositions use 102. Counts exclude tests, fixtures, benchmarks and documentation.
+
+The focused regressions passed all 116 tests. The repository build, typecheck, lint and all 1,006 tests passed. Across eight alternating pairs on nine abstract workloads, witnesses and limit classifications matched C. Median paired time changes ranged from −0.86% to +1.13%. At depth 256 the median was 2618.89 ms on D and 2616.71 ms on C. The seven abstract equivalence frames matched byte for byte.

@@ -1,0 +1,2985 @@
+{
+  "inspection": "concrete",
+  "results": [
+    {
+      "objective": {
+        "edge": "urn:t:neighbor",
+        "from": [
+          "main",
+          "urn:surface:file",
+          "B"
+        ],
+        "to": [
+          "main",
+          "urn:surface:file",
+          "C"
+        ]
+      },
+      "status": "compiled",
+      "matches": [
+        "urn:doc:browser:operation:001:neighbor"
+      ],
+      "steps": [
+        {
+          "id": "urn:doc:browser:operation:000:options",
+          "sequence": 0,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o3",
+              "checkpoint": "0",
+              "graphNodeId": "urn:s:options",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:options"
+          },
+          "surface": {
+            "id": "urn:surface:options"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:options",
+              "surfaceId": "urn:surface:options",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:options",
+                  "surfaceId": "urn:surface:options",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:options",
+                      "role": "button",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:options",
+                "surfaceId": "urn:surface:options",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:options",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 0,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o3",
+                "stay": "o4",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/B",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:001:neighbor",
+          "sequence": 1,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:file",
+            "stateId": "urn:s:file"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "graphNodeId": "urn:t:neighbor",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:neighbor",
+            "from": "urn:s:file",
+            "to": "urn:s:file"
+          },
+          "from": {
+            "id": "urn:s:file",
+            "label": "File row",
+            "type": "CompositeState"
+          },
+          "to": {
+            "id": "urn:s:file",
+            "label": "File row",
+            "type": "CompositeState"
+          },
+          "effects": [],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [],
+            "materializations": [
+              {
+                "id": "urn:m:backward",
+                "transitionId": "urn:t:neighbor",
+                "modality": {
+                  "id": "observability:keyboard"
+                },
+                "sourceStateId": "urn:s:options",
+                "direction": "operability:backward",
+                "steps": [
+                  {
+                    "id": "urn:step:b",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:previousItem",
+                      "type": "focus"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "edge": "urn:t:neighbor",
+            "key": "[\"L2\",\"d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93\",\"adjacent\",\"urn:t:neighbor\",\"backward\",\"o1\",\"o2\",\"urn:s:file\",null,null,null,null,\"urn:g:files\",[\"main\",\"urn:surface:file\",\"B\"],[\"main\",\"urn:surface:file\",\"C\"]]",
+            "source": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ],
+            "direction": "backward",
+            "destination": [
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:002:options",
+          "sequence": 2,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o6",
+              "checkpoint": "1",
+              "graphNodeId": "urn:s:options",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:options"
+          },
+          "surface": {
+            "id": "urn:surface:options"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:options",
+              "surfaceId": "urn:surface:options",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:options",
+                  "surfaceId": "urn:surface:options",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:options",
+                      "role": "button",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:options",
+                "surfaceId": "urn:surface:options",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:options",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 1,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "urn:doc:browser:check:000:inspect-destination",
+          "kind": "inspect-destination",
+          "at": "urn:doc:browser:operation:002:options",
+          "target": "urn:doc:browser:operation:001:neighbor",
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkProvider": "destination",
+              "afterEdge": "urn:t:neighbor",
+              "targetEdge": "urn:t:neighbor",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112"
+            }
+          }
+        }
+      ],
+      "graphEvidence": {
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "proposals": [
+          "selected movement"
+        ],
+        "scopeLeft": [
+          "selected movement: urn:t:invoke at urn:j:actions (o3) left by urn:t:neighbor: its scope was left (available)",
+          "selected movement: urn:t:next at urn:j:actions (o3) left by urn:t:neighbor: its scope was left (available)"
+        ],
+        "unverifiedRetention": [],
+        "notReached": [
+          "urn:t:cancel",
+          "urn:t:continue",
+          "urn:t:done",
+          "urn:t:files",
+          "urn:t:jump",
+          "urn:t:open",
+          "urn:t:select",
+          "urn:t:self"
+        ]
+      }
+    },
+    {
+      "objective": {
+        "edge": "urn:t:jump",
+        "from": [
+          "main",
+          "urn:surface:shortcut",
+          "B"
+        ],
+        "to": [
+          "main",
+          "urn:surface:shortcut",
+          "S"
+        ]
+      },
+      "status": "compiled",
+      "matches": [
+        "urn:doc:browser:operation:001:jump"
+      ],
+      "steps": [
+        {
+          "id": "urn:doc:browser:operation:000:shortcut",
+          "sequence": 0,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkpoint": "0",
+              "graphNodeId": "urn:s:shortcut",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:shortcut"
+          },
+          "surface": {
+            "id": "urn:surface:shortcut"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:shortcut",
+              "surfaceId": "urn:surface:shortcut",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:shortcut",
+                  "surfaceId": "urn:surface:shortcut",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:shortcut",
+                      "role": "menuitem",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:shortcut",
+                "surfaceId": "urn:surface:shortcut",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:shortcut",
+                    "role": "menuitem",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": true,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "index": 0,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:001:jump",
+          "sequence": 1,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "graphNodeId": "urn:t:jump",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:jump",
+            "from": "urn:s:shortcut",
+            "to": "urn:s:shortcut",
+            "effectRef": "urn:effect:select"
+          },
+          "from": {
+            "id": "urn:s:shortcut",
+            "type": "State"
+          },
+          "to": {
+            "id": "urn:s:shortcut",
+            "type": "State"
+          },
+          "effects": [
+            {
+              "id": "urn:effect:select",
+              "producedRefs": [
+                "urn:artifact:selection"
+              ],
+              "consumedRefs": [],
+              "produced": [
+                {
+                  "id": "urn:artifact:selection",
+                  "label": "Selected shortcut",
+                  "sourceTouchpointRef": "urn:tp:browser",
+                  "targetTouchpointRefs": []
+                }
+              ],
+              "consumed": []
+            }
+          ],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [
+              {
+                "id": "urn:profile:keyboard",
+                "modalities": [
+                  {
+                    "id": "observability:keyboard"
+                  }
+                ]
+              }
+            ],
+            "materializations": []
+          },
+          "observation": {
+            "surface": {
+              "id": "urn:surface:go"
+            },
+            "event": {
+              "id": "urn:event:activate"
+            },
+            "bindings": [
+              {
+                "id": "urn:binding:go",
+                "surfaceId": "urn:surface:go",
+                "eventId": "urn:event:activate",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [
+                  {
+                    "id": "urn:profile:keyboard",
+                    "modalities": [
+                      {
+                        "id": "observability:keyboard"
+                      }
+                    ]
+                  }
+                ],
+                "locators": [
+                  {
+                    "id": "urn:locator:go",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "edge": "urn:t:jump",
+            "key": "[\"L2\",\"d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b\",\"transition\",\"urn:t:jump\",null,\"o1\",\"o2\",\"urn:s:shortcut\",null,null,null,null,\"urn:g:shortcuts\",[\"main\",\"urn:surface:shortcut\",\"B\"],[\"main\",\"urn:surface:shortcut\",\"S\"]]",
+            "source": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ],
+            "command": "urn:c:go",
+            "destination": [
+              {
+                "occurrence": "o1",
+                "stay": "o3",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "S"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:002:shortcut",
+          "sequence": 2,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkpoint": "1",
+              "graphNodeId": "urn:s:shortcut",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:shortcut"
+          },
+          "surface": {
+            "id": "urn:surface:shortcut"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:shortcut",
+              "surfaceId": "urn:surface:shortcut",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:shortcut",
+                  "surfaceId": "urn:surface:shortcut",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:shortcut",
+                      "role": "menuitem",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:shortcut",
+                "surfaceId": "urn:surface:shortcut",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:shortcut",
+                    "role": "menuitem",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "index": 1,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o1",
+                "stay": "o3",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "S"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "urn:doc:browser:check:000:inspect-destination",
+          "kind": "inspect-destination",
+          "at": "urn:doc:browser:operation:002:shortcut",
+          "target": "urn:doc:browser:operation:001:jump",
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkProvider": "destination",
+              "afterEdge": "urn:t:jump",
+              "targetEdge": "urn:t:jump",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112"
+            }
+          }
+        }
+      ],
+      "graphEvidence": {
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "proposals": [
+          "selected movement"
+        ],
+        "scopeLeft": [],
+        "unverifiedRetention": [],
+        "notReached": [
+          "urn:t:cancel",
+          "urn:t:continue",
+          "urn:t:done",
+          "urn:t:files",
+          "urn:t:neighbor",
+          "urn:t:next",
+          "urn:t:select"
+        ]
+      }
+    },
+    {
+      "objective": {
+        "edge": "urn:t:jump",
+        "from": [
+          "main",
+          "urn:surface:shortcut",
+          "B"
+        ],
+        "to": [
+          "main",
+          "urn:surface:shortcut",
+          "T"
+        ]
+      },
+      "status": "compiled",
+      "matches": [
+        "urn:doc:browser:operation:001:jump"
+      ],
+      "steps": [
+        {
+          "id": "urn:doc:browser:operation:000:shortcut",
+          "sequence": 0,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkpoint": "0",
+              "graphNodeId": "urn:s:shortcut",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:shortcut"
+          },
+          "surface": {
+            "id": "urn:surface:shortcut"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:shortcut",
+              "surfaceId": "urn:surface:shortcut",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:shortcut",
+                  "surfaceId": "urn:surface:shortcut",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:shortcut",
+                      "role": "menuitem",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:shortcut",
+                "surfaceId": "urn:surface:shortcut",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:shortcut",
+                    "role": "menuitem",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": true,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "index": 0,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:001:jump",
+          "sequence": 1,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "graphNodeId": "urn:t:jump",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:jump",
+            "from": "urn:s:shortcut",
+            "to": "urn:s:shortcut",
+            "effectRef": "urn:effect:select"
+          },
+          "from": {
+            "id": "urn:s:shortcut",
+            "type": "State"
+          },
+          "to": {
+            "id": "urn:s:shortcut",
+            "type": "State"
+          },
+          "effects": [
+            {
+              "id": "urn:effect:select",
+              "producedRefs": [
+                "urn:artifact:selection"
+              ],
+              "consumedRefs": [],
+              "produced": [
+                {
+                  "id": "urn:artifact:selection",
+                  "label": "Selected shortcut",
+                  "sourceTouchpointRef": "urn:tp:browser",
+                  "targetTouchpointRefs": []
+                }
+              ],
+              "consumed": []
+            }
+          ],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [
+              {
+                "id": "urn:profile:keyboard",
+                "modalities": [
+                  {
+                    "id": "observability:keyboard"
+                  }
+                ]
+              }
+            ],
+            "materializations": []
+          },
+          "observation": {
+            "surface": {
+              "id": "urn:surface:go"
+            },
+            "event": {
+              "id": "urn:event:activate"
+            },
+            "bindings": [
+              {
+                "id": "urn:binding:go",
+                "surfaceId": "urn:surface:go",
+                "eventId": "urn:event:activate",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [
+                  {
+                    "id": "urn:profile:keyboard",
+                    "modalities": [
+                      {
+                        "id": "observability:keyboard"
+                      }
+                    ]
+                  }
+                ],
+                "locators": [
+                  {
+                    "id": "urn:locator:go",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "edge": "urn:t:jump",
+            "key": "[\"L2\",\"d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b\",\"transition\",\"urn:t:jump\",null,\"o1\",\"o2\",\"urn:s:shortcut\",null,null,null,null,\"urn:g:shortcuts\",[\"main\",\"urn:surface:shortcut\",\"B\"],[\"main\",\"urn:surface:shortcut\",\"T\"]]",
+            "source": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ],
+            "command": "urn:c:go",
+            "destination": [
+              {
+                "occurrence": "o1",
+                "stay": "o3",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "T"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:002:shortcut",
+          "sequence": 2,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkpoint": "1",
+              "graphNodeId": "urn:s:shortcut",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:shortcut"
+          },
+          "surface": {
+            "id": "urn:surface:shortcut"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:shortcut",
+              "surfaceId": "urn:surface:shortcut",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:shortcut",
+                  "surfaceId": "urn:surface:shortcut",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:shortcut",
+                      "role": "menuitem",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:shortcut",
+                "surfaceId": "urn:surface:shortcut",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:shortcut",
+                    "role": "menuitem",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "index": 1,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o1",
+                "stay": "o3",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "T"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "urn:doc:browser:check:000:inspect-destination",
+          "kind": "inspect-destination",
+          "at": "urn:doc:browser:operation:002:shortcut",
+          "target": "urn:doc:browser:operation:001:jump",
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkProvider": "destination",
+              "afterEdge": "urn:t:jump",
+              "targetEdge": "urn:t:jump",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112"
+            }
+          }
+        }
+      ],
+      "graphEvidence": {
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "proposals": [
+          "selected movement"
+        ],
+        "scopeLeft": [],
+        "unverifiedRetention": [],
+        "notReached": [
+          "urn:t:cancel",
+          "urn:t:continue",
+          "urn:t:done",
+          "urn:t:files",
+          "urn:t:neighbor",
+          "urn:t:next",
+          "urn:t:select"
+        ]
+      }
+    },
+    {
+      "objective": {
+        "edge": "urn:t:continue",
+        "from": [
+          "main",
+          "urn:surface:file",
+          "B"
+        ],
+        "to": [
+          "main",
+          "urn:surface:file",
+          "A"
+        ]
+      },
+      "status": "compiled",
+      "matches": [
+        "urn:doc:browser:operation:002:continue"
+      ],
+      "steps": [
+        {
+          "id": "urn:doc:browser:operation:000:options",
+          "sequence": 0,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o3",
+              "checkpoint": "0",
+              "graphNodeId": "urn:s:options",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:options"
+          },
+          "surface": {
+            "id": "urn:surface:options"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:options",
+              "surfaceId": "urn:surface:options",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:options",
+                  "surfaceId": "urn:surface:options",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:options",
+                      "role": "button",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:options",
+                "surfaceId": "urn:surface:options",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:options",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 0,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o3",
+                "stay": "o4",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/B",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:001:next",
+          "sequence": 1,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o3",
+              "graphNodeId": "urn:t:next",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:next",
+            "from": "urn:s:options",
+            "to": "urn:x:next"
+          },
+          "from": {
+            "id": "urn:s:options",
+            "type": "State"
+          },
+          "to": {
+            "id": "urn:x:next",
+            "type": "JourneyExit"
+          },
+          "effects": [],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [
+              {
+                "id": "urn:profile:keyboard",
+                "modalities": [
+                  {
+                    "id": "observability:keyboard"
+                  }
+                ]
+              }
+            ],
+            "materializations": []
+          },
+          "observation": {
+            "surface": {
+              "id": "urn:surface:go"
+            },
+            "event": {
+              "id": "urn:event:activate"
+            },
+            "bindings": [
+              {
+                "id": "urn:binding:go",
+                "surfaceId": "urn:surface:go",
+                "eventId": "urn:event:activate",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [
+                  {
+                    "id": "urn:profile:keyboard",
+                    "modalities": [
+                      {
+                        "id": "observability:keyboard"
+                      }
+                    ]
+                  }
+                ],
+                "locators": [
+                  {
+                    "id": "urn:locator:go",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "edge": "urn:t:next",
+            "key": "[\"L2\",\"d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93\",\"transition\",\"urn:t:next\",null,\"o3\",\"o4\",\"urn:x:next\",null,null,null,null,null,[\"main/actions/B\",\"urn:surface:options\",\"menu\"],null]",
+            "source": [
+              {
+                "occurrence": "o3",
+                "stay": "o4",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/B",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ],
+            "command": "urn:c:go"
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:002:continue",
+          "sequence": 2,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o3",
+              "graphNodeId": "urn:t:continue",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "control-flow",
+          "transition": {
+            "id": "urn:t:continue",
+            "from": "urn:s:file",
+            "to": "urn:s:file",
+            "fromExitRef": "urn:x:next",
+            "toEntryRef": "urn:e:alternate"
+          },
+          "fromExit": {
+            "id": "urn:x:next"
+          },
+          "toEntry": {
+            "id": "urn:e:alternate",
+            "stateId": "urn:s:alternate"
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "edge": "urn:t:continue",
+            "key": "[\"L2\",\"d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93\",\"exit-continuation\",\"urn:t:continue\",null,\"o1\",\"o2\",\"urn:s:file\",\"urn:e:alternate\",null,\"o3\",\"o5\",\"urn:g:files\",[\"main\",\"urn:surface:file\",\"B\"],[\"main\",\"urn:surface:file\",\"A\"]]",
+            "source": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ],
+            "destination": [
+              {
+                "occurrence": "o1",
+                "stay": "o6",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "A"
+                ]
+              }
+            ]
+          },
+          "effects": [
+            {
+              "id": "urn:effect:select",
+              "producedRefs": [
+                "urn:artifact:selection"
+              ],
+              "consumedRefs": [],
+              "produced": [
+                {
+                  "id": "urn:artifact:selection",
+                  "label": "Selected shortcut",
+                  "sourceTouchpointRef": "urn:tp:browser",
+                  "targetTouchpointRefs": []
+                }
+              ],
+              "consumed": []
+            }
+          ]
+        },
+        {
+          "id": "urn:doc:browser:operation:003:alternate",
+          "sequence": 3,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:alternate",
+            "stateId": "urn:s:alternate"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o7",
+              "checkpoint": "1",
+              "graphNodeId": "urn:s:alternate",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:alternate"
+          },
+          "surface": {
+            "id": "urn:surface:alternate"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:alternate",
+              "surfaceId": "urn:surface:alternate",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:alternate",
+                  "surfaceId": "urn:surface:alternate",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:alternate",
+                      "role": "region",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:alternate",
+                "surfaceId": "urn:surface:alternate",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:alternate",
+                    "role": "region",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 1,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o7",
+                "stay": "o8",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:alternate",
+                "entry": "urn:e:alternate",
+                "address": [
+                  "main/actions/A",
+                  "urn:surface:alternate",
+                  "details"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o6",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "A"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "urn:doc:browser:check:000:inspect-destination",
+          "kind": "inspect-destination",
+          "at": "urn:doc:browser:operation:003:alternate",
+          "target": "urn:doc:browser:operation:002:continue",
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o3",
+              "checkProvider": "destination",
+              "afterEdge": "urn:t:continue",
+              "targetEdge": "urn:t:continue",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112"
+            }
+          }
+        }
+      ],
+      "graphEvidence": {
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "proposals": [
+          "selected movement"
+        ],
+        "scopeLeft": [],
+        "unverifiedRetention": [],
+        "notReached": [
+          "urn:t:cancel",
+          "urn:t:done",
+          "urn:t:files",
+          "urn:t:jump",
+          "urn:t:open",
+          "urn:t:select",
+          "urn:t:self"
+        ]
+      }
+    },
+    {
+      "objective": {
+        "edge": "urn:t:done",
+        "from": [
+          "main/actions/C/dialog",
+          "urn:surface:form",
+          "form"
+        ],
+        "to": [
+          "main/actions/C",
+          "urn:surface:options",
+          "menu"
+        ]
+      },
+      "status": "compiled",
+      "matches": [
+        "urn:doc:browser:operation:005:done"
+      ],
+      "steps": [
+        {
+          "id": "urn:doc:browser:operation:000:options",
+          "sequence": 0,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o3",
+              "checkpoint": "0",
+              "graphNodeId": "urn:s:options",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:options"
+          },
+          "surface": {
+            "id": "urn:surface:options"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:options",
+              "surfaceId": "urn:surface:options",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:options",
+                  "surfaceId": "urn:surface:options",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:options",
+                      "role": "button",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:options",
+                "surfaceId": "urn:surface:options",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:options",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 0,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o3",
+                "stay": "o4",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/B",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:001:neighbor",
+          "sequence": 1,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:file",
+            "stateId": "urn:s:file"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "graphNodeId": "urn:t:neighbor",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:neighbor",
+            "from": "urn:s:file",
+            "to": "urn:s:file"
+          },
+          "from": {
+            "id": "urn:s:file",
+            "label": "File row",
+            "type": "CompositeState"
+          },
+          "to": {
+            "id": "urn:s:file",
+            "label": "File row",
+            "type": "CompositeState"
+          },
+          "effects": [],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [],
+            "materializations": [
+              {
+                "id": "urn:m:backward",
+                "transitionId": "urn:t:neighbor",
+                "modality": {
+                  "id": "observability:keyboard"
+                },
+                "sourceStateId": "urn:s:options",
+                "direction": "operability:backward",
+                "steps": [
+                  {
+                    "id": "urn:step:b",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:previousItem",
+                      "type": "focus"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "edge": "urn:t:neighbor",
+            "key": "[\"L2\",\"d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93\",\"adjacent\",\"urn:t:neighbor\",\"backward\",\"o1\",\"o2\",\"urn:s:file\",null,null,null,null,\"urn:g:files\",[\"main\",\"urn:surface:file\",\"B\"],[\"main\",\"urn:surface:file\",\"C\"]]",
+            "source": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "B"
+                ]
+              }
+            ],
+            "direction": "backward",
+            "destination": [
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:002:options",
+          "sequence": 2,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o6",
+              "checkpoint": "1",
+              "graphNodeId": "urn:s:options",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:options"
+          },
+          "surface": {
+            "id": "urn:surface:options"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:options",
+              "surfaceId": "urn:surface:options",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:options",
+                  "surfaceId": "urn:surface:options",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:options",
+                      "role": "button",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:options",
+                "surfaceId": "urn:surface:options",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:options",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 1,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:003:invoke",
+          "sequence": 3,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o6",
+              "graphNodeId": "urn:t:invoke",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:invoke",
+            "from": "urn:s:options",
+            "to": "urn:s:form"
+          },
+          "from": {
+            "id": "urn:s:options",
+            "type": "State"
+          },
+          "to": {
+            "id": "urn:s:form",
+            "type": "State"
+          },
+          "effects": [],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [
+              {
+                "id": "urn:profile:keyboard",
+                "modalities": [
+                  {
+                    "id": "observability:keyboard"
+                  }
+                ]
+              }
+            ],
+            "materializations": []
+          },
+          "observation": {
+            "surface": {
+              "id": "urn:surface:go"
+            },
+            "event": {
+              "id": "urn:event:activate"
+            },
+            "bindings": [
+              {
+                "id": "urn:binding:go",
+                "surfaceId": "urn:surface:go",
+                "eventId": "urn:event:activate",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [
+                  {
+                    "id": "urn:profile:keyboard",
+                    "modalities": [
+                      {
+                        "id": "observability:keyboard"
+                      }
+                    ]
+                  }
+                ],
+                "locators": [
+                  {
+                    "id": "urn:locator:go",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "edge": "urn:t:invoke",
+            "key": "[\"L2\",\"d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93\",\"invocation\",\"urn:t:invoke\",null,\"o6\",\"o7\",\"urn:s:form\",\"urn:e:form\",null,null,null,null,[\"main/actions/C\",\"urn:surface:options\",\"menu\"],[\"main/actions/C/dialog\",\"urn:surface:form\",\"form\"]]",
+            "source": [
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ],
+            "command": "urn:c:go",
+            "destination": [
+              {
+                "occurrence": "o8",
+                "stay": "o9",
+                "journey": "urn:j:form",
+                "vertex": "urn:s:form",
+                "entry": "urn:e:form",
+                "address": [
+                  "main/actions/C/dialog",
+                  "urn:surface:form",
+                  "form"
+                ]
+              },
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:004:form",
+          "sequence": 4,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:form",
+            "stateId": "urn:s:form"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o8",
+              "checkpoint": "2",
+              "graphNodeId": "urn:s:form",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:form"
+          },
+          "surface": {
+            "id": "urn:surface:form"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:form",
+              "surfaceId": "urn:surface:form",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:form",
+                  "surfaceId": "urn:surface:form",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:form",
+                      "role": "form",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:form",
+                "surfaceId": "urn:surface:form",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:form",
+                    "role": "form",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 2,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o8",
+                "stay": "o9",
+                "journey": "urn:j:form",
+                "vertex": "urn:s:form",
+                "entry": "urn:e:form",
+                "address": [
+                  "main/actions/C/dialog",
+                  "urn:surface:form",
+                  "form"
+                ]
+              },
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:005:done",
+          "sequence": 5,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:form",
+            "stateId": "urn:s:form"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o8",
+              "graphNodeId": "urn:t:done",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:done",
+            "from": "urn:s:form",
+            "to": "urn:x:done"
+          },
+          "from": {
+            "id": "urn:s:form",
+            "type": "State"
+          },
+          "to": {
+            "id": "urn:x:done",
+            "type": "JourneyExit"
+          },
+          "effects": [],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [
+              {
+                "id": "urn:profile:keyboard",
+                "modalities": [
+                  {
+                    "id": "observability:keyboard"
+                  }
+                ]
+              }
+            ],
+            "materializations": []
+          },
+          "observation": {
+            "surface": {
+              "id": "urn:surface:go"
+            },
+            "event": {
+              "id": "urn:event:activate"
+            },
+            "bindings": [
+              {
+                "id": "urn:binding:go",
+                "surfaceId": "urn:surface:go",
+                "eventId": "urn:event:activate",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [
+                  {
+                    "id": "urn:profile:keyboard",
+                    "modalities": [
+                      {
+                        "id": "observability:keyboard"
+                      }
+                    ]
+                  }
+                ],
+                "locators": [
+                  {
+                    "id": "urn:locator:go",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "edge": "urn:t:done",
+            "key": "[\"L2\",\"d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93\",\"transition\",\"urn:t:done\",null,\"o8\",\"o9\",\"urn:x:done\",null,null,null,null,null,[\"main/actions/C/dialog\",\"urn:surface:form\",\"form\"],null]",
+            "source": [
+              {
+                "occurrence": "o8",
+                "stay": "o9",
+                "journey": "urn:j:form",
+                "vertex": "urn:s:form",
+                "entry": "urn:e:form",
+                "address": [
+                  "main/actions/C/dialog",
+                  "urn:surface:form",
+                  "form"
+                ]
+              },
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ],
+            "command": "urn:c:go",
+            "returned": {
+              "edge": "urn:t:invoke",
+              "exit": "urn:x:done",
+              "retained": [
+                {
+                  "occurrence": "o6",
+                  "stay": "o7",
+                  "journey": "urn:j:actions",
+                  "vertex": "urn:s:options",
+                  "entry": "urn:e:options",
+                  "address": [
+                    "main/actions/C",
+                    "urn:surface:options",
+                    "menu"
+                  ]
+                },
+                {
+                  "occurrence": "o1",
+                  "stay": "o5",
+                  "journey": "urn:j:items",
+                  "vertex": "urn:s:file",
+                  "entry": "urn:e:file",
+                  "address": [
+                    "main",
+                    "urn:surface:file",
+                    "C"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:006:options",
+          "sequence": 6,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:options",
+            "stateId": "urn:s:options"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o6",
+              "checkpoint": "3",
+              "graphNodeId": "urn:s:options",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:options"
+          },
+          "surface": {
+            "id": "urn:surface:options"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:options",
+              "surfaceId": "urn:surface:options",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:options",
+                  "surfaceId": "urn:surface:options",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:options",
+                      "role": "button",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:options",
+                "surfaceId": "urn:surface:options",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:options",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d23bf32835a16cf5b166305962cc73c63189ed2df88c07bfd3ba8d6aed456d93",
+            "index": 3,
+            "continuity": "retained",
+            "lineage": [
+              {
+                "occurrence": "o6",
+                "stay": "o7",
+                "journey": "urn:j:actions",
+                "vertex": "urn:s:options",
+                "entry": "urn:e:options",
+                "address": [
+                  "main/actions/C",
+                  "urn:surface:options",
+                  "menu"
+                ]
+              },
+              {
+                "occurrence": "o1",
+                "stay": "o5",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:file",
+                "entry": "urn:e:file",
+                "address": [
+                  "main",
+                  "urn:surface:file",
+                  "C"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "urn:doc:browser:check:000:inspect-destination",
+          "kind": "inspect-destination",
+          "at": "urn:doc:browser:operation:006:options",
+          "target": "urn:doc:browser:operation:005:done",
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o8",
+              "checkProvider": "destination",
+              "afterEdge": "urn:t:done",
+              "targetEdge": "urn:t:done",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112"
+            }
+          }
+        }
+      ],
+      "graphEvidence": {
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "proposals": [
+          "selected movement"
+        ],
+        "scopeLeft": [
+          "selected movement: urn:t:invoke at urn:j:actions (o3) left by urn:t:neighbor: its scope was left (available)",
+          "selected movement: urn:t:next at urn:j:actions (o3) left by urn:t:neighbor: its scope was left (available)"
+        ],
+        "unverifiedRetention": [
+          "urn:j:actions at urn:s:options (o6) at checkpoint 3: presence does not establish continuity"
+        ],
+        "notReached": [
+          "urn:t:continue",
+          "urn:t:files",
+          "urn:t:jump",
+          "urn:t:open",
+          "urn:t:select",
+          "urn:t:self"
+        ]
+      }
+    },
+    {
+      "objective": {
+        "edge": "urn:t:self",
+        "from": [
+          "main",
+          "urn:surface:shortcut",
+          "B"
+        ],
+        "to": [
+          "main",
+          "urn:surface:shortcut",
+          "B"
+        ]
+      },
+      "status": "compiled",
+      "matches": [
+        "urn:doc:browser:operation:001:self"
+      ],
+      "steps": [
+        {
+          "id": "urn:doc:browser:operation:000:shortcut",
+          "sequence": 0,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkpoint": "0",
+              "graphNodeId": "urn:s:shortcut",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:shortcut"
+          },
+          "surface": {
+            "id": "urn:surface:shortcut"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:shortcut",
+              "surfaceId": "urn:surface:shortcut",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:shortcut",
+                  "surfaceId": "urn:surface:shortcut",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:shortcut",
+                      "role": "menuitem",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:shortcut",
+                "surfaceId": "urn:surface:shortcut",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:shortcut",
+                    "role": "menuitem",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": true,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "index": 0,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:001:self",
+          "sequence": 1,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "graphNodeId": "urn:t:self",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "transition",
+          "transition": {
+            "id": "urn:t:self",
+            "from": "urn:s:shortcut",
+            "to": "urn:s:shortcut"
+          },
+          "from": {
+            "id": "urn:s:shortcut",
+            "type": "State"
+          },
+          "to": {
+            "id": "urn:s:shortcut",
+            "type": "State"
+          },
+          "effects": [],
+          "interaction": {
+            "kind": "input",
+            "requiredInputModalityProfiles": [
+              {
+                "id": "urn:profile:keyboard",
+                "modalities": [
+                  {
+                    "id": "observability:keyboard"
+                  }
+                ]
+              }
+            ],
+            "materializations": []
+          },
+          "observation": {
+            "surface": {
+              "id": "urn:surface:go"
+            },
+            "event": {
+              "id": "urn:event:activate"
+            },
+            "bindings": [
+              {
+                "id": "urn:binding:go",
+                "surfaceId": "urn:surface:go",
+                "eventId": "urn:event:activate",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [
+                  {
+                    "id": "urn:profile:keyboard",
+                    "modalities": [
+                      {
+                        "id": "observability:keyboard"
+                      }
+                    ]
+                  }
+                ],
+                "locators": [
+                  {
+                    "id": "urn:locator:go",
+                    "role": "button",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "movement",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "edge": "urn:t:self",
+            "key": "[\"L2\",\"d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b\",\"transition\",\"urn:t:self\",null,\"o1\",\"o2\",\"urn:s:shortcut\",null,null,null,null,null,[\"main\",\"urn:surface:shortcut\",\"B\"],[\"main\",\"urn:surface:shortcut\",\"B\"]]",
+            "source": [
+              {
+                "occurrence": "o1",
+                "stay": "o2",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ],
+            "command": "urn:c:go",
+            "destination": [
+              {
+                "occurrence": "o1",
+                "stay": "o3",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "urn:doc:browser:operation:002:shortcut",
+          "sequence": 2,
+          "actorId": "urn:p:browser",
+          "touchpointId": "urn:tp:browser",
+          "entry": {
+            "id": "urn:e:shortcut",
+            "stateId": "urn:s:shortcut"
+          },
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkpoint": "1",
+              "graphNodeId": "urn:s:shortcut",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112",
+              "sourceDocumentIds": [
+                "urn:doc:browser"
+              ]
+            }
+          },
+          "entryBinding": {
+            "id": "urn:b:shortcut",
+            "value": "shortcuts"
+          },
+          "kind": "state",
+          "state": {
+            "id": "urn:s:shortcut"
+          },
+          "surface": {
+            "id": "urn:surface:shortcut"
+          },
+          "target": {
+            "observation": {
+              "stateId": "urn:s:shortcut",
+              "surfaceId": "urn:surface:shortcut",
+              "expectedMatchCount": 1,
+              "bindings": [
+                {
+                  "id": "urn:binding:shortcut",
+                  "surfaceId": "urn:surface:shortcut",
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "requiredInputModalityProfiles": [],
+                  "locators": [
+                    {
+                      "id": "urn:locator:shortcut",
+                      "role": "menuitem",
+                      "features": [],
+                      "contexts": []
+                    }
+                  ]
+                }
+              ]
+            },
+            "expectedMatchCount": 1,
+            "bindings": [
+              {
+                "id": "urn:binding:shortcut",
+                "surfaceId": "urn:surface:shortcut",
+                "eventId": "urn:observation-event:presence",
+                "expectedMatchCount": 1,
+                "requiredInputModalityProfiles": [],
+                "locators": [
+                  {
+                    "id": "urn:locator:shortcut",
+                    "role": "menuitem",
+                    "features": [],
+                    "contexts": []
+                  }
+                ]
+              }
+            ]
+          },
+          "opensEntry": false,
+          "inspection": {
+            "kind": "checkpoint",
+            "revision": "L2",
+            "arrival": "d34d7793ddef84e3fc66ea224111fed13a664362d6f9e64efac892046ca7442b",
+            "index": 1,
+            "continuity": "entered",
+            "lineage": [
+              {
+                "occurrence": "o1",
+                "stay": "o3",
+                "journey": "urn:j:items",
+                "vertex": "urn:s:shortcut",
+                "entry": "urn:e:shortcut",
+                "address": [
+                  "main",
+                  "urn:surface:shortcut",
+                  "B"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "checks": [
+        {
+          "id": "urn:doc:browser:check:000:inspect-destination",
+          "kind": "inspect-destination",
+          "at": "urn:doc:browser:operation:002:shortcut",
+          "target": "urn:doc:browser:operation:001:self",
+          "source": {
+            "references": {
+              "resolver": "target",
+              "proposal": "selected movement",
+              "occurrenceId": "o1",
+              "checkProvider": "destination",
+              "afterEdge": "urn:t:self",
+              "targetEdge": "urn:t:self",
+              "specVersion": "ed",
+              "compilerId": "ujg:ed@2a54cc532112"
+            }
+          }
+        }
+      ],
+      "graphEvidence": {
+        "specVersion": "ed",
+        "compilerId": "ujg:ed@2a54cc532112",
+        "proposals": [
+          "selected movement"
+        ],
+        "scopeLeft": [],
+        "unverifiedRetention": [],
+        "notReached": [
+          "urn:t:cancel",
+          "urn:t:continue",
+          "urn:t:done",
+          "urn:t:files",
+          "urn:t:neighbor",
+          "urn:t:next",
+          "urn:t:select"
+        ]
+      }
+    }
+  ]
+}

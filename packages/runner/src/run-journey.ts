@@ -105,7 +105,15 @@ type InputModeExecutionInput = Readonly<{
   withoutBudget: FunctionalBudget["withoutBudget"];
 }>;
 
+/** Inspection output cannot cross into execution, including when its steps are repackaged as operations. */
+export function assertExecutablePlan(plan: JourneyPlan): void {
+  if ("inspection" in plan || (Array.isArray(plan.operations) && plan.operations.some(operation => "inspection" in operation)))
+    throw new Error("Inspection-only expectations cannot execute");
+  if (!Array.isArray(plan.operations)) throw new Error("An executable plan requires an operations array");
+}
+
 export async function runJourney(options: RunJourneyOptions): Promise<RunResult> {
+  assertExecutablePlan(options.plan);
   if (options.inputModes.length === 0) throw new Error("runJourney requires at least one input mode");
   const label = options.executionTimeoutLabel ?? `Journey ${options.plan.id}`;
   assertRunDeadlines(options, label);

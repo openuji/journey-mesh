@@ -10,15 +10,15 @@ import { suiteRecipe } from "../src/execute.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
 
-async function createTimeoutSuite(t: test.TestContext, timeoutMs: unknown, extra: Record<string, unknown> = {}) {
+async function createPreflightSuite(t: test.TestContext, timeoutMs: unknown, extra: Record<string, unknown> = {}) {
   const directory = await mkdtemp(join(tmpdir(), "journey-preflight-timeout-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "mesh.yaml");
   await writeFile(join(directory, "model.json"), JSON.stringify({ journeys: ["task"] }));
   await writeFile(path, stringify({
     kind: "suite",
-    ...extra,
     model: { use: fixture("model") },
+    ...extra,
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
     executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
     modalitySelectors: { default: { use: fixture("modality-selector") } },
@@ -34,9 +34,18 @@ async function createTimeoutSuite(t: test.TestContext, timeoutMs: unknown, extra
   return { directory, path };
 }
 
+test("the host rejects inspection steps from an untyped model plugin before starting services", async t => {
+  const suite = await createPreflightSuite(t, undefined, { model: { use: fixture("plan-model") } });
+  const dump = new URL("../../focus/test/fixtures/concrete-compilation/L1.json", import.meta.url);
+  const inspection = JSON.parse(await readFile(dump, "utf8"));
+  await writeFile(join(suite.directory, "model.json"), JSON.stringify(inspection.results[0].steps));
+  await assert.rejects(runSuite(suite.path), /Inspection-only expectations cannot execute/);
+  await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
+});
+
 test("invalid test timeoutMs fails preflight before any service starts", async (t) => {
   for (const invalid of [-10, 0, 1.5, "not-a-number", 2_147_483_648, "${MISSING_TIMEOUT}"]) {
-    const suite = await createTimeoutSuite(t, invalid);
+    const suite = await createPreflightSuite(t, invalid);
     await assert.rejects(validateSuite(suite.path), /timeout|positive|Missing environment variable/i);
     await assert.rejects(runSuite(suite.path), /timeout|positive|Missing environment variable/i);
     await assert.rejects(access(join(suite.directory, "events.jsonl")));
@@ -44,14 +53,14 @@ test("invalid test timeoutMs fails preflight before any service starts", async (
 });
 
 test("runtimeObserverTimeoutMs exceeding 32-bit timer range fails preflight", async (t) => {
-  const suite = await createTimeoutSuite(t, 5_000, { runtimeObserverTimeoutMs: 2_147_483_648 });
+  const suite = await createPreflightSuite(t, 5_000, { runtimeObserverTimeoutMs: 2_147_483_648 });
   await assert.rejects(validateSuite(suite.path), /runtimeObserverTimeoutMs/);
 });
 
 test("invalid observerTimeoutMs and cleanupTimeoutMs fail preflight before any service starts", async (t) => {
   for (const field of ["observerTimeoutMs", "cleanupTimeoutMs"] as const) {
     for (const invalid of [0, -5, 1.5, "soon", 2_147_483_648]) {
-      const suite = await createTimeoutSuite(t, 5_000, { [field]: invalid });
+      const suite = await createPreflightSuite(t, 5_000, { [field]: invalid });
       await assert.rejects(validateSuite(suite.path), new RegExp(field));
       await assert.rejects(access(join(suite.directory, "events.jsonl")));
     }

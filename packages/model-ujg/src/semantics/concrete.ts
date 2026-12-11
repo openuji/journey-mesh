@@ -170,7 +170,7 @@ export function realize(model: UjgModel, input: Layout, root: string) {
 }
 
 /** The active stay directly selected or entered by the offer, including an independently activated root. */
-function isDestination(before: Configuration, movement: Movement, stay: JourneyOccurrence) {
+export function isDestination(before: Configuration, movement: Movement, stay: JourneyOccurrence) {
   if (movement.kind === "suspend" || movement.kind === "depart")
     return !before.journeys.has(stay.id) && !stay.parentScope && stay.entry === movement.entry;
   if (stay.id !== movement.occurrence || movement.kind === "exit") return false;

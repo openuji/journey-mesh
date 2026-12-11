@@ -1,6 +1,8 @@
 "@context":
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/effect.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/artifact.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
@@ -63,8 +65,10 @@ nodes:
   - { id: urn:g:files, type: StateCollection, memberState: urn:s:file, memberTransitions: [urn:t:neighbor, urn:t:continue] }
   - { id: urn:g:shortcuts, type: StateCollection, memberState: urn:s:shortcut, memberTransitions: [urn:t:jump] }
   - { id: urn:t:neighbor, type: AdjacentTransition, from: urn:s:file, to: urn:s:file }
-  - { id: urn:t:continue, type: Transition, from: urn:s:file, fromExit: urn:x:next, to: urn:s:file, toEntry: urn:e:alternate }
-  - { id: urn:t:jump, type: Transition, from: urn:s:shortcut, to: urn:s:shortcut, command: urn:c:go }
+  - { id: urn:t:continue, type: Transition, from: urn:s:file, fromExit: urn:x:next, to: urn:s:file, toEntry: urn:e:alternate, effect: urn:effect:select }
+  - { id: urn:t:jump, type: Transition, from: urn:s:shortcut, to: urn:s:shortcut, command: urn:c:go, effect: urn:effect:select }
+  - { id: urn:effect:select, type: Effect, producedResources: [urn:artifact:selection] }
+  - { id: urn:artifact:selection, type: Artifact, label: Selected shortcut, sourceTouchpoint: urn:tp:browser }
   - { id: urn:c:go, type: Command }
   - id: urn:m:forward
     type: TransitionMaterialization
@@ -87,3 +91,23 @@ nodes:
   - { id: urn:surface:form, type: Surface, graphNode: urn:s:form }
   - { id: urn:surface:landing, type: Surface, graphNode: urn:s:landing }
   - { id: urn:b:shortcut, type: EntryBinding, entry: urn:e:shortcut, bindingValue: shortcuts }
+  - { id: urn:observation-event:presence, type: ObservationEvent }
+  - { id: urn:event:activate, type: ObservationEvent, requiredInputModalityProfiles: [urn:profile:keyboard] }
+  - { id: urn:profile:keyboard, type: InputModalityProfile, inputModalities: [ujgobservability:keyboard] }
+  - { id: urn:surface:go, type: Surface, graphNode: urn:c:go }
+  - { id: urn:binding:options, type: ObservationBinding, observeSurface: urn:surface:options, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:options] }
+  - { id: urn:locator:options, type: AccessibleLocator, role: button }
+  - { id: urn:binding:alternate, type: ObservationBinding, observeSurface: urn:surface:alternate, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:alternate] }
+  - { id: urn:locator:alternate, type: AccessibleLocator, role: region }
+  - { id: urn:binding:shortcut, type: ObservationBinding, observeSurface: urn:surface:shortcut, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:shortcut] }
+  - { id: urn:locator:shortcut, type: AccessibleLocator, role: menuitem }
+  - { id: urn:binding:form, type: ObservationBinding, observeSurface: urn:surface:form, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:form] }
+  - { id: urn:locator:form, type: AccessibleLocator, role: form }
+  - { id: urn:binding:go, type: ObservationBinding, observeSurface: urn:surface:go, observationEvent: urn:event:activate, expectedMatchCount: 1, locators: [urn:locator:go] }
+  - { id: urn:locator:go, type: AccessibleLocator, role: button }
+  - { id: urn:binding:tools, type: ObservationBinding, observeSurface: urn:surface:tools, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:tools] }
+  - { id: urn:locator:tools, type: AccessibleLocator, role: toolbar }
+  - { id: urn:binding:home, type: ObservationBinding, observeSurface: urn:surface:home, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:home] }
+  - { id: urn:locator:home, type: AccessibleLocator, role: region }
+  - { id: urn:binding:landing, type: ObservationBinding, observeSurface: urn:surface:landing, observationEvent: urn:observation-event:presence, expectedMatchCount: 1, locators: [urn:locator:landing] }
+  - { id: urn:locator:landing, type: AccessibleLocator, role: region }
