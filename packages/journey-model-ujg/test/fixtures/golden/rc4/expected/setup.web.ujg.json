@@ -1,0 +1,3311 @@
+{
+  "cases": [
+    {
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-web-setup:plan:ujg-1.0-rc4",
+        "operations": [
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:000:alice-login-ready",
+            "kind": "state",
+            "sequence": 0,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-login-ready",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-login-ready",
+              "label": "Alice login form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:alice-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Account name or email",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-login-ready",
+                "stateLabel": "Alice login form is ready",
+                "surfaceId": "urn:surface:alice-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:alice-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:alice-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:alice-login-ready",
+                "label": "Alice login form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:alice-enters-username",
+              "to": {
+                "id": "urn:state:alice-username-entered",
+                "label": "Alice username is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:alice-enters-username"
+            },
+            "actorId": "urn:user:alice",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:alice-login-ready",
+              "label": "Alice login form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:alice-enters-username",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:alice-enters-username"
+            },
+            "to": {
+              "id": "urn:state:alice-username-entered",
+              "label": "Alice username is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a",
+            "transition": {
+              "from": "urn:state:alice-login-ready",
+              "id": "urn:transition:alice-enters-username",
+              "to": "urn:state:alice-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:002:alice-username-entered",
+            "kind": "state",
+            "sequence": 2,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-username-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-username-entered",
+              "label": "Alice username is entered"
+            },
+            "surface": {
+              "id": "urn:surface:alice-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-username-entered",
+                "stateLabel": "Alice username is entered",
+                "surfaceId": "urn:surface:alice-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:alice-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:alice-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:alice-username-entered",
+                "label": "Alice username is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:alice-enters-password",
+              "to": {
+                "id": "urn:state:alice-password-entered",
+                "label": "Alice password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:alice-enters-password"
+            },
+            "actorId": "urn:user:alice",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:alice-username-entered",
+              "label": "Alice username is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:alice-enters-password:text-entry",
+                "label": "Focus moves from the account field to the password field",
+                "modality": {
+                  "id": "urn:openuji:input-modality:keyboard-text-entry"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:alice-enters-password:text-entry:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  }
+                ],
+                "transitionId": "urn:transition:alice-enters-password"
+              }
+            ],
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:alice-enters-password",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:alice-enters-password"
+            },
+            "to": {
+              "id": "urn:state:alice-password-entered",
+              "label": "Alice password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a",
+            "transition": {
+              "from": "urn:state:alice-username-entered",
+              "id": "urn:transition:alice-enters-password",
+              "to": "urn:state:alice-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:004:alice-password-entered",
+            "kind": "state",
+            "sequence": 4,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-password-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-password-entered",
+              "label": "Alice password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:alice-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:web-login-submit-exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:login-submit",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-password-entered",
+                "stateLabel": "Alice password is entered",
+                "surfaceId": "urn:surface:alice-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:submit",
+                  "id": "urn:obs:alice-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:enter",
+                      "modalities": [
+                        {
+                          "id": "observability:keyboard"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:alice-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:submit",
+              "from": {
+                "id": "urn:state:alice-password-entered",
+                "label": "Alice password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:enter",
+                  "modalities": [
+                    {
+                      "id": "observability:keyboard"
+                    }
+                  ]
+                },
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:alice-submits-login",
+              "to": {
+                "id": "urn:state:alice-authenticated",
+                "label": "Alice is authenticated",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:alice-submits-login"
+            },
+            "actorId": "urn:user:alice",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:alice-password-entered",
+              "label": "Alice password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:alice-submits-login:keyboard",
+                "label": "Past the password reveal and remember-me controls to Log in",
+                "modality": {
+                  "id": "observability:keyboard"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:1",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:2",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:alice-submits-login:keyboard:1"
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:3",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:alice-submits-login:keyboard:2"
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:4",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:alice-submits-login:keyboard:3"
+                  }
+                ],
+                "transitionId": "urn:transition:alice-submits-login"
+              },
+              {
+                "id": "urn:materialization:alice-submits-login:pointer",
+                "label": "Point at Log in and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:alice-submits-login:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:alice-submits-login:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:alice-submits-login"
+              }
+            ],
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:alice-submits-login",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:alice-submits-login"
+            },
+            "to": {
+              "id": "urn:state:alice-authenticated",
+              "label": "Alice is authenticated",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a",
+            "transition": {
+              "from": "urn:state:alice-password-entered",
+              "id": "urn:transition:alice-submits-login",
+              "to": "urn:state:alice-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:006:alice-authenticated",
+            "kind": "state",
+            "sequence": 6,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-authenticated",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-authenticated",
+              "label": "Alice is authenticated"
+            },
+            "surface": {
+              "id": "urn:surface:alice-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-authenticated",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:authenticated-main",
+                      "role": "main"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-authenticated",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:authenticated-main",
+                        "role": "main"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-authenticated",
+                "stateLabel": "Alice is authenticated",
+                "surfaceId": "urn:surface:alice-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:007:bob-login-ready",
+            "kind": "state",
+            "sequence": 7,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-login-ready",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-login-ready",
+              "label": "Bob login form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:bob-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Account name or email",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-login-ready",
+                "stateLabel": "Bob login form is ready",
+                "surfaceId": "urn:surface:bob-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:bob-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:bob-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:bob-login-ready",
+                "label": "Bob login form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:bob-enters-username",
+              "to": {
+                "id": "urn:state:bob-username-entered",
+                "label": "Bob username is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:bob-enters-username"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:bob-login-ready",
+              "label": "Bob login form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:008:bob-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "sequence": 8,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:bob-enters-username",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:bob-enters-username"
+            },
+            "to": {
+              "id": "urn:state:bob-username-entered",
+              "label": "Bob username is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:bob-login-ready",
+              "id": "urn:transition:bob-enters-username",
+              "to": "urn:state:bob-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:009:bob-username-entered",
+            "kind": "state",
+            "sequence": 9,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-username-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-username-entered",
+              "label": "Bob username is entered"
+            },
+            "surface": {
+              "id": "urn:surface:bob-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-username-entered",
+                "stateLabel": "Bob username is entered",
+                "surfaceId": "urn:surface:bob-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:bob-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:bob-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:bob-username-entered",
+                "label": "Bob username is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:bob-enters-password",
+              "to": {
+                "id": "urn:state:bob-password-entered",
+                "label": "Bob password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:bob-enters-password"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:bob-username-entered",
+              "label": "Bob username is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:010:bob-enters-password",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:bob-enters-password:text-entry",
+                "label": "Focus moves from the account field to the password field",
+                "modality": {
+                  "id": "urn:openuji:input-modality:keyboard-text-entry"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:bob-enters-password:text-entry:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  }
+                ],
+                "transitionId": "urn:transition:bob-enters-password"
+              }
+            ],
+            "sequence": 10,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:bob-enters-password",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:bob-enters-password"
+            },
+            "to": {
+              "id": "urn:state:bob-password-entered",
+              "label": "Bob password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:bob-username-entered",
+              "id": "urn:transition:bob-enters-password",
+              "to": "urn:state:bob-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:011:bob-password-entered",
+            "kind": "state",
+            "sequence": 11,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-password-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-password-entered",
+              "label": "Bob password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:bob-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:web-login-submit-exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:login-submit",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-password-entered",
+                "stateLabel": "Bob password is entered",
+                "surfaceId": "urn:surface:bob-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:submit",
+                  "id": "urn:obs:bob-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:enter",
+                      "modalities": [
+                        {
+                          "id": "observability:keyboard"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:bob-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:submit",
+              "from": {
+                "id": "urn:state:bob-password-entered",
+                "label": "Bob password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:enter",
+                  "modalities": [
+                    {
+                      "id": "observability:keyboard"
+                    }
+                  ]
+                },
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:bob-submits-login",
+              "to": {
+                "id": "urn:state:bob-authenticated",
+                "label": "Bob is authenticated",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:bob-submits-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:bob-password-entered",
+              "label": "Bob password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:012:bob-submits-login",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:bob-submits-login:keyboard",
+                "label": "Past the password reveal and remember-me controls to Log in",
+                "modality": {
+                  "id": "observability:keyboard"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:1",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:2",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:bob-submits-login:keyboard:1"
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:3",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:bob-submits-login:keyboard:2"
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:4",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:bob-submits-login:keyboard:3"
+                  }
+                ],
+                "transitionId": "urn:transition:bob-submits-login"
+              },
+              {
+                "id": "urn:materialization:bob-submits-login:pointer",
+                "label": "Point at Log in and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:bob-submits-login:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:bob-submits-login:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:bob-submits-login"
+              }
+            ],
+            "sequence": 12,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:bob-submits-login",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:bob-submits-login"
+            },
+            "to": {
+              "id": "urn:state:bob-authenticated",
+              "label": "Bob is authenticated",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:bob-password-entered",
+              "id": "urn:transition:bob-submits-login",
+              "to": "urn:state:bob-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:013:bob-authenticated",
+            "kind": "state",
+            "sequence": 13,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-authenticated",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-authenticated",
+              "label": "Bob is authenticated"
+            },
+            "surface": {
+              "id": "urn:surface:bob-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-authenticated",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:authenticated-main",
+                      "role": "main"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-authenticated",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:authenticated-main",
+                        "role": "main"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-authenticated",
+                "stateLabel": "Bob is authenticated",
+                "surfaceId": "urn:surface:bob-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-web-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:1.0-rc4",
+            "specVersion": "1.0-rc4"
+          }
+        }
+      }
+    },
+    {
+      "journeyId": "urn:journey:alice-web-setup",
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-web-setup:plan:ujg-1.0-rc4:urn:journey:alice-web-setup",
+        "operations": [
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:000:alice-login-ready",
+            "kind": "state",
+            "sequence": 0,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-login-ready",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-login-ready",
+              "label": "Alice login form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:alice-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Account name or email",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-login-ready",
+                "stateLabel": "Alice login form is ready",
+                "surfaceId": "urn:surface:alice-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:alice-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:alice-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:alice-login-ready",
+                "label": "Alice login form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:alice-enters-username",
+              "to": {
+                "id": "urn:state:alice-username-entered",
+                "label": "Alice username is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:alice-enters-username"
+            },
+            "actorId": "urn:user:alice",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:alice-login-ready",
+              "label": "Alice login form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:alice-enters-username",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:alice-enters-username"
+            },
+            "to": {
+              "id": "urn:state:alice-username-entered",
+              "label": "Alice username is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a",
+            "transition": {
+              "from": "urn:state:alice-login-ready",
+              "id": "urn:transition:alice-enters-username",
+              "to": "urn:state:alice-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:002:alice-username-entered",
+            "kind": "state",
+            "sequence": 2,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-username-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-username-entered",
+              "label": "Alice username is entered"
+            },
+            "surface": {
+              "id": "urn:surface:alice-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-username-entered",
+                "stateLabel": "Alice username is entered",
+                "surfaceId": "urn:surface:alice-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:alice-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:alice-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:alice-username-entered",
+                "label": "Alice username is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:alice-enters-password",
+              "to": {
+                "id": "urn:state:alice-password-entered",
+                "label": "Alice password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:alice-enters-password"
+            },
+            "actorId": "urn:user:alice",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:alice-username-entered",
+              "label": "Alice username is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:alice-enters-password:text-entry",
+                "label": "Focus moves from the account field to the password field",
+                "modality": {
+                  "id": "urn:openuji:input-modality:keyboard-text-entry"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:alice-enters-password:text-entry:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  }
+                ],
+                "transitionId": "urn:transition:alice-enters-password"
+              }
+            ],
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:alice-enters-password",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:alice-enters-password"
+            },
+            "to": {
+              "id": "urn:state:alice-password-entered",
+              "label": "Alice password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a",
+            "transition": {
+              "from": "urn:state:alice-username-entered",
+              "id": "urn:transition:alice-enters-password",
+              "to": "urn:state:alice-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:004:alice-password-entered",
+            "kind": "state",
+            "sequence": 4,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-password-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-password-entered",
+              "label": "Alice password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:alice-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:web-login-submit-exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:login-submit",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-password-entered",
+                "stateLabel": "Alice password is entered",
+                "surfaceId": "urn:surface:alice-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:submit",
+                  "id": "urn:obs:alice-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:enter",
+                      "modalities": [
+                        {
+                          "id": "observability:keyboard"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:alice-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:submit",
+              "from": {
+                "id": "urn:state:alice-password-entered",
+                "label": "Alice password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:enter",
+                  "modalities": [
+                    {
+                      "id": "observability:keyboard"
+                    }
+                  ]
+                },
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:alice-submits-login",
+              "to": {
+                "id": "urn:state:alice-authenticated",
+                "label": "Alice is authenticated",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:alice-submits-login"
+            },
+            "actorId": "urn:user:alice",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:alice-password-entered",
+              "label": "Alice password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:alice-submits-login:keyboard",
+                "label": "Past the password reveal and remember-me controls to Log in",
+                "modality": {
+                  "id": "observability:keyboard"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:1",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:2",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:alice-submits-login:keyboard:1"
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:3",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:alice-submits-login:keyboard:2"
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:keyboard:4",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:alice-submits-login:keyboard:3"
+                  }
+                ],
+                "transitionId": "urn:transition:alice-submits-login"
+              },
+              {
+                "id": "urn:materialization:alice-submits-login:pointer",
+                "label": "Point at Log in and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:alice-submits-login:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:alice-submits-login:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:alice-submits-login:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:alice-submits-login"
+              }
+            ],
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:alice-submits-login",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:alice-submits-login"
+            },
+            "to": {
+              "id": "urn:state:alice-authenticated",
+              "label": "Alice is authenticated",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a",
+            "transition": {
+              "from": "urn:state:alice-password-entered",
+              "id": "urn:transition:alice-submits-login",
+              "to": "urn:state:alice-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:alice",
+            "entry": {
+              "id": "urn:entry:alice-web-setup",
+              "stateId": "urn:state:alice-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:alice-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:006:alice-authenticated",
+            "kind": "state",
+            "sequence": 6,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:alice-authenticated",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:alice-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:alice-authenticated",
+              "label": "Alice is authenticated"
+            },
+            "surface": {
+              "id": "urn:surface:alice-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:alice-authenticated",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:authenticated-main",
+                      "role": "main"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:alice-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:alice-authenticated",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:authenticated-main",
+                        "role": "main"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:alice-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:alice-authenticated",
+                "stateLabel": "Alice is authenticated",
+                "surfaceId": "urn:surface:alice-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-a"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-web-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:1.0-rc4",
+            "journeyId": "urn:journey:alice-web-setup",
+            "specVersion": "1.0-rc4"
+          }
+        }
+      }
+    },
+    {
+      "journeyId": "urn:journey:bob-web-setup",
+      "plan": {
+        "id": "urn:ujg:document:nextcloud-web-setup:plan:ujg-1.0-rc4:urn:journey:bob-web-setup",
+        "operations": [
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:000:bob-login-ready",
+            "kind": "state",
+            "sequence": 0,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-login-ready",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-login-ready",
+              "label": "Bob login form is ready"
+            },
+            "surface": {
+              "id": "urn:surface:bob-login-ready"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-login-ready",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-login-ready"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-login-ready",
+                    "locators": [
+                      {
+                        "accessibleName": "Account name or email",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-account",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-login-ready"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-login-ready",
+                "stateLabel": "Bob login form is ready",
+                "surfaceId": "urn:surface:bob-login-ready"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:bob-enters-username",
+                  "locators": [
+                    {
+                      "accessibleName": "Account name or email",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-account",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:bob-enters-username"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:bob-login-ready",
+                "label": "Bob login form is ready",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:bob-enters-username",
+              "to": {
+                "id": "urn:state:bob-username-entered",
+                "label": "Bob username is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:bob-enters-username"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:bob-login-ready",
+              "label": "Bob login form is ready",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:001:bob-enters-username",
+            "kind": "transition",
+            "materializations": [],
+            "sequence": 1,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:bob-enters-username",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:bob-enters-username"
+            },
+            "to": {
+              "id": "urn:state:bob-username-entered",
+              "label": "Bob username is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:bob-login-ready",
+              "id": "urn:transition:bob-enters-username",
+              "to": "urn:state:bob-username-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:002:bob-username-entered",
+            "kind": "state",
+            "sequence": 2,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-username-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-username-entered",
+              "label": "Bob username is entered"
+            },
+            "surface": {
+              "id": "urn:surface:bob-username-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-username-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-username-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-username-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Password",
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:login-password",
+                        "role": "textbox"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-username-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-username-entered",
+                "stateLabel": "Bob username is entered",
+                "surfaceId": "urn:surface:bob-username-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:text-entry",
+                  "id": "urn:obs:bob-enters-password",
+                  "locators": [
+                    {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:text-entry",
+                      "modalities": [
+                        {
+                          "id": "urn:openuji:input-modality:keyboard-text-entry"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:bob-enters-password"
+                }
+              ],
+              "eventId": "urn:observation-event:text-entry",
+              "from": {
+                "id": "urn:state:bob-username-entered",
+                "label": "Bob username is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:text-entry",
+                  "modalities": [
+                    {
+                      "id": "urn:openuji:input-modality:keyboard-text-entry"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:bob-enters-password",
+              "to": {
+                "id": "urn:state:bob-password-entered",
+                "label": "Bob password is entered",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:bob-enters-password"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:bob-username-entered",
+              "label": "Bob username is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:003:bob-enters-password",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:bob-enters-password:text-entry",
+                "label": "Focus moves from the account field to the password field",
+                "modality": {
+                  "id": "urn:openuji:input-modality:keyboard-text-entry"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:bob-enters-password:text-entry:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Password",
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:login-password",
+                      "role": "textbox"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  }
+                ],
+                "transitionId": "urn:transition:bob-enters-password"
+              }
+            ],
+            "sequence": 3,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:bob-enters-password",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:bob-enters-password"
+            },
+            "to": {
+              "id": "urn:state:bob-password-entered",
+              "label": "Bob password is entered",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:bob-username-entered",
+              "id": "urn:transition:bob-enters-password",
+              "to": "urn:state:bob-password-entered"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:004:bob-password-entered",
+            "kind": "state",
+            "sequence": 4,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-password-entered",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-password-entered",
+              "label": "Bob password is entered"
+            },
+            "surface": {
+              "id": "urn:surface:bob-password-entered"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-password-entered",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-password-entered"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-password-entered",
+                    "locators": [
+                      {
+                        "accessibleName": "Log in",
+                        "contexts": [],
+                        "features": [
+                          {
+                            "id": "urn:feature:web-login-submit-exact-name",
+                            "name": "accessible-name-exact",
+                            "value": "true"
+                          }
+                        ],
+                        "id": "urn:locator:login-submit",
+                        "role": "button"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-password-entered"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-password-entered",
+                "stateLabel": "Bob password is entered",
+                "surfaceId": "urn:surface:bob-password-entered"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          },
+          {
+            "activation": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:submit",
+                  "id": "urn:obs:bob-submits-login",
+                  "locators": [
+                    {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [
+                    {
+                      "id": "urn:input-profile:enter",
+                      "modalities": [
+                        {
+                          "id": "observability:keyboard"
+                        }
+                      ]
+                    },
+                    {
+                      "id": "urn:input-profile:pointer",
+                      "modalities": [
+                        {
+                          "id": "observability:pointer"
+                        }
+                      ]
+                    }
+                  ],
+                  "surfaceId": "urn:surface:bob-submits-login"
+                }
+              ],
+              "eventId": "urn:observation-event:submit",
+              "from": {
+                "id": "urn:state:bob-password-entered",
+                "label": "Bob password is entered",
+                "type": "State"
+              },
+              "requiredInputModalityProfiles": [
+                {
+                  "id": "urn:input-profile:enter",
+                  "modalities": [
+                    {
+                      "id": "observability:keyboard"
+                    }
+                  ]
+                },
+                {
+                  "id": "urn:input-profile:pointer",
+                  "modalities": [
+                    {
+                      "id": "observability:pointer"
+                    }
+                  ]
+                }
+              ],
+              "surfaceId": "urn:surface:bob-submits-login",
+              "to": {
+                "id": "urn:state:bob-authenticated",
+                "label": "Bob is authenticated",
+                "type": "State"
+              },
+              "transitionId": "urn:transition:bob-submits-login"
+            },
+            "actorId": "urn:user:bob",
+            "effects": [],
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "from": {
+              "id": "urn:state:bob-password-entered",
+              "label": "Bob password is entered",
+              "type": "State"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:005:bob-submits-login",
+            "kind": "transition",
+            "materializations": [
+              {
+                "id": "urn:materialization:bob-submits-login:keyboard",
+                "label": "Past the password reveal and remember-me controls to Log in",
+                "modality": {
+                  "id": "observability:keyboard"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:1",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    }
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:2",
+                    "kind": "move",
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:bob-submits-login:keyboard:1"
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:3",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:nextStop",
+                      "type": "focus"
+                    },
+                    "previousStepId": "urn:step:bob-submits-login:keyboard:2"
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:keyboard:4",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:bob-submits-login:keyboard:3"
+                  }
+                ],
+                "transitionId": "urn:transition:bob-submits-login"
+              },
+              {
+                "id": "urn:materialization:bob-submits-login:pointer",
+                "label": "Point at Log in and press",
+                "modality": {
+                  "id": "observability:pointer"
+                },
+                "steps": [
+                  {
+                    "id": "urn:step:bob-submits-login:pointer:1",
+                    "kind": "move",
+                    "locator": {
+                      "accessibleName": "Log in",
+                      "contexts": [],
+                      "features": [
+                        {
+                          "id": "urn:feature:web-login-submit-exact-name",
+                          "name": "accessible-name-exact",
+                          "value": "true"
+                        }
+                      ],
+                      "id": "urn:locator:login-submit",
+                      "role": "button"
+                    },
+                    "moveKind": {
+                      "id": "operability:pointAt",
+                      "type": "move"
+                    }
+                  },
+                  {
+                    "id": "urn:step:bob-submits-login:pointer:2",
+                    "kind": "activation",
+                    "previousStepId": "urn:step:bob-submits-login:pointer:1"
+                  }
+                ],
+                "transitionId": "urn:transition:bob-submits-login"
+              }
+            ],
+            "sequence": 5,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:transition:bob-submits-login",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "surface": {
+              "id": "urn:surface:bob-submits-login"
+            },
+            "to": {
+              "id": "urn:state:bob-authenticated",
+              "label": "Bob is authenticated",
+              "type": "State"
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b",
+            "transition": {
+              "from": "urn:state:bob-password-entered",
+              "id": "urn:transition:bob-submits-login",
+              "to": "urn:state:bob-authenticated"
+            }
+          },
+          {
+            "actorId": "urn:user:bob",
+            "entry": {
+              "id": "urn:entry:bob-web-setup",
+              "stateId": "urn:state:bob-login-ready"
+            },
+            "entryBinding": {
+              "id": "urn:entry-binding:bob-web-setup",
+              "value": "nextcloud.login"
+            },
+            "id": "urn:ujg:document:nextcloud-web-setup:operation:006:bob-authenticated",
+            "kind": "state",
+            "sequence": 6,
+            "source": {
+              "references": {
+                "compilerId": "ujg:1.0-rc4",
+                "graphNodeId": "urn:state:bob-authenticated",
+                "phaseId": "urn:phase:setup",
+                "sourceDocumentIds": [
+                  "urn:ujg:document:nextcloud-web-setup"
+                ],
+                "specVersion": "1.0-rc4",
+                "stepId": "urn:step:bob-web-setup"
+              }
+            },
+            "state": {
+              "id": "urn:state:bob-authenticated",
+              "label": "Bob is authenticated"
+            },
+            "surface": {
+              "id": "urn:surface:bob-authenticated"
+            },
+            "target": {
+              "bindings": [
+                {
+                  "eventId": "urn:observation-event:presence",
+                  "expectedMatchCount": 1,
+                  "id": "urn:obs:bob-authenticated",
+                  "locators": [
+                    {
+                      "contexts": [],
+                      "features": [],
+                      "id": "urn:locator:authenticated-main",
+                      "role": "main"
+                    }
+                  ],
+                  "requiredInputModalityProfiles": [],
+                  "surfaceId": "urn:surface:bob-authenticated"
+                }
+              ],
+              "expectedMatchCount": 1,
+              "observation": {
+                "bindings": [
+                  {
+                    "eventId": "urn:observation-event:presence",
+                    "expectedMatchCount": 1,
+                    "id": "urn:obs:bob-authenticated",
+                    "locators": [
+                      {
+                        "contexts": [],
+                        "features": [],
+                        "id": "urn:locator:authenticated-main",
+                        "role": "main"
+                      }
+                    ],
+                    "requiredInputModalityProfiles": [],
+                    "surfaceId": "urn:surface:bob-authenticated"
+                  }
+                ],
+                "expectedMatchCount": 1,
+                "stateId": "urn:state:bob-authenticated",
+                "stateLabel": "Bob is authenticated",
+                "surfaceId": "urn:surface:bob-authenticated"
+              }
+            },
+            "touchpointId": "urn:touchpoint:nextcloud-b"
+          }
+        ],
+        "source": {
+          "documentId": "urn:ujg:document:nextcloud-web-setup",
+          "model": "ujg",
+          "references": {
+            "compilerId": "ujg:1.0-rc4",
+            "journeyId": "urn:journey:bob-web-setup",
+            "specVersion": "1.0-rc4"
+          }
+        }
+      }
+    }
+  ],
+  "view": {
+    "journeyEntryIndex": {
+      "entryRefs": [
+        "urn:entry:alice-web-setup",
+        "urn:entry:bob-web-setup"
+      ],
+      "id": "urn:index:nextcloud-web-setup"
+    },
+    "locales": {
+      "urn:locale:en": {
+        "localeCode": "en"
+      }
+    },
+    "messageMeta": {
+      "urn:message:login-account": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:login-password": {
+        "defaultLocaleRef": "urn:locale:en"
+      },
+      "urn:message:login-submit": {
+        "defaultLocaleRef": "urn:locale:en"
+      }
+    },
+    "messages": {
+      "urn:message-value:login-account:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:login-account",
+        "value": "Account name or email"
+      },
+      "urn:message-value:login-password:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:login-password",
+        "value": "Password"
+      },
+      "urn:message-value:login-submit:en": {
+        "localeRef": "urn:locale:en",
+        "messageMetaRef": "urn:message:login-submit",
+        "value": "Log in"
+      }
+    },
+    "phases": {
+      "urn:phase:setup": {
+        "label": "Setup",
+        "order": 0
+      }
+    },
+    "states": {
+      "urn:composite:alice-web-setup": {
+        "label": "Alice web login setup",
+        "subjourney": {
+          "defaultEntryRef": "urn:entry:alice-web-setup",
+          "entries": {
+            "urn:entry:alice-web-setup": {
+              "stateRef": "urn:state:alice-login-ready"
+            }
+          },
+          "id": "urn:journey:alice-web-setup",
+          "states": {
+            "urn:state:alice-authenticated": {
+              "label": "Alice is authenticated",
+              "surface": {
+                "id": "urn:surface:alice-authenticated"
+              }
+            },
+            "urn:state:alice-login-ready": {
+              "label": "Alice login form is ready",
+              "surface": {
+                "id": "urn:surface:alice-login-ready"
+              }
+            },
+            "urn:state:alice-password-entered": {
+              "label": "Alice password is entered",
+              "surface": {
+                "id": "urn:surface:alice-password-entered"
+              }
+            },
+            "urn:state:alice-username-entered": {
+              "label": "Alice username is entered",
+              "surface": {
+                "id": "urn:surface:alice-username-entered"
+              }
+            }
+          },
+          "transitions": [
+            {
+              "commandRef": "urn:transition:alice-enters-password:command",
+              "from": "urn:state:alice-username-entered",
+              "id": "urn:transition:alice-enters-password",
+              "surface": {
+                "id": "urn:surface:alice-enters-password"
+              },
+              "to": "urn:state:alice-password-entered"
+            },
+            {
+              "commandRef": "urn:transition:alice-enters-username:command",
+              "from": "urn:state:alice-login-ready",
+              "id": "urn:transition:alice-enters-username",
+              "surface": {
+                "id": "urn:surface:alice-enters-username"
+              },
+              "to": "urn:state:alice-username-entered"
+            },
+            {
+              "commandRef": "urn:transition:alice-submits-login:command",
+              "from": "urn:state:alice-password-entered",
+              "id": "urn:transition:alice-submits-login",
+              "surface": {
+                "id": "urn:surface:alice-submits-login"
+              },
+              "to": "urn:state:alice-authenticated"
+            }
+          ]
+        },
+        "type": "CompositeState"
+      },
+      "urn:composite:bob-web-setup": {
+        "label": "Bob web login setup",
+        "subjourney": {
+          "defaultEntryRef": "urn:entry:bob-web-setup",
+          "entries": {
+            "urn:entry:bob-web-setup": {
+              "stateRef": "urn:state:bob-login-ready"
+            }
+          },
+          "id": "urn:journey:bob-web-setup",
+          "states": {
+            "urn:state:bob-authenticated": {
+              "label": "Bob is authenticated",
+              "surface": {
+                "id": "urn:surface:bob-authenticated"
+              }
+            },
+            "urn:state:bob-login-ready": {
+              "label": "Bob login form is ready",
+              "surface": {
+                "id": "urn:surface:bob-login-ready"
+              }
+            },
+            "urn:state:bob-password-entered": {
+              "label": "Bob password is entered",
+              "surface": {
+                "id": "urn:surface:bob-password-entered"
+              }
+            },
+            "urn:state:bob-username-entered": {
+              "label": "Bob username is entered",
+              "surface": {
+                "id": "urn:surface:bob-username-entered"
+              }
+            }
+          },
+          "transitions": [
+            {
+              "commandRef": "urn:transition:bob-enters-password:command",
+              "from": "urn:state:bob-username-entered",
+              "id": "urn:transition:bob-enters-password",
+              "surface": {
+                "id": "urn:surface:bob-enters-password"
+              },
+              "to": "urn:state:bob-password-entered"
+            },
+            {
+              "commandRef": "urn:transition:bob-enters-username:command",
+              "from": "urn:state:bob-login-ready",
+              "id": "urn:transition:bob-enters-username",
+              "surface": {
+                "id": "urn:surface:bob-enters-username"
+              },
+              "to": "urn:state:bob-username-entered"
+            },
+            {
+              "commandRef": "urn:transition:bob-submits-login:command",
+              "from": "urn:state:bob-password-entered",
+              "id": "urn:transition:bob-submits-login",
+              "surface": {
+                "id": "urn:surface:bob-submits-login"
+              },
+              "to": "urn:state:bob-authenticated"
+            }
+          ]
+        },
+        "type": "CompositeState"
+      }
+    },
+    "steps": {
+      "urn:step:alice-web-setup": {
+        "compositeStateRef": "urn:composite:alice-web-setup",
+        "order": 0,
+        "phaseRef": "urn:phase:setup"
+      },
+      "urn:step:bob-web-setup": {
+        "compositeStateRef": "urn:composite:bob-web-setup",
+        "order": 1,
+        "phaseRef": "urn:phase:setup"
+      }
+    },
+    "touchpoints": {
+      "urn:touchpoint:nextcloud-a": {
+        "journeyRefs": [
+          "urn:journey:alice-web-setup"
+        ]
+      },
+      "urn:touchpoint:nextcloud-b": {
+        "journeyRefs": [
+          "urn:journey:bob-web-setup"
+        ]
+      }
+    },
+    "users": {
+      "urn:user:alice": {
+        "touchpointRefs": [
+          "urn:touchpoint:nextcloud-a"
+        ]
+      },
+      "urn:user:bob": {
+        "touchpointRefs": [
+          "urn:touchpoint:nextcloud-b"
+        ]
+      }
+    }
+  }
+}
