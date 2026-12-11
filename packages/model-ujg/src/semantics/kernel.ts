@@ -8,18 +8,15 @@ import { allocationOrder, ancestry, containment, currentLeaves, emptyConfigurati
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
-import { adjacencyRule } from "./rules/adjacency.js";
+import { localRules } from "./rules/local.js";
 import { compositionRule } from "./rules/composition.js";
-import { stateCollectionRule } from "./rules/discovery.js";
-import { exitContinuationRule } from "./rules/exit-continuation.js";
 import { invocationRule } from "./rules/invocation.js";
 import { outgoingRule } from "./rules/outgoing.js";
-import { transitionRule } from "./rules/transition.js";
 import { activateComposite, activateRoot, childEntry } from "./scope.js";
 import { completingExit } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
-  transitionRule, exitContinuationRule, compositionRule, invocationRule, outgoingRule, adjacencyRule, stateCollectionRule
+  ...localRules, compositionRule, invocationRule, outgoingRule
 ]);
 
 /** Why a configuration cannot cleanly end, open or arrive yet: a pending required movement or an active invocation. */
@@ -335,7 +332,7 @@ function invocationBreach({ model, before, candidate }: Situation, after: Config
   if (!source || !sameRetainedSource(source, after.journeys.get(source.id))) return `would leave or replace the retained source ${invoked.invokedFrom!.source} of ${name} without a departure from it`;
   if (!keepsRetainedScope(before, after, source)) return `would leave a CompositeState retained by ${name} without a departure from it`;
   const kept = after.journeys.get(invoked.id);
-  if (completingExit(model, invoked, candidate) !== undefined) return kept && `would preserve ${name} although it takes a declared Transition to one of its own JourneyExits`;
+  if (completingExit(model, before, invoked, candidate) !== undefined) return kept && `would preserve ${name} although it takes a declared Transition to one of its own JourneyExits`;
   if (!kept) return `would end ${name} without a declared Transition to one of its own JourneyExits or a departure from it`;
   return sameInvocation(invoked, kept) ? undefined : `would alter ${name}`;
 }

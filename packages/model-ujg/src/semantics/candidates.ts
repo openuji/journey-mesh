@@ -1,4 +1,5 @@
 import type { Instruction } from "../instruction.js";
+import type { Crossing } from "../model/local-edges.js";
 import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
 import { activeJourneys, allocationOrder, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
@@ -26,7 +27,7 @@ export type Candidate = Readonly<{
   targetJourney?: OccurrenceId;
   /** For an exit continuation, the exited child it continues from. */
   child?: OccurrenceId;
-  direction?: "forward" | "backward";
+  direction?: Crossing["direction"];
   command?: Id;
   guard?: Id;
   conditionSets: readonly Id[];
@@ -146,11 +147,6 @@ export function entryCandidates(
     return reason === undefined ? { ...draft, supported: true } : { ...draft, supported: false, reason };
   }));
 }
-
-/** The Transitions of `journey` that continue from its CompositeState `composite` once a child reaches `exit`. */
-export const exitContinuations = (model: UjgModel, journey: Id, composite: Id, exit: Id): readonly ModelTransition[] =>
-  model.journeys.get(journey)!.transitions.map((id) => model.transitions.get(id)!)
-    .filter((edge) => edge.kind === "transition" && edge.from === composite && edge.fromExit === exit);
 
 /** Candidates in a stable order: by source occurrence, then edge, then direction. */
 export function compareCandidates(left: Candidate, right: Candidate): number {

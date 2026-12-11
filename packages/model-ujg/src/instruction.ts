@@ -7,4 +7,4 @@ export type Instruction =
   | Readonly<{ kind: "transition"; transition: Id; direction?: ModelMaterialization["direction"]; sourceStates?: readonly Id[] }>
   /** An entry transition (CompositionTransition, InvokingTransition, or OutgoingTransition) performed from `source` to `toEntry`. */
   | Readonly<{ kind: "entry-transition"; transition: Id; source: Id; toEntry: Id }>
-  | Readonly<{ kind: "control-flow"; transition: Id; fromExit: Id; toEntry?: Id }>;
+  | Readonly<{ kind: "control-flow"; transition: Id }>;

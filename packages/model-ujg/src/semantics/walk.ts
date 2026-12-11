@@ -1,6 +1,7 @@
 // What a movement did to the configuration, and what a checkpoint expects to observe. Both are derived from
 // configurations, never from raw edges: lowering does not reconstruct scopes.
 import type { Id, UjgModel } from "../model/model.js";
+import { declaredLocalEdge } from "./movement.js";
 import type { Candidate } from "./candidates.js";
 import { invokingSource, journeyPath, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
@@ -25,18 +26,17 @@ export type ResolvedMove = Readonly<{
  * The JourneyExit by which `candidate` completes the invocation of `invoked`: that occurrence takes a declared local
  * Transition from its current vertex to one of its Journey's exits. The Graph and the configuration alone decide it.
  */
-export function completingExit(model: UjgModel, invoked: JourneyOccurrence, candidate: Candidate): Id | undefined {
-  const journey = model.journeys.get(invoked.journey)!;
-  const declared = candidate.source === invoked.id && journey.transitions.includes(candidate.edge) ? model.transitions.get(candidate.edge) : undefined;
-  if (declared?.kind !== "transition" || declared.from !== invoked.vertex || declared.to !== candidate.target) return undefined;
-  return journey.exits.includes(declared.to) ? declared.to : undefined;
+export function completingExit(model: UjgModel, before: Configuration, invoked: JourneyOccurrence, candidate: Candidate): Id | undefined {
+  if (candidate.source !== invoked.id || candidate.sourceVertex !== invoked.vertexOccurrence) return;
+  if (!model.journeys.get(invoked.journey)!.exits.includes(candidate.target!)) return;
+  return declaredLocalEdge({ model, before, candidate }, invoked)?.to;
 }
 
 /** The invocation `candidate` legitimately completed: its invoked occurrence is gone and the source stay remains. */
 function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
   const source = before.journeys.get(candidate.source);
   if (!source?.invokedFrom || after.journeys.has(source.id) || !invokingSource(after, source)) return undefined;
-  const exit = completingExit(model, source, candidate);
+  const exit = completingExit(model, before, source, candidate);
   return exit === undefined ? undefined : Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit });
 }
 

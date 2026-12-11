@@ -4,6 +4,7 @@ import type { ResolvedUjgDocumentGraph, UjgNode } from "../document.js";
 import { edGraph, has, refs, type EdGraph } from "../versions/ed/graph.js";
 import { orderedSteps as orderedMaterializationSteps } from "../versions/ed/rules/operability.js";
 import { orderedSteps as orderedScenarioSteps } from "../versions/ed/rules/scenario.js";
+import { crossings } from "./local-edges.js";
 import type { Id, UjgModel } from "./model.js";
 
 const one = (item: UjgNode, key: string) => item[key] as Id | undefined;
@@ -68,8 +69,9 @@ function owner(item: UjgNode, graph: EdGraph) {
 }
 
 function transition(item: UjgNode, kind: "transition" | "adjacent") {
+  const from = one(item, "from")!, to = one(item, "to")!;
   return {
-    ...labeled(item), kind, from: one(item, "from")!, to: one(item, "to")!,
+    ...labeled(item), kind, from, to, ...(kind === "adjacent" ? { crossings: crossings(from, to) } : {}),
     ...optional("command", one(item, "command")), ...optional("condition", one(item, "condition")), ...optional("effect", one(item, "effect")),
     ...optional("fromExit", one(item, "fromExit")), ...optional("toEntry", one(item, "toEntry"))
   };

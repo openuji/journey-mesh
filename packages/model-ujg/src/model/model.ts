@@ -1,5 +1,7 @@
 // The typed, resolved form of a validated document graph. Below this boundary no code reads raw JSON-LD: every
 // reference is an IRI into one of these maps, and every set is a sorted array.
+import type { Crossing, MaterializationDirection } from "./local-edges.js";
+
 export type Id = string;
 type Labeled = Readonly<{ id: Id; label?: string }>;
 type Extensible = Readonly<{ extensions?: Readonly<Record<string, unknown>> }>;
@@ -14,8 +16,8 @@ export type ModelVertex = Labeled & Readonly<{ journey?: Id }> & (
   | Readonly<{ kind: "exit" }>
 );
 export type ModelTransition = Labeled & Readonly<{
-  kind: "transition" | "adjacent"; from: Id; to: Id; command?: Id; condition?: Id; effect?: Id; fromExit?: Id; toEntry?: Id;
-}>;
+  from: Id; to: Id; command?: Id; condition?: Id; effect?: Id; fromExit?: Id; toEntry?: Id;
+}> & (Readonly<{ kind: "transition" }> | Readonly<{ kind: "adjacent"; crossings: readonly Crossing[] }>);
 /** A transition taken through an entry: offered by the States in `sources`. */
 export type ModelEntryTransition = Labeled & Readonly<{
   kind: "composition" | "outgoing" | "invoking"; sources: Ids; toEntry?: Id; entrySelector?: Id; command?: Id; condition?: Id; effect?: Id;
@@ -43,7 +45,7 @@ export type ModelEntryBinding = Labeled & Readonly<{ entry: Id; value: string }>
 
 /** A TransitionMaterialization with its steps in `previousStep` order. */
 export type ModelMaterialization = Labeled & Extensible & Readonly<{
-  transition: Id; modality: Id; steps: Ids; startLocator?: Id; sourceState?: Id; direction?: "operability:forward" | "operability:backward";
+  transition: Id; modality: Id; steps: Ids; startLocator?: Id; sourceState?: Id; direction?: MaterializationDirection;
 }>;
 export type ModelMaterializationStep = Labeled & Extensible & Readonly<{ kind: "move" | "activation" | "shortcut"; previous?: Id; locator?: Id; moveKind?: Id }>;
 export type ModelMoveKind = Labeled & Readonly<{ kind: "focus" | "move" }>;

@@ -1,7 +1,8 @@
 // The direct movement a rule's candidate performs, and its Graph authorization. A rule states which primitive moves
 // which occurrence towards which vertex or entry, never a lifecycle consequence. Authorization checks that intent
 // against the declared edge and the current configuration, apart from what this binding supports.
-import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
+import { localEdgesAt, type LocalEdge } from "../model/local-edges.js";
+import type { Id, ModelEntryTransition, UjgModel } from "../model/model.js";
 import { entryTransitionsAt, siblingFor, type Candidate } from "./candidates.js";
 import type { Configuration, JourneyOccurrence, OccurrenceId } from "./configuration.js";
 import type { EntrySelection } from "./scope.js";
@@ -29,26 +30,19 @@ export const selectionOf = (model: UjgModel, toEntry: Id | undefined): EntrySele
 const sameSelection = (stated: EntrySelection = new Map(), declared: EntrySelection) =>
   stated.size === declared.size && [...declared].every(([journey, entry]) => stated.get(journey) === entry);
 
-/** The ends of a local edge as the candidate takes it: adjacency in its stated direction, a Transition only forward. */
-function endsOf(edge: ModelTransition, direction: Candidate["direction"]): readonly [Id, Id] | undefined {
-  if (edge.kind === "transition") return direction === undefined ? [edge.from, edge.to] : undefined;
-  if (direction === "forward") return [edge.from, edge.to];
-  return direction === "backward" ? [edge.to, edge.from] : undefined;
+/** Which rule offers a declaration. Collection ownership also distinguishes a member move from ordinary self-re-entry. */
+export function localRule(edge: LocalEdge): "state-collection" | "transition" | "adjacent" | "exit-continuation" {
+  if (edge.collection !== undefined) return "state-collection";
+  return edge.fromExit === undefined ? edge.kind : "exit-continuation";
 }
 
-/** A `fromExit` edge continues from the child that reached that exit; any other edge names no child. */
-function continues({ before, candidate }: Situation, source: JourneyOccurrence, edge: ModelTransition): boolean {
-  if (edge.fromExit === undefined) return candidate.child === undefined;
-  const child = before.journeys.get(candidate.child ?? "");
-  return child?.parentScope === source.vertexOccurrence && child.status === "exited" && child.vertex === edge.fromExit;
-}
-
-/** The declared local edge of the source's Journey that leads from its current vertex to the candidate's target. */
-function localEdge(situation: Situation, source: JourneyOccurrence): ModelTransition | undefined {
-  const { model, candidate } = situation;
-  const declared = model.journeys.get(source.journey)!.transitions.includes(candidate.edge) ? model.transitions.get(candidate.edge) : undefined;
-  const ends = declared && endsOf(declared, candidate.direction);
-  return ends?.[0] === source.vertex && ends[1] === candidate.target && continues(situation, source, declared!) ? declared : undefined;
+/** Re-read the declaration and separately verify the live child whose exit the candidate claims. */
+export function declaredLocalEdge({ model, before, candidate }: Situation, source: JourneyOccurrence): LocalEdge | undefined {
+  if (candidate.required !== (candidate.child !== undefined)) return;
+  const child = candidate.child === undefined ? undefined : before.journeys.get(candidate.child);
+  if (candidate.child !== undefined && (child?.status !== "exited" || child.parentScope !== source.vertexOccurrence)) return;
+  return localEdgesAt(model, source, child?.vertex).find(edge => edge.id === candidate.edge && localRule(edge) === candidate.rule
+    && edge.direction === candidate.direction && edge.to === candidate.target && edge.toEntry === candidate.toEntry);
 }
 
 /** The entry transition of `kind` that the source's current State offers as the candidate's edge. */
@@ -60,11 +54,11 @@ type Ground<K extends Movement["kind"]> = (situation: Situation, source: Journey
 /** The declared Graph relationship that grounds each primitive. */
 const grounds: { [K in Movement["kind"]]: Ground<K> } = {
   enter(situation, source, { occurrence, vertex, selection }) {
-    const edge = localEdge(situation, source);
+    const edge = declaredLocalEdge(situation, source);
     return edge !== undefined && occurrence === source.id && vertex === situation.candidate.target
       && situation.model.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.toEntry));
   },
-  exit: (situation, source, { occurrence, exit }) => localEdge(situation, source)?.kind === "transition" && occurrence === source.id
+  exit: (situation, source, { occurrence, exit }) => declaredLocalEdge(situation, source)?.kind === "transition" && occurrence === source.id
     && exit === situation.candidate.target && situation.model.journeys.get(source.journey)!.exits.includes(exit),
   select(situation, source, { occurrence, vertex, entry }) {
     const { model, before, candidate } = situation;

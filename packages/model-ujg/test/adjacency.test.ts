@@ -15,8 +15,9 @@ import { candidateRef } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
+import { emptyConfiguration, withJourney, type Configuration } from "../src/semantics/configuration.js";
 import { apply, candidates, createKernel, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
+import { selectionOf, unauthorized, type Movement } from "../src/semantics/movement.js";
 import { activateRoot, exitJourney } from "../src/semantics/scope.js";
 import { resolveMove } from "../src/semantics/walk.js";
 import { edContext } from "./ed-fixtures.js";
@@ -175,6 +176,7 @@ test("a direction lacking an applicable materialization remains unsupported and 
   const kernel = createKernel(await buildDoc(doc));
   const atB = kernel.open({ entry: "urn:e:root" });
   const [backward] = kernel.candidates(atB);
+  assert.throws(() => kernel.instruction(atB, { ...backward, direction: "sideways" as never }), /requires direction/);
   assert.equal(backward?.rule, "adjacent");
   assert.equal(backward?.direction, "backward");
   assert.equal(backward?.target, "urn:s:a");
@@ -252,6 +254,7 @@ test("fail-closed materialization matching and malformed/incomplete lowering ins
     ["unprefixed candidate direction", { kind: "transition", transition: "urn:adj:comp-other", direction: "forward" as never }, invalidDoc(/requires direction operability:forward or operability:backward/)],
     ["CompositeState departure missing sourceStates", { kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward" }, invalidDoc(/leaving CompositeState urn:s:comp requires active sourceStates/)],
     ["CompositeState departure empty sourceStates", { kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward", sourceStates: [] }, unsupported(/no applicable TransitionMaterialization/)],
+    ["control flow without a child exit", { kind: "control-flow", transition: "urn:t:other-cmd" }, invalidDoc(/control-flow requires a declared child exit/)],
     ["ordinary Transition from CompositeState", { kind: "transition", transition: "urn:t:comp-cmd" }, invalidDoc(/Expected urn:s:comp to be State/)],
     ["ordinary Transition with direction", { kind: "transition", transition: "urn:t:other-cmd", direction: "operability:forward" }, invalidDoc(/Transition instruction cannot specify adjacency direction or sourceStates/)],
     ["ordinary Transition with sourceStates", { kind: "transition", transition: "urn:t:other-cmd", sourceStates: ["urn:s:other"] }, invalidDoc(/Transition instruction cannot specify adjacency direction or sourceStates/)]
@@ -452,17 +455,89 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
   assert.ok(kernel.permittedMoves(returned).some((c) => c.edge === "urn:adj:sibling"));
 });
 
-test("StateCollection member AdjacentTransition remains outside the supported subset (discovery-only)", async () => {
-  const doc = singleJourneyDoc(["urn:s:item"], [], [
-    { id: "urn:col:items", type: "StateCollection", memberState: "urn:s:item", memberTransitions: ["urn:adj:neighbors"] },
-    adj("urn:adj:neighbors", "urn:s:item", "urn:s:item"),
-    ...bothDirections("urn:adj:neighbors")
+test("Journey self-re-entry and directed or adjacent member moves with the same endpoints retain their distinct ownership", async () => {
+  const item = "urn:s:item", other = "urn:s:other";
+  const self = cmdEdge("urn:t:self", item, item), next = cmdEdge("urn:t:member", item, item);
+  const neighbor = "urn:adj:neighbors";
+  const doc = singleJourneyDoc([item, other], [self, cmdEdge("urn:t:leave", item, other)], [
+    goCommand, { id: "urn:col:items", type: "StateCollection", memberState: item, memberTransitions: [next.id, neighbor] },
+    next, adj(neighbor, item, item), ...bothDirections(neighbor)
   ]);
-  const model = await buildDoc(doc);
-  const started = activateRoot(model, emptyConfiguration, "urn:e:root").configuration;
-  const list = candidates(model, started);
-  assert.deepEqual(list.map((c) => [c.rule, c.edge, c.supported]), [["state-collection", "urn:adj:neighbors", false]]);
-  assert.throws(() => apply(model, started, list[0]!), /not supported/);
+  const model = await buildDoc(doc), kernel = createKernel(model);
+  const start = kernel.open({ entry: "urn:e:root" });
+  const offered = kernel.candidates(start);
+  const members = offered.filter(c => c.rule === "state-collection");
+  assert.deepEqual(members.map(c => [c.edge, c.direction, c.command, c.target, c.supported]), [
+    [neighbor, "backward", undefined, item, false], [neighbor, "forward", undefined, item, false],
+    [next.id, undefined, goCommand.id, item, false]
+  ]);
+  const reenter = offered.find(c => c.edge === self.id)!;
+  const source = start.journeys.get(reenter.source)!;
+  const enter: Movement = { kind: "enter", occurrence: source.id, vertex: item };
+  const denial = (candidate: typeof reenter, movement = enter) => unauthorized({ model, before: start, candidate }, movement);
+  for (const candidate of members) {
+    assert.equal(denial(candidate), undefined, "abstract Graph relationship");
+    assert.ok(denial({ ...candidate, rule: "transition" }), "a member declaration cannot authorize a Journey-owned move");
+    assert.throws(() => kernel.apply(start, candidate), /not supported/);
+    assert.throws(() => kernel.instruction(start, candidate), /no execution instruction/);
+  }
+  assert.ok(denial({ ...reenter, rule: "state-collection" }));
+  assert.ok(denial({ ...members[0], direction: "sideways" as never }));
+  assert.ok(denial({ ...members[2], direction: "forward" }));
+  assert.ok(denial({ ...members[0], target: other }, { ...enter, vertex: other }));
+  assert.ok(denial({ ...reenter, edge: "urn:t:undeclared" }));
+  assert.equal(denial(reenter), undefined);
+  const renewed = kernel.apply(start, reenter).journeys.get(source.id)!;
+  assert.equal(renewed.vertex, item);
+  assert.notEqual(renewed.vertexOccurrence, source.vertexOccurrence);
+  const leave = offered.find(c => c.target === other)!;
+  assert.equal(kernel.apply(start, leave).journeys.get(source.id)!.vertex, other);
+  const collection = doc.nodes.find(n => n.id === "urn:col:items")!;
+  collection.memberTransitions = [self.id];
+  await assert.rejects(buildDoc(doc), invalidDoc(/member transitions must connect members and cannot appear in transitions/));
+});
+
+test("a composite member continuation schedules the parent subtree and blocks replay once its own child exits", async () => {
+  const doc = await readFixture(movesSemanticsUrl);
+  const site = doc.nodes.find(n => n.id === "urn:j:site")!;
+  const transitions = site.transitions as Json[];
+  const again = transitions.find(t => t.id === "urn:t:again")!;
+  site.transitions = transitions.filter(t => t !== again);
+  doc.nodes.push(again, { id: "urn:col:pages", type: "StateCollection", memberState: again.from, memberTransitions: [again.id] });
+  const model = await buildDoc(withActor(doc, "urn:j:site")), kernel = createKernel(model);
+  const open = { entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-help" }, session: tester };
+  const before = kernel.open(open), initial = kernel.candidates(before);
+  const parent = occurrence(before, "urn:j:site")!, header = occurrence(before, "urn:j:header")!;
+  const retry = initial.find(c => c.edge === "urn:t:retry")!;
+  assert.ok(!initial.some(c => c.edge === again.id));
+  assert.deepEqual(kernel.footprint(before, retry).writes, new Set([retry.source, parent.id, header.id]));
+
+  const after = kernel.apply(before, retry);
+  const [required] = kernel.permittedMoves(after);
+  assert.deepEqual(kernel.permittedMoves(after).map(c => [c.edge, c.rule, c.required, c.supported, c.child, c.toEntry]), [
+    [again.id, "state-collection", true, false, retry.source, "urn:e:body-second"]
+  ]);
+  assert.equal(kernel.completionBlocker(after)?.kind, "required");
+  assert.equal(kernel.denialFor(after, initial.find(c => c.edge === "urn:t:open-menu")!)?.kind, "required");
+  assert.throws(() => kernel.apply(after, required), /StateCollection urn:col:pages/);
+  const intent: Movement = { kind: "enter", occurrence: parent.id, vertex: parent.vertex, selection: selectionOf(model, required.toEntry) };
+  const refusal = (config: Configuration, claim = required, movement = intent) =>
+    unauthorized({ model, before: config, candidate: claim }, movement);
+  assert.equal(refusal(after), undefined);
+  assert.ok(refusal(before), "a scheduled exit has not happened");
+  assert.ok(refusal(after, { ...required, child: header.id }));
+  const exited = after.journeys.get(retry.source)!;
+  assert.ok(refusal(withJourney(after, { ...exited, parentScope: header.vertexOccurrence })), "right exit in the wrong parent stay");
+  assert.ok(refusal(after, { ...required, child: undefined }));
+  assert.ok(refusal(after, { ...required, required: false }));
+  assert.ok(refusal(after, { ...required, rule: "exit-continuation" }));
+  assert.ok(refusal(after, required, { ...intent, selection: selectionOf(model, "urn:e:body-main") }));
+  assert.ok(!kernel.candidates(exitJourney(before, retry.source, "urn:x:body-done")).some(c => c.edge === again.id));
+
+  const steps = [{ open }, { session: tester, move: candidateRef(retry) }];
+  const run = (proposed: typeof steps) => replay(model, { name: "probe" }, [{ name: "continuation", steps: proposed }], kernel);
+  assert.throws(() => run(steps), /ends before the required exit continuation urn:t:again/);
+  assert.throws(() => run([...steps, { session: tester, move: candidateRef(required) }]), /not a current supported candidate/);
 });
 
 test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminates; unresolved alternatives, cycles and fresh self-loops fail accurately", async () => {

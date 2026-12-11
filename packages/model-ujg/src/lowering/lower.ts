@@ -10,6 +10,7 @@ import type {
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 
+import { crossingDirections } from "../model/local-edges.js";
 import { invalid, unsupported } from "../document.js";
 import type { Instruction } from "../instruction.js";
 import type { Id, ModelTransition, ModelVertex, UjgModel } from "../model/model.js";
@@ -75,25 +76,25 @@ function lowerTransition(model: UjgModel, instruction: Extract<LowerInstruction,
 
 function lowerAdjacentTransition(
   model: UjgModel,
-  transition: ModelTransition,
+  transition: Extract<ModelTransition, { kind: "adjacent" }>,
   instruction: Extract<LowerInstruction, { kind: "transition" }>,
   base: Base
 ): TransitionPlanOperation {
   const { direction, sourceStates } = instruction;
-  if (direction !== "operability:forward" && direction !== "operability:backward") {
+  const oriented = transition.crossings.find(edge => crossingDirections[edge.direction] === direction);
+  if (!oriented) {
     invalid(`${transition.id}: AdjacentTransition instruction requires direction operability:forward or operability:backward`);
   }
-  const [fromId, toId] = direction === "operability:forward" ? [transition.from, transition.to] : [transition.to, transition.from];
-  const from = required(model.vertices, fromId, "State or CompositeState");
-  if (from.kind !== "state" && from.kind !== "composite") invalid(`Expected ${fromId} to be State or CompositeState`);
+  const from = required(model.vertices, oriented.from, "State or CompositeState");
+  if (from.kind === "exit") invalid(`Expected ${from.id} to be State or CompositeState`);
   if (from.kind === "composite" && sourceStates === undefined) {
-    invalid(`${transition.id}: AdjacentTransition leaving CompositeState ${fromId} requires active sourceStates`);
+    invalid(`${transition.id}: AdjacentTransition leaving CompositeState ${from.id} requires active sourceStates`);
   }
   const materializations = resolveMaterializations(model, transition.id, { direction, sourceStates });
   if (!materializations.length) {
     unsupported(`AdjacentTransition ${transition.id} (${direction}) has no applicable TransitionMaterialization`);
   }
-  return lowerMovement(model, { id: transition.id, label: transition.label, from: fromId, to: toId }, from, materializations, base);
+  return lowerMovement(model, { ...transition, ...oriented }, from, materializations, base);
 }
 
 /**
@@ -137,11 +138,13 @@ function lowerMovement(
 }
 
 function lowerControlFlow(model: UjgModel, instruction: Extract<LowerInstruction, { kind: "control-flow" }>, base: Base): ControlFlowPlanOperation {
-  const exit = required(model.vertices, instruction.fromExit, "JourneyExit");
-  if (exit.kind !== "exit") invalid(`Expected ${instruction.fromExit} to be JourneyExit`);
+  const edge = required(model.transitions, instruction.transition, "Transition");
+  if (edge.fromExit === undefined) invalid(`${edge.id}: control-flow requires a declared child exit`);
+  const exit = required(model.vertices, edge.fromExit, "JourneyExit");
+  if (exit.kind !== "exit") invalid(`Expected ${edge.fromExit} to be JourneyExit`);
   return {
-    ...base, kind: "control-flow", transition: controlFlowTransitionRef(required(model.transitions, instruction.transition, "Transition")),
+    ...base, kind: "control-flow", transition: controlFlowTransitionRef(edge),
     fromExit: labeledRef(exit),
-    ...(instruction.toEntry ? { toEntry: entryRef(required(model.entries, instruction.toEntry, "JourneyEntry")) } : {})
+    ...(edge.toEntry ? { toEntry: entryRef(required(model.entries, edge.toEntry, "JourneyEntry")) } : {})
   };
 }
