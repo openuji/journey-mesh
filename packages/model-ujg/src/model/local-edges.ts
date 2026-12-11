@@ -26,15 +26,17 @@ function appendEdges(
   }
 }
 
+/** The Graph permits one collection to own a given member definition. */
+export function collectionOf(model: UjgModel, vertex: Id) {
+  for (const collection of model.stateCollections.values()) if (collection.member === vertex) return collection;
+}
+
 /** Local declarations originating at this vertex, triggered by the given child exit or directly at the vertex. */
 export function localEdgesAt(model: UjgModel, source: { journey: Id; vertex: Id }, fromExit?: Id): LocalEdge[] {
   const edges: LocalEdge[] = [];
   if (model.vertices.get(source.vertex)?.journey !== source.journey) return edges;
   appendEdges(edges, model, source.vertex, model.journeys.get(source.journey)!.transitions, fromExit);
-  for (const item of model.stateCollections.values()) {
-    if (item.member !== source.vertex) continue;
-    appendEdges(edges, model, source.vertex, item.memberTransitions, fromExit, item.id);
-    break;
-  }
+  const collection = collectionOf(model, source.vertex);
+  if (collection) appendEdges(edges, model, source.vertex, collection.memberTransitions, fromExit, collection.id);
   return edges;
 }

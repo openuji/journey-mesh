@@ -24,12 +24,12 @@ function collect(
   model: UjgModel, configuration: Configuration, offers: Readonly<CandidateBuckets>, source: JourneyOccurrence, child?: JourneyOccurrence
 ) {
   for (const edge of localEdgesAt(model, source, child?.vertex)) {
-    const rule = localRule(edge);
+    const rule = localRule(edge, configuration);
     const bucket = offers[rule];
     if (!bucket) continue;
     const reason = handlers[rule].unsupported(edge, model, configuration, source);
     bucket.push({
-      rule, ...sourceFields(source), ...edgeFields(model, edge.declaration), target: edge.to,
+      rule, ...(rule !== "state-collection" && edge.collection && { collection: edge.collection }), ...sourceFields(source), ...edgeFields(model, edge.declaration), target: edge.to,
       ...(edge.direction && { direction: edge.direction }), ...(child && { child: child.id }), required: child !== undefined,
       supported: reason === undefined, ...(reason === undefined ? {} : { reason })
     });

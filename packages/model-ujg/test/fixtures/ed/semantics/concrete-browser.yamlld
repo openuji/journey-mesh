@@ -1,0 +1,85 @@
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+id: urn:doc:browser
+type: UJGDocument
+nodes:
+  - { id: urn:s:browser, type: CompositeState, label: Browser, subjourneys: [urn:j:items, urn:j:toolbar] }
+  - id: urn:j:items
+    type: Journey
+    defaultEntry: urn:e:landing
+    entries:
+      - { id: urn:e:landing, type: JourneyEntry, state: urn:s:landing }
+      - { id: urn:e:file, type: JourneyEntry, state: urn:s:file }
+      - { id: urn:e:shortcut, type: JourneyEntry, state: urn:s:shortcut }
+    states:
+      - { id: urn:s:landing, type: State }
+      - { id: urn:s:shortcut, type: State, toEntryTransitions: [urn:t:invoke] }
+      - { id: urn:s:file, type: CompositeState, label: File row, subjourneys: [urn:j:actions] }
+    transitions:
+      - { id: urn:t:files, type: Transition, from: urn:s:landing, to: urn:s:file, command: urn:c:go }
+      - { id: urn:t:open, type: Transition, from: urn:s:shortcut, to: urn:s:file, command: urn:c:go }
+      - { id: urn:t:self, type: Transition, from: urn:s:shortcut, to: urn:s:shortcut, command: urn:c:go }
+  - id: urn:j:toolbar
+    type: Journey
+    entries: [{ id: urn:e:tools, type: JourneyEntry, state: urn:s:tools }]
+    states:
+      - id: urn:s:tools
+        type: State
+        toEntryTransitions:
+          - { id: urn:t:select, type: CompositionTransition, toEntry: urn:e:file, command: urn:c:go }
+  - id: urn:j:actions
+    type: Journey
+    defaultEntry: urn:e:options
+    entries:
+      - { id: urn:e:options, type: JourneyEntry, state: urn:s:options }
+      - { id: urn:e:alternate, type: JourneyEntry, state: urn:s:alternate }
+    states:
+      - { id: urn:s:options, type: State, toEntryTransitions: [urn:t:invoke] }
+      - { id: urn:s:alternate, type: State }
+    exits: [{ id: urn:x:next, type: JourneyExit }]
+    transitions: [{ id: urn:t:next, type: Transition, from: urn:s:options, to: urn:x:next, command: urn:c:go }]
+  - { id: urn:t:invoke, type: InvokingTransition, toEntry: urn:e:form, command: urn:c:go }
+  - id: urn:j:form
+    type: Journey
+    entries: [{ id: urn:e:form, type: JourneyEntry, state: urn:s:form }]
+    states:
+      - id: urn:s:form
+        type: State
+        toEntryTransitions: [{ id: urn:t:cancel, type: OutgoingTransition, toEntry: urn:e:home, command: urn:c:go }]
+    exits: [{ id: urn:x:done, type: JourneyExit }]
+    transitions: [{ id: urn:t:done, type: Transition, from: urn:s:form, to: urn:x:done, command: urn:c:go }]
+  - id: urn:j:home
+    type: Journey
+    entries: [{ id: urn:e:home, type: JourneyEntry, state: urn:s:home }]
+    states: [{ id: urn:s:home, type: State }]
+  - { id: urn:surface:home, type: Surface, graphNode: urn:s:home }
+  - { id: urn:g:files, type: StateCollection, memberState: urn:s:file, memberTransitions: [urn:t:neighbor, urn:t:continue] }
+  - { id: urn:g:shortcuts, type: StateCollection, memberState: urn:s:shortcut, memberTransitions: [urn:t:jump] }
+  - { id: urn:t:neighbor, type: AdjacentTransition, from: urn:s:file, to: urn:s:file }
+  - { id: urn:t:continue, type: Transition, from: urn:s:file, fromExit: urn:x:next, to: urn:s:file, toEntry: urn:e:alternate }
+  - { id: urn:t:jump, type: Transition, from: urn:s:shortcut, to: urn:s:shortcut, command: urn:c:go }
+  - { id: urn:c:go, type: Command }
+  - id: urn:m:forward
+    type: TransitionMaterialization
+    materializationTransition: urn:t:neighbor
+    materializationDirection: ujgoperability:forward
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [{ id: urn:step:f, type: MoveStep, stepMoveKind: ujgoperability:nextItem }]
+  - id: urn:m:backward
+    type: TransitionMaterialization
+    materializationTransition: urn:t:neighbor
+    materializationDirection: ujgoperability:backward
+    materializationSourceState: urn:s:options
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [{ id: urn:step:b, type: MoveStep, stepMoveKind: ujgoperability:previousItem }]
+  - { id: urn:surface:file, type: Surface, graphNode: urn:s:file }
+  - { id: urn:surface:shortcut, type: Surface, graphNode: urn:s:shortcut }
+  - { id: urn:surface:tools, type: Surface, graphNode: urn:s:tools }
+  - { id: urn:surface:options, type: Surface, graphNode: urn:s:options }
+  - { id: urn:surface:alternate, type: Surface, graphNode: urn:s:alternate }
+  - { id: urn:surface:form, type: Surface, graphNode: urn:s:form }
+  - { id: urn:surface:landing, type: Surface, graphNode: urn:s:landing }

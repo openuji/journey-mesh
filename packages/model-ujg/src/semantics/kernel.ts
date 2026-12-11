@@ -4,7 +4,8 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import { candidateKey, compareCandidates, type Candidate, type CandidateBuckets, type CandidateFamily, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
-import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { bindingOf } from "./concrete.js";
+import { allocationOrder, ancestry, containment, currentLeaves, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
 import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
@@ -12,7 +13,7 @@ import { localRules } from "./rules/local.js";
 import { compositionRule } from "./rules/composition.js";
 import { invocationRule } from "./rules/invocation.js";
 import { outgoingRule } from "./rules/outgoing.js";
-import { activateComposite, activateRoot, childEntry } from "./scope.js";
+import { childEntry, openConfiguration, type OpenRef } from "./scope.js";
 import { completingExit } from "./walk.js";
 
 export const defaultRules: readonly MoveRule[] = Object.freeze([
@@ -31,8 +32,7 @@ export type MoveDenial =
   | Readonly<{ kind: "unsupported"; reason: string }>
   | Readonly<{ kind: "required"; candidate: Candidate; description: string }>;
 
-/** What an independent arrival activates: a JourneyEntry, or a CompositeState no Journey owns, with child entries. */
-export type OpenRef = Readonly<{ entry: Id; select?: Readonly<Record<Id, Id>> }>;
+export type { OpenRef } from "./scope.js";
 
 /** The kernel as resolvers see it: Graph discovery and legal movement over configurations. */
 export type KernelView = Readonly<{
@@ -84,9 +84,12 @@ function offersByRule(model: UjgModel, configuration: Configuration, rules: read
     }
     return offers;
   }
+  const binding = bindingOf(configuration);
+  if (binding && binding.model !== model) throw new Error("Concrete configuration belongs to a different Graph");
   return (rule: MoveRule) => {
     const candidates = typeof rule.candidates === "function" ? rule.candidates(model, configuration) : shared(rule.candidates)[rule.rule]!;
-    return suspended.size ? candidates.filter(candidate => !suspended.has(candidate.sourceVertex)) : candidates;
+    const active = suspended.size ? candidates.filter(candidate => !suspended.has(candidate.sourceVertex)) : candidates;
+    return binding ? active.flatMap(candidate => binding.offers(configuration, candidate)) : active;
   };
 }
 
@@ -418,15 +421,6 @@ function footprintOf(model: UjgModel, rules: readonly MoveRule[], configuration:
   return { reads, writes: new Set([...writes, ...scheduled]) };
 }
 
-function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
-  const select = new Map(Object.entries(open.select ?? {}));
-  if (model.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;
-  if (model.vertices.get(open.entry)?.kind === "composite" && model.vertices.get(open.entry)!.journey === undefined) {
-    return activateComposite(model, emptyConfiguration, open.entry, select).configuration;
-  }
-  return unsupported(`${open.entry} is neither a JourneyEntry nor a CompositeState outside every Journey; it cannot be opened`);
-}
-
 /** Active non-composite leaves excluding any vertex stays suspended by active rule constraints. */
 export function observableLeaves(configuration: Configuration, rules: readonly MoveRule[] = defaultRules): readonly JourneyOccurrence[] {
   const suspended = new Set(heldBy(collectConstraints(rules, configuration), "suspended").keys());
@@ -452,7 +446,9 @@ export function createKernel(model: UjgModel, rules: readonly MoveRule[] = defau
       const lifecycle = state.lifecycles.get(candidateKey(checked.candidate));
       if (!lifecycle) throw new Error(`No executable rule applies ${checked.candidate.rule} candidates`);
       const situation = { model, before: configuration, candidate: checked.candidate };
-      return verifyInvocations(situation, lifecycle.movement!, applyLifecycle(configuration, lifecycle));
+      const after = applyLifecycle(configuration, lifecycle);
+      const bound = bindingOf(configuration)?.apply(situation, lifecycle.movement!, after) ?? after;
+      return verifyInvocations(situation, lifecycle.movement!, bound);
     },
     instruction(configuration: Configuration, candidate: Candidate) {
       const rule = ruleFor(rules, candidate);

@@ -3,7 +3,7 @@
 import { unsupported } from "../document.js";
 import type { Id, UjgModel } from "../model/model.js";
 import {
-  allocate, containment, journeyOccurrence, nestedIn, withComposite, withJourney,
+  allocate, emptyConfiguration, containment, journeyOccurrence, nestedIn, withComposite, withJourney,
   type Configuration, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
 
@@ -130,4 +130,16 @@ export function exitJourney(configuration: Configuration, id: OccurrenceId, exit
 /** The CompositeStates enclosing an occurrence, outermost first, for recursion detection. */
 function scopePath(configuration: Configuration, occurrence: JourneyOccurrence): Id[] {
   return containment(configuration, occurrence.id).flatMap((item) => configuration.composites.get(item.parentScope ?? "")?.composite ?? []).reverse();
+}
+
+/** What an independent arrival activates: a JourneyEntry, or a CompositeState no Journey owns, with child entries. */
+export type OpenRef = Readonly<{ entry: Id; select?: Readonly<Record<Id, Id>> }>;
+
+export function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
+  const select = new Map(Object.entries(open.select ?? {}));
+  if (model.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;
+  if (model.vertices.get(open.entry)?.kind === "composite" && model.vertices.get(open.entry)!.journey === undefined) {
+    return activateComposite(model, emptyConfiguration, open.entry, select).configuration;
+  }
+  return unsupported(`${open.entry} is neither a JourneyEntry nor a CompositeState outside every Journey; it cannot be opened`);
 }

@@ -3,7 +3,8 @@
 // against the declared edge and the current configuration, apart from what this binding supports.
 import { localEdgesAt, type LocalEdge } from "../model/local-edges.js";
 import type { Id, ModelEntryTransition, UjgModel } from "../model/model.js";
-import { entryTransitionsAt, siblingFor, type Candidate } from "./candidates.js";
+import { bindingOf, type Offer } from "./concrete.js";
+import { entryTransitionsAt, siblingFor } from "./candidates.js";
 import type { Configuration, JourneyOccurrence, OccurrenceId } from "./configuration.js";
 import type { EntrySelection } from "./scope.js";
 
@@ -21,7 +22,7 @@ export type Movement =
   | Readonly<{ kind: "depart"; occurrence: OccurrenceId; entry?: Id }>;
 
 /** A candidate in its configuration. */
-export type Situation = Readonly<{ model: UjgModel; before: Configuration; candidate: Candidate }>;
+export type Situation = Readonly<{ model: UjgModel; before: Configuration; candidate: Offer }>;
 
 /** The child entries `toEntry` selects: its owning child Journey's, if any. */
 export const selectionOf = (model: UjgModel, toEntry: Id | undefined): EntrySelection =>
@@ -31,8 +32,8 @@ const sameSelection = (stated: EntrySelection = new Map(), declared: EntrySelect
   stated.size === declared.size && [...declared].every(([journey, entry]) => stated.get(journey) === entry);
 
 /** Which rule offers a declaration. Collection ownership also distinguishes a member move from ordinary self-re-entry. */
-export function localRule(edge: LocalEdge): "state-collection" | "transition" | "adjacent" | "exit-continuation" {
-  if (edge.collection !== undefined) return "state-collection";
+export function localRule(edge: LocalEdge, configuration: Configuration): "state-collection" | "transition" | "adjacent" | "exit-continuation" {
+  if (edge.collection !== undefined && !bindingOf(configuration)) return "state-collection";
   return edge.declaration.fromExit === undefined ? edge.declaration.kind : "exit-continuation";
 }
 
@@ -41,7 +42,8 @@ export function declaredLocalEdge({ model, before, candidate }: Situation, sourc
   if (candidate.required !== (candidate.child !== undefined)) return;
   const child = candidate.child === undefined ? undefined : before.journeys.get(candidate.child);
   if (candidate.child !== undefined && (child?.status !== "exited" || child.parentScope !== source.vertexOccurrence)) return;
-  return localEdgesAt(model, source, child?.vertex).find(edge => edge.declaration.id === candidate.edge && localRule(edge) === candidate.rule
+  return localEdgesAt(model, source, child?.vertex).find(edge => edge.declaration.id === candidate.edge && localRule(edge, before) === candidate.rule
+    && (candidate.rule === "state-collection" || edge.collection === candidate.collection)
     && edge.direction === candidate.direction && edge.to === candidate.target && edge.declaration.toEntry === candidate.toEntry);
 }
 
@@ -64,7 +66,7 @@ const grounds: { [K in Movement["kind"]]: Ground<K> } = {
     const { model, before, candidate } = situation;
     if (offeredAt(situation, source, "composition")?.toEntry !== entry) return false;
     const sibling = siblingFor(model, before, source, entry);
-    return sibling?.id === occurrence && vertex === model.entries.get(entry)!.state && (!candidate.supported || sibling.status === "active");
+    return sibling?.id === occurrence && candidate.targetJourney === occurrence && vertex === model.entries.get(entry)!.state && (!candidate.supported || sibling.status === "active");
   },
   suspend(situation, source, { occurrence, edge, entry }) {
     const declared = offeredAt(situation, source, "invoking");
@@ -84,6 +86,9 @@ export function unauthorized(situation: Situation, movement: Movement): string |
   const { before, candidate } = situation;
   const source = before.journeys.get(candidate.source);
   const offering = source?.status === "active" && source.vertexOccurrence === candidate.sourceVertex;
-  if (offering && grounded(situation, source, movement)) return undefined;
+  if (offering && grounded(situation, source, movement)) {
+    const binding = bindingOf(before);
+    if (binding ? binding.permits(before, candidate, movement) : !candidate.concrete) return undefined;
+  }
   return `${candidate.edge} at ${candidate.source}: the Graph does not ground ${movement.kind} of ${movement.occurrence}`;
 }
