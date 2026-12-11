@@ -80,6 +80,18 @@ test("a sibling CompositionTransition is a move of the whole frame, and the Head
   assert.ok(seen[0]!.retained.some((id) => journeyPath(seen[0]!.after, id) === "urn:journey:site / urn:journey:header"));
 });
 
+test("a witness runs through a sibling selection, a chain of required continuations and a return by continuation", async () => {
+  const moves = await frameOf(new URL("semantics/moves.yamlld", fixtures));
+  const site = { entry: "urn:e:site" };
+  assert.deepEqual(witnessOf(search(moves, site, takes("urn:t:retry"))), ["urn:ct:help", "urn:t:retry", "urn:t:again"]);
+  const wizard = { ...site, select: { "urn:j:body": "urn:e:body-wizard" } };
+  assert.deepEqual(witnessOf(search(moves, wizard, takes("urn:t:step-done"))), ["urn:t:step-done", "urn:t:wizard-done", "urn:t:leave-on-done"]);
+  const invocations = await frameOf(new URL("semantics/invocation.yamlld", fixtures));
+  const dialog = { ...site, select: { "urn:j:body": "urn:e:body-wizard-exit" } };
+  assert.deepEqual(witnessOf(search(invocations, dialog, returns("urn:inv:wizard-exit", "urn:t:dlg-to-exit"))),
+    ["urn:inv:wizard-exit", "urn:t:step-done", "urn:t:dlg-to-exit"]);
+});
+
 test("the visited key carries whether the target was taken: an earlier unmatched path to the same configuration does not hide it", async () => {
   const frame = await frameOf(documentOf([
     flow("urn:j:flow", "urn:e:flow", [state("urn:s:start"), state("urn:s:end")], [move("urn:t:a", "urn:s:start", "urn:s:end"), move("urn:t:b", "urn:s:start", "urn:s:end")]),
@@ -193,10 +205,12 @@ test("blockers name unsupported candidates with the kernel's reason and denied o
   assert.deepEqual(missOf(search(frame, commandless, takes("urn:t:none"))).blocked,
     [{ edge: "urn:inv:quiet", source: "urn:j:site / urn:j:body", kind: "unsupported", detail: reason }]);
 
-  const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-active" } }, takes("urn:t:none")));
+  // Footer's exit makes the Page continuation required, which defers what Body and Site offer meanwhile.
+  const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-exit" } }, takes("urn:t:none")));
   assert.deepEqual(busy.truncated, []);
   const denied = busy.blocked.filter((item) => item.kind === "denied");
-  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:t:footer-step at urn:j:site / urn:j:footer"]);
+  assert.deepEqual(denied.map((item) => `${item.edge} at ${item.source}`).sort(), ["urn:inv:share at urn:j:site / urn:j:body", "urn:t:footer-left at urn:j:site", "urn:t:leave-page at urn:j:site"]);
+  assert.ok(!busy.blocked.some((item) => item.kind === "unsupported" && item.edge === "urn:t:footer-left"), "a retained continuation is supported");
   assert.ok(denied.every((item) => /^not permitted in this configuration \(pending: .+\)$/.test(item.detail)));
 });
 
@@ -288,4 +302,87 @@ test("structural path search takes supported and guarded OutgoingTransitions as 
   assert.match(reason ?? "", /^urn:out:help at o\d+: an OutgoingTransition without a Command is not supported$/);
   const missed = missOf(search(frame, { entry: "urn:e:shop" }, enters("urn:s:help")));
   assert.deepEqual(missed.blocked, [{ edge: "urn:out:help", source: "urn:j:shop", kind: "unsupported", detail: reason }]);
+});
+
+test("structural path search crosses an invocation cancellation and goes on in the destination", async () => {
+  const frame = await frameOf(new URL("semantics/cancellation.yamlld", fixtures));
+  const open: OpenRef = { entry: "urn:e:signed-in" };
+  assert.deepEqual(witnessOf(search(frame, open, enters("urn:s:signed-out"))), ["urn:inv:settings", "urn:out:sign-out"]);
+  // Save taken in the Settings a departure opened is an exit, not a return.
+  const saveWithoutReturn = (step: ResolvedMove) => step.candidate.edge === "urn:t:save" && step.invocationReturn === undefined;
+  assert.deepEqual(witnessOf(search(frame, open, saveWithoutReturn)), ["urn:inv:settings", "urn:t:privacy", "urn:out:restart-settings", "urn:t:save"]);
+
+  // From two invocations deep.
+  const deeper = await frameOf(new URL("semantics/nested-invocation.yamlld", fixtures));
+  assert.deepEqual(witnessOf(search(deeper, { entry: "urn:e:account" }, saveWithoutReturn)), ["urn:inv:settings", "urn:inv:confirm", "urn:out:settings", "urn:t:save"]);
+});
+
+const invoking = (id: string, toEntry: string) => ({ id, type: "InvokingTransition", toEntry, command: "urn:c:go" });
+const closable = (id: string) => ({ exits: [{ id, type: "JourneyExit" }] });
+const taken = ({ kernel }: Frame, open: OpenRef, ...edges: string[]) =>
+  edges.reduce((configuration, edge) => kernel.apply(configuration, kernel.permittedMoves(configuration).find((item) => item.edge === edge)!), kernel.open(open));
+
+/** Asking asks again: one Journey invoked at any depth, each completing by its own exit. */
+const recursive = await frameOf(documentOf([
+  flow("urn:j:app", "urn:e:app", [state("urn:s:app", { toEntryTransitions: [invoking("urn:inv:ask", "urn:e:ask")] })]),
+  flow("urn:j:ask", "urn:e:ask", [state("urn:s:ask", { toEntryTransitions: [invoking("urn:inv:again", "urn:e:ask")] })],
+    [move("urn:t:done", "urn:s:ask", "urn:x:done")], closable("urn:x:done")),
+  command("urn:c:go")
+]));
+
+test("structural path search completes every invocation around a nested return", async () => {
+  const frame = await frameOf(new URL("semantics/nested-invocation.yamlld", fixtures));
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:account" }, returns("urn:inv:confirm", "urn:t:accept"))),
+    ["urn:inv:settings", "urn:inv:confirm", "urn:t:accept", "urn:t:save"]);
+  const nested = search(recursive, { entry: "urn:e:app" }, returns("urn:inv:again", "urn:t:done"));
+  assert.deepEqual(witnessOf(nested), ["urn:inv:ask", "urn:inv:again", "urn:t:done", "urn:t:done"]);
+  assert.deepEqual(search(recursive, { entry: "urn:e:app" }, returns("urn:inv:again", "urn:t:done")), nested);
+});
+
+test("a recursive invocation is explored to a limit, which is reported and never read as unreachability", () => {
+  const open = { entry: "urn:e:app" };
+  assert.deepEqual(missOf(search(recursive, open, takes("urn:t:none"), { maxDepth: 6, maxConfigurations: 512 })).truncated, ["depth"]);
+  assert.deepEqual(missOf(search(recursive, open, takes("urn:t:none"), { maxDepth: 64, maxConfigurations: 6 })).truncated, ["configurations"]);
+});
+
+test("the visited key tells recursion depths, an invoker's CompositeState child and containment apart", async () => {
+  const frame = await frameOf(new URL("semantics/nested-invocation.yamlld", fixtures));
+  const account = { entry: "urn:e:account" };
+  const keys = [
+    [], ["urn:inv:confirm"], ["urn:inv:confirm", "urn:inv:again"], ["urn:inv:confirm", "urn:inv:again", "urn:inv:again"], ["urn:t:panels", "urn:inv:ask"]
+  ].map((edges) => searchKey(taken(frame, account, "urn:inv:settings", ...edges), false));
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(searchKey(taken(frame, account, "urn:inv:settings", "urn:inv:confirm", "urn:t:accept", "urn:inv:confirm"), false), keys[1]);
+
+  // One Journey path, "urn:j:a / urn:j:s", reached by invocation and by containment.
+  const both = await frameOf(documentOf([
+    flow("urn:j:a", "urn:e:a", [state("urn:s:a", { toEntryTransitions: [invoking("urn:inv:s", "urn:e:s")] }), { id: "urn:s:held", type: "CompositeState", label: "Held", subjourneys: ["urn:j:s"] }],
+      [move("urn:t:hold", "urn:s:a", "urn:s:held")]),
+    flow("urn:j:s", "urn:e:s", [state("urn:s:s")], [move("urn:t:done", "urn:s:s", "urn:x:done")], closable("urn:x:done")),
+    command("urn:c:go")
+  ]));
+  assert.notEqual(searchKey(taken(both, { entry: "urn:e:a" }, "urn:inv:s"), false), searchKey(taken(both, { entry: "urn:e:a" }, "urn:t:hold"), false));
+});
+
+test("a return that releases a sibling's deferred continuation ends only after the continuation is taken", async () => {
+  const notifications = await frameOf(new URL("executable/account-notifications.yamlld", fixtures));
+  const exitedWhileInvoked = (step: ResolvedMove) => step.invocationReturn?.edge === "urn:inv:settings"
+    && [...step.before.journeys.values()].some((item) => item.status === "exited");
+  assert.deepEqual(witnessOf(search(notifications, { entry: "urn:entry:application" }, exitedWhileInvoked)),
+    ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"]);
+});
+
+test("structural search tells independent invocation branches apart and finds each order of completion", async () => {
+  const notifications = await frameOf(new URL("executable/account-notifications.yamlld", fixtures));
+  const open = { entry: "urn:entry:application" };
+  const keyAfter = (...edges: string[]) => searchKey(taken(notifications, open, ...edges), false);
+  assert.equal(keyAfter("urn:inv:settings", "urn:inv:preferences"), keyAfter("urn:inv:preferences", "urn:inv:settings"), "one configuration, reached by either order");
+  assert.equal(new Set([keyAfter(), keyAfter("urn:inv:settings"), keyAfter("urn:inv:preferences"), keyAfter("urn:inv:settings", "urn:inv:preferences")]).size, 4);
+
+  const invoked = (step: ResolvedMove, edge: string) => [...step.before.journeys.values()].some((item) => item.invokedFrom?.edge === edge);
+  const closesPreferencesAfterSettings = (step: ResolvedMove) => returns("urn:inv:settings", "urn:t:close")(step) && invoked(step, "urn:inv:preferences");
+  assert.deepEqual(witnessOf(search(notifications, open, closesPreferencesAfterSettings)), ["urn:inv:preferences", "urn:inv:settings", "urn:t:close", "urn:t:save"]);
+  const savesWhileSettings = (step: ResolvedMove) => returns("urn:inv:preferences", "urn:t:save")(step) && invoked(step, "urn:inv:settings");
+  // Preferences is complete, so Sign out cancels Settings alone and is the smaller of the two clean ends.
+  assert.deepEqual(witnessOf(search(notifications, open, savesWhileSettings)), ["urn:inv:preferences", "urn:inv:settings", "urn:t:save", "urn:out:sign-out"]);
 });

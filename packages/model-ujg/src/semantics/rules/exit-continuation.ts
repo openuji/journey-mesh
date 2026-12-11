@@ -2,8 +2,7 @@
 // taken before any other movement: it leaves the CompositeState and so ends every sibling with it.
 import { edgeFields, exitContinuations, sourceFields, type Candidate, type MoveRule } from "../candidates.js";
 import { journeyOccurrence } from "../configuration.js";
-import { localFootprint } from "../footprint.js";
-import { enterTarget } from "./transition.js";
+import { localMovement } from "./transition.js";
 
 function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate {
   if (candidate.command !== undefined) return { ...candidate, supported: false, reason: "an exit continuation with a Command is not supported" };
@@ -31,8 +30,7 @@ export const exitContinuationRule: MoveRule = {
     }
     return result;
   },
-  footprint: localFootprint,
-  apply: enterTarget,
+  movement: localMovement,
   instruction(_model, configuration, candidate) {
     const child = journeyOccurrence(configuration, candidate.child!);
     return {

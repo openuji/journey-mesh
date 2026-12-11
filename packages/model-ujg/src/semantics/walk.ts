@@ -2,7 +2,7 @@
 // configurations, never from raw edges: lowering does not reconstruct scopes.
 import type { Id, UjgModel } from "../model/model.js";
 import type { Candidate } from "./candidates.js";
-import { journeyPath, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { invokingSource, journeyPath, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
 /** Recorded when a movement exits an invoked Journey and returns to its suspended source stay. */
 export type InvocationReturn = Readonly<{ edge: Id; source: OccurrenceId; exit: Id }>;
@@ -21,25 +21,23 @@ export type ResolvedMove = Readonly<{
   invocationReturn?: InvocationReturn;
 }>;
 
-/** The exit `edge` reaches when it is a declared local Transition of `occurrence`'s Journey from its current vertex to one of that Journey's exits. */
-function declaredExit(model: UjgModel, occurrence: JourneyOccurrence, edge: Id): Id | undefined {
-  const journey = model.journeys.get(occurrence.journey)!;
-  const transition = journey.transitions.includes(edge) ? model.transitions.get(edge) : undefined;
-  if (transition?.kind !== "transition" || transition.from !== occurrence.vertex) return undefined;
-  return journey.exits.includes(transition.to) ? transition.to : undefined;
+/**
+ * The JourneyExit by which `candidate` completes the invocation of `invoked`: that occurrence takes a declared local
+ * Transition from its current vertex to one of its Journey's exits. The Graph and the configuration alone decide it.
+ */
+export function completingExit(model: UjgModel, invoked: JourneyOccurrence, candidate: Candidate): Id | undefined {
+  const journey = model.journeys.get(invoked.journey)!;
+  const declared = candidate.source === invoked.id && journey.transitions.includes(candidate.edge) ? model.transitions.get(candidate.edge) : undefined;
+  if (declared?.kind !== "transition" || declared.from !== invoked.vertex || declared.to !== candidate.target) return undefined;
+  return journey.exits.includes(declared.to) ? declared.to : undefined;
 }
 
-/**
- * The invocation `candidate` legitimately completed: its own invoked occurrence took a declared local Transition from
- * its current vertex to one of its Journey's exits, and the source stay remains.
- */
-export function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
+/** The invocation `candidate` legitimately completed: its invoked occurrence is gone and the source stay remains. */
+function returnedInvocation(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): InvocationReturn | undefined {
   const source = before.journeys.get(candidate.source);
-  if (!source?.invokedFrom || after.journeys.has(source.id)) return undefined;
-  const exit = declaredExit(model, source, candidate.edge);
-  if (exit === undefined || exit !== candidate.target) return undefined;
-  if (![...after.journeys.values()].some((item) => item.vertexOccurrence === source.invokedFrom!.source)) return undefined;
-  return Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit });
+  if (!source?.invokedFrom || after.journeys.has(source.id) || !invokingSource(after, source)) return undefined;
+  const exit = completingExit(model, source, candidate);
+  return exit === undefined ? undefined : Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit });
 }
 
 export function resolveMove(model: UjgModel, candidate: Candidate, before: Configuration, after: Configuration): ResolvedMove {

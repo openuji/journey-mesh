@@ -1,7 +1,10 @@
 // A UJG model extension for the executable fixtures of journey-model-ujg. Its resolvers decide in code which legal path
 // to propose, by edge id, as a custom resolver may (D15); replay still checks every move. `category-form` has two
 // named policies, each changing the path: `submit` (always, never) and `revisit` (none, header: open the category
-// again from the retained Header after the form). `open-category` has none.
+// again from the retained Header after the form). `account-confirmation` has one, `leave`: how it leaves the
+// Confirmation that Settings invokes. `account-notifications` has one, `leave`: how it goes on after Notifications
+// advances while Settings is open. `account-preferences` has two, `start` and `finish`: which of the independent Settings
+// and Preferences invocations opens first, and which completes first. `open-category` has none.
 import { defineModelExtensionPlugin, noOptions } from "@journey-mesh/plugin";
 import {
   candidateRef, ujgModelExtension, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey, type UjgModelExtension
@@ -25,24 +28,50 @@ const following = (name: string, open: Opening, edges: readonly string[]) => ({ 
   return [{ name, steps }];
 };
 
-const slots: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
-  submit: { always: ["urn:t:submit"], never: [] },
-  revisit: { none: [], header: ["urn:ct:open-category"] }
-};
+const account: Opening = { entry: "urn:entry:signed-in", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
 
-function categoryForm(policies: ResolverPolicies): Resolver {
-  const edges = ["urn:ct:open-category", ...slots.submit[policies.submit], ...slots.revisit[policies.revisit]];
+/** The edges each policy of each slot adds, after the edges every path takes. */
+type Slots = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+type Slotted = Readonly<{ name: string; open: Opening; edges: readonly string[]; slots: Slots }>;
+
+function slotted(definition: Slotted, policies: ResolverPolicies): Resolver {
+  const { name, open, edges, slots } = definition;
+  const path = [...edges, ...Object.keys(slots).flatMap((slot) => slots[slot][policies[slot]])];
   return Object.freeze({
-    name: "category-form", policies, resolve: following("category-form", website, edges),
+    name, policies, resolve: following(name, open, path),
     bind(selection: ResolverPolicies) {
       for (const [slot, value] of Object.entries(selection)) {
-        if (!Object.hasOwn(slots, slot)) throw new Error(`category-form has no policy ${slot}; its policies are ${Object.keys(slots).join(", ")}`);
-        if (!Object.hasOwn(slots[slot], value)) throw new Error(`category-form has no ${slot} policy ${value}; it supports ${Object.keys(slots[slot]).join(", ")}`);
+        if (!Object.hasOwn(slots, slot)) throw new Error(`${name} has no policy ${slot}; its policies are ${Object.keys(slots).join(", ")}`);
+        if (!Object.hasOwn(slots[slot], value)) throw new Error(`${name} has no ${slot} policy ${value}; it supports ${Object.keys(slots[slot]).join(", ")}`);
       }
-      return categoryForm({ ...policies, ...selection });
+      return slotted(definition, { ...policies, ...selection });
     }
   });
 }
+
+const categoryForm: Slotted = {
+  name: "category-form", open: website, edges: ["urn:ct:open-category"],
+  slots: { submit: { always: ["urn:t:submit"], never: [] }, revisit: { none: [], header: ["urn:ct:open-category"] } }
+};
+
+const accountNotifications: Slotted = {
+  name: "account-notifications", open: { ...account, entry: "urn:entry:application" }, edges: ["urn:inv:settings", "urn:t:read"],
+  slots: { leave: { return: ["urn:t:close"], exit: ["urn:t:clear", "urn:t:close", "urn:t:all-clear"], cancel: ["urn:t:clear", "urn:out:sign-out"] } }
+};
+
+const accountPreferences: Slotted = {
+  name: "account-preferences", open: { ...account, entry: "urn:entry:application" }, edges: [],
+  slots: {
+    start: { settings: ["urn:inv:settings", "urn:inv:preferences"], preferences: ["urn:inv:preferences", "urn:inv:settings"] },
+    nested: { none: [], confirm: ["urn:inv:confirm", "urn:t:keep"] },
+    finish: { settings: ["urn:t:close", "urn:t:save"], preferences: ["urn:t:save", "urn:t:close"] }
+  }
+};
+
+const accountConfirmation: Slotted = {
+  name: "account-confirmation", open: account, edges: ["urn:inv:settings", "urn:inv:confirm"],
+  slots: { leave: { keep: ["urn:t:keep", "urn:t:cancel"], "sign-out": ["urn:out:sign-out-all", "urn:t:help"] } }
+};
 
 export const journeyMeshPlugin = defineModelExtensionPlugin<void, UjgModelExtension>({
   kind: "model-extension",
@@ -50,7 +79,10 @@ export const journeyMeshPlugin = defineModelExtensionPlugin<void, UjgModelExtens
   parse: noOptions,
   create: () => ({
     resolvers: {
-      "category-form": categoryForm({ submit: "always", revisit: "none" }),
+      "category-form": slotted(categoryForm, { submit: "always", revisit: "none" }),
+      "account-confirmation": slotted(accountConfirmation, { leave: "keep" }),
+      "account-notifications": slotted(accountNotifications, { leave: "return" }),
+      "account-preferences": slotted(accountPreferences, { start: "settings", nested: "none", finish: "settings" }),
       "open-category": Object.freeze({ name: "open-category", resolve: following("open-category", page, ["urn:ct:open-category"]) })
     }
   })

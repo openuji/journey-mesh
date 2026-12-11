@@ -514,13 +514,19 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
       references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
     });
   }
-  if (point.observations.length) {
-    const atInstruction = state.instructions.length - 1;
-    for (const moveIndex of session.pendingMoves) state.moves[moveIndex]!.atInstruction = atInstruction;
-  }
+  if (point.observations.length) settlePendingMoves(state, session, state.instructions.length - 1);
   session.pendingMoves.length = 0;
   state.unverified.push(...unverifiedRetention(point));
   Object.assign(session, { observed: session.configuration, dirty: false });
+}
+
+/** What the state checkpoint ending at `atInstruction` establishes for the movements since the previous checkpoint. */
+function settlePendingMoves(state: Replayer, session: Session, atInstruction: number): void {
+  const stays = new Set([...session.configuration.journeys.values()].map((item) => item.vertexOccurrence));
+  for (const move of session.pendingMoves.map((index) => state.moves[index]!)) {
+    move.atInstruction = atInstruction;
+    if (move.invocationReturn) move.invocationReturn = { ...move.invocationReturn, sourceCurrent: stays.has(move.invocationReturn.source) };
+  }
 }
 
 /** The session's first operation after an independent arrival opens its frame entry; every other one opens nothing. */

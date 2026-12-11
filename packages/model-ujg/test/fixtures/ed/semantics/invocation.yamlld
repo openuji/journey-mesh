@@ -1,5 +1,5 @@
 # Semantic fixture for Stage 6a invocation paths: open/close dialog, suspended source, co-present siblings,
-# nested composites inside an invoked Journey, and all unsupported invocation variants.
+# nested composites and nested invocations inside an invoked Journey, and all unsupported invocation variants.
 "@context":
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld

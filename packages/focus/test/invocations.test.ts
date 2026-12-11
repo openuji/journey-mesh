@@ -7,8 +7,10 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type Comp
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
 import { buildUjgModel } from "../../model-ujg/src/model/build.js";
+import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
 import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
+import { followEdges } from "../../model-ujg/test/support/resolvers.js";
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusInvocationsResolver, focusRestoreCheckProvider } from "../src/extension.js";
 
@@ -229,4 +231,77 @@ test("replay still validates every proposal: a removed invocation or a reopening
     const invoking = proposal.steps.findIndex((step) => "move" in step && step.move.edge.startsWith("urn:inv:"));
     return { ...proposal, steps: [...proposal.steps.slice(0, invoking + 1), proposal.steps[0]!, ...proposal.steps.slice(invoking + 1)] };
   }), /^unsupported-feature: Resolver tampered proposal urn:inv:settings -> urn:t:settings-done: opens urn:entry:app while invocation urn:inv:settings \(o\d+\) is active/);
+});
+
+test("focus/invocations targets only the selected Journey's invocations, not those a Journey it invokes makes", async () => {
+  const invoke = (id: string, toEntry: string) => ({ id, type: "InvokingTransition", toEntry, command: "urn:c:go" });
+  const journey = (id: string, entry: string, state: Json, exit?: string) => ({
+    id, type: "Journey", entries: [{ id: entry, type: "JourneyEntry", state: state.id }], states: [state],
+    ...(exit ? { exits: [{ id: `${id}:closed`, type: "JourneyExit" }], transitions: [{ id: exit, type: "Transition", from: state.id, to: `${id}:closed`, command: "urn:c:go" }] } : {})
+  });
+  const document = withActor(observable({
+    "@context": ["core", "graph", "entry-binding"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
+    id: "urn:nested-coverage", type: "UJGDocument",
+    nodes: [
+      journey("urn:journey:app", "urn:entry:app", { id: "urn:s:app", type: "State", toEntryTransitions: [invoke("urn:inv:dialog", "urn:entry:dialog")] }),
+      journey("urn:journey:dialog", "urn:entry:dialog", { id: "urn:s:dialog", type: "State", toEntryTransitions: [invoke("urn:inv:confirm", "urn:entry:confirm")] }, "urn:t:dialog-done"),
+      journey("urn:journey:confirm", "urn:entry:confirm", { id: "urn:s:confirm", type: "State" }, "urn:t:confirm-done"),
+      { id: "urn:c:go", type: "Command" },
+      { id: "urn:binding:app", type: "EntryBinding", entry: "urn:entry:app", bindingValue: "app" }
+    ]
+  } as unknown as JsonDocument), "urn:journey:app") as unknown as UjgDocument;
+  const plan = await compile(document);
+  assert.deepEqual(plan.source!.references!.proposals, ["urn:inv:dialog -> urn:t:dialog-done"]);
+  assert.deepEqual(transitions(plan.operations), ["urn:inv:dialog", "urn:t:dialog-done"]);
+});
+
+test("a return declares a check unless the very stay it resumed is gone at the following state checkpoint", async () => {
+  const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
+  const exiting = ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"];
+  const url = new URL("account-notifications.yamlld", executable);
+  const text = await readFile(url, "utf8");
+  /** account-notifications.yamlld with the released continuation leading to `to`, which the App Journey may need to declare. */
+  const continuingTo = (to: string): UjgDocument => {
+    const document = readUjgText(text, url) as Document;
+    find(document, "urn:t:all-clear")!.to = to;
+    find(document, "urn:journey:app")!.exits = [{ type: "JourneyExit", id: "urn:exit:done", label: "Done" }];
+    return document as unknown as UjgDocument;
+  };
+  const sourceCurrent = async (source: URL | UjgDocument, edges: readonly string[]) =>
+    (await replayedMoves(source, followEdges(open, edges))).flatMap((move) => move.invocationReturn ? [move.invocationReturn.sourceCurrent] : []);
+  const checks = async (source: URL | UjgDocument, edges: readonly string[]) => {
+    const plan = await compile(source, { ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider } });
+    return plan.checks?.map((check) => check.label) ?? [];
+  };
+
+  const returning = ["urn:inv:settings", "urn:t:read", "urn:t:close"];
+  assert.deepEqual([await sourceCurrent(url, returning), await checks(url, returning)], [[true], ["Focus returns after Close settings to Open settings"]]);
+  assert.deepEqual([await sourceCurrent(url, exiting), await checks(url, exiting)], [[false], []]);
+
+  // Re-entering the Application makes the Account State current again, in a new stay: the resumed one is still gone.
+  const reentered = continuingTo("urn:state:application");
+  assert.deepEqual([await sourceCurrent(reentered, exiting), await checks(reentered, exiting)], [[false], []]);
+
+  // Ending the App Journey leaves nothing to observe, so no checkpoint establishes either answer: the check fails closed.
+  const ended = continuingTo("urn:exit:done");
+  assert.deepEqual(await sourceCurrent(ended, exiting), [undefined]);
+  await rejects(checks(ended, exiting), /urn:t:close\) has no following state checkpoint/);
+});
+
+test("independent invocations pair each return with the invoking move of its own source, whatever the order", async () => {
+  const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
+  const url = new URL("account-notifications.yamlld", executable);
+  const labels = { "urn:inv:settings": "Focus returns after Close settings to Open settings", "urn:inv:preferences": "Focus returns after Save preferences to Open preferences" };
+  const orders = [
+    ["urn:inv:settings", "urn:inv:preferences", "urn:t:close", "urn:t:save"],
+    ["urn:inv:settings", "urn:inv:preferences", "urn:t:save", "urn:t:close"],
+    ["urn:inv:preferences", "urn:inv:settings", "urn:t:close", "urn:t:save"],
+    ["urn:inv:preferences", "urn:inv:settings", "urn:t:save", "urn:t:close"]
+  ] as const;
+  for (const edges of orders) {
+    const plan = await compile(url, { ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider } });
+    const operation = (id: string) => plan.operations.find((item) => item.kind === "transition" && item.transition.id === id)!.id;
+    const returned = edges.slice(2).map((edge) => (edge === "urn:t:close" ? "urn:inv:settings" : "urn:inv:preferences") as keyof typeof labels);
+    assert.deepEqual(plan.checks?.map((check) => [check.label, check.target]), returned.map((invocation) => [labels[invocation], operation(invocation)]), edges.join(" "));
+  }
 });

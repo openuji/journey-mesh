@@ -63,13 +63,17 @@ test("extension and resolver contracts never expose Scenario expansion or Condit
   }
 });
 
-test("only the semantic kernel dispatches on CandidateRule names; planner and footprint never branch on rule kinds", async () => {
+test("only the semantic kernel dispatches on CandidateRule names; planner, footprint and lifecycle never branch on rule kinds", async () => {
   const ruleBranch = /\.rule\s*[!=]==?\s*["'`]/;
   for (const [file, source] of await sources("planner")) {
     for (const target of imports(source)) assert.ok(!target.includes("semantics/rules/"), `${file} imports ${target}`);
     assert.ok(!ruleBranch.test(source), `${file} dispatches on CandidateRule`);
   }
-  const footprintSource = (await sources("semantics")).get("semantics/footprint.ts");
-  assert.ok(footprintSource, "semantics/footprint.ts exists");
-  assert.ok(!ruleBranch.test(footprintSource), "semantics/footprint.ts dispatches on CandidateRule");
+  const semantics = await sources("semantics");
+  for (const file of ["semantics/footprint.ts", "semantics/lifecycle.ts"]) {
+    const source = semantics.get(file);
+    assert.ok(source, `${file} exists`);
+    for (const target of imports(source)) assert.ok(!target.includes("rules/"), `${file} imports ${target}`);
+    assert.ok(!ruleBranch.test(source), `${file} dispatches on CandidateRule`);
+  }
 });

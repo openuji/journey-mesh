@@ -966,8 +966,8 @@ test("Stage 6a/6b interaction: a guarded InvokingTransition is valid ED but unsu
   const afterGate = kernel.apply(startCfg, kernel.permittedMoves(startCfg).find((item) => item.edge === "urn:t:enter-share")!);
   const duringDialog = kernel.apply(afterGate, kernel.permittedMoves(afterGate).find((item) => item.edge === "urn:inv:open-share")!);
   const leaveApp = kernel.candidates(duringDialog).find((item) => item.edge === "urn:t:leave-app")!;
-  assert.equal(leaveApp.supported, false);
-  assert.match(leaveApp.reason!, /leaving suspended source .* while invocation urn:inv:open-share/);
+  assert.equal(leaveApp.supported, true);
+  assert.equal(kernel.denialFor(duringDialog, leaveApp)?.kind, "constraint");
   const appOcc = [...duringDialog.journeys.values()].find((item) => item.journey === "urn:journey:app")!.id;
   const visitor: SessionKey = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
   const authEscape = scenarioAuthority(model, "urn:scenario:share", { conditions: { "urn:cond:escape-app": true } });
