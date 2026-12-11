@@ -1,0 +1,38 @@
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+id: urn:document:files
+type: UJGDocument
+nodes:
+  - id: urn:journey:files
+    type: Journey
+    defaultEntry: urn:entry:files
+    entries: [{ id: 'urn:entry:files', type: JourneyEntry, state: 'urn:state:file' }]
+    states: [{ id: 'urn:state:file', type: State }]
+  - { id: 'urn:touchpoint:files', type: Touchpoint, journeys: ['urn:journey:files'] }
+  - { id: 'urn:persona:reader', type: Persona, touchpoints: ['urn:touchpoint:files'] }
+  - { id: 'urn:collection:files', type: StateCollection, memberState: 'urn:state:file', memberTransitions: ['urn:edge:neighbor'] }
+  - { id: 'urn:edge:neighbor', type: AdjacentTransition, from: 'urn:state:file', to: 'urn:state:file' }
+  - { id: 'urn:surface:file', type: Surface, graphNode: 'urn:state:file' }
+  - { id: 'urn:locator:file', type: AccessibleLocator, role: row }
+  - { id: 'urn:feature:file-id', type: AccessibleFeature, accessibleFeatureName: file-id, accessibleFeatureValue: '*' }
+  - { id: 'urn:resolver:file', type: SurfaceInstanceResolver, instanceKeyFeature: 'urn:feature:file-id' }
+  - { id: 'urn:observation-event:presence', type: ObservationEvent }
+  - id: urn:binding:file
+    type: ObservationBinding
+    observeSurface: urn:surface:file
+    observationEvent: urn:observation-event:presence
+    locators: ['urn:locator:file']
+    surfaceInstanceResolver: urn:resolver:file
+    expectedMatchCount: 3
+  - id: urn:material:arrow
+    type: TransitionMaterialization
+    materializationTransition: urn:edge:neighbor
+    materializationDirection: ujgoperability:forward
+    materializationModality: ujgobservability:keyboard
+    materializationStartLocator: urn:locator:file
+    materializationSteps:
+      - { id: 'urn:step:arrow', type: MoveStep, stepMoveKind: 'ujgoperability:nextItem' }
