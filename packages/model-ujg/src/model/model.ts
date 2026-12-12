@@ -1,26 +1,8 @@
 // The typed, resolved form of a validated document graph. Below this boundary no code reads raw JSON-LD: every
 // reference is an IRI into one of these maps, and every set is a sorted array.
-export type Id = string;
-type Labeled = Readonly<{ id: Id; label?: string }>;
+import type { GraphModel, Id, Ids, Labeled, Table } from "../graph/model.js";
+export type { Id, ModelJourney, ModelEntry, ModelVertex, ModelTransition, ModelEntryTransition, ModelStateCollection, ModelEntryIndex } from "../graph/model.js";
 type Extensible = Readonly<{ extensions?: Readonly<Record<string, unknown>> }>;
-type Ids = readonly Id[];
-
-export type ModelJourney = Labeled & Readonly<{ entries: Ids; defaultEntry?: Id; states: Ids; transitions: Ids; exits: Ids }>;
-export type ModelEntry = Labeled & Readonly<{ journey: Id; state: Id }>;
-/** A State, CompositeState or JourneyExit; `journey` is the Journey that lists it, when one does. */
-export type ModelVertex = Labeled & Readonly<{ journey?: Id }> & (
-  | Readonly<{ kind: "state"; toEntryTransitions: Ids }>
-  | Readonly<{ kind: "composite"; subjourneys: Ids }>
-  | Readonly<{ kind: "exit" }>
-);
-export type ModelTransition = Labeled & Readonly<{
-  kind: "transition" | "adjacent"; from: Id; to: Id; command?: Id; condition?: Id; effect?: Id; fromExit?: Id; toEntry?: Id;
-}>;
-/** A transition taken through an entry: offered by the States in `sources`. */
-export type ModelEntryTransition = Labeled & Readonly<{
-  kind: "composition" | "outgoing" | "invoking"; sources: Ids; toEntry?: Id; entrySelector?: Id; command?: Id; condition?: Id; effect?: Id;
-}>;
-export type ModelStateCollection = Labeled & Readonly<{ member: Id; memberTransitions: Ids }>;
 
 /** A Scenario with its Steps in `previous` order. */
 export type ModelScenario = Labeled & Readonly<{ steps: Ids }>;
@@ -53,20 +35,9 @@ export type ModelArtifact = Labeled & Readonly<{ name?: Id; sourceTouchpoint?: I
 export type ModelMessageMeta = Labeled & Readonly<{ defaultLocale?: Id }>;
 export type ModelMessage = Labeled & Readonly<{ meta?: Id; locale?: Id; value?: string }>;
 export type ModelLocale = Labeled & Readonly<{ code?: string }>;
-export type ModelEntryIndex = Labeled & Readonly<{ entries: Ids }>;
-
-type Table<T> = ReadonlyMap<Id, T>;
-export type UjgModel = Readonly<{
+export type UjgModel = GraphModel & Readonly<{
   documentId: Id;
   specVersion: string;
-  journeys: Table<ModelJourney>;
-  entries: Table<ModelEntry>;
-  vertices: Table<ModelVertex>;
-  transitions: Table<ModelTransition>;
-  /** ED `toEntryTransitions`: CompositionTransition, OutgoingTransition and InvokingTransition. */
-  entryTransitions: Table<ModelEntryTransition>;
-  stateCollections: Table<ModelStateCollection>;
-  commands: Table<Labeled>;
   scenarios: Table<ModelScenario>;
   steps: Table<ModelStep>;
   conditions: Table<Labeled>;
@@ -92,7 +63,6 @@ export type UjgModel = Readonly<{
   messageMetas: Table<ModelMessageMeta>;
   messages: Table<ModelMessage>;
   locales: Table<ModelLocale>;
-  entryIndexes: Table<ModelEntryIndex>;
   /** Source documents of each node, for provenance. */
   nodeSources: Readonly<Record<Id, readonly string[]>>;
 }>;

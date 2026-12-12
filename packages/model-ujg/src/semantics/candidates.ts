@@ -3,6 +3,11 @@ import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../mod
 import { activeJourneys, allocationOrder, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 import type { Movement } from "./movement.js";
+import { entryTransitionsAt } from "../graph/entry.js";
+import { conditionSetsOf } from "../modules/condition.js";
+export { conditionSetsOf } from "../modules/condition.js";
+export { entryTransitionsAt, siblingFor } from "../graph/entry.js";
+export { exitContinuations } from "../graph/edges.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
 
@@ -80,13 +85,6 @@ export type DiscoveryMoveRule = RuleBase & Readonly<{
 
 export type MoveRule = ExecutableMoveRule | DiscoveryMoveRule;
 
-/** The direct sibling Journey occurrence that owns `entry`, in the source's own CompositeState occurrence. */
-export function siblingFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, entry: Id): JourneyOccurrence | undefined {
-  const owner = model.entries.get(entry)!.journey;
-  const scope = source.parentScope === undefined ? undefined : configuration.composites.get(source.parentScope);
-  return scope?.children.map((id) => journeyOccurrence(configuration, id)).find((child) => child.journey === owner && child.id !== source.id);
-}
-
 /** Shared instruction projection for entry transitions (CompositionTransition, InvokingTransition, and OutgoingTransition). */
 export function entryTransitionInstruction(_model: UjgModel, configuration: Configuration, candidate: Candidate): MoveInstruction {
   const source = journeyOccurrence(configuration, candidate.source);
@@ -96,15 +94,6 @@ export function entryTransitionInstruction(_model: UjgModel, configuration: Conf
     entry: source.entry
   };
 }
-
-/** The ConditionalTransitionSets an edge belongs to, in deterministic code-unit order. */
-export const conditionSetsOf = (model: UjgModel, edge: Id): readonly Id[] =>
-  Object.freeze(
-    [...model.conditionSets.values()]
-      .filter((set) => set.transitions.includes(edge))
-      .map((set) => set.id)
-      .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
-  );
 
 /** The candidate fields the offering Journey occurrence determines: itself and its current vertex stay. */
 export const sourceFields = (occurrence: JourneyOccurrence): Pick<Candidate, "source" | "sourceVertex"> => ({
@@ -120,13 +109,6 @@ export const edgeFields = (model: UjgModel, edge: ModelTransition | ModelEntryTr
   ...(edge.condition ? { guard: edge.condition } : {}),
   conditionSets: conditionSetsOf(model, edge.id)
 });
-
-/** The EntryTransitions of one kind that the current State of `occurrence` offers. */
-export function entryTransitionsAt(model: UjgModel, occurrence: JourneyOccurrence, kind: ModelEntryTransition["kind"]): readonly ModelEntryTransition[] {
-  const vertex = model.vertices.get(occurrence.vertex);
-  if (vertex?.kind !== "state") return [];
-  return vertex.toEntryTransitions.map((id) => model.entryTransitions.get(id)!).filter((item) => item.kind === kind);
-}
 
 /**
  * Candidates for the entry transitions of one kind at every current State, each targeting the State of its fixed entry
@@ -146,11 +128,6 @@ export function entryCandidates(
     return reason === undefined ? { ...draft, supported: true } : { ...draft, supported: false, reason };
   }));
 }
-
-/** The Transitions of `journey` that continue from its CompositeState `composite` once a child reaches `exit`. */
-export const exitContinuations = (model: UjgModel, journey: Id, composite: Id, exit: Id): readonly ModelTransition[] =>
-  model.journeys.get(journey)!.transitions.map((id) => model.transitions.get(id)!)
-    .filter((edge) => edge.kind === "transition" && edge.from === composite && edge.fromExit === exit);
 
 /** Candidates in a stable order: by source occurrence, then edge, then direction. */
 export function compareCandidates(left: Candidate, right: Candidate): number {

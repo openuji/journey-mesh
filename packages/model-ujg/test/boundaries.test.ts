@@ -69,11 +69,22 @@ test("only the semantic kernel dispatches on CandidateRule names; planner, footp
     for (const target of imports(source)) assert.ok(!target.includes("semantics/rules/"), `${file} imports ${target}`);
     assert.ok(!ruleBranch.test(source), `${file} dispatches on CandidateRule`);
   }
-  const semantics = await sources("semantics");
-  for (const file of ["semantics/footprint.ts", "semantics/lifecycle.ts"]) {
-    const source = semantics.get(file);
+  const structural = new Map([...await sources("graph"), ...await sources("semantics")]);
+  for (const file of ["graph/footprint.ts", "semantics/lifecycle.ts"]) {
+    const source = structural.get(file);
     assert.ok(source, `${file} exists`);
     for (const target of imports(source)) assert.ok(!target.includes("rules/"), `${file} imports ${target}`);
     assert.ok(!ruleBranch.test(source), `${file} dispatches on CandidateRule`);
+  }
+});
+
+
+test("structural Graph primitives depend only on Graph definitions and the shared error contract", async () => {
+  const graph = await sources("graph");
+  assert.ok(graph.size > 0, "Graph sources exist");
+  for (const [file, source] of graph) {
+    for (const target of imports(source)) {
+      assert.ok(target.startsWith("./") || target === "../errors.js", `${file} imports ${target}`);
+    }
   }
 });
