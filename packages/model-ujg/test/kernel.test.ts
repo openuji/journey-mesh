@@ -50,6 +50,26 @@ test("candidates are the Graph's, in its order, each with its guard, its sets an
   assert.deepEqual([[open!.guard, open!.conditionSets], [finish!.guard, finish!.conditionSets], [share!.guard, share!.conditionSets]], [["wanted", ["a", "z"]], [undefined, ["z"]], [undefined, []]]);
 });
 
+test("one configuration has one evaluation, which answers every question about it; one opened again has its own", () => {
+  const opened = kernel.open({ entry: "site" });
+  const candidates = kernel.candidates(opened);
+  assert.equal(kernel.candidates(opened), candidates);
+  assert.ok(kernel.permittedMoves(opened).length > 0 && kernel.permittedMoves(opened).every((move) => candidates.includes(move)));
+  assert.ok(candidates.includes(kernel.take(opened, candidateOf(kernel, opened, "open")).candidate));
+  const again = kernel.open({ entry: "site" });
+  assert.notEqual(kernel.candidates(again), candidates);
+  assert.deepEqual(kernel.candidates(again), candidates);
+});
+
+test("a movement is verified every time it is performed, whatever was calculated for it before", () => {
+  const opened = kernel.open({ entry: "site" }), open = candidateOf(kernel, opened, "open");
+  const moved = kernel.apply(opened, open);
+  assert.deepEqual(kernel.apply(opened, open), moved);
+  const [body] = [...moved.journeys.values()].filter((item) => item.journey === "body");
+  (moved.journeys as Map<string, unknown>).set(body!.id, { ...body, member: { collection: "rows", key: "a" } });
+  assert.throws(() => kernel.apply(opened, open), /open: retained stay o\d+ changed its concrete member or scope/);
+});
+
 test("execution support is independent of structural permission", () => {
   assert.deepEqual(support(kernel.candidates(page)), ["close!", "share", "ask", "ask-silently!", "finish", "go", "go-silently!", "help", "help-silently!", "open", "open-silently!"]);
   const reasons = { "open-silently": [/^a movement without a Command/, "menu"], "help-silently": [/^a CompositionTransition without a Command/, "second"], "go-silently": [/an OutgoingTransition without a Command/, "landing"], "ask-silently": [/an InvokingTransition without a Command/, "question"] } as const;

@@ -16,7 +16,7 @@ const blocker = (model: GraphModel, configuration: Configuration) => evaluate(mo
 const observed = (configuration: Configuration) => observableLeaves(configuration).map((item) => item.vertex).sort();
 /** The Journeys a movement along `edge` would change or leave. */
 const written = (model: GraphModel, configuration: Configuration, edge: string) =>
-  [...footprintOf(model, configuration, offeredIn(model, configuration, edge)).writes].map((id) => configuration.journeys.get(id)!.journey).sort();
+  [...footprintOf(evaluate(model, configuration), offeredIn(model, configuration, edge)).writes].map((id) => configuration.journeys.get(id)!.journey).sort();
 
 /** A page of two children, one of which can hold a nested wizard. No edge has a Command: Graph movement needs none. */
 const site = graphOf({
@@ -193,7 +193,7 @@ test("only a candidate's identity is taken from the caller, and what the configu
     "a limit it does not have": { ...help, limit: "claimed" }
   };
   for (const [name, candidate] of Object.entries(misinformed)) {
-    assert.deepEqual([footprintOf(site, page, candidate), perform(evaluation, candidate)], [footprintOf(site, page, help), perform(evaluation, help)], name);
+    assert.deepEqual([footprintOf(evaluation, candidate), perform(evaluation, candidate)], [footprintOf(evaluation, help), perform(evaluation, help)], name);
   }
   const alone = reaching(site, "header");
   const { limit: _limit, ...claimed } = offeredIn(site, alone, "help");
@@ -201,7 +201,7 @@ test("only a candidate's identity is taken from the caller, and what the configu
   // A stay that was left, and one that is suspended, offer nothing any more.
   for (const [model, now, gone] of [[site, taking(site, page, "open"), help], [shop, sharing, offeredIn(shop, browsing, "share")]] as const) {
     const notOffered = new RegExp(`^Error: Candidate ${gone.edge} is not offered by the current configuration$`);
-    assert.throws(() => footprintOf(model, now, gone), notOffered);
+    assert.throws(() => footprintOf(evaluate(model, now), gone), notOffered);
     assert.throws(() => perform(evaluate(model, now), gone), notOffered);
     assert.equal(denialOf(evaluate(model, now), gone)!.kind, "not-offered");
   }

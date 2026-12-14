@@ -234,6 +234,47 @@ test("a member objective is reached by the Step's own moves and within its budge
   unsupported(() => resolving([a!, b!], "frame", 1), /Unreachable member requirement want-c: no authorized movement within the Step reaches c$/);
 });
 
+test("a required continuation enters the one member the requirements ask for, and is refused when they leave none or several", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
+    list: { entries: { list: "intro" }, states: { row: {} }, composites: { intro: ["form"] }, transitions: { next: { from: "intro", fromExit: "done", to: "row" } } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} } } }),
+  observability: { locators: new Map([["wanted", { id: "wanted", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
+  const rows = ["a", "b", "c"].map((key) => ({ collection: "rows", scope, key }));
+  const entering = (...wanted: readonly string[]) => {
+    const kernel = createKernel(on, {
+      structure: { movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }] },
+      recognition: [{ collection: "rows", scope, members: rows.map(({ key }) => ({ key, matches: { wanted: wanted.includes(key) } })) }]
+    });
+    const start = kernel.open({ entry: "app" });
+    const { configuration } = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, [{ id: "rows", collection: "rows", locators: ["wanted"] }]);
+    return occurrenceIn(configuration, "list").member?.key;
+  };
+  assert.equal(entering("c"), "c");
+  for (const wanted of [[], ["b", "c"]]) unsupported(() => entering(...wanted), /Unresolved required destination of next: concrete alternatives require further resolution/);
+});
+
+test("the path to a member is taken whole, through a required continuation whose destinations are only on the way", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
+    list: { entries: { list: "row" }, composites: { row: ["form"] } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } }
+  }, { collections: { rows: { member: "row", memberTransitions: { next: { from: "row", fromExit: "done", to: "row" } } } } }),
+  observability: { locators: new Map([["is-c", { id: "is-c", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((key) => ({ collection: "rows", scope, key }));
+  const leading = (from: string, ...destinations: readonly (typeof a)[]) => ({ source: { scope, vertex: "row", member: from }, transition: "next", destinations: destinations.map((item) => item!) });
+  const kernel = createKernel(on, {
+    structure: { arrivals: [{ entry: "list", scope, members: [a!] }], movements: [leading("a", b, d), leading("b", c), leading("c"), leading("d")] },
+    recognition: [{ collection: "rows", scope, members: [a!, b!, c!, d!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
+  });
+  const start = kernel.open({ entry: "app" });
+  const result = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, [{ id: "rows", collection: "rows", locators: ["is-c"] }]);
+  assert.deepEqual(result.moves.slice(0, 4).map(({ candidate, required }) => [candidate.edge, candidate.targetMember?.key, required]), [["finish", undefined, false], ["next", "b", true], ["finish", undefined, false], ["next", "c", true]]);
+});
+
 test("unsupported relevant work blocks or makes a branch; it is never quiescence", () => {
   const atBody = (entry: string) => {
     const { configuration } = page(moves, { "urn:j:body": entry });

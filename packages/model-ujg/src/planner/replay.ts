@@ -20,8 +20,8 @@ import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
 import { createKernel, type Candidate, type SemanticKernel } from "./kernel.js";
 import { sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
-import { scenarioProvenanceKeys, stepCandidates, stepProvenance, subjectAfter, withinSubject, subjectArrivals, type ScenarioAuthority } from "./authority.js";
-import { memberRequirements, witnessedRequirements, assertMemberProgress } from "./members.js";
+import { scenarioProvenanceKeys, stepCandidates, stepProvenance, stepRequirements, subjectAfter, withinSubject, subjectArrivals, type ScenarioAuthority } from "./authority.js";
+import { witnessedRequirements, assertMemberProgress } from "./members.js";
 import { recognizedContext } from "./recognition.js";
 import { instructionFor } from "./instructions.js";
 import { checkpoint, type PlannedInstruction, type ResolvedMove } from "./walk.js";
@@ -487,7 +487,7 @@ function recordReplayedMove(
 
 function validateMemberMovement(state: Replayer, session: Session, { candidate, before, after }: ResolvedMove): void {
   if (session.scenario) {
-    assertMemberProgress(state.model, state.kernel.representation.recognition, before, after, memberRequirements(state.model, session.scenario.step.effectiveConditions, state.scenario?.members));
+    assertMemberProgress(state.model, state.kernel.representation.recognition, before, after, stepRequirements(state.model, session.scenario.step, state.scenario?.members));
     session.scenario.subjectOccurrence = subjectAfter(after, candidate, session.scenario.subjectOccurrence);
     session.scenario.experienced.add(session.scenario.subjectOccurrence);
   }
@@ -538,7 +538,7 @@ function flush(state: Replayer, except?: Session): void {
 
 function observe(state: Replayer, session: Session, provenance: JourneySourceReferences): void {
   if (session.scenario) {
-    const requirements = memberRequirements(state.model, session.scenario.step.effectiveConditions, state.scenario?.members);
+    const requirements = stepRequirements(state.model, session.scenario.step, state.scenario?.members);
     for (const id of witnessedRequirements(state.model, state.kernel.representation.recognition, session.configuration, requirements)) { session.scenario.witnessed.add(id); state.memberWitnesses.add(id); }
   }
   for (const occurrence of session.configuration.journeys.values()) {

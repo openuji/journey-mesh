@@ -93,7 +93,7 @@ function resolveInvocations(input: ResolveInput): readonly PathProposal[] {
   const journey = selectedJourney(input.model, input.selection);
   const entry = boundEntry(input.model, journey);
   const opened = input.kernel.open({ entry });
-  const start: SessionStart = { open: { entry }, session: assignmentFor(input.model, opened, [...opened.journeys.keys()], entry) };
+  const start: SessionStart = { open: { entry }, opened, session: assignmentFor(input.model, opened, [...opened.journeys.keys()], entry) };
   return Object.freeze(returnTargets(input, journey).map((target) => proposalFor(input, start, target)));
 }
 

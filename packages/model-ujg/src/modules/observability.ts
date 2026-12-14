@@ -54,10 +54,12 @@ export function recognitionInformation(graph: GraphModel, model: ObservabilityMo
   return snapshot(input);
 }
 
+const recognizedIn = (recognition: Recognition, collection: Id, scope: ConcreteScope) => recognition.find((item) => item.collection === collection && sameScope(item.scope, scope));
+
 /** Conjunctive recognition at one exact scoped member: a mismatch is conclusive, missing information is not. */
 export function memberSatisfaction(recognition: Recognition, member: ConcreteMember | undefined, locators: readonly Id[]): boolean | undefined {
   if (!member) return undefined;
-  const collection = recognition.find((item) => item.collection === member.collection && sameScope(item.scope, member.scope));
+  const collection = recognizedIn(recognition, member.collection, member.scope);
   const recognized = collection?.members.find((item) => item.key === member.key);
   if (!recognized) return collection?.complete ? false : undefined;
   return locatorSatisfaction(recognized.matches, locators);
@@ -70,6 +72,5 @@ function locatorSatisfaction(evidence: Readonly<Record<Id, boolean>>, locators: 
 }
 
 export function qualifyingMembers(recognition: Recognition, collection: Id, scope: ConcreteScope, locators: readonly Id[]): readonly ConcreteMember[] {
-  const recognized = recognition.find((item) => item.collection === collection && sameScope(item.scope, scope));
-  return recognized?.members.filter((member) => locatorSatisfaction(member.matches, locators) === true).map(({ key }) => ({ collection, scope, key })) ?? [];
+  return recognizedIn(recognition, collection, scope)?.members.filter((member) => locatorSatisfaction(member.matches, locators) === true).map(({ key }) => ({ collection, scope, key })) ?? [];
 }

@@ -13,10 +13,11 @@ export type ScopedStay = ConcretePosition & Readonly<{ vertexOccurrence: Occurre
 
 export const scopeKey = (scope: ConcreteScope): string => JSON.stringify(scope.map(({ journey, via, member }) => [journey, via ?? null, member?.collection ?? null, member?.key ?? null]));
 export const memberKey = (member: ConcreteMember | undefined): string => member === undefined ? "" : JSON.stringify([member.collection, scopeKey(member.scope), member.key]);
-export const sameMember = (left: ConcreteMember | undefined, right: ConcreteMember | undefined): boolean => left === right || memberKey(left) === memberKey(right);
 /** The same member of one collection; where it lies is for its scope to say. */
 export const sameKey = (left: MemberKey | undefined, right: MemberKey | undefined): boolean => left?.collection === right?.collection && left?.key === right?.key;
-export const sameScope = (left: ConcreteScope, right: ConcreteScope): boolean => scopeKey(left) === scopeKey(right);
+export const sameScope = (left: ConcreteScope, right: ConcreteScope): boolean =>
+  left.length === right.length && left.every((part, index) => part.journey === right[index]!.journey && part.via === right[index]!.via && sameKey(part.member, right[index]!.member));
+export const sameMember = (left: ConcreteMember | undefined, right: ConcreteMember | undefined): boolean => sameKey(left, right) && sameScope(left?.scope ?? [], right?.scope ?? []);
 export const positionKey = (position: ConcretePosition): string => JSON.stringify([scopeKey(position.scope), position.vertex, position.member ?? null]);
 
 /** What a stay or a containing path keeps of a member: its scope is the path itself. */

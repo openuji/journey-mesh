@@ -13,7 +13,7 @@ import { scenarioAuthority } from "../src/planner/authority.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/graph/candidates.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
-import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/options.js";
+import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/members.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";
 

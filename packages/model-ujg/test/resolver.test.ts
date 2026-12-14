@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
-import { ujgModelExtension, type PathProposal, type ProposedStep, type Resolver, type ResolverPolicies, type SessionKey } from "../src/extension.js";
+import { ujgModelExtension, type OpenRef, type PathProposal, type ProposedStep, type Resolver, type ResolverPolicies, type SessionKey } from "../src/extension.js";
 import type { Configuration } from "../src/graph/configuration.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
@@ -124,6 +124,24 @@ test("a custom resolver may move a sibling outside its target subject but inside
   const [moved] = plan.operations.filter((operation) => operation.kind !== "state");
   assert.deepEqual([refs(moved).graphNodeId, refs(moved).occurrenceId, refs(moved).objectiveId], ["urn:ct:open-category", header, "urn:objective:content-only"]);
   assert.deepEqual(statesAt(plan, checkpoints(plan).at(-1)).sort(), ["urn:state:category", "urn:state:navigation"]);
+});
+
+test("replay opens and evaluates for itself: what a resolver makes of its own configurations changes nothing", async () => {
+  const order = ["urn:ct:open-category", "urn:t:submit"];
+  const careless: Resolver = {
+    name: "path",
+    resolve(input) {
+      const opened: Configuration[] = [];
+      const watched = { ...input.kernel, open: (open: OpenRef) => { opened.push(input.kernel.open(open)); return opened.at(-1)!; } };
+      const proposals = structuredClone(edgePath("path", website, order).resolve({ ...input, kernel: watched }));
+      for (const configuration of opened) {
+        for (const candidate of input.kernel.candidates(configuration)) Object.assign(candidate.from, { vertex: "urn:elsewhere" });
+        (configuration.journeys as Map<string, unknown>).clear();
+      }
+      return proposals;
+    }
+  };
+  assert.deepEqual(await compile("website.yamlld", { resolver: { use: "path" }, resolvers: { path: careless } }), await compile("website.yamlld", followEdges(website, order)));
 });
 
 test("replay rejects a move or arrival in a session never opened, an entry that cannot open, and an unsupported candidate", async () => {

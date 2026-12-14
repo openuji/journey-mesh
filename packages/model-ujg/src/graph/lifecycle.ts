@@ -140,14 +140,15 @@ function applyLifecycle(before: Configuration, { departed, change }: Lifecycle):
   return change(departed.reduce((configuration, scope) => scope.leave(configuration), before));
 }
 
-/** Each result of one authorized lifecycle. Scope activation stays lazy until a move or its entry choices need it. */
+/** Each result of one authorized lifecycle. Scopes are activated once, and not until a move or its entry choices need it. */
 export function outcomes({ model, before, candidate }: Situation, lifecycle: Lifecycle) {
-  const apply = () => applyLifecycle(before, lifecycle);
+  let after: Configuration | undefined;
+  const apply = () => after ??= applyLifecycle(before, lifecycle);
   if (candidate.limit || !before.structure?.arrivals?.length) return [{ candidate, apply }];
   const movement = lifecycle.movement;
   const selected = movement?.kind === "select" ? movement.occurrence : undefined;
   return movementArrivals(model, before, apply(), selected).map(({ after, arrivals, limit }) => ({
-    candidate: { ...candidate, ...(arrivals && { arrivals }), ...(limit && { limit }) }, apply: () => after
+    candidate: { ...candidate, ...(arrivals.length ? { arrivals } : {}), ...(limit === undefined ? {} : { limit }) }, apply: () => after
   }));
 }
 

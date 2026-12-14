@@ -39,14 +39,16 @@ export function validateScope(model: GraphModel, scope: ConcreteScope): void {
     const previous = scope[index - 1];
     if (previous?.member && (typeof previous.member.key !== "string" || !previous.member.key)) unsupported("Concrete scope member key must be nonempty");
     if ((previous || part.via !== undefined) && !liesIn(model, part, previous)) unsupported(previous
-      ? `Concrete scope ${part.journey} is not contained through ${part.via} in ${previous.journey}` : `Invalid root scope ${part.via}`);
+      ? `Concrete scope ${part.journey} is not contained through ${part.via} in ${placeOf(previous)}` : `Invalid root scope ${part.via}`);
   }
   if (scope.at(-1)!.member) unsupported("A concrete scope member must contain another Journey");
 }
 
-/** Whether a part lies where it says: inside the part before it, at that part's member, or in a vertex no Journey owns. */
+const placeOf = ({ journey, member }: ScopePart) => `${journey}, ${member ? `at a member of ${member.collection}` : "which names no member"}`;
+
+/** Whether a part lies where it says: inside the part before it, at that part's member exactly when it lies in one, or in a vertex no Journey owns. */
 const liesIn = (model: GraphModel, part: ScopePart, outer?: ScopePart): boolean => containersOf(model, part.journey).some(({ via, vertex }) =>
-  via === part.via && model.vertices.get(vertex)!.journey === outer?.journey && (!outer?.member || collectionOf(model, vertex)?.id === outer.member.collection));
+  via === part.via && model.vertices.get(vertex)!.journey === outer?.journey && collectionOf(model, vertex)?.id === outer?.member?.collection);
 
 export function validateMember(model: GraphModel, member: ConcreteMember): void {
   validateCollectionScope(model, member.collection, member.scope);

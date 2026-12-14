@@ -17,7 +17,7 @@ import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
 import { asKernelView, createKernel } from "./planner/kernel.js";
 import type { Resolver } from "./planner/resolver.js";
-import { scenarioMemberOptions } from "./planner/resolvers/scenario/options.js";
+import { scenarioMemberOptions } from "./planner/resolvers/scenario/members.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";

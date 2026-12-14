@@ -76,3 +76,4 @@ export { permittedEntries } from "./graph/model.js";
 export { entryAlternatives, entryPositions } from "./graph/concrete.js";
 export { memberKey, positionKey } from "./graph/position.js";
 export { breadthFirst, type SearchLimits, type SearchLimit } from "./planner/search.js";
+export { currentRequirements, fixtureMembers, memberPath, qualifyingDestinations, type CurrentRequirement, type MemberRequirement, type MemberSearch } from "./planner/members.js";

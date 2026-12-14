@@ -189,20 +189,10 @@ export function perform(evaluation: Evaluation, requested: GraphCandidate): Conf
   return verifyInvocations(situation, movement, verifyLifecycle(situation, movement, after));
 }
 
-/**
- * What a movement relies on and changes, or would schedule. It answers for the current candidate the caller's one
- * identifies, found where that one is offered without evaluating the whole configuration, and refuses one the
- * configuration does not offer, as application does.
- */
-export function footprintOf(model: GraphModel, configuration: Configuration, requested: GraphCandidate): Footprint {
-  const holds = holdsOf(suspensionsOf(configuration));
-  const source = originating(configuration, holds).find((item) => item.id === requested.source);
-  const key = candidateKey(requested), unchosen = candidateKey({ ...requested, arrivals: undefined });
-  const base = source && candidatesAt(model, configuration, source).find((candidate) => candidateKey(candidate) === unchosen);
-  if (!base) throw new Error(notOffered(requested));
-  const situation = { model, before: configuration, candidate: base };
-  const lifecycle = authorizedLifecycle(situation, movementOf(model, base));
-  if (!outcomes(situation, lifecycle).some(({ candidate }) => candidateKey(candidate) === key)) throw new Error(notOffered(requested));
-  const { reads, writes, scheduled } = lifecycle;
+/** What an offered movement relies on and changes, or would schedule. */
+export function footprintOf(evaluation: Evaluation, requested: GraphCandidate): Footprint {
+  const offer = offerOf(evaluation, requested);
+  if (!offer) throw new Error(notOffered(requested));
+  const { reads, writes, scheduled } = offer.lifecycle;
   return { reads, writes: new Set([...writes, ...scheduled]) };
 }

@@ -6,7 +6,7 @@ import { concreteStructure, type ConcreteStructure } from "../../src/graph/concr
 import { evaluate, perform, authorizedLifecycle } from "../../src/graph/kernel.js";
 import { verifyLifecycle } from "../../src/graph/lifecycle.js";
 import { movementOf } from "../../src/graph/movement.js";
-import { memberAt, type ConcreteMember } from "../../src/graph/position.js";
+import { memberAt, sameMember, sameScope, scopeKey, type ConcreteMember, type ConcreteScope } from "../../src/graph/position.js";
 import { openConfiguration } from "../../src/graph/scope.js";
 import { graphOf, occurrenceIn, offeredIn } from "../support/graph.js";
 
@@ -95,6 +95,19 @@ test("every field of a candidate's identity separates it from another, and no ot
   assert.deepEqual(Object.keys(candidateRef(candidate)).sort(), Object.keys(others).sort());
   for (const [name, other] of Object.entries(others)) assert.notEqual(candidateKey({ ...candidate, [name]: other }), candidateKey(candidate), name);
   assert.equal(candidateKey(candidateRef(candidate)), candidateKey({ ...candidate, limit: "claimed", target: "elsewhere" } as CandidateIdentity));
+});
+
+test("scopes and members are the same exactly when every part of their path is", () => {
+  const list = { journey: "list", via: "frame" }, inA = { ...list, member: { collection: "rows", key: "a" } };
+  const scopes: readonly ConcreteScope[] = [
+    [], [{ journey: "list" }], [list], [{ ...list, journey: "other" }], [{ ...list, via: "panel" }], [inA], [{ ...inA, member: { ...inA.member, key: "b" } }], [{ ...inA, member: { ...inA.member, collection: "cells" } }], [inA, { journey: "card", via: "row" }]
+  ];
+  assert.equal(new Set(scopes.map(scopeKey)).size, scopes.length);
+  for (const [left, scope] of scopes.entries()) for (const [right, other] of scopes.entries()) {
+    assert.equal(sameScope(scope, structuredClone(other)), left === right, `${scopeKey(scope)} and ${scopeKey(other)}`);
+    assert.equal(sameMember({ ...a, scope }, { ...a, scope: structuredClone(other) }), left === right);
+  }
+  assert.deepEqual([sameMember(a, b), sameMember(a, undefined), sameMember(undefined, undefined)], [false, false, true]);
 });
 
 test("a fresh stay anywhere in the result needs its authorized member, whether or not its Journey was to move", () => {

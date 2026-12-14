@@ -23,7 +23,7 @@ async function frameOf(source: URL | UjgDocument): Promise<Frame> {
 const session = Object.freeze({ personaId: "urn:persona:test", touchpointId: "urn:touchpoint:test" });
 const roomy: SearchLimits = { maxDepth: 32, maxConfigurations: 512 };
 const search = (frame: Frame, open: OpenRef, isTarget: (step: ResolvedMove) => boolean, limits = roomy) =>
-  findPath(frame, { open, session }, isTarget, limits);
+  findPath(frame, { open, session, opened: frame.kernel.open(open) }, isTarget, limits);
 
 const takes = (edge: string) => (step: ResolvedMove) => step.candidate.edge === edge;
 const enters = (vertex: string) => (step: ResolvedMove) => step.candidate.target === vertex;

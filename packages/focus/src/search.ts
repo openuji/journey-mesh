@@ -7,8 +7,8 @@ import {
   type Candidate, type Configuration, type KernelView, type ModelView, type OpenRef, type ProposedStep, type ResolvedMove, type SessionKey
 } from "@journey-mesh/model-ujg/extension";
 
-/** The independent arrival every witness starts with, and the session it is performed in. */
-export type SessionStart = Readonly<{ open: OpenRef; session: SessionKey }>;
+/** The independent arrival every witness starts with, the session it is performed in, and the configuration it opens. */
+export type SessionStart = Readonly<{ open: OpenRef; session: SessionKey; opened: Configuration }>;
 
 export type { SearchLimit, SearchLimits };
 
@@ -110,7 +110,7 @@ export function findPath(
   isTarget: (step: ResolvedMove) => boolean,
   limits: SearchLimits
 ): PathResult {
-  const root = { ...evaluate(input.kernel, input.kernel.open(start.open)), matched: false };
+  const root = { ...evaluate(input.kernel, start.opened), matched: false };
   const blocked: Blockers = new Map();
   const truncated = new Set<SearchLimit>();
   for (const node of breadthFirst<SearchState, Candidate>(root, (state) => searchKey(state.configuration, state.matched), limits)) {

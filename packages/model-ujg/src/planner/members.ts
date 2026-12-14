@@ -1,32 +1,41 @@
-// Shared qualification and progress checks for member objectives, independently reused by resolution and replay.
+// Member requirements: what a fixture or an intended predicate asks of a StateCollection, which member that is where a
+// Journey stands, and the moves that lead there. Every resolver and replay reads them from here; what is intended, and
+// when an objective comes before other work, is the caller's.
 import { unsupported } from "../errors.js";
 import { ancestry, withinScope, type Configuration, type JourneyOccurrence } from "../graph/configuration.js";
+import { configurationKey } from "../graph/identity.js";
 import { sameKey, scopeOf, type ConcreteMember } from "../graph/position.js";
 import { collectionOf } from "../graph/model.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
-import { qualifyingMembers, type Recognition } from "../modules/observability.js";
+import { memberSatisfaction, qualifyingMembers, type Recognition } from "../modules/observability.js";
+import type { Candidate } from "./kernel.js";
+import { breadthFirst, type SearchLimit, type SearchLimits } from "./search.js";
 
 export type MemberRequirement = Readonly<{ id: Id; collection: Id; locators: readonly Id[] }>;
 export type CurrentRequirement = Readonly<{ source: JourneyOccurrence; requirements: readonly MemberRequirement[]; matches: readonly ConcreteMember[]; satisfied: boolean }>;
 
-export function memberRequirements(model: UjgModel, intended: readonly Id[], fixtures: readonly MemberRequirement[] = []): readonly MemberRequirement[] {
-  return [...fixtures, ...intended.flatMap((id) => {
-    const condition = model.observability.observableConditions.get(id);
-    return condition ? [{ id, collection: condition.collection, locators: condition.locators }] : [];
-  })];
+/** The requirements of a fixture, which maps StateCollections to the locator that recognizes the member to be at. `label` says whose it is. */
+export function fixtureMembers(model: UjgModel, label: string, fixture: unknown = {}): readonly MemberRequirement[] {
+  if (!fixture || typeof fixture !== "object" || Array.isArray(fixture)) unsupported(`${label} must map StateCollection IRIs to locator IRIs`);
+  return Object.entries(fixture).map(([collection, locator]) => {
+    if (!model.graph.stateCollections.has(collection)) unsupported(`${label}: unknown StateCollection ${collection}`);
+    if (!model.observability.locators.has(locator)) unsupported(`${label}: unknown locator ${String(locator)}`);
+    return { id: collection, collection, locators: [locator] };
+  });
 }
 
 /**
  * What `after` makes of an objective taken up at `source`: its Journey reaches the one qualifying member, is still among
  * the members, or has left them.
  */
-export function progressOf({ source, matches }: Pick<CurrentRequirement, "source" | "matches">, after: Configuration): "reached" | "pending" | "abandoned" {
+function progressOf({ source, matches }: Pick<CurrentRequirement, "source" | "matches">, after: Configuration): "reached" | "pending" | "abandoned" {
   const current = after.journeys.get(source.id);
   if (current?.vertex !== source.vertex) return "abandoned";
   return matches.length === 1 && sameKey(current.member, matches[0]) ? "reached" : "pending";
 }
 
+/** The requirements on the StateCollections Journeys are in, those of an enclosing member before those inside it. */
 export function currentRequirements(model: UjgModel, recognition: Recognition, configuration: Configuration, requirements: readonly MemberRequirement[]): readonly CurrentRequirement[] {
   return [...configuration.journeys.values()].flatMap((source): CurrentRequirement[] => {
     const collection = collectionOf(model.graph, source.vertex);
@@ -35,6 +44,38 @@ export function currentRequirements(model: UjgModel, recognition: Recognition, c
     const matches = qualifyingMembers(recognition, applicable[0]!.collection, scopeOf(configuration, source), applicable.flatMap((item) => item.locators));
     return [{ source, requirements: applicable, matches, satisfied: progressOf({ source, matches }, configuration) === "reached" }];
   }).sort((left, right) => ancestry(configuration, left.source.id).length - ancestry(configuration, right.source.id).length);
+}
+
+/** The candidates that enter members the requirements ask for, of one movement with several concrete destinations. */
+export const qualifyingDestinations = (recognition: Recognition, candidates: readonly Candidate[], requirements: readonly MemberRequirement[]): readonly Candidate[] => candidates.filter(({ targetMember, arrivals = [] }) => {
+  const entered = (targetMember ? [targetMember, ...arrivals] : arrivals)
+    .flatMap((member) => requirements.filter(({ collection }) => collection === member.collection).map(({ locators }) => memberSatisfaction(recognition, member, locators)));
+  return entered.length > 0 && entered.every((satisfied) => satisfied === true);
+});
+
+/** The moves a resolver allows itself `within` some extent: which it may take at a point, and where one leads. */
+export type MemberSearch<P> = Readonly<{ within: string; moves(point: P): readonly Candidate[]; take(point: P, move: Candidate): P; limits: SearchLimits }>;
+
+/** The shortest path to the one member an objective asks for, without leaving its StateCollection on the way. */
+export function memberPath<P extends Readonly<{ configuration: Configuration }>>(start: P, objective: CurrentRequirement, { within, moves, take, limits }: MemberSearch<P>): readonly Candidate[] {
+  const { matches } = objective;
+  const names = objective.requirements.map((item) => item.id).join(", ");
+  if (!matches.length) unsupported(`Unresolved member requirement ${names}: no established qualifying member in the current scope`);
+  if (matches.length > 1) unsupported(`Ambiguous member requirement ${names}: ${matches.length} qualifying members require further resolution`);
+  const cutOff = new Set<SearchLimit>();
+  for (const node of breadthFirst<P, Candidate>(start, ({ configuration }) => configurationKey(configuration), limits)) {
+    for (const move of moves(node.state)) {
+      if (!move.resolvable) continue;
+      const next = take(node.state, move);
+      const progress = progressOf(objective, next.configuration);
+      if (progress === "abandoned") continue;
+      const limit = node.visit(move, next);
+      if (limit) cutOff.add(limit);
+      else if (progress === "reached") return [...node.path(), move];
+    }
+  }
+  if (cutOff.size) unsupported(`Unresolved member requirement ${names}: the search for ${matches[0]!.key} stopped at its limit of ${[...cutOff].join(" and ")}`);
+  return unsupported(`Unreachable member requirement ${names}: no authorized movement within ${within} reaches ${matches[0]!.key}`);
 }
 
 /** Record only qualifications whose enclosing member objectives are already met. */
@@ -49,4 +90,3 @@ export function assertMemberProgress(model: UjgModel, recognition: Recognition, 
   const pending = currentRequirements(model, recognition, before, requirements).find((item) => !item.satisfied);
   if (pending && progressOf(pending, after) === "abandoned") unsupported(`Unresolved member requirement ${pending.requirements.map((item) => item.id).join(", ")} was left without selecting a qualifying member`);
 }
-

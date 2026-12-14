@@ -40,31 +40,42 @@ export type SemanticKernel = KernelView & Readonly<{
 
 export function createKernel(model: UjgModel, input: RepresentationInput = {}): SemanticKernel {
   const representation = representationInformation(model, input);
-  const problemOf = (configuration: Configuration, candidate: GraphCandidate) => candidate.limit ?? executionProblem(model, configuration, candidate);
-  const composed = (configuration: Configuration) => (candidate: GraphCandidate): Candidate => {
-    const { limit: _limit, ...guard } = guarded(model.condition, candidate);
-    const structure = { ...guard, resolvable: candidate.limit === undefined };
-    const reason = problemOf(configuration, candidate);
-    return Object.freeze(reason === undefined ? { ...structure, supported: true } : { ...structure, supported: false, reason });
+  const composed = (configuration: Configuration, candidate: GraphCandidate): Candidate => {
+    const { limit, ...guard } = guarded(model.condition, candidate);
+    const reason = limit ?? executionProblem(model, configuration, candidate);
+    return Object.freeze({ ...guard, resolvable: limit === undefined, supported: reason === undefined, ...(reason === undefined ? {} : { reason }) });
+  };
+  const evaluated = (configuration: Configuration) => {
+    const evaluation = evaluate(model.graph, configuration);
+    const { offered, permitted, blocker } = evaluation;
+    const candidates = new Map(offered.map((candidate) => [candidate, composed(configuration, candidate)]));
+    const canonical = (candidate: GraphCandidate) => candidates.get(candidate)!;
+    return {
+      evaluation, canonical, candidates: Object.freeze([...candidates.values()]), permitted: Object.freeze(permitted.map(canonical)),
+      blocker: blocker?.kind === "required" ? Object.freeze({ ...blocker, candidate: canonical(blocker.candidate) }) : blocker
+    };
+  };
+  // A configuration never changes, so it is evaluated once. Replay opens its own, and shares none with a resolver.
+  const evaluations = new WeakMap<Configuration, ReturnType<typeof evaluated>>();
+  const at = (configuration: Configuration) => {
+    const known = evaluations.get(configuration) ?? evaluated(configuration);
+    evaluations.set(configuration, known);
+    return known;
   };
   return Object.freeze({
     representation,
     open: (open) => openConfiguration(model.graph, open, representation.structure),
-    candidates: (configuration) => Object.freeze(evaluate(model.graph, configuration).offered.map(composed(configuration))),
-    permittedMoves: (configuration) => Object.freeze(evaluate(model.graph, configuration).permitted.map(composed(configuration))),
-    completionBlocker(configuration) {
-      const { blocker } = evaluate(model.graph, configuration);
-      return blocker?.kind === "required" ? Object.freeze({ ...blocker, candidate: composed(configuration)(blocker.candidate) }) : blocker;
-    },
-    footprint: (configuration, candidate) => footprintOf(model.graph, configuration, candidate),
+    candidates: (configuration) => at(configuration).candidates,
+    permittedMoves: (configuration) => at(configuration).permitted,
+    completionBlocker: (configuration) => at(configuration).blocker,
+    footprint: (configuration, candidate) => footprintOf(at(configuration).evaluation, candidate),
     observableLeaves,
-    denialFor: (configuration, candidate) => denialOf(evaluate(model.graph, configuration), candidate),
-    apply: (configuration, candidate) => perform(evaluate(model.graph, configuration), candidate),
+    denialFor: (configuration, candidate) => denialOf(at(configuration).evaluation, candidate),
+    apply: (configuration, candidate) => perform(at(configuration).evaluation, candidate),
     take(configuration, candidate) {
-      const evaluation = evaluate(model.graph, configuration);
+      const { evaluation, canonical } = at(configuration);
       const after = perform(evaluation, candidate);
-      const canonical = composed(configuration)(offeredAs(evaluation, candidate)!);
-      return resolveMove(model, canonical, configuration, after);
+      return resolveMove(model, canonical(offeredAs(evaluation, candidate)!), configuration, after);
     }
   } satisfies SemanticKernel);
 }

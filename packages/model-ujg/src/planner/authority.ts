@@ -39,6 +39,10 @@ export type ScenarioProvenance = Readonly<{
   effectiveConditions: readonly Id[];
 }>;
 
+/** What a Step asks of the StateCollections it meets: the members of its fixture, and those its intended ObservableConditions describe. */
+export const stepRequirements = (model: UjgModel, step: ExperienceStep, fixtures: readonly MemberRequirement[] = []): readonly MemberRequirement[] =>
+  [...fixtures, ...step.effectiveConditions.flatMap((id) => model.observability.observableConditions.get(id) ?? [])];
+
 /** The keys Scenario authority owns; forbidden on the proposals of every other resolver. */
 export const scenarioProvenanceKeys = {
   scenarioId: true, phaseId: true, scenarioPath: true, stepId: true, effectiveConditions: true
