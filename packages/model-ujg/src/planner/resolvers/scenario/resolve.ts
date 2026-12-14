@@ -6,17 +6,18 @@
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../../../errors.js";
+import { candidateKey, compareCandidates } from "../../../graph/candidates.js";
+import { compositeOccurrences, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../graph/configuration.js";
+import { maxDepth, type OpenRef } from "../../../graph/scope.js";
 import type { UjgModel } from "../../../model/model.js";
+import { emptyConditionContext, evaluateEligibility, type ConditionContext } from "../../../modules/condition.js";
 import type { Id } from "../../../modules/core.js";
-import { expandScenario, selectScenario, type ExperienceStep } from "../../../model/scenario.js";
-import { assignmentFor } from "../../../semantics/assignment.js";
-import { candidateKey, compareCandidates, type Candidate } from "../../../semantics/candidates.js";
-import { compositeOccurrences, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
-import { kernelView, type KernelView, type OpenRef } from "../../../semantics/kernel.js";
-import { maxDepth } from "../../../semantics/scope.js";
-import { conditionContextFor, emptyConditionContext, evaluateEligibility, type ConditionContext } from "../../conditions.js";
-import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
+import { expandScenario, selectScenario, type ExperienceStep } from "../../../modules/scenario.js";
+import { assignmentFor } from "../../../surface/assignment.js";
 import { stepCandidates, stepProvenance, subjectArrivals, type ScenarioAuthority } from "../../authority.js";
+import { conditionContextFor } from "../../conditions.js";
+import { createKernel, type Candidate, type KernelView } from "../../kernel.js";
+import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
 import { incomingCrossings, occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
 import { roundRobin, type FootprintReader, type Scheduling } from "./scheduling.js";
 
@@ -76,7 +77,7 @@ export function scenarioResolver(selection: ResolverPolicies = {}, authority?: S
 function resolveScenario(input: ResolveInput, policies: WalkPolicies, authority?: ScenarioAuthority): PathProposal {
   const { model } = input;
   const scenario = authority ? authority.scenario : selectScenario(model, input.selection);
-  const expanded = authority ? authority.steps : expandScenario(model, scenario);
+  const expanded = authority ? authority.steps : expandScenario(model.scenario, scenario);
   const sessions = new Map<string, Session>();
   const steps: ProposedStep[] = [];
   const notSelected: string[] = [];
@@ -107,7 +108,7 @@ export function walk(
   subject: OccurrenceId,
   policies: WalkPolicies,
   maxMoves = defaultMaxMoves,
-  kernel: KernelView = kernelView(model),
+  kernel: KernelView = createKernel(model),
   context: ConditionContext = emptyConditionContext
 ): Walk {
   const moves: TakenMove[] = [];

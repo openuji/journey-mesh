@@ -3,9 +3,9 @@
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { snapshot, UjgCompileError, unsupported } from "../errors.js";
+import type { OccurrenceId } from "../graph/configuration.js";
+import type { InvocationReturn } from "../graph/invocation.js";
 import type { Id } from "../modules/core.js";
-import type { OccurrenceId } from "../semantics/configuration.js";
-import type { InvocationReturn } from "../semantics/walk.js";
 import type { ModelView, SessionKey } from "./resolver.js";
 
 /** Opaque reference to one replayed movement in a resolved path. */

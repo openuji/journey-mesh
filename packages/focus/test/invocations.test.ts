@@ -7,8 +7,9 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type Comp
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
 import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
+import { observableLeaves } from "../../model-ujg/src/graph/invocation.js";
+import { createKernel } from "../../model-ujg/src/planner/kernel.js";
 import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
-import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
 import { followEdges } from "../../model-ujg/test/support/resolvers.js";
 import { focusRestoreCheckKind } from "../src/index.js";

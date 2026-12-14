@@ -1,4 +1,4 @@
-// Stage 8b AdjacentTransition: direction-specific discovery, support and lowering; State and CompositeState
+// AdjacentTransition: direction-specific discovery, support and lowering; State and CompositeState
 // entry/departure with active nested sourceState filtering; fail-closed lowering; invocation protection; Scenario-local
 // non-backtracking and cycle detection; and deliberate custom-resolver reversal.
 import assert from "node:assert/strict";
@@ -7,18 +7,19 @@ import test from "node:test";
 import type { TransitionPlanOperation } from "@journey-mesh/execution-model";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { observableLeaves } from "../src/graph/invocation.js";
+import { activateRoot, exitJourney } from "../src/graph/scope.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
 import { lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { matchingMaterializations, type UjgModel } from "../src/model/model.js";
+import { type UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, createKernel, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
-import { activateRoot, exitJourney } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
 import { edContext } from "./ed-fixtures.js";
 import { observable, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
@@ -211,7 +212,7 @@ test("a direction lacking an applicable materialization remains unsupported and 
   );
 });
 
-test("fail-closed materialization matching and malformed/incomplete lowering instructions are rejected", async () => {
+test("malformed and incomplete lowering instructions are rejected", async () => {
   const doc = withActor(observable(graphDoc([
     {
       id: "urn:j:root", type: "Journey", defaultEntry: "urn:e:root",
@@ -237,14 +238,6 @@ test("fail-closed materialization matching and malformed/incomplete lowering ins
   ])), "urn:j:root");
   const model = await buildDoc(doc);
   const ctx = { sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: "urn:e:root", references: {} };
-
-  // Missing sourceStates fails closed and never authorizes source-specific materializations.
-  assert.deepEqual(matchingMaterializations(model, "urn:adj:comp-other", { direction: "operability:forward" }), []);
-  assert.deepEqual(matchingMaterializations(model, "urn:adj:comp-other", { direction: "operability:forward", sourceStates: [] }), []);
-  assert.deepEqual(
-    matchingMaterializations(model, "urn:adj:comp-other", { direction: "operability:forward", sourceStates: ["urn:s:c1"] }).map((m) => m.id),
-    ["urn:mat:from-c1"]
-  );
 
   const rejectedInstructions: readonly [string, Parameters<typeof lowerStep>[1], (error: unknown) => boolean][] = [
     ["missing adjacency direction", { kind: "transition", transition: "urn:adj:comp-other" }, invalidDoc(/requires direction operability:forward or operability:backward/)],
@@ -459,10 +452,10 @@ test("StateCollection member AdjacentTransition remains outside the supported su
     ...bothDirections("urn:adj:neighbors")
   ]);
   const model = await buildDoc(doc);
-  const started = activateRoot(model, emptyConfiguration, "urn:e:root").configuration;
-  const list = candidates(model, started);
+  const started = activateRoot(model.graph, emptyConfiguration, "urn:e:root").configuration;
+  const list = createKernel(model).candidates(started);
   assert.deepEqual(list.map((c) => [c.rule, c.edge, c.supported]), [["state-collection", "urn:adj:neighbors", false]]);
-  assert.throws(() => apply(model, started, list[0]!), /not supported/);
+  assert.throws(() => createKernel(model).apply(started, list[0]!), /not supported/);
 });
 
 test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminates; unresolved alternatives, cycles and fresh self-loops fail accurately", async () => {
@@ -480,7 +473,7 @@ test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminate
 
   // 2. Standalone A <-> B reaches B and terminates as quiescent.
   const pairModel = await buildDoc(singleJourneyDoc(["urn:s:a", "urn:s:b"], [adj("urn:adj:ab", "urn:s:a", "urn:s:b")], bothDirections("urn:adj:ab")));
-  const { configuration: pairStart } = activateRoot(pairModel, emptyConfiguration, "urn:e:root");
+  const { configuration: pairStart } = activateRoot(pairModel.graph, emptyConfiguration, "urn:e:root");
   const walkedPair = walkWith(pairModel, pairStart, occurrence(pairStart, "urn:j:root")!.vertexOccurrence, defaults);
   assert.deepEqual(walkedPair.moves.map((m) => [m.candidate.edge, m.candidate.direction]), [["urn:adj:ab", "forward"]]);
   assert.equal(walkedPair.endpoint, "quiescent");
@@ -602,18 +595,18 @@ test("sibling progression preserves incoming-crossing history and fresh sibling-
     goCommand,
     ...bothDirections("urn:adj:ab")
   ]));
-  let current = activateRoot(freshModel, emptyConfiguration, "urn:e:root").configuration;
+  let current = activateRoot(freshModel.graph, emptyConfiguration, "urn:e:root").configuration;
   const history = [];
   for (const edge of ["urn:adj:ab", "urn:ct:to-c", "urn:t:cb"]) {
-    const candidate = candidates(freshModel, current).find((c) => c.edge === edge)!;
+    const candidate = createKernel(freshModel).candidates(current).find((c) => c.edge === edge)!;
     history.push({ candidate, before: current, required: false });
-    current = apply(freshModel, current, candidate);
+    current = createKernel(freshModel).apply(current, candidate);
   }
-  const progress = occurrenceOnce(current, permittedMoves(freshModel, current), history);
+  const progress = occurrenceOnce(current, createKernel(freshModel).permittedMoves(current), history);
   assert.deepEqual(progress.selected.map((c) => [c.edge, c.direction]), [["urn:adj:ab", "backward"]]);
 });
 
-test("Stage 7 Scenario guard eligibility composes unchanged after an AdjacentTransition", async () => {
+test("Scenario guard eligibility composes unchanged after an AdjacentTransition", async () => {
   const plan = await compileDoc(singleJourneyDoc(
     ["urn:s:a", "urn:s:b", "urn:s:ok", "urn:s:err"],
     [

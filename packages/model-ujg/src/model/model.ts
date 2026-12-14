@@ -8,7 +8,7 @@ import type { EffectModel } from "../modules/effect.js";
 import type { EntryBindingModel } from "../modules/entry-binding.js";
 import type { LocalizationModel } from "../modules/l10n.js";
 import type { ObservabilityModel } from "../modules/observability.js";
-import type { ModelMaterialization, OperabilityModel } from "../modules/operability.js";
+import type { OperabilityModel } from "../modules/operability.js";
 import type { ScenarioModel } from "../modules/scenario.js";
 import type { SurfaceModel } from "../surface/model.js";
 
@@ -28,24 +28,3 @@ export type UjgModel = Readonly<{
   artifact: ArtifactModel;
   entryBinding: EntryBindingModel;
 }>;
-
-export type MaterializationQuery = Readonly<{
-  direction?: ModelMaterialization["direction"];
-  sourceStates?: readonly Id[];
-}>;
-
-/**
- * Declared TransitionMaterializations matching `transition`, optional crossing `direction`, and active `sourceStates`.
- * Fails closed: when `sourceStates` is absent, source-specific materializations never match.
- */
-export function matchingMaterializations(
-  model: UjgModel,
-  transition: Id,
-  query: MaterializationQuery = {}
-): readonly ModelMaterialization[] {
-  return [...model.operability.materializations.values()].filter((item) =>
-    item.transition === transition
-    && item.direction === query.direction
-    && (item.sourceState === undefined || (query.sourceStates !== undefined && query.sourceStates.includes(item.sourceState)))
-  );
-}

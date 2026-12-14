@@ -51,17 +51,18 @@ function parseExtension(value: unknown): UjgModelExtension {
 
 export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v1", parseExtension);
 
-export type {
-  CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
-} from "./planner/resolver.js";
+export type { CandidateRef, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey } from "./planner/resolver.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
-export type { Candidate } from "./semantics/candidates.js";
-export type { Configuration } from "./semantics/configuration.js";
-export type { InvocationReturn, ResolvedMove } from "./semantics/walk.js";
+export type { Candidate, CompletionBlocker, KernelView } from "./planner/kernel.js";
+export type { Configuration } from "./graph/configuration.js";
+export type { Footprint } from "./graph/footprint.js";
+export type { InvocationReturn } from "./graph/invocation.js";
+export type { OpenRef } from "./graph/scope.js";
+export type { ResolvedMove } from "./planner/walk.js";
 export { candidateRef } from "./planner/resolver.js";
 // The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. Replay
 // still recomputes and validates everything a resolver proposes.
-export { assignmentFor } from "./semantics/assignment.js";
-export { candidateKey } from "./semantics/candidates.js";
-export { journeyPath } from "./semantics/configuration.js";
-export { resolveMove } from "./semantics/walk.js";
+export { candidateKey } from "./graph/candidates.js";
+export { journeyPath } from "./graph/configuration.js";
+export { resolveMove } from "./planner/walk.js";
+export { assignmentFor } from "./surface/assignment.js";

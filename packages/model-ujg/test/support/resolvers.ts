@@ -1,5 +1,5 @@
-// Code resolvers for tests. They decide in code which legal path to propose, as a custom resolver does: what is not
-// configuration (D15) may name edges. Replay still checks every move they propose.
+// Code resolvers for tests. They decide in code which legal path to propose, as a custom resolver does: code may name
+// edges, configuration may not. Replay still checks every move they propose.
 import type { CompileUjgJourneyPlanOptions } from "../../src/compile.js";
 import { candidateRef, type OpenRef, type ProposedStep, type Resolver, type SessionKey } from "../../src/extension.js";
 

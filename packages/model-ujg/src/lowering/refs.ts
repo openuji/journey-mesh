@@ -4,13 +4,6 @@ import { invalid } from "../errors.js";
 import type { ModelEntry, ModelTransition, ModelVertex } from "../graph/model.js";
 import type { Id } from "../modules/core.js";
 
-/** A record from a model table, or an invalid-document error naming what was expected. */
-export function required<T>(table: ReadonlyMap<Id, T>, id: Id, what: string): T {
-  const found = table.get(id);
-  if (found === undefined) invalid(`Expected ${id} to be ${what}`);
-  return found;
-}
-
 export const labeledRef = (item: Readonly<{ id: Id; label?: string }>): LabeledRef => ({ id: item.id, label: item.label });
 
 const vertexTypes = { state: "State", composite: "CompositeState", exit: "JourneyExit" } as const;

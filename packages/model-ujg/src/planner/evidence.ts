@@ -1,12 +1,13 @@
 // Planned coverage evidence that replay records for every resolver. It is what the compiler left aside, not what ran:
 // a plan is not an exercise, and none of these categories counts as covered. Not-reached edges carry no reachability
 // claim.
+import { candidateKey } from "../graph/candidates.js";
+import { journeyOccurrence, type Configuration } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
+import { eligibilityOf, type EligibilityResult, type ExcludedCandidate } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
-import { candidateKey, type Candidate } from "../semantics/candidates.js";
-import { journeyOccurrence, type Configuration } from "../semantics/configuration.js";
-import type { Checkpoint, ResolvedMove } from "../semantics/walk.js";
-import { eligibilityOf, type EligibilityResult, type ExcludedCandidate } from "./conditions.js";
+import type { Candidate } from "./kernel.js";
+import type { Checkpoint, ResolvedMove } from "./walk.js";
 
 /** Discovered work whose Journey occurrence a movement removed. */
 export type OmittedWork = Readonly<{

@@ -8,13 +8,13 @@ import { fileURLToPath } from "node:url";
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
 import { ujgModelExtension, type PathProposal, type ProposedStep, type Resolver, type ResolverPolicies, type SessionKey } from "../src/extension.js";
+import type { Configuration } from "../src/graph/configuration.js";
+import { createKernel } from "../src/planner/kernel.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { replay, replayLimit } from "../src/planner/replay.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
-import type { Configuration } from "../src/semantics/configuration.js";
-import { kernelView } from "../src/semantics/kernel.js";
 import { readUjgText } from "../src/text.js";
 import { edgePath, followEdges, headerPage, website } from "./support/resolvers.js";
 
@@ -37,7 +37,7 @@ const ann: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
 const probe = (model: UjgModel, steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom-path", steps }]);
 const journeyOf = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!.id;
 /** The occurrence of `journey` when `website` is freshly opened. */
-const websiteOccurrence = (journey: string) => journeyOf(kernelView(websiteModel).open(website), journey);
+const websiteOccurrence = (journey: string) => journeyOf(createKernel(websiteModel).open(website), journey);
 
 /** A resolver with one named policy, `order`: `open-first` follows the form; `submit-first` proposes Submit before the form is open. */
 function form(policies: ResolverPolicies = { order: "open-first" }): Resolver {
@@ -137,7 +137,7 @@ test("replay rejects a move or arrival in a session never opened, an entry that 
   const contentJourney = document.nodes.find((node) => node.id === "urn:journey:content")!;
   (contentJourney.transitions as Json[]).push({ id: "urn:t:browse", type: "Transition", from: "urn:state:overview", to: "urn:state:category" });
   const commandless = buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument, { documentUrl: websiteUrl }));
-  assert.equal(kernelView(commandless).candidates(kernelView(commandless).open(website)).find((item) => item.edge === "urn:t:browse")?.supported, false);
+  assert.equal(createKernel(commandless).candidates(createKernel(commandless).open(website)).find((item) => item.edge === "urn:t:browse")?.supported, false);
   throws(() => probe(commandless, [{ open: website }, { move: { rule: "transition", edge: "urn:t:browse", source: content }, session: visitor }]),
     /urn:t:browse at o\d+ is not a current supported candidate in urn:persona:visitor urn:touchpoint:web$/);
 });

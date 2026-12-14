@@ -6,15 +6,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { type Configuration, invokingSource, type JourneyOccurrence, scopesOf } from "../src/graph/configuration.js";
+import { conflicts } from "../src/graph/footprint.js";
+import { activateRoot, type OpenRef, removeJourney, replaceVertex } from "../src/graph/scope.js";
+import { createKernel, type SemanticKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { invokingSource, scopesOf, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";
-import { conflicts } from "../src/semantics/footprint.js";
-import { createKernel, type OpenRef, type SemanticKernel } from "../src/semantics/kernel.js";
-import { activateRoot, removeJourney, replaceVertex } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
 import { composites, departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { readFixture } from "./support/observable.js";
@@ -203,13 +203,13 @@ test("integrity verification rejects a sibling movement that ends the invocation
   const before = reach(page("urn:e:body", "urn:e:footer-active"), "urn:inv:share");
   const candidate = permitted(before, "urn:t:footer-step");
   const after = kernel.apply(before, candidate);
-  const situation = { model, before, candidate };
+  const situation = { model: model.graph, before, candidate };
   assert.equal(verified(situation, after), after);
   const scope = occurrenceOf(before, "urn:j:site").vertexOccurrence;
   const withoutScope = { ...after, composites: new Map([...after.composites].filter(([id]) => id !== scope)) };
 
   rejected(situation, removeJourney(after, occurrenceOf(before, "urn:j:dialog").id), /would end invocation urn:inv:share/);
-  rejected(situation, replaceVertex(model, after, occurrenceOf(before, "urn:j:body").id, { vertex: "urn:s:home" }), /would leave or replace the retained source/);
+  rejected(situation, replaceVertex(model.graph, after, occurrenceOf(before, "urn:j:body").id, { vertex: "urn:s:home" }), /would leave or replace the retained source/);
   rejected(situation, withoutScope, /would leave a CompositeState retained by invocation urn:inv:share \(o\d+\) without a departure from it$/);
 });
 
@@ -355,7 +355,7 @@ test("integrity verification rejects a completion that ends, alters or strands t
   const before = takeBy(during, helpOf(during, "urn:inv:ha"), "urn:t:help-step");
   const candidate = kernel.permittedMoves(before).find((item) => item.edge === "urn:t:help-close")!;
   const after = kernel.apply(before, candidate);
-  const situation = { model, before, candidate };
+  const situation = { model: model.graph, before, candidate };
   assert.equal(verified(situation, after), after);
   assert.deepEqual(resolveMove(model, candidate, before, after).invocationReturn,
     { edge: "urn:inv:ha", source: occurrenceOf(before, "urn:j:a").vertexOccurrence, exit: "urn:x:help" }, "return evidence is of this invocation only");
@@ -366,7 +366,7 @@ test("integrity verification rejects a completion that ends, alters or strands t
   const scope = occurrenceOf(before, "urn:j:root").vertexOccurrence;
   rejected(situation, removeJourney(after, other.id), /would end invocation urn:inv:hb/);
   rejected(situation, { ...after, journeys: new Map(after.journeys).set(other.id, reassigned) }, /would alter invocation urn:inv:hb/);
-  rejected(situation, replaceVertex(model, after, source.id, { vertex: "urn:s:b2" }), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
+  rejected(situation, replaceVertex(model.graph, after, source.id, { vertex: "urn:s:b2" }), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
   rejected(situation, removeJourney(after, source.id), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
   rejected(situation, { ...after, composites: new Map([...after.composites].filter(([id]) => id !== scope)) },
     /would leave a CompositeState retained by invocation urn:inv:h[ab] \(o\d+\) without a departure from it$/);
@@ -383,7 +383,7 @@ test("the default Scenario walk schedules and completes independent invocations 
 
 test("cancelling one invocation leaves an unaffected independent invocation in a separate retained root scope intact", () => {
   const { model, kernel } = branches;
-  const withOther = activateRoot(model, branches.take(kernel.open(rooted), "urn:inv:ha"), "urn:e:other").configuration;
+  const withOther = activateRoot(model.graph, branches.take(kernel.open(rooted), "urn:inv:ha"), "urn:e:other").configuration;
   const both = takeBy(withOther, occurrenceOf(withOther, "urn:j:other"), "urn:inv:other-inner");
   const departed = takeBy(both, helpOf(both, "urn:inv:ha"), "urn:out:away");
   assert.deepEqual(shape(departed), [

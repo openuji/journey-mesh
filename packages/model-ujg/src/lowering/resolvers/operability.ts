@@ -1,10 +1,10 @@
 import type { EntryBindingRef, EntryOpening, ResolvedTransitionMaterialization } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../../errors.js";
-import { matchingMaterializations, type MaterializationQuery, type UjgModel } from "../../model/model.js";
-import type { Id } from "../../modules/core.js";
-import type { ModelMaterialization } from "../../modules/operability.js";
-import { entryRef, labeledRef, required } from "../refs.js";
+import type { UjgModel } from "../../model/model.js";
+import { required, type Id } from "../../modules/core.js";
+import { matchingMaterializations, type MaterializationQuery, type ModelMaterialization } from "../../modules/operability.js";
+import { entryRef, labeledRef } from "../refs.js";
 import { resolveAccessibleLocator, resolveInputModality } from "./observability.js";
 
 type ResolvedStep = ResolvedTransitionMaterialization["steps"][number];
@@ -15,7 +15,7 @@ export function resolveMaterializations(
   transitionId: Id,
   query?: MaterializationQuery
 ): ResolvedTransitionMaterialization[] {
-  return matchingMaterializations(model, transitionId, query).map((item) => resolveMaterialization(model, item));
+  return matchingMaterializations(model.operability, transitionId, query).map((item) => resolveMaterialization(model, item));
 }
 
 function resolveMaterialization(model: UjgModel, item: ModelMaterialization): ResolvedTransitionMaterialization {

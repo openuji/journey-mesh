@@ -1,12 +1,11 @@
-// Scenario-scoped Condition premises, context derivation and pure eligibility classification.
-// Internal to journey-model-ujg: shared only between the built-in Scenario resolver and Scenario replay.
-// Independent of Candidate.supported and Candidate.rule; never exposed through extension or KernelView contracts.
+// Scenario-scoped Condition premises, and the Condition circumstances of each expanded Step they supplement.
+// Internal to journey-model-ujg: shared only between the built-in Scenario resolver and Scenario replay, never exposed
+// through extension or KernelView contracts.
 import { snapshot, unsupported } from "../errors.js";
 import type { UjgModel } from "../model/model.js";
+import type { ConditionContext } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
-import type { ExperienceStep } from "../model/scenario.js";
-import { candidateKey, type Candidate } from "../semantics/candidates.js";
-import type { OccurrenceId } from "../semantics/configuration.js";
+import type { ExperienceStep } from "../modules/scenario.js";
 
 /** Explicit boolean premises scoped to one exact expanded leaf Step path. */
 export type StepConditionAssumption = Readonly<{
@@ -26,56 +25,6 @@ export type NormalizedConditionAssumptions = Readonly<{
   steps: Readonly<Record<string, Readonly<Record<Id, boolean>>>>;
 }>;
 
-/** Effective Scenario circumstances for one expanded Step: intended Conditions plus explicit boolean premises. */
-export type ConditionContext = Readonly<{
-  intended: readonly Id[];
-  assumptions: Readonly<Record<Id, boolean>>;
-}>;
-
-export type EligibilityBasis = "unguarded" | "intended" | "assumed-true";
-
-export type EligibleCandidate = Readonly<{
-  candidate: Candidate;
-  basis: EligibilityBasis;
-  resolvedSets: readonly Id[];
-}>;
-
-export type ExcludedCandidate = Readonly<{
-  candidate: Candidate;
-  kind: "assumed-false" | "set-alternative";
-  setId?: Id;
-  selectedEdge?: Id;
-  reason: string;
-}>;
-
-export type UnresolvedCandidate = Readonly<{
-  candidate: Candidate;
-  reason: string;
-}>;
-
-export type EligibilityDiagnostic = Readonly<{
-  kind: "intended-false-conflict" | "multiple-intended" | "competing-positive" | "all-false-required-set" | "unresolved-required" | "ambiguous-required";
-  source?: OccurrenceId;
-  sourceVertex?: OccurrenceId;
-  setId?: Id;
-  edges: readonly Id[];
-  message: string;
-}>;
-
-export type EligibilityResult = Readonly<{
-  eligible: readonly EligibleCandidate[];
-  excluded: readonly ExcludedCandidate[];
-  unresolved: readonly UnresolvedCandidate[];
-  conflicted: readonly Candidate[];
-  diagnostics: readonly EligibilityDiagnostic[];
-}>;
-
-/** How one evaluated candidate was classified. */
-export type CandidateEligibility =
-  | Readonly<{ status: "eligible"; basis: EligibilityBasis }>
-  | Readonly<{ status: "excluded" | "unresolved"; reason: string }>
-  | Readonly<{ status: "conflicted" }>;
-
 export type MatchedAssumptionEntry = Readonly<{
   stepPath?: readonly Id[];
   conditions: Readonly<Record<Id, boolean>>;
@@ -94,12 +43,9 @@ export function isAbsoluteIri(value: unknown): value is Id {
 /** Unambiguous canonical key for an expanded Step path. */
 export const scenarioPathKey = (path: readonly Id[]): string => JSON.stringify(path);
 
-/** Empty Scenario Condition context for unconditioned walks and unit callers. */
-export const emptyConditionContext: ConditionContext = snapshot({ intended: [], assumptions: {} });
-
 /** Sorted `<condition>=<true|false>` provenance strings for explicit premises. */
 export function formatPremises(assumptions: Readonly<Record<Id, boolean>>): readonly string[] {
-  return Object.freeze(Object.keys(assumptions).sort(compareCodeUnit).map((id) => `${id}=${String(assumptions[id])}`));
+  return Object.freeze(Object.keys(assumptions).sort().map((id) => `${id}=${String(assumptions[id])}`));
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -247,247 +193,7 @@ export function conditionContextFor(step: ExperienceStep, assumptions?: Normaliz
     }
   }
   return snapshot({
-    intended: [...step.effectiveConditions].sort(compareCodeUnit),
+    intended: [...step.effectiveConditions].sort(),
     assumptions: sortRecord(merged)
   });
-}
-
-type GuardPolarity =
-  | Readonly<{ kind: "unguarded" }>
-  | Readonly<{ kind: "positive"; basis: "intended" | "assumed-true"; intended: boolean }>
-  | Readonly<{ kind: "negative" }>
-  | Readonly<{ kind: "unknown" }>
-  | Readonly<{ kind: "conflict" }>;
-
-type SetGroup = Readonly<{ key: string; sourceVertex: OccurrenceId; setId: Id; members: Candidate[] }>;
-type SetStatus =
-  | Readonly<{ status: "selected"; winner: Candidate }>
-  | Readonly<{ status: "all-false" | "unresolved" | "conflicted" }>;
-
-const setGroupKey = (sourceVertex: OccurrenceId, setId: Id) => `${sourceVertex}\u0000${setId}`;
-
-function polarityOf(candidate: Candidate, intendedSet: ReadonlySet<Id>, assumptions: Readonly<Record<Id, boolean>>): GuardPolarity {
-  if (candidate.guard === undefined) return { kind: "unguarded" };
-  const isIntended = intendedSet.has(candidate.guard);
-  const assumed = Object.hasOwn(assumptions, candidate.guard) ? assumptions[candidate.guard] : undefined;
-  if (isIntended && assumed === false) return { kind: "conflict" };
-  if (isIntended) return { kind: "positive", basis: "intended", intended: true };
-  if (assumed === true) return { kind: "positive", basis: "assumed-true", intended: false };
-  if (assumed === false) return { kind: "negative" };
-  return { kind: "unknown" };
-}
-
-function groupConditionSets(permitted: readonly Candidate[]): readonly SetGroup[] {
-  const groups = new Map<string, SetGroup>();
-  for (const candidate of permitted) {
-    const sets = [...candidate.conditionSets].sort(compareCodeUnit);
-    for (const setId of sets) {
-      const key = setGroupKey(candidate.sourceVertex, setId);
-      const existing = groups.get(key);
-      if (existing) existing.members.push(candidate);
-      else groups.set(key, { key, sourceVertex: candidate.sourceVertex, setId, members: [candidate] });
-    }
-  }
-  return [...groups.values()];
-}
-
-function evaluateSetGroup(
-  group: SetGroup,
-  polarities: ReadonlyMap<string, GuardPolarity>
-): Readonly<{ status: SetStatus; diagnostic?: EligibilityDiagnostic }> {
-  const source = group.members[0]!.source;
-  const memberPolarity = (item: Candidate) => polarities.get(candidateKey(item))!;
-  if (group.members.some((item) => memberPolarity(item).kind === "conflict")) return { status: { status: "conflicted" } };
-  const positive = group.members.filter((item) => memberPolarity(item).kind === "positive");
-  const intended = positive.filter((item) => {
-    const polarity = memberPolarity(item);
-    return polarity.kind === "positive" && polarity.intended;
-  });
-  if (intended.length > 1) {
-    const edges = intended.map((item) => item.edge);
-    return {
-      status: { status: "conflicted" },
-      diagnostic: Object.freeze({
-        kind: "multiple-intended", source, sourceVertex: group.sourceVertex, setId: group.setId, edges,
-        message: `Condition set ${group.setId} has multiple intended transitions: ${edges.join(", ")}`
-      })
-    };
-  }
-  if (positive.length > 1) {
-    const edges = positive.map((item) => item.edge);
-    return {
-      status: { status: "conflicted" },
-      diagnostic: Object.freeze({
-        kind: "competing-positive", source, sourceVertex: group.sourceVertex, setId: group.setId, edges,
-        message: `Condition set ${group.setId} has competing expected-true transitions: ${edges.join(", ")}`
-      })
-    };
-  }
-  if (positive.length === 1) return { status: { status: "selected", winner: positive[0]! } };
-  const allNegative = group.members.every((item) => memberPolarity(item).kind === "negative");
-  if (!allNegative) return { status: { status: "unresolved" } };
-  if (group.members.some((item) => item.required)) {
-    const edges = group.members.map((item) => item.edge);
-    return {
-      status: { status: "conflicted" },
-      diagnostic: Object.freeze({
-        kind: "all-false-required-set", source, sourceVertex: group.sourceVertex, setId: group.setId, edges,
-        message: `Required condition set ${group.setId} has no eligible transition: all guards assumed false (${edges.join(", ")})`
-      })
-    };
-  }
-  return { status: { status: "all-false" } };
-}
-
-/** Propagate conflict taint so a candidate in a conflicted set never wins another set it belongs to. */
-function propagateSetTaint(
-  groups: readonly SetGroup[],
-  statuses: Map<string, SetStatus>
-): ReadonlySet<string> {
-  const tainted = new Set<string>();
-  for (const group of groups) {
-    if (statuses.get(group.key)?.status !== "conflicted") continue;
-    for (const member of group.members) tainted.add(candidateKey(member));
-  }
-  for (const group of groups) {
-    const current = statuses.get(group.key);
-    if (current?.status === "selected" && tainted.has(candidateKey(current.winner))) {
-      statuses.set(group.key, { status: "conflicted" });
-    }
-  }
-  return tainted;
-}
-
-function winningSetFor(candidate: Candidate, statuses: ReadonlyMap<string, SetStatus>): Readonly<{ setId: Id; winner: Candidate }> | undefined {
-  for (const setId of [...candidate.conditionSets].sort(compareCodeUnit)) {
-    const status = statuses.get(setGroupKey(candidate.sourceVertex, setId));
-    if (status?.status === "selected") return { setId, winner: status.winner };
-  }
-  return undefined;
-}
-
-function classifySingle(
-  candidate: Candidate,
-  polarity: GuardPolarity,
-  tainted: ReadonlySet<string>,
-  statuses: ReadonlyMap<string, SetStatus>,
-  out: { eligible: EligibleCandidate[]; excluded: ExcludedCandidate[]; unresolved: UnresolvedCandidate[]; conflicted: Candidate[]; diagnostics: EligibilityDiagnostic[] }
-): void {
-  if (polarity.kind === "conflict") {
-    out.conflicted.push(candidate);
-    out.diagnostics.push(Object.freeze({
-      kind: "intended-false-conflict", source: candidate.source, sourceVertex: candidate.sourceVertex, edges: [candidate.edge],
-      message: `Condition ${candidate.guard} on ${candidate.edge} is both intended and explicitly assumed false`
-    }));
-    return;
-  }
-  if (polarity.kind === "unguarded") {
-    out.eligible.push(Object.freeze({ candidate, basis: "unguarded", resolvedSets: Object.freeze([]) }));
-    return;
-  }
-  if (polarity.kind === "negative") {
-    out.excluded.push(Object.freeze({
-      candidate, kind: "assumed-false", reason: `guard ${candidate.guard} assumed false`
-    }));
-    return;
-  }
-  if (polarity.kind === "positive") {
-    if (tainted.has(candidateKey(candidate))) { out.conflicted.push(candidate); return; }
-    out.eligible.push(Object.freeze({
-      candidate, basis: polarity.basis, resolvedSets: Object.freeze([...candidate.conditionSets].sort(compareCodeUnit))
-    }));
-    return;
-  }
-  const winner = winningSetFor(candidate, statuses);
-  if (winner) {
-    out.excluded.push(Object.freeze({
-      candidate, kind: "set-alternative", setId: winner.setId, selectedEdge: winner.winner.edge,
-      reason: `set ${winner.setId} selected ${winner.winner.edge}`
-    }));
-    return;
-  }
-  const reason = `unresolved guard ${candidate.guard}`;
-  out.unresolved.push(Object.freeze({ candidate, reason }));
-  if (candidate.required) {
-    out.diagnostics.push(Object.freeze({
-      kind: "unresolved-required", source: candidate.source, sourceVertex: candidate.sourceVertex, edges: [candidate.edge],
-      message: `Unresolved required transition ${candidate.edge}: ${reason}`
-    }));
-  }
-}
-
-/** Several eligible required continuations at one source: none of them can be taken. */
-function ambiguousRequired(eligible: readonly EligibleCandidate[]): EligibilityDiagnostic[] {
-  const bySource = new Map<OccurrenceId, Candidate[]>();
-  for (const { candidate } of eligible) {
-    if (candidate.required) bySource.set(candidate.source, [...bySource.get(candidate.source) ?? [], candidate]);
-  }
-  return [...bySource.values()].filter((group) => group.length > 1).map((group) => {
-    const edges = group.map((item) => item.edge);
-    return Object.freeze({
-      kind: "ambiguous-required", source: group[0]!.source, sourceVertex: group[0]!.sourceVertex, edges,
-      message: `ambiguous eligible required exit continuation: ${edges.join(", ")}`
-    });
-  });
-}
-
-/**
- * Pure Scenario eligibility classifier over structurally permitted candidates (whole source-vertex groups).
- * Independent of `candidate.supported` and `candidate.rule`.
- */
-export function evaluateEligibility(permitted: readonly Candidate[], context: ConditionContext): EligibilityResult {
-  const intendedSet = new Set(context.intended);
-  const polarities = new Map<string, GuardPolarity>();
-  const offeredGuards = new Set<Id>();
-  for (const candidate of permitted) {
-    polarities.set(candidateKey(candidate), polarityOf(candidate, intendedSet, context.assumptions));
-    if (candidate.guard !== undefined) offeredGuards.add(candidate.guard);
-  }
-  const out = {
-    eligible: [] as EligibleCandidate[],
-    excluded: [] as ExcludedCandidate[],
-    unresolved: [] as UnresolvedCandidate[],
-    conflicted: [] as Candidate[],
-    diagnostics: [] as EligibilityDiagnostic[]
-  };
-  for (const id of context.intended) {
-    if (Object.hasOwn(context.assumptions, id) && context.assumptions[id] === false && !offeredGuards.has(id)) {
-      out.diagnostics.push(Object.freeze({
-        kind: "intended-false-conflict", edges: Object.freeze([]),
-        message: `Condition ${id} is both intended and explicitly assumed false`
-      }));
-    }
-  }
-  const groups = groupConditionSets(permitted);
-  const statuses = new Map<string, SetStatus>();
-  for (const group of groups) {
-    const evaluated = evaluateSetGroup(group, polarities);
-    statuses.set(group.key, evaluated.status);
-    if (evaluated.diagnostic) out.diagnostics.push(evaluated.diagnostic);
-  }
-  const tainted = propagateSetTaint(groups, statuses);
-  for (const candidate of permitted) {
-    classifySingle(candidate, polarities.get(candidateKey(candidate))!, tainted, statuses, out);
-  }
-  out.diagnostics.push(...ambiguousRequired(out.eligible));
-  return Object.freeze({
-    eligible: Object.freeze(out.eligible),
-    excluded: Object.freeze(out.excluded),
-    unresolved: Object.freeze(out.unresolved),
-    conflicted: Object.freeze(out.conflicted),
-    diagnostics: Object.freeze(out.diagnostics)
-  });
-}
-
-/** The class one candidate fell in, or undefined when it was not evaluated; the classes never share a candidate. */
-export function eligibilityOf(result: EligibilityResult, candidate: Candidate): CandidateEligibility | undefined {
-  const key = candidateKey(candidate);
-  const matches = (item: Candidate) => candidateKey(item) === key;
-  const eligible = result.eligible.find((item) => matches(item.candidate));
-  if (eligible) return { status: "eligible", basis: eligible.basis };
-  const excluded = result.excluded.find((item) => matches(item.candidate));
-  if (excluded) return { status: "excluded", reason: excluded.reason };
-  const unresolved = result.unresolved.find((item) => matches(item.candidate));
-  if (unresolved) return { status: "unresolved", reason: unresolved.reason };
-  return result.conflicted.some(matches) ? { status: "conflicted" } : undefined;
 }

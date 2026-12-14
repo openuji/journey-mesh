@@ -2,9 +2,8 @@ import type { ResolvedArtifact, ResolvedEffect } from "@journey-mesh/execution-m
 
 import { unsupported } from "../../errors.js";
 import type { UjgModel } from "../../model/model.js";
-import type { Id } from "../../modules/core.js";
-import { required } from "../refs.js";
-import { resolveMessage } from "./l10n.js";
+import { required, type Id } from "../../modules/core.js";
+import { resolveMessage } from "../../modules/l10n.js";
 
 /** The Effect a transition declares, as a list for the plan; a transition without one has none. */
 export function resolveTransitionEffects(model: UjgModel, effect: Id | undefined): ResolvedEffect[] {
@@ -26,7 +25,7 @@ function resolveArtifact(model: UjgModel, artifactId: Id): ResolvedArtifact {
   if (artifact.sourceTouchpoint !== undefined) required(model.surface.touchpoints, artifact.sourceTouchpoint, "Touchpoint");
   for (const touchpoint of artifact.targetTouchpoints) required(model.surface.touchpoints, touchpoint, "Touchpoint");
   return {
-    id: artifact.id, label: artifact.label, nameRef: artifact.name, name: resolveMessage(model, artifact.name),
+    id: artifact.id, label: artifact.label, nameRef: artifact.name, name: resolveMessage(model.l10n, artifact.name),
     sourceTouchpointRef: artifact.sourceTouchpoint, targetTouchpointRefs: [...artifact.targetTouchpoints]
   };
 }

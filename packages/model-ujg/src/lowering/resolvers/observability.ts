@@ -6,11 +6,11 @@ import type {
 
 import { invalid, unsupported } from "../../errors.js";
 import type { UjgModel } from "../../model/model.js";
-import type { Id } from "../../modules/core.js";
+import { required, type Id } from "../../modules/core.js";
+import { resolveMessage } from "../../modules/l10n.js";
 import type { ModelObservationBinding } from "../../modules/observability.js";
 import type { ModelSurface } from "../../surface/model.js";
-import { labeledRef, required } from "../refs.js";
-import { resolveMessage } from "./l10n.js";
+import { labeledRef } from "../refs.js";
 
 /** Events that observe a State being present or absent, rather than a Command being invoked. */
 const stateObservationEventIds = new Set(["urn:observation-event:presence", "urn:observation-event:absence"]);
@@ -100,7 +100,7 @@ export function resolveAccessibleLocator(model: UjgModel, locatorId: Id, seen: r
   if (locator.relations.length) unsupported(`AccessibleLocator ${locatorId}: relation lowering is not implemented`);
   return {
     id: locator.id, label: locator.label, role: locator.role,
-    accessibleName: resolveMessage(model, locator.accessibleName), accessibleDescription: resolveMessage(model, locator.accessibleDescription),
+    accessibleName: resolveMessage(model.l10n, locator.accessibleName), accessibleDescription: resolveMessage(model.l10n, locator.accessibleDescription),
     features: locator.features.map((id) => resolveAccessibleFeature(model, id)),
     contexts: locator.contexts.map((id) => resolveAccessibleLocator(model, id, [...seen, locatorId]))
   };

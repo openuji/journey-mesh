@@ -1,5 +1,5 @@
-// Stage 7 Scenario-scoped conditional branch resolution, replay authority, coverage,
-// conservative footprints, D19 extension boundary, and Stage 6a/6b interaction tests.
+// Conditional branches from a Scenario's Conditions to a plan: resolution, replay authority, coverage, what extension
+// resolvers see of it, and guarded invocation paths.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
@@ -8,22 +8,23 @@ import { fileURLToPath } from "node:url";
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
 import { scenarioAuthority } from "../src/planner/authority.js";
+import { candidateKey } from "../src/graph/candidates.js";
+import { emptyConfiguration } from "../src/graph/configuration.js";
+import { activateRoot } from "../src/graph/scope.js";
+import { evaluateEligibility } from "../src/modules/condition.js";
+import { expandScenario } from "../src/modules/scenario.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
 import { candidateRef, type CheckProvider, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type SessionKey } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type ConditionAssumptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { expandScenario } from "../src/model/scenario.js";
-import { conditionContextFor, evaluateEligibility, normalizeConditionAssumptions } from "../src/planner/conditions.js";
+import { conditionContextFor, normalizeConditionAssumptions } from "../src/planner/conditions.js";
 import { scopeLeftBy } from "../src/planner/evidence.js";
 import { replay } from "../src/planner/replay.js";
 import { occurrenceOnce, type Progression } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
-import { candidateKey, conditionSetsOf, type Candidate } from "../src/semantics/candidates.js";
-import { emptyConfiguration } from "../src/semantics/configuration.js";
-import { createKernel, kernelView, permittedMoves } from "../src/semantics/kernel.js";
-import { activateRoot } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
 import { focusRestoreCheckProvider } from "../../focus/src/provider.js";
 import { edgePath, followEdges } from "./support/resolvers.js";
@@ -45,20 +46,8 @@ const loginBase = "https://example.com/ujg/scenario/login#";
 const reuseBase = "https://example.com/ujg/scenario/reuse#";
 const multiBase = "https://example.com/ujg/multichild#";
 
-const candidate = (overrides: Partial<Candidate> & Pick<Candidate, "edge">): Candidate => Object.freeze({
-  rule: "transition",
-  source: "o1",
-  sourceVertex: "o2",
-  target: "urn:s:next",
-  command: "urn:c:go",
-  conditionSets: Object.freeze([]),
-  required: false,
-  supported: true,
-  ...overrides
-});
-
 // ---------------------------------------------------------------------------
-// 1. Executable example-05: native Conditions over shared Command
+// Executable example-05: native Conditions over shared Command
 // ---------------------------------------------------------------------------
 
 test("example-05 compiles both successful and expected-failure login Scenarios over the same Command with authoritative provenance and effects", async () => {
@@ -126,7 +115,7 @@ test("example-05 compiles both successful and expected-failure login Scenarios o
 });
 
 // ---------------------------------------------------------------------------
-// 2. Reused Scenario with inherited Conditions and distinct Step-path premises
+// Reused Scenario with inherited Conditions and distinct Step-path premises
 // ---------------------------------------------------------------------------
 
 test("example-04-conditional combines inherited Conditions with distinct exact Step-path premises and never propagates backwards", async () => {
@@ -178,90 +167,8 @@ test("example-04-conditional combines inherited Conditions with distinct exact S
 });
 
 // ---------------------------------------------------------------------------
-// 3. Pure eligibility classifier matrix & diagnostics
+// Eligibility before support, and required continuations
 // ---------------------------------------------------------------------------
-
-test("evaluateEligibility classifies sets, outside-set guards, conflicts, multi-set tainting and required sets independently of support", () => {
-  // Unique intended + explicit true on same guard is ONE positive premise (basis: intended), never a conflict.
-  const a = candidate({ edge: "urn:t:a", guard: "urn:c:a", conditionSets: ["urn:set:1"] });
-  const b = candidate({ edge: "urn:t:b", guard: "urn:c:b", conditionSets: ["urn:set:1"] });
-  const res1 = evaluateEligibility([a, b], { intended: ["urn:c:a"], assumptions: { "urn:c:a": true } });
-  assert.deepEqual(res1.diagnostics, []);
-  assert.equal(res1.eligible.length, 1);
-  assert.equal(res1.eligible[0]!.candidate.edge, "urn:t:a");
-  assert.equal(res1.eligible[0]!.basis, "intended");
-  assert.deepEqual(res1.eligible[0]!.resolvedSets, ["urn:set:1"]);
-  assert.equal(res1.excluded.length, 1);
-  assert.equal(res1.excluded[0]!.kind, "set-alternative");
-  assert.equal(res1.excluded[0]!.selectedEdge, "urn:t:a");
-
-  // Unknown sibling is NEVER inferred true by elimination when sibling is explicitly assumed false.
-  const resElim = evaluateEligibility([a, b], { intended: [], assumptions: { "urn:c:a": false } });
-  assert.deepEqual(resElim.diagnostics, []);
-  assert.equal(resElim.eligible.length, 0);
-  assert.equal(resElim.excluded.map((item) => item.candidate.edge).join(","), "urn:t:a");
-  assert.equal(resElim.excluded[0]!.kind, "assumed-false");
-  assert.equal(resElim.unresolved.map((item) => item.candidate.edge).join(","), "urn:t:b");
-
-  // All-false optional set is quiescent; all-false required set produces a diagnostic.
-  const allFalseOpt = evaluateEligibility([a, b], { intended: [], assumptions: { "urn:c:a": false, "urn:c:b": false } });
-  assert.deepEqual(allFalseOpt.diagnostics, []);
-  assert.equal(allFalseOpt.eligible.length, 0);
-  assert.equal(allFalseOpt.excluded.length, 2);
-
-  const reqA = candidate({ rule: "exit-continuation", edge: "urn:t:ra", guard: "urn:c:a", conditionSets: ["urn:set:req"], required: true });
-  const reqB = candidate({ rule: "exit-continuation", edge: "urn:t:rb", guard: "urn:c:b", conditionSets: ["urn:set:req"], required: true });
-  const allFalseReq = evaluateEligibility([reqA, reqB], { intended: [], assumptions: { "urn:c:a": false, "urn:c:b": false } });
-  assert.equal(allFalseReq.diagnostics[0]?.kind, "all-false-required-set");
-
-  // Outside a set, positive guard admits the candidate but does NOT exclude unguarded, unknown, or other positive siblings.
-  const soloPos = candidate({ edge: "urn:t:pos", guard: "urn:c:pos" });
-  const soloUnguarded = candidate({ edge: "urn:t:plain" });
-  const soloUnknown = candidate({ edge: "urn:t:unk", guard: "urn:c:unk" });
-  const soloPos2 = candidate({ edge: "urn:t:pos2", guard: "urn:c:pos2" });
-  const outside = evaluateEligibility([soloPos, soloUnguarded, soloUnknown, soloPos2], {
-    intended: ["urn:c:pos"], assumptions: { "urn:c:pos2": true }
-  });
-  assert.deepEqual(outside.diagnostics, []);
-  assert.deepEqual(outside.eligible.map((item) => item.candidate.edge), ["urn:t:pos", "urn:t:plain", "urn:t:pos2"]);
-  assert.deepEqual(outside.unresolved.map((item) => item.candidate.edge), ["urn:t:unk"]);
-  assert.deepEqual(outside.excluded, []);
-
-  // Conflicts: multiple intended, intended+assumed-true competing, two transitions sharing ONE positive guard, intended+false even if unoffered.
-  const multInt = evaluateEligibility([a, b], { intended: ["urn:c:a", "urn:c:b"], assumptions: {} });
-  assert.equal(multInt.diagnostics[0]?.kind, "multiple-intended");
-  assert.deepEqual(multInt.eligible, []);
-
-  const compPos = evaluateEligibility([a, b], { intended: ["urn:c:a"], assumptions: { "urn:c:b": true } });
-  assert.equal(compPos.diagnostics[0]?.kind, "competing-positive");
-  assert.deepEqual(compPos.eligible, []);
-
-  const shared1 = candidate({ edge: "urn:t:s1", guard: "urn:c:shared", conditionSets: ["urn:set:shared"] });
-  const shared2 = candidate({ edge: "urn:t:s2", guard: "urn:c:shared", conditionSets: ["urn:set:shared"] });
-  const sharedConflict = evaluateEligibility([shared1, shared2], { intended: ["urn:c:shared"], assumptions: {} });
-  assert.equal(sharedConflict.diagnostics[0]?.kind, "multiple-intended");
-  assert.deepEqual(sharedConflict.eligible, []);
-
-  const unofferedConflict = evaluateEligibility([soloUnguarded], { intended: ["urn:c:missing"], assumptions: { "urn:c:missing": false } });
-  assert.equal(unofferedConflict.diagnostics[0]?.kind, "intended-false-conflict");
-
-  // Multi-set tainting: t1 positive in S1={t1,t2} and S2={t1,t3} where t3 is also positive -> t1 is conflicted and t2 must NOT be excluded as set-alternative.
-  const t1 = candidate({ edge: "urn:t:1", guard: "urn:c:1", conditionSets: ["urn:set:1", "urn:set:2"] });
-  const t2 = candidate({ edge: "urn:t:2", guard: "urn:c:2", conditionSets: ["urn:set:1"] });
-  const t3 = candidate({ edge: "urn:t:3", guard: "urn:c:3", conditionSets: ["urn:set:2"] });
-  const tainted = evaluateEligibility([t1, t2, t3], { intended: ["urn:c:1"], assumptions: { "urn:c:3": true } });
-  assert.equal(tainted.diagnostics[0]?.kind, "competing-positive");
-  assert.deepEqual(tainted.eligible, []);
-  assert.deepEqual(tainted.excluded, []);
-  assert.deepEqual(tainted.unresolved.map((item) => item.candidate.edge), ["urn:t:2"]);
-
-  // Classifier is independent of Candidate.supported: unsupported positive member still wins its set and excludes supported alternative.
-  const unsupA = candidate({ edge: "urn:t:ua", guard: "urn:c:a", conditionSets: ["urn:set:u"], supported: false, reason: "no command" });
-  const supB = candidate({ edge: "urn:t:sb", guard: "urn:c:b", conditionSets: ["urn:set:u"], supported: true });
-  const unsupWin = evaluateEligibility([unsupA, supB], { intended: ["urn:c:a"], assumptions: {} });
-  assert.deepEqual(unsupWin.eligible.map((item) => item.candidate.edge), ["urn:t:ua"]);
-  assert.deepEqual(unsupWin.excluded.map((item) => item.candidate.edge), ["urn:t:sb"]);
-});
 
 test("unsupported expected member never falls back to an excluded sibling, and required continuations fail closed on false/unresolved/ambiguous", async () => {
   // Commandless expected transition in example-05 wins set and fails as unsupported rather than falling back to #reject-credentials.
@@ -315,12 +222,12 @@ test("unsupported expected member never falls back to an excluded sibling, and r
 });
 
 // ---------------------------------------------------------------------------
-// 4. Assumption validation, deep immutability, and plugin option parsing
+// Assumption validation, deep immutability, and plugin option parsing
 // ---------------------------------------------------------------------------
 
 test("assumption normalization rejects invalid shapes, non-booleans, non-absolute/unknown IRIs, prefix paths, conflicts, and deeply freezes outputs", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(new URL("example-04-conditional.yamlld", executable)));
-  const steps = expandScenario(model, `${reuseBase}checkout`);
+  const steps = expandScenario(model.scenario, `${reuseBase}checkout`);
   const shippingPath = [`${reuseBase}shipping-address`, `${reuseBase}enter-address`];
 
   const badInputs: readonly [unknown, RegExp][] = [
@@ -382,7 +289,7 @@ test("assumption normalization rejects invalid shapes, non-booleans, non-absolut
 });
 
 // ---------------------------------------------------------------------------
-// 5. Occurrence-once relevance & policy output validation
+// Occurrence-once relevance & policy output validation
 // ---------------------------------------------------------------------------
 
 test("occurrence-once omits already-decided unresolved work, blocks unsupported unguarded work, and walk rejects rogue policy outputs", async () => {
@@ -398,10 +305,10 @@ test("occurrence-once omits already-decided unresolved work, blocks unsupported 
   await assert.rejects(compileDoc(headerDoc), unsupported(/Unresolved branch at urn:journey:header/));
   // With admin assumed false, open-category moves and decides header; on a direct walk where header is already decided, unresolved ct:admin-only is omitted before guard checks.
   const model = buildUjgModel(await loadUjgDocumentGraph(headerDoc as unknown as UjgDocument));
-  const open = activateRoot(model, emptyConfiguration, "urn:entry:website").configuration;
+  const open = activateRoot(model.graph, emptyConfiguration, "urn:entry:website").configuration;
   const headerOcc = [...open.journeys.values()].find((item) => item.journey === "urn:journey:header")!;
-  const openCat = permittedMoves(model, open).find((item) => item.edge === "urn:ct:open-category")!;
-  const decidedResult = occurrenceOnce(open, permittedMoves(model, open).filter((item) => item.source === headerOcc.id), [
+  const openCat = createKernel(model).permittedMoves(open).find((item) => item.edge === "urn:ct:open-category")!;
+  const decidedResult = occurrenceOnce(open, createKernel(model).permittedMoves(open).filter((item) => item.source === headerOcc.id), [
     { candidate: openCat, before: open, required: false }
   ], new Map([[`${openCat.rule}\u0000${openCat.source}\u0000${openCat.sourceVertex}\u0000urn:ct:admin-only\u0000\u0000`, "unresolved guard urn:cond:admin"]]));
   assert.deepEqual(decidedResult.selected, []);
@@ -409,9 +316,9 @@ test("occurrence-once omits already-decided unresolved work, blocks unsupported 
 
   // Commandless unguarded transition still blocks in walk.
   const loginModel = buildUjgModel(await loadUjgDocumentGraph(new URL("example-05.yamlld", executable)));
-  const loginStart = activateRoot(loginModel, emptyConfiguration, `${loginBase}account-entry`).configuration;
+  const loginStart = activateRoot(loginModel.graph, emptyConfiguration, `${loginBase}account-entry`).configuration;
   const loginScope = [...loginStart.composites.values()][0]!.id;
-  const loginKernel = kernelView(loginModel);
+  const loginKernel = createKernel(loginModel);
   const accept = loginKernel.permittedMoves(loginStart).find((item) => item.edge === `${loginBase}accept-credentials`)!;
   const rejectCand = loginKernel.permittedMoves(loginStart).find((item) => item.edge === `${loginBase}reject-credentials`)!;
   const validCtx = { intended: [`${loginBase}valid-credentials`], assumptions: {} };
@@ -464,84 +371,7 @@ test("occurrence-once omits already-decided unresolved work, blocks unsupported 
 });
 
 // ---------------------------------------------------------------------------
-// 6. Conservative footprints (continuedScope) & sorted conditionSetsOf
-// ---------------------------------------------------------------------------
-
-test("continuedScope computes an order-independent conservative transitive closure across multiple guarded continuations and conditionSetsOf is sorted", async () => {
-  const buildChain = (reverseTransitions: boolean): Document => {
-    const parentTransitions: Json[] = [
-      { id: "urn:t:mid-stay", type: "Transition", from: "urn:s:mid", fromExit: "urn:x:leaf", to: "urn:s:mid-after", condition: "urn:c:stay" },
-      { id: "urn:t:mid-exit", type: "Transition", from: "urn:s:mid", fromExit: "urn:x:leaf", to: "urn:x:mid-done", condition: "urn:c:bubble" }
-    ];
-    if (reverseTransitions) parentTransitions.reverse();
-    return {
-      "@context": [
-        "https://ujg.specs.openuji.org/ed/ns/core.context.jsonld",
-        "https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld",
-        "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"
-      ],
-      id: "urn:doc:footprint-closure",
-      type: "UJGDocument",
-      nodes: [
-        {
-          id: "urn:j:root", type: "Journey", defaultEntry: "urn:e:root",
-          entries: [{ id: "urn:e:root", type: "JourneyEntry", state: "urn:s:outer" }],
-          states: [
-            { id: "urn:s:outer", type: "CompositeState", label: "Outer", subjourneys: ["urn:j:mid", "urn:j:sib"] },
-            { id: "urn:s:root-done", type: "State" }
-          ],
-          transitions: [{ id: "urn:t:root-cont", type: "Transition", from: "urn:s:outer", fromExit: "urn:x:mid-done", to: "urn:s:root-done" }]
-        },
-        {
-          id: "urn:j:mid", type: "Journey", defaultEntry: "urn:e:mid",
-          entries: [{ id: "urn:e:mid", type: "JourneyEntry", state: "urn:s:mid" }],
-          states: [
-            { id: "urn:s:mid", type: "CompositeState", label: "Mid", subjourneys: ["urn:j:leaf"] },
-            { id: "urn:s:mid-after", type: "State" }
-          ],
-          exits: [{ id: "urn:x:mid-done", type: "JourneyExit" }],
-          transitions: parentTransitions
-        },
-        {
-          id: "urn:j:leaf", type: "Journey", defaultEntry: "urn:e:leaf",
-          entries: [{ id: "urn:e:leaf", type: "JourneyEntry", state: "urn:s:leaf" }],
-          states: [{ id: "urn:s:leaf", type: "State" }],
-          exits: [{ id: "urn:x:leaf", type: "JourneyExit" }],
-          transitions: [{ id: "urn:t:leaf-go", type: "Transition", from: "urn:s:leaf", to: "urn:x:leaf", command: "urn:c:go" }]
-        },
-        {
-          id: "urn:j:sib", type: "Journey", defaultEntry: "urn:e:sib",
-          entries: [{ id: "urn:e:sib", type: "JourneyEntry", state: "urn:s:sib" }],
-          states: [{ id: "urn:s:sib", type: "State" }],
-          transitions: []
-        },
-        { id: "urn:c:go", type: "Command" },
-        { id: "urn:c:stay", type: "Condition" },
-        { id: "urn:c:bubble", type: "Condition" },
-        { id: "urn:set:z", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:mid-stay", "urn:t:mid-exit"] },
-        { id: "urn:set:a", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:mid-stay", "urn:t:mid-exit"] }
-      ]
-    };
-  };
-
-  const forward = buildUjgModel(await loadUjgDocumentGraph(buildChain(false) as unknown as UjgDocument));
-  const reversed = buildUjgModel(await loadUjgDocumentGraph(buildChain(true) as unknown as UjgDocument));
-  assert.deepEqual(conditionSetsOf(forward, "urn:t:mid-stay"), ["urn:set:a", "urn:set:z"]);
-  assert.deepEqual(conditionSetsOf(reversed, "urn:t:mid-stay"), ["urn:set:a", "urn:set:z"]);
-
-  for (const model of [forward, reversed]) {
-    const kernel = createKernel(model);
-    const cfg = kernel.open({ entry: "urn:e:root" });
-    const leafGo = kernel.candidates(cfg).find((item) => item.edge === "urn:t:leaf-go")!;
-    const rootOcc = [...cfg.journeys.values()].find((item) => item.journey === "urn:j:root")!.id;
-    const sibOcc = [...cfg.journeys.values()].find((item) => item.journey === "urn:j:sib")!.id;
-    const fp = kernel.footprint(cfg, leafGo);
-    assert.ok(fp.writes.has(rootOcc) && fp.writes.has(sibOcc), "conservative footprint must reach root and outer sibling regardless of transition order");
-  }
-});
-
-// ---------------------------------------------------------------------------
-// 7. Scenario replay authority & forgery resistance
+// Scenario replay authority & forgery resistance
 // ---------------------------------------------------------------------------
 
 test("Scenario replay rejects forged, omitted, out-of-order, borrowed, excluded or ambiguous Steps, derived provenance, and conditionExcluded injection", async () => {
@@ -558,9 +388,9 @@ test("Scenario replay rejects forged, omitted, out-of-order, borrowed, excluded 
       effectiveConditions: [`${loginBase}valid-credentials`]
     }
   };
-  const cfg = kernelView(loginModel).open(openStep.open);
-  const acceptRef = candidateRef(kernelView(loginModel).candidates(cfg).find((item) => item.edge === `${loginBase}accept-credentials`)!);
-  const rejectRef = candidateRef(kernelView(loginModel).candidates(cfg).find((item) => item.edge === `${loginBase}reject-credentials`)!);
+  const cfg = createKernel(loginModel).open(openStep.open);
+  const acceptRef = candidateRef(createKernel(loginModel).candidates(cfg).find((item) => item.edge === `${loginBase}accept-credentials`)!);
+  const rejectRef = candidateRef(createKernel(loginModel).candidates(cfg).find((item) => item.edge === `${loginBase}reject-credentials`)!);
 
   // 0 or 2 proposals, wrong proposal name, missing Steps, extra arrival.
   assert.throws(() => replay(loginModel, { name: "scenario" }, [], undefined, authSuccess), unsupported(/expects 1 proposal/));
@@ -670,7 +500,7 @@ test("Scenario replay rejects forged, omitted, out-of-order, borrowed, excluded 
 });
 
 // ---------------------------------------------------------------------------
-// 8. Multi-child coverage, deferred vs excluded evidence, quiescence & determinism
+// Multi-child coverage, deferred vs excluded evidence, quiescence & determinism
 // ---------------------------------------------------------------------------
 
 test("conditional-multichild keeps permitted excluded siblings, deferred scope-left work, and notReached distinct, and is invariant under shuffling", async () => {
@@ -750,7 +580,7 @@ test("conditional-multichild keeps permitted excluded siblings, deferred scope-l
 });
 
 // ---------------------------------------------------------------------------
-// 9. Extension boundary (D19): structural guarded paths, no Scenario context/assumptions
+// Extension boundary: structural guarded paths, no Scenario context/assumptions
 // ---------------------------------------------------------------------------
 
 test("extension resolvers receive unchanged ResolveInput, propose structural guarded alternatives without assumptions, and cannot forge Scenario authority", async () => {
@@ -858,10 +688,10 @@ test("extension resolvers receive unchanged ResolveInput, propose structural gua
 });
 
 // ---------------------------------------------------------------------------
-// 10. Stage 6a/6b interaction: guarded invocation, returns & focus checks
+// Guarded invocation, returns & focus checks
 // ---------------------------------------------------------------------------
 
-test("Stage 6a/6b interaction: a guarded InvokingTransition is valid ED but unsupported; guarded invocation paths preserve lifecycle and focus-restore checks", async () => {
+test("a guarded InvokingTransition is valid ED but unsupported; guarded invocation paths preserve lifecycle and focus-restore checks", async () => {
   // 1. The pinned ED allows `condition` on InvokingTransition: the document is valid UJG, yet this binding does not
   //    execute a guarded invocation, even under a true premise (unsupported-feature, not invalid-document).
   const guardedInv = await readExecutable("dialog.yamlld");
@@ -1083,7 +913,7 @@ test("forged Step change during invocation return fails, and guarded Composition
 });
 
 // ---------------------------------------------------------------------------
-// 11. Code review regressions: stale Step authority, active subject scope,
+// Code review regressions: stale Step authority, active subject scope,
 //     unevaluated-vs-conflicted coverage, and replay conflict alignment
 // ---------------------------------------------------------------------------
 

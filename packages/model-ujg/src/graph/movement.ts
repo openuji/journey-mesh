@@ -1,11 +1,11 @@
-// The direct movement a rule's candidate performs, and its Graph authorization. A rule states which primitive moves
-// which occurrence towards which vertex or entry, never a lifecycle consequence. Authorization checks that intent
-// against the declared edge and the current configuration, apart from what this binding supports.
-import type { ModelEntryTransition, ModelTransition } from "../graph/model.js";
-import type { UjgModel } from "../model/model.js";
+// The direct movement a candidate performs, and its Graph authorization. A movement says which primitive moves which
+// occurrence towards which vertex or entry, never a lifecycle consequence. Authorization checks that statement against
+// the declared edge and the current configuration, whoever made it.
 import type { Id } from "../modules/core.js";
-import { entryTransitionsAt, siblingFor, type Candidate } from "./candidates.js";
-import type { Configuration, JourneyOccurrence, OccurrenceId } from "./configuration.js";
+import type { GraphCandidate } from "./candidates.js";
+import { siblingOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { crossingsFrom, entryTransitionsFrom } from "./edges.js";
+import type { GraphModel, ModelEntryTransition, ModelTransition } from "./model.js";
 import type { EntrySelection } from "./scope.js";
 
 /** `entry` is absent only when an EntrySelector leaves the destination open; such a movement cannot be performed. */
@@ -22,21 +22,24 @@ export type Movement =
   | Readonly<{ kind: "depart"; occurrence: OccurrenceId; entry?: Id }>;
 
 /** A candidate in its configuration. */
-export type Situation = Readonly<{ model: UjgModel; before: Configuration; candidate: Candidate }>;
+export type Situation = Readonly<{ model: GraphModel; before: Configuration; candidate: GraphCandidate }>;
 
 /** The child entries `toEntry` selects: its owning child Journey's, if any. */
-export const selectionOf = (model: UjgModel, toEntry: Id | undefined): EntrySelection =>
-  new Map(toEntry === undefined ? [] : [[model.graph.entries.get(toEntry)!.journey, toEntry]]);
+export const selectionOf = (model: GraphModel, toEntry: Id | undefined): EntrySelection =>
+  new Map(toEntry === undefined ? [] : [[model.entries.get(toEntry)!.journey, toEntry]]);
+
+/** The movement a candidate states, or none when it names no occurrence to move. */
+export function movementOf(model: GraphModel, { rule, edge, source, target, toEntry, targetJourney }: GraphCandidate): Movement | undefined {
+  const entry = toEntry === undefined ? {} : { entry: toEntry };
+  if (rule === "composition") return targetJourney === undefined ? undefined : { kind: "select", occurrence: targetJourney, vertex: target!, entry: toEntry! };
+  if (rule === "invocation") return { kind: "suspend", occurrence: source, edge, ...entry };
+  if (rule === "entry-transition") return { kind: "depart", occurrence: source, ...entry };
+  if (model.vertices.get(target!)!.kind === "exit") return { kind: "exit", occurrence: source, exit: target! };
+  return { kind: "enter", occurrence: source, vertex: target!, selection: selectionOf(model, toEntry) };
+}
 
 const sameSelection = (stated: EntrySelection = new Map(), declared: EntrySelection) =>
   stated.size === declared.size && [...declared].every(([journey, entry]) => stated.get(journey) === entry);
-
-/** The ends of a local edge as the candidate takes it: adjacency in its stated direction, a Transition only forward. */
-function endsOf(edge: ModelTransition, direction: Candidate["direction"]): readonly [Id, Id] | undefined {
-  if (edge.kind === "transition") return direction === undefined ? [edge.from, edge.to] : undefined;
-  if (direction === "forward") return [edge.from, edge.to];
-  return direction === "backward" ? [edge.to, edge.from] : undefined;
-}
 
 /** A `fromExit` edge continues from the child that reached that exit; any other edge names no child. */
 function continues({ before, candidate }: Situation, source: JourneyOccurrence, edge: ModelTransition): boolean {
@@ -45,17 +48,17 @@ function continues({ before, candidate }: Situation, source: JourneyOccurrence, 
   return child?.parentScope === source.vertexOccurrence && child.status === "exited" && child.vertex === edge.fromExit;
 }
 
-/** The declared local edge of the source's Journey that leads from its current vertex to the candidate's target. */
+/** The declared edge the candidate takes out of the source's current vertex to its target, in its stated direction. */
 function localEdge(situation: Situation, source: JourneyOccurrence): ModelTransition | undefined {
   const { model, candidate } = situation;
-  const declared = model.graph.journeys.get(source.journey)!.transitions.includes(candidate.edge) ? model.graph.transitions.get(candidate.edge) : undefined;
-  const ends = declared && endsOf(declared, candidate.direction);
-  return ends?.[0] === source.vertex && ends[1] === candidate.target && continues(situation, source, declared!) ? declared : undefined;
+  const taken = crossingsFrom(model, source.journey, source.vertex)
+    .find(({ edge, to, direction }) => edge.id === candidate.edge && to === candidate.target && direction === candidate.direction);
+  return taken && continues(situation, source, taken.edge) ? taken.edge : undefined;
 }
 
 /** The entry transition of `kind` that the source's current State offers as the candidate's edge. */
 const offeredAt = ({ model, candidate }: Situation, source: JourneyOccurrence, kind: ModelEntryTransition["kind"]) =>
-  entryTransitionsAt(model, source, kind).find((edge) => edge.id === candidate.edge);
+  entryTransitionsFrom(model, source.vertex).find((edge) => edge.id === candidate.edge && edge.kind === kind);
 
 type Ground<K extends Movement["kind"]> = (situation: Situation, source: JourneyOccurrence, movement: Extract<Movement, { kind: K }>) => boolean;
 
@@ -64,15 +67,16 @@ const grounds: { [K in Movement["kind"]]: Ground<K> } = {
   enter(situation, source, { occurrence, vertex, selection }) {
     const edge = localEdge(situation, source);
     return edge !== undefined && occurrence === source.id && vertex === situation.candidate.target
-      && situation.model.graph.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.toEntry));
+      && situation.model.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.toEntry));
   },
   exit: (situation, source, { occurrence, exit }) => localEdge(situation, source)?.kind === "transition" && occurrence === source.id
-    && exit === situation.candidate.target && situation.model.graph.journeys.get(source.journey)!.exits.includes(exit),
+    && exit === situation.candidate.target && situation.model.journeys.get(source.journey)!.exits.includes(exit),
   select(situation, source, { occurrence, vertex, entry }) {
     const { model, before, candidate } = situation;
     if (offeredAt(situation, source, "composition")?.toEntry !== entry) return false;
-    const sibling = siblingFor(model, before, source, entry);
-    return sibling?.id === occurrence && vertex === model.graph.entries.get(entry)!.state && (!candidate.supported || sibling.status === "active");
+    const { journey, state } = model.entries.get(entry)!;
+    const sibling = siblingOf(before, source, journey);
+    return sibling?.id === occurrence && vertex === state && (candidate.limit !== undefined || sibling.status === "active");
   },
   suspend(situation, source, { occurrence, edge, entry }) {
     const declared = offeredAt(situation, source, "invoking");
@@ -87,7 +91,7 @@ const grounds: { [K in Movement["kind"]]: Ground<K> } = {
 const grounded = <K extends Movement["kind"]>(situation: Situation, source: JourneyOccurrence, movement: Extract<Movement, { kind: K }>) =>
   (grounds[movement.kind] as Ground<K>)(situation, source, movement);
 
-/** Why the Graph does not authorize `movement` for the candidate, if it does not: a defect of the rule that stated it. */
+/** Why the Graph does not authorize `movement` for the candidate, if it does not: a defect of whatever stated it. */
 export function unauthorized(situation: Situation, movement: Movement): string | undefined {
   const { before, candidate } = situation;
   const source = before.journeys.get(candidate.source);

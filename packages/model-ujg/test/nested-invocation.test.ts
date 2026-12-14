@@ -5,6 +5,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpenRef } from "../src/extension.js";
+import { type Configuration, withJourney } from "../src/graph/configuration.js";
+import { observableLeaves } from "../src/graph/invocation.js";
+import { activateRoot, removeJourney } from "../src/graph/scope.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { checkpoint, resolveMove } from "../src/planner/walk.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
@@ -12,10 +17,6 @@ import { candidateRef, type ProposedStep } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { withJourney, type Configuration } from "../src/semantics/configuration.js";
-import { createKernel, observableLeaves } from "../src/semantics/kernel.js";
-import { activateRoot, removeJourney } from "../src/semantics/scope.js";
-import { checkpoint, resolveMove } from "../src/semantics/walk.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { activationFrom, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
@@ -201,7 +202,7 @@ test("integrity verification rejects a premature or misattributed completion of 
   const before = reach(account, "urn:inv:settings", "urn:inv:confirm");
   const candidate = permitted(before, "urn:t:accept");
   const after = kernel.apply(before, candidate);
-  const situation = { model, before, candidate };
+  const situation = { model: model.graph, before, candidate };
   assert.equal(verified(situation, after), after);
   const [owner, settings, confirmation] = ["urn:j:account", "urn:j:settings", "urn:j:confirmation"].map((journey) => occurrenceOf(before, journey));
   const { invokedFrom: _, ...notInvoked } = settings!;
@@ -238,7 +239,7 @@ for (const [name, { open = account, path = nested, edge, after: expected }] of O
 }
 
 test("a nested cancellation keeps what it does not leave, and refuses a destination that already has an occurrence", () => {
-  const before = activateRoot(model, reach(account, ...nested), "urn:e:home").configuration;
+  const before = activateRoot(model.graph, reach(account, ...nested), "urn:e:home").configuration;
   const unrelated = occurrenceOf(before, "urn:j:home");
   const after = take(before, "urn:out:signed-out");
   assert.equal(after.journeys.get(unrelated.id), unrelated);

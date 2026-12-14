@@ -1,13 +1,13 @@
 // The one calculation of an authorized movement against its configuration. Each primitive states what it reads, writes
 // and departs by itself; one closure derives what departing leaves, including invocations the departure cancels.
 // Application and footprints consume it and the binding's restrictions read it; nothing else reconstructs a scope.
-import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
 import {
   containment, invokingSource, journeyOccurrence, nestedIn, withJourney,
   type Configuration, type InvocationOrigin, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
 import { continuationWrites, subtree } from "./footprint.js";
+import type { GraphModel } from "./model.js";
 import type { Movement, Situation } from "./movement.js";
 import { activateRoot, exitJourney, removeJourney, removeNested, replaceVertex, selectVertex } from "./scope.js";
 
@@ -47,7 +47,7 @@ type Effect = Readonly<{
 
 const keep: Change = (configuration) => configuration;
 
-const invoke = (model: UjgModel, entry: Id, invokedFrom: InvocationOrigin): Change => (configuration) => {
+const invoke = (model: GraphModel, entry: Id, invokedFrom: InvocationOrigin): Change => (configuration) => {
   const { configuration: activated, occurrence } = activateRoot(model, configuration, entry);
   return withJourney(activated, { ...journeyOccurrence(activated, occurrence), invokedFrom: Object.freeze(invokedFrom) });
 };

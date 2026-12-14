@@ -5,7 +5,7 @@ import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "@journe
 import { journeyPath, type Configuration, type KernelView, type ModelView, type OpenRef, type ResolvedMove } from "@journey-mesh/model-ujg/extension";
 
 import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
-import { asKernelView, createKernel } from "../../model-ujg/src/semantics/kernel.js";
+import { asKernelView, createKernel } from "../../model-ujg/src/planner/kernel.js";
 import { findPath, searchKey, type PathResult, type SearchLimits } from "../src/search.js";
 
 type Frame = Readonly<{ model: ModelView; kernel: KernelView }>;

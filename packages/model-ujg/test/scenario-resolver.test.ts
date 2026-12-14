@@ -5,15 +5,15 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { observableLeaves } from "../src/graph/invocation.js";
+import { activateRoot, replaceVertex } from "../src/graph/scope.js";
+import { type Candidate, createKernel } from "../src/planner/kernel.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type Walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import type { Candidate } from "../src/semantics/candidates.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, kernelView, observableLeaves } from "../src/semantics/kernel.js";
-import { activateRoot, replaceVertex } from "../src/semantics/scope.js";
 import { readUjgText } from "../src/text.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
@@ -32,9 +32,9 @@ const unsupported = (run: () => unknown, message: RegExp) =>
 
 /** The page with each named child at the given entry, the others at their defaults. */
 function page(on: UjgModel, entries: Record<string, string> = {}, root = "urn:e:site") {
-  const { configuration, occurrence } = activateRoot(on, emptyConfiguration, root);
+  const { configuration, occurrence } = activateRoot(on.graph, emptyConfiguration, root);
   if (!Object.keys(entries).length) return { configuration, site: occurrence };
-  return { configuration: replaceVertex(on, configuration, occurrence, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) }), site: occurrence };
+  return { configuration: replaceVertex(on.graph, configuration, occurrence, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) }), site: occurrence };
 }
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!;
 const walkPage = (entries: Record<string, string>, on = model, maxMoves?: number) => {
@@ -80,8 +80,8 @@ test("a scope-leaving exit competing with sibling work is an unresolved conflict
 
 test("a scheduling-dependent conflict: A first progresses to a scope-leaving exit while B still has selected work; B first is a legal order", async () => {
   const { configuration } = page(model, { "urn:j:a": "urn:e:a-pre" });
-  const offered = candidates(model, configuration);
-  assert.equal(roundRobin(configuration, occurrenceOnce(configuration, offered, []).selected, [], kernelView(model).footprint)?.edge, "urn:t:a-pre");
+  const offered = createKernel(model).candidates(configuration);
+  assert.equal(roundRobin(configuration, occurrenceOnce(configuration, offered, []).selected, [], createKernel(model).footprint)?.edge, "urn:t:a-pre");
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-pre" }), /Unresolved schedule: urn:t:a-leave at urn:j:a .* and urn:t:b1 at urn:j:b .*; a custom resolver can order them$/);
   const plan = await compileOrder({ "urn:j:a": "urn:e:a-pre" }, ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
   assert.deepEqual(await movements(Promise.resolve(plan)), ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
@@ -156,8 +156,8 @@ test("a loop is a cycle the default fails, whatever moved in between; a custom r
 });
 
 test("nested required continuations are taken in a chain before anything else", () => {
-  const { configuration, occurrence: site } = activateRoot(moves, emptyConfiguration, "urn:e:site");
-  const wizard = replaceVertex(moves, configuration, site, { vertex: "urn:s:page", selection: new Map([["urn:j:body", "urn:e:body-wizard"]]) });
+  const { configuration, occurrence: site } = activateRoot(moves.graph, emptyConfiguration, "urn:e:site");
+  const wizard = replaceVertex(moves.graph, configuration, site, { vertex: "urn:s:page", selection: new Map([["urn:j:body", "urn:e:body-wizard"]]) });
   const result = walk(moves, wizard, occurrence(wizard, "urn:j:body").id);
   assert.deepEqual(edges(result), ["urn:t:step-done", "urn:t:wizard-done", "urn:t:leave-on-done"]);
   assert.deepEqual(result.moves.map((move) => move.required), [false, true, true]);
@@ -168,15 +168,15 @@ test("nested required continuations are taken in a chain before anything else", 
 
 test("occurrence-once: undecided occurrences with one candidate each are not a branch, two at one are; a retained decided one owes nothing", () => {
   const { configuration } = page(moves);
-  const transitions = candidates(moves, configuration).filter((item) => item.rule === "transition");
+  const transitions = createKernel(moves).candidates(configuration).filter((item) => item.rule === "transition");
   assert.deepEqual(occurrenceOnce(configuration, transitions, []).selected.map((item) => item.edge).sort(), ["urn:t:close", "urn:t:finish", "urn:t:open-menu"]);
   const { configuration: choose } = page(moves, { "urn:j:body": "urn:e:body-choose" });
-  const body = candidates(moves, choose).filter((item) => item.source === occurrence(choose, "urn:j:body").id);
+  const body = createKernel(moves).candidates(choose).filter((item) => item.source === occurrence(choose, "urn:j:body").id);
   unsupported(() => occurrenceOnce(choose, body, []), /Unresolved branch at urn:j:body \(o\d+\): urn:t:choose-a, urn:t:choose-b/);
   const start = page(progression).configuration;
-  const showDetail = candidates(progression, start).find((item) => item.edge === "urn:ct:show-detail")!;
-  const after = apply(progression, start, showDetail);
-  const progress = occurrenceOnce(after, candidates(progression, after), [{ candidate: showDetail, before: start, required: false }]);
+  const showDetail = createKernel(progression).candidates(start).find((item) => item.edge === "urn:ct:show-detail")!;
+  const after = createKernel(progression).apply(start, showDetail);
+  const progress = occurrenceOnce(after, createKernel(progression).candidates(after), [{ candidate: showDetail, before: start, required: false }]);
   assert.deepEqual(progress.selected.map((item: Candidate) => item.edge), ["urn:ct:done"]);
   assert.deepEqual(progress.omitted, ["urn:ct:show-detail at urn:j:site / urn:j:left: urn:s:l0 decided earlier in this Step"]);
 });
@@ -198,6 +198,6 @@ test("unsupported relevant work blocks or makes a branch; it is never quiescence
   unsupported(() => walk(moves, second.configuration, second.body), /Blocked at urn:j:body \(o\d+\): urn:t:guarded: .*/);
   const help = atBody("urn:e:body-help");
   unsupported(() => walk(moves, help.configuration, help.body), /Unresolved branch at urn:j:body \(o\d+\): urn:t:adjacent, urn:t:retry/);
-  const adjacency = candidates(moves, help.configuration).filter((item) => item.rule === "adjacent");
+  const adjacency = createKernel(moves).candidates(help.configuration).filter((item) => item.rule === "adjacent");
   unsupported(() => occurrenceOnce(help.configuration, adjacency, []), /Blocked at urn:j:body \(o\d+\): urn:t:adjacent: /);
 });

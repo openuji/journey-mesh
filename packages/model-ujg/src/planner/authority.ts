@@ -3,12 +3,12 @@
 // judged over. It resolves nothing: the resolver proposes with it and replay verifies independently with it.
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
 import { unsupported } from "../errors.js";
+import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
-import { expandScenario, selectScenario, type ExperienceStep } from "../model/scenario.js";
-import type { Candidate } from "../semantics/candidates.js";
-import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
+import { expandScenario, selectScenario, type ExperienceStep } from "../modules/scenario.js";
 import { normalizeConditionAssumptions, type ConditionAssumptions, type NormalizedConditionAssumptions } from "./conditions.js";
+import type { Candidate } from "./kernel.js";
 
 /** The selected Scenario, its expanded Steps and its premises, built by the compiler; never derived from proposal names. */
 export type ScenarioAuthority = Readonly<{
@@ -20,7 +20,7 @@ export type ScenarioAuthority = Readonly<{
 /** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */
 export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions): ScenarioAuthority {
   const scenario = selectScenario(model, selection);
-  const steps = expandScenario(model, scenario);
+  const steps = expandScenario(model.scenario, scenario);
   refuseObservableConditions(model, steps);
   const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
   return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });

@@ -6,6 +6,7 @@ import test from "node:test";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { candidateRef, ujgModelExtension, type CheckProvider, type ProposedStep, type Resolver } from "../src/extension.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
+import { asKernelView, createKernel } from "../src/planner/kernel.js";
 import { replay } from "../src/planner/replay.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
@@ -196,7 +197,7 @@ test("replay tracks unique proposalIndex and monotonic sessionInstance across pr
       ];
     }
   });
-  const proposals = makeProposal("same-name").resolve({ model, kernel: (await import("../src/semantics/kernel.js")).kernelView(model) });
+  const proposals = makeProposal("same-name").resolve({ model, kernel: asKernelView(createKernel(model)) });
   const replayed = replay(model, { name: "reopen" }, proposals);
   assert.equal(replayed.moves.length, 6);
   assert.deepEqual(replayed.moves.map((move) => move.proposalIndex), [0, 0, 0, 0, 1, 1]);

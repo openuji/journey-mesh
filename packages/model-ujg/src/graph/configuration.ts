@@ -102,6 +102,12 @@ export const withinScope = (configuration: Configuration, occurrence: Occurrence
 export const activeJourneys = (configuration: Configuration): readonly JourneyOccurrence[] =>
   [...configuration.journeys.values()].filter((item) => item.status === "active");
 
+/** The occurrence of the child Journey `journey` beside `source`, in the source's own CompositeState occurrence. */
+export function siblingOf(configuration: Configuration, source: JourneyOccurrence, journey: Id): JourneyOccurrence | undefined {
+  const scope = source.parentScope === undefined ? undefined : configuration.composites.get(source.parentScope);
+  return scope?.children.map((id) => journeyOccurrence(configuration, id)).find((child) => child.journey === journey && child.id !== source.id);
+}
+
 /** Every current occurrence of the CompositeState `composite`. */
 export const compositeOccurrences = (configuration: Configuration, composite: Id): readonly CompositeOccurrence[] =>
   [...configuration.composites.values()].filter((item) => item.composite === composite);

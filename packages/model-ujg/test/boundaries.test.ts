@@ -37,7 +37,7 @@ type Boundary = Readonly<{ within: string; only: readonly string[] }>;
 const boundaries: readonly Boundary[] = [
   ...modules.map((domain) => ({ within: pathOf(domain), only: withDependencies(domain).map(pathOf) })),
   ...modules.map((domain) => ({ within: `versions/ed/rules/${domain}.ts`, only: documentEdge })),
-  { within: "model/model.ts", only: modules.map(pathOf) },
+  { within: "model/", only: modules.map(pathOf) },
   { within: "versions/ed/build.ts", only: [...documentEdge, "versions/ed/rules/", "model/model.ts", ...modules.map(pathOf)] }
 ];
 
@@ -45,11 +45,9 @@ const boundaries: readonly Boundary[] = [
 const documents = ["document.ts", "versions/"];
 /** What the sources under each layer must not depend on, directly or not. */
 const forbidden: Readonly<Record<string, readonly string[]>> = {
-  "model/": [...documents, "semantics/", "planner/", "lowering/", "projections/"],
-  "semantics/": [...documents, "planner/", "lowering/", "projections/", "model/scenario.ts"],
   "planner/": [...documents, "lowering/", "projections/"],
-  "lowering/": [...documents, "planner/", "semantics/", "projections/"],
-  "projections/": [...documents, "planner/", "semantics/", "lowering/"]
+  "lowering/": [...documents, "planner/", "projections/"],
+  "projections/": [...documents, "planner/", "lowering/"]
 };
 
 const under = (path: string, places: readonly string[]) => places.some((place) => path === place || (place.endsWith("/") && path.startsWith(place)));
@@ -66,19 +64,41 @@ function violations(sources: Sources): string[] {
 
 test("every source of a domain, its rules, the model and the layers stays inside its boundary", async () => {
   const sources = await readSources();
-  for (const { within } of boundaries.filter((item) => !item.within.startsWith("versions/ed/rules/"))) {
-    assert.ok([...sources.keys()].some((file) => under(file, [within])), `${within} has sources`);
-  }
+  const places = [...boundaries.map(({ within }) => within).filter((within) => !within.startsWith("versions/ed/rules/")), ...Object.keys(forbidden)];
+  for (const place of places) assert.ok([...sources.keys()].some((file) => under(file, [place])), `${place} has sources`);
   assert.deepEqual(violations(sources), []);
 });
 
+test("what executes or presents a plan reads the Graph's records and leaves its semantics to the planner", async () => {
+  const sources = await readSources();
+  for (const file of [...sources.keys()].filter((name) => under(name, ["lowering/", "projections/"]))) {
+    for (const target of importsOf(sources, file)) assert.ok(target === "graph/model.ts" || !under(target, ["graph/"]), `${file} imports ${target}`);
+  }
+});
+
+const inSources = (places: readonly string[]) => places.map((place) => (place.startsWith("@") ? place : `src/${place}`));
+
 test("the document tests of a domain load the document edge and the records, never planning or execution", async () => {
   const sources = await readSources("./");
-  const layers = Object.keys(forbidden).filter((layer) => layer !== "model/").map((layer) => `src/${layer}`);
   for (const domain of modules) {
     const file = `test/document/${domain}.test.ts`;
     assert.ok(sources.has(file), `${domain} has document tests`);
-    for (const [target, chain] of reach(sources, file)) assert.ok(!under(target, layers), chain);
+    for (const [target, chain] of reach(sources, file)) assert.ok(!under(target, inSources(Object.keys(forbidden))), chain);
+  }
+});
+
+test("the semantic tests of a domain load its own dependencies only: no document, no planning and no other domain", async () => {
+  const sources = await readSources("./");
+  // The helpers that write Graph data and records by hand are themselves held to what the test may load.
+  const helpers = ["test/support/graph.ts", "test/support/records.ts", "node:assert/strict", "node:test"];
+  const domainOf = (file: string) => modules.find((domain) => (domain === "graph" ? under(file, ["test/graph/"]) : file === `test/modules/${domain}.test.ts`));
+  const files = [...sources.keys()].filter((file) => under(file, ["test/graph/", "test/modules/"]));
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    const domain = domainOf(file);
+    assert.ok(domain !== undefined, `${file} tests a specification module`);
+    const allowed = [...inSources([...withDependencies(domain).map(pathOf), ...everywhere]), ...helpers];
+    for (const [target, chain] of reach(sources, file)) assert.ok(under(target, allowed), chain);
   }
 });
 
@@ -107,15 +127,11 @@ test("a boundary is crossed by every form of import, and through a source that i
   const record = 'import type { SurfaceModel } from "../surface/model.js";';
   assert.ok(planted("modules/core.ts", record).includes("modules/effect.ts -> modules/core.ts -> surface/model.ts"));
   const document = 'import type { UjgNode } from "./document.js";';
-  assert.ok(planted("errors.ts", document).includes("semantics/scope.ts -> errors.ts -> document.ts"));
+  assert.ok(planted("errors.ts", document).includes("graph/scope.ts -> errors.ts -> document.ts"));
+  const planning = 'export type { Candidate } from "../planner/kernel.js";';
+  assert.ok(planted("graph/model.ts", planning).includes("lowering/lower.ts -> graph/model.ts -> planner/kernel.ts"));
   const semantics = 'import type { GraphModel } from "../../graph/model.js";';
   assert.ok(planted("versions/ed/graph.ts", semantics).includes("versions/ed/rules/scenario.ts -> versions/ed/graph.ts -> graph/model.ts"));
-});
-
-test("pure Scenario expansion depends on neither vocabulary nor semantics or planning", async () => {
-  const sources = await readSources();
-  assert.ok(sources.has("model/scenario.ts"));
-  for (const [target, chain] of reach(sources, "model/scenario.ts")) assert.ok(under(target, ["model/model.ts", ...modules.map(pathOf), ...everywhere]), chain);
 });
 
 test("the shared planner never imports a concrete resolver", async () => {
@@ -128,16 +144,16 @@ test("the shared planner never imports a concrete resolver", async () => {
 
 test("extension and resolver contracts never expose Scenario expansion or Condition eligibility", async () => {
   const sources = await readSources();
-  for (const file of ["extension.ts", "planner/resolver.ts", "semantics/kernel.ts"]) {
-    for (const target of importsOf(sources, file)) assert.ok(!["planner/conditions.ts", "planner/authority.ts", "model/scenario.ts"].includes(target), `${file} imports ${target}`);
+  const circumstances = ["planner/conditions.ts", "planner/authority.ts", "modules/scenario.ts"];
+  const contracts = { "extension.ts": [...circumstances, "modules/condition.ts"], "planner/resolver.ts": [...circumstances, "modules/condition.ts"], "planner/kernel.ts": circumstances };
+  for (const [file, hidden] of Object.entries(contracts)) {
+    for (const target of importsOf(sources, file)) assert.ok(!hidden.includes(target), `${file} imports ${target}`);
   }
 });
 
-test("only the semantic kernel dispatches on CandidateRule names; planner, footprint and lifecycle never branch on rule kinds", async () => {
+test("only what states a movement, or says how it executes, branches on the rule of a candidate", async () => {
   const sources = await readSources();
-  const ruleBranch = /\.rule\s*[!=]==?\s*["'`]/;
-  for (const file of [...sources.keys()].filter((name) => name.startsWith("planner/") || ["semantics/footprint.ts", "semantics/lifecycle.ts"].includes(name))) {
-    for (const target of importsOf(sources, file)) assert.ok(!target.startsWith("semantics/rules/"), `${file} imports ${target}`);
-    assert.ok(!ruleBranch.test(sources.get(file)!), `${file} dispatches on CandidateRule`);
-  }
+  const ruleBranch = /\brule\s*[!=]==?\s*["'`]|switch\s*\((?:\w+\.)?rule\)/;
+  const branching = [...sources].filter(([, text]) => ruleBranch.test(text)).map(([file]) => file);
+  assert.deepEqual(branching, ["graph/movement.ts", "planner/instructions.ts", "planner/kernel.ts", "planner/support.ts"]);
 });

@@ -13,11 +13,11 @@ import type { UjgModel } from "./model/model.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
 import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
+import { asKernelView, createKernel } from "./planner/kernel.js";
 import type { Resolver } from "./planner/resolver.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
-import { asKernelView, createKernel } from "./semantics/kernel.js";
 import { buildUjgModel } from "./versions/ed/build.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
 

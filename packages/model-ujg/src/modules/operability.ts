@@ -13,3 +13,24 @@ export type OperabilityModel = Readonly<{
   materializationSteps: Table<ModelMaterializationStep>;
   moveKinds: Table<ModelMoveKind>;
 }>;
+
+export type MaterializationQuery = Readonly<{
+  direction?: ModelMaterialization["direction"];
+  sourceStates?: readonly Id[];
+}>;
+
+/**
+ * Declared TransitionMaterializations matching `transition`, optional crossing `direction`, and active `sourceStates`.
+ * Fails closed: when `sourceStates` is absent, source-specific materializations never match.
+ */
+export function matchingMaterializations(
+  model: OperabilityModel,
+  transition: Id,
+  query: MaterializationQuery = {}
+): readonly ModelMaterialization[] {
+  return [...model.materializations.values()].filter((item) =>
+    item.transition === transition
+    && item.direction === query.direction
+    && (item.sourceState === undefined || (query.sourceStates !== undefined && query.sourceStates.includes(item.sourceState)))
+  );
+}

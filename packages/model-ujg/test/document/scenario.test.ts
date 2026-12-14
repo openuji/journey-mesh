@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { expandScenario } from "../../src/modules/scenario.js";
 import { find } from "../ed-fixtures.js";
 import { edit, invalid, modelOf, specDocument } from "../support/documents.js";
 
@@ -16,6 +17,14 @@ test("a Scenario lists its Steps in previous order; a Step knows what kind of su
   assert.deepEqual(scenario.steps.get(`${base}enter-address`), {
     id: `${base}enter-address`, scenario: `${base}address`, subject: `${base}address-form`, subjectKind: "composite", conditions: [`${base}address-editable`]
   });
+});
+
+test("the experience a document declares depends on neither the order of its nodes nor that of their sets", async () => {
+  const authored = await specDocument("scenario-example-04.yamlld");
+  const reversed = { ...authored, nodes: [...authored.nodes].reverse().map((node) => (Array.isArray(node.conditions) ? { ...node, conditions: [...node.conditions].reverse() } : node)) };
+  const [expected, actual] = await Promise.all([authored, reversed].map(async (document) => expandScenario((await modelOf(document)).scenario, `${base}checkout`)));
+  assert.deepEqual(actual, expected);
+  assert.equal(expected!.length, 3);
 });
 
 test("a Step names its Scenario and its subject", async () => {

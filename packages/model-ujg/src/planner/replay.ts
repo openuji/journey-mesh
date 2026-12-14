@@ -6,23 +6,20 @@
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../errors.js";
+import { candidateKey } from "../graph/candidates.js";
+import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
+import { eligibilityOf, evaluateEligibility, type ConditionContext, type EligibilityBasis, type EligibilityResult } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
-import type { ExperienceStep } from "../model/scenario.js";
-import { assignmentFor } from "../semantics/assignment.js";
-import { candidateKey, type Candidate } from "../semantics/candidates.js";
-import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
-import { createKernel, type SemanticKernel } from "../semantics/kernel.js";
-import { checkpoint, resolveMove, type ResolvedMove } from "../semantics/walk.js";
+import type { ExperienceStep } from "../modules/scenario.js";
+import { assignmentFor } from "../surface/assignment.js";
 import type { ReplayedMove } from "./checks.js";
-import {
-  conditionContextFor, eligibilityOf, evaluateEligibility, formatPremises,
-  type ConditionContext, type EligibilityBasis, type EligibilityResult
-} from "./conditions.js";
+import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
+import { createKernel, type Candidate, type SemanticKernel } from "./kernel.js";
 import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { scenarioProvenanceKeys, stepCandidates, stepProvenance, subjectArrivals, type ScenarioAuthority } from "./authority.js";
-import type { PlannedInstruction } from "./walk.js";
+import { checkpoint, resolveMove, type PlannedInstruction, type ResolvedMove } from "./walk.js";
 
 export type { ReplayedMove } from "./checks.js";
 
