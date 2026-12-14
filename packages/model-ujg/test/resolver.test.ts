@@ -16,6 +16,7 @@ import type { UjgModel } from "../src/model/model.js";
 import { replay, replayLimit } from "../src/planner/replay.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
+import { refAt } from "./support/graph.js";
 import { edgePath, followEdges, headerPage, website } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -36,14 +37,15 @@ const continuation = buildUjgModel(await loadUjgDocumentGraph(new URL("continuat
 const ann: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
 const probe = (model: UjgModel, steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom-path", steps }]);
 const journeyOf = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!.id;
+const openedWebsite = createKernel(websiteModel).open(website);
 /** The occurrence of `journey` when `website` is freshly opened. */
-const websiteOccurrence = (journey: string) => journeyOf(createKernel(websiteModel).open(website), journey);
+const websiteOccurrence = (journey: string) => journeyOf(openedWebsite, journey);
 
 /** A resolver with one named policy, `order`: `open-first` follows the form; `submit-first` proposes Submit before the form is open. */
 function form(policies: ResolverPolicies = { order: "open-first" }): Resolver {
   const orders: Readonly<Record<string, readonly ProposedStep[]>> = {
     "open-first": [],
-    "submit-first": [{ open: website }, { move: { rule: "transition", edge: "urn:t:submit", source: websiteOccurrence("urn:journey:content"), sourceVertex: createKernel(websiteModel).open(website).journeys.get(websiteOccurrence("urn:journey:content"))!.vertexOccurrence }, session: visitor }]
+    "submit-first": [{ open: website }, { move: refAt(openedWebsite, websiteOccurrence("urn:journey:content"), { rule: "transition", edge: "urn:t:submit" }), session: visitor }]
   };
   const resolver: Resolver = {
     name: "form", policies,
@@ -116,7 +118,7 @@ test("a custom resolver may move a sibling outside its target subject but inside
   const provenance = { objectiveId: "urn:objective:content-only", subject: "urn:journey:content" };
   const contentOnly: Resolver = {
     name: "content-only",
-    resolve: () => [{ name: "content-only", steps: [{ open: website, provenance }, { move: { rule: "composition", edge: "urn:ct:open-category", source: header, sourceVertex: createKernel(websiteModel).open(website).journeys.get(header)!.vertexOccurrence , toEntry: "urn:entry:category" }, session: visitor, provenance }] }]
+    resolve: () => [{ name: "content-only", steps: [{ open: website, provenance }, { move: refAt(openedWebsite, header, { rule: "composition", edge: "urn:ct:open-category", toEntry: "urn:entry:category" }), session: visitor, provenance }] }]
   };
   const plan = await compileUjgJourneyPlan(websiteUrl, { resolver: { use: "content-only" }, resolvers: { "content-only": contentOnly } });
   const [moved] = plan.operations.filter((operation) => operation.kind !== "state");
@@ -126,7 +128,7 @@ test("a custom resolver may move a sibling outside its target subject but inside
 
 test("replay rejects a move or arrival in a session never opened, an entry that cannot open, and an unsupported candidate", async () => {
   const content = websiteOccurrence("urn:journey:content");
-  throws(() => probe(websiteModel, [{ move: { rule: "transition", edge: "urn:t:submit", source: content, sourceVertex: createKernel(websiteModel).open(website).journeys.get(content)!.vertexOccurrence }, session: visitor }]),
+  throws(() => probe(websiteModel, [{ move: refAt(openedWebsite, content, { rule: "transition", edge: "urn:t:submit" }), session: visitor }]),
     /^Resolver probe proposal custom-path: moves in urn:persona:visitor urn:touchpoint:web, which was never opened$/);
   throws(() => probe(websiteModel, [{ arrive: { session: visitor, subject: "urn:state:website" } }]),
     /^Resolver probe proposal custom-path: arrives at urn:state:website in urn:persona:visitor urn:touchpoint:web, which was never opened$/);
@@ -138,13 +140,13 @@ test("replay rejects a move or arrival in a session never opened, an entry that 
   (contentJourney.transitions as Json[]).push({ id: "urn:t:browse", type: "Transition", from: "urn:state:overview", to: "urn:state:category" });
   const commandless = buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument, { documentUrl: websiteUrl }));
   assert.equal(createKernel(commandless).candidates(createKernel(commandless).open(website)).find((item) => item.edge === "urn:t:browse")?.supported, false);
-  const resolved = probe(commandless, [{ open: website }, { move: { rule: "transition", edge: "urn:t:browse", source: content, sourceVertex: createKernel(websiteModel).open(website).journeys.get(content)!.vertexOccurrence }, session: visitor }]);
+  const resolved = probe(commandless, [{ open: website }, { move: refAt(openedWebsite, content, { rule: "transition", edge: "urn:t:browse" }), session: visitor }]);
   assert.ok(resolved.executionProblems.some((problem) => problem.includes("without a Command")));
 });
 
 test("replay rejects opening, arriving or ending while a required exit continuation is pending", () => {
   const open = { open: { entry: "urn:e:app", session: ann } } as const;
-  const exited: ProposedStep[] = [open, { move: { rule: "transition", edge: "urn:t:go", source: "o3", sourceVertex: "o4" }, session: ann }];
+  const exited: ProposedStep[] = [open, { move: refAt(createKernel(continuation).open(open.open), "o3", { rule: "transition", edge: "urn:t:go" }), session: ann }];
   const pending = (action: string) => new RegExp(`^Resolver probe proposal custom-path: ${action} before the required exit continuation urn:t:to-wizard in urn:p:ann urn:tp:web$`);
   throws(() => probe(continuation, [...exited, open]), pending("opens urn:e:app"));
   throws(() => probe(continuation, [...exited, { arrive: { session: ann, subject: "urn:s:start" } }]), pending("arrives at urn:s:start"));
@@ -153,7 +155,7 @@ test("replay rejects opening, arriving or ending while a required exit continuat
 
 test("reopening a session opens its entry again from a fresh configuration; checkpoints go on and a composition never opens", () => {
   const header = websiteOccurrence("urn:journey:header");
-  const category: ProposedStep = { move: { rule: "composition", edge: "urn:ct:open-category", source: header, sourceVertex: createKernel(websiteModel).open(website).journeys.get(header)!.vertexOccurrence , toEntry: "urn:entry:category" }, session: visitor };
+  const category: ProposedStep = { move: refAt(openedWebsite, header, { rule: "composition", edge: "urn:ct:open-category", toEntry: "urn:entry:category" }), session: visitor };
   const replayed = probe(websiteModel, [{ open: website }, category, { open: website }, category]);
   const opened = replayed.instructions.filter((item) => item.opensEntry);
   assert.deepEqual(opened.map((item) => [item.checkpoint, item.entryOpening]), [[0, "urn:entry:website"], [2, "urn:entry:website"]]);
@@ -168,7 +170,7 @@ test("reopening a session opens its entry again from a fresh configuration; chec
 });
 
 test("replay keeps every proposal's evidence, concatenated by key in proposal order; keys replay or the compiler records are theirs", async () => {
-  const category: ProposedStep = { move: { rule: "composition", edge: "urn:ct:open-category", source: websiteOccurrence("urn:journey:header"), sourceVertex: createKernel(websiteModel).open(website).journeys.get(websiteOccurrence("urn:journey:header"))!.vertexOccurrence , toEntry: "urn:entry:category" }, session: visitor };
+  const category: ProposedStep = { move: refAt(openedWebsite, websiteOccurrence("urn:journey:header"), { rule: "composition", edge: "urn:ct:open-category", toEntry: "urn:entry:category" }), session: visitor };
   const { evidence } = replay(websiteModel, { name: "probe" }, [
     { name: "first", steps: [{ open: website }], evidence: { notSelected: ["first: left aside"] } },
     { name: "second", steps: [{ open: website }, category], evidence: { notSelected: ["second: left aside"] } }
@@ -190,7 +192,7 @@ test("replay keeps every proposal's evidence, concatenated by key in proposal or
 
 test("replay rejects more proposals and steps than its limit before replaying any of them", () => {
   assert.equal(replayLimit, 4096);
-  const never: ProposedStep = { move: { rule: "transition", edge: "urn:t:submit", source: "o1", sourceVertex: "o2" }, session: visitor };
+  const never: ProposedStep = { move: refAt(openedWebsite, "o1", { rule: "transition", edge: "urn:t:submit" }), session: visitor };
   const proposals = (count: number, steps: number): PathProposal[] => Array.from({ length: count }, (_, index) => ({ name: `p${index}`, steps: Array(steps).fill(never) }));
   throws(() => replay(websiteModel, { name: "probe" }, proposals(1, replayLimit)), /^Resolver probe: 1 proposals with 4096 steps exceed the replay limit of 4096$/);
   throws(() => replay(websiteModel, { name: "probe" }, proposals(2049, 1)), /^Resolver probe: 2049 proposals with 2049 steps exceed the replay limit of 4096$/);

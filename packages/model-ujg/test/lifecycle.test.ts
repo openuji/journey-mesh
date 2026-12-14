@@ -50,7 +50,6 @@ const values = (graph: GraphModel, before: Configuration): Record<Field, readonl
   entry: [...graph.entries.keys()],
   edge: [...graph.transitions.keys(), ...graph.entryTransitions.keys()],
   member: [undefined, { collection: "invalid", scope: [], key: "invalid" }],
-  arrivals: [[], [{ collection: "invalid", scope: [], key: "invalid" }]],
   selection: [new Map(), ...[...graph.entries.keys()].map((entry) => selectionOf(graph, entry))]
 });
 
@@ -63,7 +62,9 @@ test("the Graph grounds each candidate's movement and none that differs from it 
   let stated = 0;
   for (const { name, graph, before } of configurations) {
     const domain = values(graph, before);
-    for (const candidate of evaluate(graph, before).offered) {
+    const { offered, offers } = evaluate(graph, before);
+    assert.equal(offers.size, offered.length, `${name}: two candidates share an identity`);
+    for (const candidate of offered) {
       const movement = movementOf(graph, candidate);
       if (!movement) continue;
       stated++;

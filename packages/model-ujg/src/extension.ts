@@ -59,20 +59,20 @@ export type { Footprint } from "./graph/footprint.js";
 export type { InvocationReturn } from "./graph/invocation.js";
 export type { OpenRef } from "./graph/scope.js";
 export type { ResolvedMove } from "./planner/walk.js";
-export { candidateRef } from "./planner/resolver.js";
 // The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. Replay
 // still recomputes and validates everything a resolver proposes.
-export { candidateKey } from "./graph/candidates.js";
+export { candidateKey, candidateRef } from "./graph/candidates.js";
 export { journeyPath } from "./graph/configuration.js";
 export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
 export { entryBindingsOf } from "./modules/entry-binding.js";
 export { resolveMove } from "./planner/walk.js";
 export { assignmentFor } from "./surface/assignment.js";
 
-export type { ConcreteMember, ConcreteScope, ConcreteStructure } from "./graph/concrete.js";
+export type { ConcreteStructure } from "./graph/concrete.js";
+export type { ConcreteMember, ConcretePosition, ConcreteScope } from "./graph/position.js";
 
 export { configurationKey } from "./graph/identity.js";
-export { memberKey } from "./graph/concrete.js";
 export { permittedEntries } from "./graph/model.js";
-export { entryAlternatives, entryPositions, positionKey } from "./graph/concrete.js";
-export type { ConcretePosition } from "./graph/concrete.js";
+export { entryAlternatives, entryPositions } from "./graph/concrete.js";
+export { memberKey, positionKey } from "./graph/position.js";
+export { breadthFirst, type SearchLimits, type SearchLimit } from "./planner/search.js";

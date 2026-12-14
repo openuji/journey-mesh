@@ -59,10 +59,10 @@ export function incomingCrossings(configuration: Configuration, history: readonl
  * list it was opened from, fails as a cycle.
  */
 export const occurrenceOnce: Progression = (configuration, offered, history, unresolvedReasons) => {
-  const decided = new Set(history.filter((move) => !move.required).map((move) => move.candidate.sourceVertex));
+  const decided = new Set(history.filter((move) => !move.required).map((move) => move.candidate.from.vertexOccurrence));
   const incoming = incomingCrossings(configuration, history);
   const byVertex = new Map<OccurrenceId, Candidate[]>();
-  for (const candidate of offered) byVertex.set(candidate.sourceVertex, [...byVertex.get(candidate.sourceVertex) ?? [], candidate]);
+  for (const candidate of offered) byVertex.set(candidate.from.vertexOccurrence, [...byVertex.get(candidate.from.vertexOccurrence) ?? [], candidate]);
   const selected: Candidate[] = [];
   const omitted: string[] = [];
   for (const [vertex, candidates] of byVertex) {

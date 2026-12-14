@@ -4,16 +4,16 @@
 import type { Id } from "../modules/core.js";
 import type { GraphCandidate } from "./candidates.js";
 import { siblingOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
-import { crossingsFrom, entryTransitionsFrom } from "./edges.js";
+import { crossingsFrom, entryTransitionsFrom, type Crossing } from "./edges.js";
 import { permitsEntry, type GraphModel, type ModelEntryTransition, type ModelTransition } from "./model.js";
-import { expectedDestinations, memberKey, sameMember, selectedEntries, type ConcreteMember } from "./concrete.js";
+import { expectedDestinations, selectedEntries } from "./concrete.js";
+import { memberAt, positionKey, positionOf, sameMember, type ConcreteMember } from "./position.js";
 import type { EntrySelection } from "./scope.js";
 
 /** `entry` is absent only when an EntrySelector leaves the destination open; such a movement cannot be performed. */
-type Arriving = Readonly<{ member?: ConcreteMember; arrivals?: readonly ConcreteMember[] }>;
-export type Movement = (
+export type Movement =
   /** Leave the occurrence's current stay and enter another vertex of its Journey. */
-  | Readonly<{ kind: "enter"; occurrence: OccurrenceId; vertex: Id; selection?: EntrySelection }>
+  | Readonly<{ kind: "enter"; occurrence: OccurrenceId; vertex: Id; selection?: EntrySelection; member?: ConcreteMember }>
   /** Reach one of the occurrence's own JourneyExits. */
   | Readonly<{ kind: "exit"; occurrence: OccurrenceId; exit: Id }>
   /** Select the vertex of a sibling occurrence through one of its entries. */
@@ -21,8 +21,7 @@ export type Movement = (
   /** Retain and suspend the occurrence's current stay and enter the invoked Journey. */
   | Readonly<{ kind: "suspend"; occurrence: OccurrenceId; edge: Id; entry?: Id }>
   /** Leave the occurrence's scope and enter a fresh root Journey occurrence, with no return. */
-  | Readonly<{ kind: "depart"; occurrence: OccurrenceId; entry?: Id }>
-) & Arriving;
+  | Readonly<{ kind: "depart"; occurrence: OccurrenceId; entry?: Id }>;
 
 /** A candidate in its configuration. */
 export type Situation = Readonly<{ model: GraphModel; before: Configuration; candidate: GraphCandidate }>;
@@ -32,14 +31,13 @@ export const selectionOf = (model: GraphModel, toEntry: Id | undefined): EntrySe
   new Map(toEntry === undefined ? [] : [[model.entries.get(toEntry)!.journey, toEntry]]);
 
 /** The movement a candidate states, or none when it names no occurrence to move. */
-export function movementOf(model: GraphModel, { rule, edge, source, target, toEntry, targetJourney, targetMember, arrivals }: GraphCandidate): Movement | undefined {
-  const concrete = { ...(targetMember ? { member: targetMember } : {}), ...(arrivals ? { arrivals } : {}) };
-  const entry = { ...concrete, ...(toEntry === undefined ? {} : { entry: toEntry }) };
-  if (rule === "composition") return targetJourney === undefined ? undefined : { kind: "select", occurrence: targetJourney, vertex: target!, entry: toEntry!, ...concrete };
+export function movementOf(model: GraphModel, { rule, edge, source, target, toEntry, targetJourney, targetMember }: GraphCandidate): Movement | undefined {
+  const entry = toEntry === undefined ? {} : { entry: toEntry };
+  if (rule === "composition") return targetJourney === undefined ? undefined : { kind: "select", occurrence: targetJourney, vertex: target!, entry: toEntry! };
   if (rule === "invocation") return { kind: "suspend", occurrence: source, edge, ...entry };
   if (rule === "entry-transition") return { kind: "depart", occurrence: source, ...entry };
   if (model.vertices.get(target!)!.kind === "exit") return { kind: "exit", occurrence: source, exit: target! };
-  return { kind: "enter", occurrence: source, vertex: target!, selection: selectionOf(model, toEntry), ...concrete };
+  return { kind: "enter", occurrence: source, vertex: target!, selection: selectionOf(model, toEntry), ...(targetMember ? { member: targetMember } : {}) };
 }
 
 const sameSelection = (stated: EntrySelection = new Map(), declared: EntrySelection) =>
@@ -61,13 +59,12 @@ function localEdge(situation: Situation, source: JourneyOccurrence): ModelTransi
   return memberEndpoint(situation, source, taken) ? taken.edge : undefined;
 }
 
-function memberEndpoint(situation: Situation, source: JourneyOccurrence, taken: ReturnType<typeof crossingsFrom>[number]): boolean {
-  const { candidate } = situation;
-  const expected = expectedDestinations(situation.before, source, taken.edge.id, taken.direction);
-  if (taken.collection && !expected?.some((member) => sameMember(member, candidate.targetMember))) return candidate.limit !== undefined;
-  if (taken.collection === undefined && source.vertex === candidate.target && !sameMember(source.member, candidate.targetMember)) return false;
-  if (candidate.targetMember && source.vertex !== candidate.target && !expected?.some((member) => sameMember(member, candidate.targetMember))) return false;
-  return true;
+/** A Journey's own transition back to its vertex keeps the member; any other one enters a member supplied for it, if it names one. */
+function memberEndpoint({ before, candidate }: Situation, source: JourneyOccurrence, { edge, direction, collection }: Crossing): boolean {
+  if (collection === undefined && source.vertex === candidate.target) return sameMember(memberAt(before, source), candidate.targetMember);
+  const expected = expectedDestinations(before.structure, positionOf(before, source), edge.id, direction);
+  if (expected?.some((member) => sameMember(member, candidate.targetMember))) return true;
+  return collection === undefined ? candidate.targetMember === undefined : candidate.limit !== undefined;
 }
 
 function selects(situation: Situation, source: JourneyOccurrence, edge: ModelEntryTransition, entry: Id | undefined): boolean {
@@ -76,7 +73,7 @@ function selects(situation: Situation, source: JourneyOccurrence, edge: ModelEnt
   if (edge.toEntry !== undefined) return edge.toEntry === entry;
   if (entry === undefined) return situation.candidate.limit !== undefined;
   if (!permitsEntry(situation.model, edge, entry)) return false;
-  const supplied = selectedEntries(situation.before, source, edge.entrySelector!);
+  const supplied = selectedEntries(situation.before.structure, positionOf(situation.before, source), edge.entrySelector!);
   return supplied === undefined || supplied.includes(entry);
 }
 
@@ -120,8 +117,7 @@ const grounded = <K extends Movement["kind"]>(situation: Situation, source: Jour
 export function unauthorized(situation: Situation, movement: Movement): string | undefined {
   const { before, candidate } = situation;
   const source = before.journeys.get(candidate.source);
-  const offering = source?.status === "active" && source.vertexOccurrence === candidate.sourceVertex && sameMember(source.member, candidate.sourceMember);
-  const arrivals = JSON.stringify(movement.arrivals?.map(memberKey) ?? []) === JSON.stringify(candidate.arrivals?.map(memberKey) ?? []);
-  if (offering && arrivals && grounded(situation, source, movement)) return undefined;
+  const taken = source?.status === "active" && source.vertexOccurrence === candidate.from.vertexOccurrence && positionKey(positionOf(before, source)) === positionKey(candidate.from);
+  if (taken && grounded(situation, source, movement)) return undefined;
   return `${candidate.edge} at ${candidate.source}: the Graph does not ground ${movement.kind} of ${movement.occurrence}`;
 }

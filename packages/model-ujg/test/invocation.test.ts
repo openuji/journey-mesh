@@ -21,6 +21,7 @@ import { scenarioResolver, walk as walkWith, type WalkPolicies } from "../src/pl
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { readUjgText } from "../src/text.js";
 import { edContext, find } from "./ed-fixtures.js";
+import { refAt } from "./support/graph.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -257,16 +258,16 @@ test("replay accepts sibling movement during an invocation and rejects retained 
   const body = occurrence(started, "urn:j:body")!.id;
   const footer = occurrence(started, "urn:j:footer")!.id;
   const site = occurrence(started, "urn:j:site")!.id;
-  const invokeStep: ProposedStep = { move: { rule: "invocation", edge: "urn:inv:share", source: body, sourceVertex: started.journeys.get(body)!.vertexOccurrence , toEntry: "urn:e:dialog" }, session: tester };
+  const invokeStep: ProposedStep = { move: refAt(started, body, { rule: "invocation", edge: "urn:inv:share", toEntry: "urn:e:dialog" }), session: tester };
 
   const probe = (steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom", steps }]);
 
   // An available sibling moves during the invocation, which still has to complete before the proposal can end.
-  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:footer-step", source: footer, sourceVertex: started.journeys.get(footer)!.vertexOccurrence }, session: tester }]),
+  assert.throws(() => probe([openPage, invokeStep, { move: refAt(started, footer, { rule: "transition", edge: "urn:t:footer-step" }), session: tester }]),
     unsupported(/Resolver probe proposal custom: ends while invocation urn:inv:share \(o\d+\) is active in urn:p:tester urn:tp:test$/));
 
   // Attempting to leave the source first via parent Transition is rejected.
-  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:leave-page", source: site, sourceVertex: started.journeys.get(site)!.vertexOccurrence }, session: tester }]),
+  assert.throws(() => probe([openPage, invokeStep, { move: refAt(started, site, { rule: "transition", edge: "urn:t:leave-page" }), session: tester }]),
     unsupported(/Resolver probe proposal custom: urn:t:leave-page at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/));
 
   // Reopening a session, arriving at a subject, or ending while an invocation is active is rejected.
@@ -286,9 +287,10 @@ test("replay accepts sibling movement during an invocation and rejects retained 
   const multiModel = buildUjgModel(await loadUjgDocumentGraph(multiDoc as unknown as UjgDocument));
   const bob: SessionKey = { personaId: "urn:p:bob", touchpointId: "urn:tp:other" };
   const openBob = { open: { entry: "urn:e:other", session: bob } } as const;
-  const bobOcc = occurrence(createKernel(multiModel).open(openBob.open), "urn:j:other")!.id;
+  const openedBob = createKernel(multiModel).open(openBob.open);
+  const bobOcc = occurrence(openedBob, "urn:j:other")!.id;
   assert.throws(
-    () => replay(multiModel, { name: "probe" }, [{ name: "custom", steps: [openBob, openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:other-close", source: bobOcc, sourceVertex: createKernel(multiModel).open(openBob.open).journeys.get(bobOcc)!.vertexOccurrence }, session: bob }] }]),
+    () => replay(multiModel, { name: "probe" }, [{ name: "custom", steps: [openBob, openPage, invokeStep, { move: refAt(openedBob, bobOcc, { rule: "transition", edge: "urn:t:other-close" }), session: bob }] }]),
     unsupported(/Resolver probe proposal custom: urn:t:other-close at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/)
   );
 

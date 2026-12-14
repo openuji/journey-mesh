@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { concreteStructure } from "../../src/graph/concrete.js";
+import { concreteStructure, entryPositions } from "../../src/graph/concrete.js";
 import { evaluate, perform } from "../../src/graph/kernel.js";
+import { verifyLifecycle } from "../../src/graph/lifecycle.js";
 import { movementOf, unauthorized } from "../../src/graph/movement.js";
+import { memberAt } from "../../src/graph/position.js";
 import { openConfiguration } from "../../src/graph/scope.js";
 import { graphOf, occurrenceIn } from "../support/graph.js";
 
@@ -61,8 +63,55 @@ test("nested collection arrivals produce distinct candidates and fresh child occ
   assert.deepEqual(candidates.map((item) => item.arrivals![0]!.key).sort(), ["other", "same"]);
   for (const candidate of candidates) {
     const after = perform(evaluate(nested, before), candidate);
-    assert.deepEqual(occurrenceIn(after, "root").member, row);
-    assert.deepEqual(occurrenceIn(after, "child").member, candidate.arrivals![0]);
+    assert.deepEqual(memberAt(after, occurrenceIn(after, "root")), row);
+    assert.deepEqual(memberAt(after, occurrenceIn(after, "child")), candidate.arrivals![0]);
     assert.equal(occurrenceIn(after, "root").id, occurrenceIn(before, "root").id);
   }
+});
+
+test("nested arrival choices use the selected parent's scope, including singleton and empty destinations", () => {
+  const model = graphOf({
+    root: { entries: { start: "outside" }, states: { outside: {} }, composites: { frame: ["rows"] }, transitions: { open: { from: "outside", to: "frame" } } },
+    rows: { entries: { rows: "row" }, composites: { row: ["items"] } },
+    items: { entries: { items: "item" }, states: { item: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} }, items: { member: "item", memberTransitions: {} } } });
+  const scope = [{ journey: "root" }, { journey: "rows", via: "frame" }];
+  const rows = ["a", "b", "c"].map((key) => ({ collection: "rows", scope, key }));
+  const items = rows.map(({ key, collection }, index) => {
+    const nested = [scope[0]!, { ...scope[1]!, member: { collection, key } }, { journey: "items", via: "row" }];
+    return { entry: "items", scope: nested, members: ["x", "y"].slice(index).map((key) => ({ collection: "items", scope: nested, key })) };
+  });
+  const before = openConfiguration(model, { entry: "start" }, { arrivals: [{ entry: "rows", scope, members: rows }, ...items] });
+  const evaluation = evaluate(model, before);
+  const outcomes = evaluation.offered.map((candidate) => {
+    if (candidate.limit) {
+      assert.throws(() => perform(evaluation, candidate), /Collection arrival at items has no member/);
+      return [candidate.arrivals![0]!.key, "absent"];
+    }
+    const after = perform(evaluation, candidate);
+    const item = occurrenceIn(after, "items");
+    const child = memberAt(after, item)!;
+    const wrong = { ...after, journeys: new Map(after.journeys).set(item.id, { ...item, member: { ...item.member!, key: "different" } }) };
+    assert.throws(() => verifyLifecycle({ model, before, candidate }, movementOf(model, candidate)!, wrong), /did not establish its authorized concrete member/);
+    assert.equal(child.scope[1]!.member!.key, occurrenceIn(after, "rows").member!.key);
+    return [child.scope[1]!.member!.key, child.key];
+  });
+  assert.deepEqual(outcomes, [["a", "x"], ["a", "y"], ["b", "y"], ["c", "absent"]]);
+  assert.equal(evaluation.offers.size, outcomes.length);
+});
+
+test("an entry selection is offered wherever its State lies inside a member, at any depth, but not behind an invocation", () => {
+  const offering = { open: { kind: "outgoing", entrySelector: "select" } } as const;
+  const model = graphOf({
+    list: { entries: { list: "row" }, composites: { row: ["card"] } },
+    card: { entries: { card: "panel" }, composites: { panel: ["actions"] } },
+    actions: { entries: { actions: "link" }, states: { link: { ...offering, ask: { kind: "invoking", toEntry: "dialog" } } } },
+    dialog: { entries: { dialog: "asked" }, states: { asked: offering }, exits: ["answered"] },
+    target: { entries: { target: "shown" }, states: { shown: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} } }, selectors: { select: ["target"] } });
+  const edge = model.entryTransitions.get("open")!;
+  assert.deepEqual(edge.sources, ["link", "asked"]);
+  const members = ["a", "b"].map((key) => ({ collection: "rows", scope: [{ journey: "list" }], key }));
+  assert.deepEqual(entryPositions(model, { members }, edge), members.map(({ collection, key }) => (
+    { scope: [{ journey: "list", member: { collection, key } }, { journey: "card", via: "row" }, { journey: "actions", via: "panel" }], vertex: "link" })));
 });

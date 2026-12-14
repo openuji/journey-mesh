@@ -5,9 +5,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { compositeOccurrences, type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
 import { observableLeaves } from "../src/graph/invocation.js";
-import { activateRoot, replaceVertex } from "../src/graph/scope.js";
+import { activateRoot, openConfiguration, replaceVertex } from "../src/graph/scope.js";
 import { type Candidate, createKernel } from "../src/planner/kernel.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
@@ -15,6 +15,9 @@ import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js
 import { walk as walkWith, type Walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { readUjgText } from "../src/text.js";
+import { borders } from "./support/concrete.js";
+import { graphOf, occurrenceIn } from "./support/graph.js";
+import { modelWith } from "./support/model.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -187,6 +190,48 @@ test("a cycle is a resolution state met again, scheduling included: after A move
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-self" }, model, 2), /Walk of urn:j:site exceeds 2 moves$/);
   // Once B owes nothing, A's next self-transition meets a state again (b1 current, A last to move).
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-self" }), /Cycle: urn:t:a-self at urn:j:a \(o\d+\) returns to a resolution state this Step already had/);
+});
+
+test("the same Journey invoked by another edge is another resolution state: returning to its State is no cycle", () => {
+  const on = modelWith({ graph: graphOf({
+    site: { entries: { site: "home" }, states: { home: { ask: { kind: "invoking", toEntry: "help" }, hint: { kind: "invoking", toEntry: "help" } } } },
+    help: { entries: { help: "shown" }, states: { shown: { away: { kind: "outgoing", toEntry: "other" } } }, exits: ["closed"], transitions: { close: { from: "shown", to: "closed" } } },
+    other: { entries: { other: "elsewhere" }, states: { elsewhere: {} } }
+  }) });
+  const start = openConfiguration(on.graph, { entry: "site" });
+  const along = (...order: readonly string[]) => walkWith(on, start, occurrenceIn(start, "site").id, {
+    progression: (_configuration, offered, history) => ({ selected: offered.filter((item) => item.edge === order[history.length]), omitted: [] }), scheduling: roundRobin
+  });
+  const result = along("ask", "close", "hint", "away");
+  assert.deepEqual([edges(result), result.endpoint], [["ask", "close", "hint", "away"], "exit"]);
+  unsupported(() => along("ask", "close", "ask", "away"), /Cycle: ask at site/);
+});
+
+test("a member objective is reached by the Step's own moves and within its budget, or fails saying which it was", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["files", "side"] } },
+    files: { entries: { files: "row" }, states: { row: {} } },
+    side: { entries: { side: "panel" }, composites: { panel: ["note"] } },
+    note: { entries: { note: "text" }, states: { text: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: { border: { kind: "adjacent", from: "row", to: "row" } } } } }),
+  observability: { locators: new Map([["is-c", { id: "is-c", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "files", via: "frame" }];
+  const [a, b, c] = ["a", "b", "c"].map((key) => ({ collection: "rows", scope, key }));
+  const resolving = (order: NonNullable<typeof a>[], subject: string, maxMoves?: number) => {
+    const kernel = createKernel(on, {
+      structure: { movements: borders("row", order, "border"), arrivals: [{ entry: "files", scope, members: [a!] }] },
+      recognition: [{ collection: "rows", scope, members: [a!, b!, c!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
+    });
+    const start = kernel.open({ entry: "app" });
+    return walkWith(on, start, compositeOccurrences(start, subject)[0]!.id, defaults, maxMoves, kernel, undefined, [{ id: "want-c", collection: "rows", locators: ["is-c"] }]);
+  };
+  const reached = resolving([a!, b!, c!], "frame", 2);
+  assert.deepEqual([edges(reached), occurrenceIn(reached.configuration, "files").member], [["border", "border"], { collection: "rows", key: "c" }]);
+  unsupported(() => resolving([a!, b!, c!], "frame", 1), /Unresolved member requirement want-c: the search for c stopped at its limit of depth$/);
+  // Files is beside the panel: its member can be reached in the session, but not by this Step.
+  unsupported(() => resolving([a!, b!, c!], "panel"), /Unreachable member requirement want-c: no authorized movement within the Step reaches c$/);
+  // Every member the budget admits is seen: nothing was cut off, so this is no limit.
+  unsupported(() => resolving([a!, b!], "frame", 1), /Unreachable member requirement want-c: no authorized movement within the Step reaches c$/);
 });
 
 test("unsupported relevant work blocks or makes a branch; it is never quiescence", () => {

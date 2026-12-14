@@ -7,7 +7,7 @@ import { eligibilityOf, evaluateEligibility, guarded, type ConditionContext, typ
 import { byId } from "../support/records.js";
 
 const offered = (edge: string, guard?: string, conditionSets: readonly string[] = [], more: Partial<GuardedCandidate> = {}): GuardedCandidate =>
-  ({ rule: "transition", edge, source: "o1", sourceVertex: "o2", required: false, conditionSets, ...(guard === undefined ? {} : { guard }), ...more });
+  ({ rule: "transition", edge, source: "o1", from: { scope: [{ journey: "j" }], vertex: "v", vertexOccurrence: "o2" }, required: false, conditionSets, ...(guard === undefined ? {} : { guard }), ...more });
 const continuation = (edge: string, guard?: string, conditionSets?: readonly string[]) => offered(edge, guard, conditionSets, { rule: "exit-continuation", required: true });
 const under = (candidates: readonly GuardedCandidate[], { intended = [], assumptions = {} }: Partial<ConditionContext>) => {
   const result = evaluateEligibility(candidates, { intended, assumptions });
@@ -73,7 +73,7 @@ test("required movements need exactly one eligible: all false, unresolved and se
 });
 
 test("sets are judged where they are offered: the same set at two sources selects at each by itself", () => {
-  const elsewhere = { ...b, source: "o5", sourceVertex: "o6" };
+  const elsewhere = { ...b, source: "o5", from: { ...b.from, vertexOccurrence: "o6" } };
   assert.deepEqual(under([a, elsewhere], { intended: ["is-a"] }), { ...nothing, eligible: ["a intended"], unresolved: ["b"] });
 });
 
@@ -93,7 +93,7 @@ test("expanding one eligible transition into concrete destinations does not crea
 });
 
 test("recognized falsity is distinct from an explicit assumed-false premise", () => {
-  const result = evaluateEligibility([a], { intended: [], assumptions: {}, evidence: new Map([[a.sourceVertex, { "is-a": false }]]) });
+  const result = evaluateEligibility([a], { intended: [], assumptions: {}, evidence: new Map([[a.from.vertexOccurrence, { "is-a": false }]]) });
   assert.equal(result.excluded[0]!.kind, "observed-false");
   assert.equal(result.excluded[0]!.reason, "guard is-a recognized as false");
 });

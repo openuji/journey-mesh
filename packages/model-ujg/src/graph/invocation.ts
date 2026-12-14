@@ -1,4 +1,3 @@
-import { sameMember, positionOf, type ConcretePosition } from "./concrete.js";
 // Invocations: what an active one holds until it completes or is cancelled, how it completes, and the verification that
 // an applied movement gave every active invocation the outcome the Graph declares for it.
 import { unsupported } from "../errors.js";
@@ -11,6 +10,7 @@ import {
 import { exitTransitions } from "./edges.js";
 import type { GraphModel } from "./model.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
+import { positionOf, sameKey, type ConcretePosition } from "./position.js";
 import { childEntry } from "./scope.js";
 
 const invocationName = (invoked: JourneyOccurrence) => `invocation ${invoked.invokedFrom!.edge} (${invoked.id})`;
@@ -63,14 +63,14 @@ export function returnedInvocation(model: GraphModel, candidate: GraphCandidate,
 }
 
 const sameRetainedSource = (suspended: JourneyOccurrence, after: JourneyOccurrence | undefined) =>
-  after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active" && sameMember(after.member, suspended.member);
+  after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active" && sameKey(after.member, suspended.member);
 
 /** Whether `after` still holds every CompositeState around `source`, each current in the Journey that owns it. */
 const keepsRetainedScope = (before: Configuration, after: Configuration, source: JourneyOccurrence) =>
   containment(before, source.id).flatMap((item) => item.parentScope ?? []).every((id) => {
     const { composite, parentJourney } = before.composites.get(id)!;
     return after.composites.get(id)?.composite === composite && (parentJourney === undefined || (after.journeys.get(parentJourney)?.vertexOccurrence === id
-      && sameMember(before.journeys.get(parentJourney)?.member, after.journeys.get(parentJourney)?.member)));
+      && sameKey(before.journeys.get(parentJourney)?.member, after.journeys.get(parentJourney)?.member)));
   });
 
 const sameInvocation = (invoked: JourneyOccurrence, after: JourneyOccurrence) =>

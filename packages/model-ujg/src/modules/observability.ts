@@ -1,8 +1,9 @@
 // The Observability domain: how a Surface is recognised, and what a user needs to perceive and operate it.
 import type { Extensible, Id, Ids, Labeled, Table } from "./core.js";
 import { snapshot, unsupported } from "../errors.js";
-import { sameScope, scopeKey, validateMember, validateCollectionScope, type ConcreteMember, type ConcreteScope } from "../graph/concrete.js";
+import { indexBy, validateCollectionScope, validateMember } from "../graph/concrete.js";
 import type { GraphModel } from "../graph/model.js";
+import { sameScope, scopeKey, type ConcreteMember, type ConcreteScope } from "../graph/position.js";
 
 export type ModelObservationBinding = Labeled & Readonly<{ surface: Id; event: Id; expectedMatchCount?: number; locators: Ids; instanceResolver?: Id }>;
 export type ModelObservationEvent = Labeled & Readonly<{ requiredInputModalityProfiles: Ids }>;
@@ -37,24 +38,19 @@ export type RecognizedCollection = Readonly<{
 export type Recognition = readonly RecognizedCollection[];
 
 export function recognitionInformation(graph: GraphModel, model: ObservabilityModel, input: Recognition = []): Recognition {
-  const scopes = new Set<string>();
   for (const item of input) {
     validateCollectionScope(graph, item.collection, item.scope);
     if (item.complete !== undefined && typeof item.complete !== "boolean") unsupported("Recognition completeness must be a boolean");
-    const identity = JSON.stringify([item.collection, scopeKey(item.scope)]);
-    if (scopes.has(identity)) unsupported(`Duplicate recognition for ${item.collection} in one scope`);
-    scopes.add(identity);
-    const keys = new Set<string>();
+    indexBy(item.members, ({ key }) => key, "recognized member");
     for (const member of item.members) {
       validateMember(graph, { collection: item.collection, scope: item.scope, key: member.key });
-      if (keys.has(member.key)) unsupported(`Duplicate recognized member ${member.key}`);
-      keys.add(member.key);
       for (const [locator, match] of Object.entries(member.matches)) {
         if (!model.locators.has(locator)) unsupported(`Recognition names unknown locator ${locator}`);
         if (typeof match !== "boolean") unsupported(`Recognition match ${locator} must be a boolean`);
       }
     }
   }
+  indexBy(input, (item) => JSON.stringify([item.collection, scopeKey(item.scope)]), "recognition");
   return snapshot(input);
 }
 

@@ -13,7 +13,7 @@ import { checkpoint, resolveMove } from "../src/planner/walk.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
-import { candidateRef, type ProposedStep } from "../src/planner/resolver.js";
+import { candidateRef, type ProposedStep } from "../src/extension.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
@@ -92,7 +92,7 @@ test("invocation from a CompositeState suspends and retains at every level, and 
   const opened = kernel.open(framed);
   const nested = ["urn:inv:settings", "urn:t:panels", "urn:inv:ask"].reduce(take, opened);
   const suspended = ["urn:j:member", "urn:j:editor"].map((journey) => occurrenceOf(nested, journey).vertexOccurrence);
-  assert.deepEqual(kernel.candidates(nested).filter((item) => suspended.includes(item.sourceVertex)), []);
+  assert.deepEqual(kernel.candidates(nested).filter((item) => suspended.includes(item.from.vertexOccurrence)), []);
   assert.deepEqual(["urn:t:leave-frame", "urn:t:panels-close"].map((edge) => denial(nested, edge)), ["constraint", "constraint"]);
   // Status sits around the outer invocation, Reviewer around the inner one.
   assert.deepEqual(kernel.permittedMoves(nested).map((item) => item.edge), ["urn:t:status", "urn:t:read", "urn:t:answer"]);

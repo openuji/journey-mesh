@@ -6,24 +6,24 @@
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../../../errors.js";
-import { candidateKey, compareCandidates } from "../../../graph/candidates.js";
+import { candidateKey, candidateRef } from "../../../graph/candidates.js";
 import { compositeOccurrences, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../graph/configuration.js";
 import { holdersOf } from "../../../graph/model.js";
 import { maxDepth, type OpenRef } from "../../../graph/scope.js";
 import type { UjgModel } from "../../../model/model.js";
-import { emptyConditionContext, evaluateEligibility, type ConditionContext } from "../../../modules/condition.js";
+import { emptyConditionContext, evaluateEligibility, type ConditionContext, type EligibilityResult } from "../../../modules/condition.js";
 import type { Id } from "../../../modules/core.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
 import { stepCandidates, stepProvenance, subjectAfter, subjectArrivals, type ScenarioAuthority } from "../../authority.js";
 import { conditionContextFor } from "../../conditions.js";
 import { createKernel, type Candidate, type KernelView } from "../../kernel.js";
-import { candidateRef, sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
+import { sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
 import { incomingCrossings, occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
 import { memberRequirements, witnessedRequirements, type MemberRequirement } from "../../members.js";
 import { recognizedContext } from "../../recognition.js";
-import { memberKey } from "../../../graph/concrete.js";
-import { memberPlanner, requiredDestination } from "./members.js";
+import { positionKey, positionOf } from "../../../graph/position.js";
+import { memberPlanner, requiredDestination, type WalkPoint } from "./members.js";
 import { scenarioMemberOptions } from "./options.js";
 import { roundRobin, type FootprintReader, type Scheduling } from "./scheduling.js";
 
@@ -128,39 +128,36 @@ export function walk(
   const moves: TakenMove[] = [];
   const omitted = new Set<string>();
   const states = new Set<string>();
-  const memberWork = memberPlanner(model, kernel, requirements, context);
+  const permitted = ({ configuration, subject }: WalkPoint) => stepCandidates(configuration, kernel.permittedMoves(configuration), subject);
+  const judge = (configuration: Configuration, candidates: readonly Candidate[]) => {
+    const judged = evaluateEligibility(candidates, recognizedContext(model, kernel.representation.recognition, configuration, candidates, context));
+    if (judged.diagnostics.length) unsupported(judged.diagnostics[0]!.message);
+    return judged;
+  };
+  const memberWork = memberPlanner(model, kernel, requirements, (point) => judge(point.configuration, permitted(point)), maxMoves);
   let configuration = start;
   for (;;) {
-    const candidates = stepCandidates(configuration, kernel.permittedMoves(configuration), subject);
-    const recognized = recognizedContext(model, kernel.representation.recognition, configuration, candidates, context);
-    const required = selectRequired(configuration, candidates, recognized, kernel, requirements);
-    if (!required && !isCurrent(configuration, subject)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
-    const member = required ? undefined : memberWork(configuration, candidates);
-    const directed = required ?? member?.selected;
-    const next = directed ? { candidate: eligibleDirected(candidates, recognized, directed), omitted: [] } : optionalMove(configuration, member!.offered, policies, moves, states, kernel, recognized);
+    const point = { configuration, subject };
+    const candidates = permitted(point);
+    const required = candidates.some((candidate) => candidate.required);
+    if (!required && !isCurrent(point)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
+    const { directed, offered } = required ? { offered: candidates } : memberWork(point, candidates);
+    const next = directed ? { candidate: directed, omitted: [] }
+      : required ? { candidate: selectRequired(configuration, offered, judge(configuration, offered), kernel, requirements), omitted: [] }
+      : optionalMove(configuration, offered, judge(configuration, offered), policies, moves, states, kernel);
     for (const item of next.omitted) omitted.add(item);
     if (!next.candidate) return finishIfComplete(kernel, moves, configuration, "quiescent", omitted);
     if (moves.length >= maxMoves) unsupported(`Walk of ${subjectName(start, subject)} exceeds ${maxMoves} moves`);
-    moves.push(Object.freeze({ candidate: next.candidate, before: configuration, required: required !== undefined }));
+    moves.push(Object.freeze({ candidate: next.candidate, before: configuration, required }));
     configuration = kernel.apply(configuration, next.candidate);
     subject = subjectAfter(configuration, next.candidate, subject);
   }
 }
 
-function eligibleDirected(candidates: readonly Candidate[], context: ConditionContext, selected: Candidate): Candidate {
-  const evaluated = evaluateEligibility(candidates, context);
-  if (evaluated.diagnostics.length) unsupported(evaluated.diagnostics[0]!.message);
-  const eligible = new Map(evaluated.eligible.map((item) => [candidateKey(item.candidate), item.candidate]));
-  return validateProgressionSelection([selected], eligible)[0]!;
-}
-
-const finish = (moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk =>
-  Object.freeze({ moves: Object.freeze(moves), configuration, endpoint, omitted: Object.freeze([...omitted]) });
-
 function finishIfComplete(kernel: KernelView, moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk {
   const blocker = kernel.completionBlocker(configuration);
   if (blocker) unsupported(`Step ends with unfinished ${blocker.description}`);
-  return finish(moves, configuration, endpoint, omitted);
+  return Object.freeze({ moves: Object.freeze(moves), configuration, endpoint, omitted: Object.freeze([...omitted]) });
 }
 
 function validateProgressionSelection(selected: readonly Candidate[], eligibleByKey: ReadonlyMap<string, Candidate>): readonly Candidate[] {
@@ -201,11 +198,11 @@ function selectScheduled(
 function optionalMove(
   configuration: Configuration,
   candidates: readonly Candidate[],
+  { eligible, unresolved }: EligibilityResult<Candidate>,
   policies: WalkPolicies,
   history: readonly TakenMove[],
   states: Set<string>,
-  kernel: KernelView,
-  context: ConditionContext
+  kernel: KernelView
 ) {
   const state = resolutionState(configuration, history);
   if (states.has(state)) {
@@ -213,11 +210,12 @@ function optionalMove(
     unsupported(`Cycle: ${last.candidate.edge} at ${journeyOccurrence(last.before, last.candidate.source).journey} (${last.candidate.source}) returns to a resolution state this Step already had; a custom resolver can revisit intentionally`);
   }
   states.add(state);
-  const evaluated = evaluateEligibility(candidates, context);
-  if (evaluated.diagnostics.length) unsupported(evaluated.diagnostics[0]!.message);
-  const eligibleByKey = new Map(evaluated.eligible.map((item) => [candidateKey(item.candidate), item.candidate]));
-  const unresolvedReasons = new Map(evaluated.unresolved.map((item) => [candidateKey(item.candidate), item.reason]));
-  const possible = [...eligibleByKey.values(), ...evaluated.unresolved.map((item) => item.candidate)].sort(compareCandidates);
+  const eligibleByKey = new Map(eligible.map((item) => [candidateKey(item.candidate), item.candidate]));
+  const unresolvedReasons = new Map(unresolved.map((item) => [candidateKey(item.candidate), item.reason]));
+  const possible = candidates.filter((candidate) => {
+    const key = candidateKey(candidate);
+    return eligibleByKey.has(key) || unresolvedReasons.has(key);
+  });
   const progress = policies.progression(configuration, possible, history, unresolvedReasons);
   const selected = validateProgressionSelection(progress.selected, eligibleByKey);
   return { candidate: selectScheduled(configuration, selected, history, policies.scheduling, kernel.footprint), omitted: progress.omitted };
@@ -230,32 +228,28 @@ function optionalMove(
  */
 function resolutionState(configuration: Configuration, history: readonly TakenMove[]): string {
   const optional = history.filter((move) => !move.required);
-  const moved = new Set(optional.map((move) => move.candidate.sourceVertex));
+  const moved = new Set(optional.map((move) => move.candidate.from.vertexOccurrence));
   const incoming = incomingCrossings(configuration, history);
   const last = optional.at(-1);
   const journeys = [...configuration.journeys.values()]
     .map((item) => {
       const crossed = incoming.get(item.vertexOccurrence);
       const via = crossed ? `${crossed.edge}\u0000${crossed.direction}` : "";
-      return `${journeyPath(configuration, item.id)}=${item.vertex}:${item.entry}:${item.status}:${memberKey(item.member)}:${moved.has(item.vertexOccurrence)}:${via}`;
+      return `${positionKey(positionOf(configuration, item))}=${item.entry}:${item.status}:${moved.has(item.vertexOccurrence)}:${via}`;
     }).sort();
   return [...journeys, `last=${last ? journeyPath(last.before, last.candidate.source) : ""}`].join("\n");
 }
 
 /** An already-triggered exit continuation is taken before any other work; eligibility and ambiguity fail closed. */
-function selectRequired(configuration: Configuration, candidates: readonly Candidate[], context: ConditionContext, kernel: KernelView, requirements: readonly MemberRequirement[]): Candidate | undefined {
-  const required = candidates.filter((candidate) => candidate.required);
-  if (!required.length) return undefined;
-  const evaluated = evaluateEligibility(required, context);
-  if (evaluated.diagnostics.length) unsupported(evaluated.diagnostics[0]!.message);
+function selectRequired(configuration: Configuration, required: readonly Candidate[], { eligible }: EligibilityResult<Candidate>, kernel: KernelView, requirements: readonly MemberRequirement[]): Candidate {
   const journey = journeyOccurrence(configuration, required[0]!.source).journey;
-  if (!evaluated.eligible.length) unsupported(`No eligible required exit continuation at ${journey}: ${required.map((item) => item.edge).join(", ")}`);
-  const chosen = requiredDestination(kernel.representation.recognition, evaluated.eligible.map((item) => item.candidate), requirements);
+  if (!eligible.length) unsupported(`No eligible required exit continuation at ${journey}: ${required.map((item) => item.edge).join(", ")}`);
+  const chosen = requiredDestination(kernel.representation.recognition, eligible.map((item) => item.candidate), requirements);
   if (!chosen.resolvable) unsupported(`Required ${chosen.edge} at ${journey} (${chosen.source}) is not supported: ${chosen.reason}`);
   return chosen;
 }
 
-const isCurrent = (configuration: Configuration, subject: OccurrenceId) =>
+const isCurrent = ({ configuration, subject }: WalkPoint) =>
   configuration.composites.has(subject) || configuration.journeys.get(subject)?.status === "active";
 
 const subjectName = (configuration: Configuration, subject: OccurrenceId) =>

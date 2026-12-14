@@ -5,6 +5,7 @@ import test from "node:test";
 
 import type { Configuration } from "../src/graph/configuration.js";
 import type { Instruction } from "../src/instruction.js";
+import { instructionFor } from "../src/planner/instructions.js";
 import { lowerStep } from "../src/lowering/lower.js";
 import { createKernel, type Candidate } from "../src/planner/kernel.js";
 import { graphOf } from "./support/graph.js";
@@ -47,7 +48,8 @@ const model = modelWith({
 const kernel = createKernel(model);
 const page = kernel.open({ entry: "site" }), text = kernel.open({ entry: "plain" });
 const candidateOf = (configuration: Configuration, edge: string): Candidate => kernel.candidates(configuration).find((item) => item.edge === edge)!;
-const instructionOf = (configuration: Configuration, edge: string) => kernel.instruction(configuration, candidateOf(configuration, edge)).instruction;
+const planned = (configuration: Configuration, candidate: Candidate) => instructionFor(graph, kernel.take(configuration, candidate));
+const instructionOf = (configuration: Configuration, edge: string) => planned(configuration, candidateOf(configuration, edge)).instruction;
 const sent = kernel.apply(page, candidateOf(page, "send"));
 /** The instruction of one movement of each class, by what was performed where. */
 const projected: Readonly<Record<string, Instruction>> = {
@@ -58,7 +60,12 @@ const lower = (instruction: Instruction) => lowerStep(model, instruction, { sequ
 
 test("an instruction carries the ends the Graph resolved and where input can start, the same for every construct", () => {
   const sourceStates = ["draft"];
-  assert.deepEqual(projected, {
+  const endpoints = Object.entries(projected).map(([name, instruction]) => {
+    assert.ok(instruction.kind !== "state");
+    const { from, to, selectedEntry: _entry, arrivals: _arrivals, ...movement } = instruction;
+    return [name, { ...movement, from: from.vertex, to: to.vertex }];
+  });
+  assert.deepEqual(Object.fromEntries(endpoints), {
     edit: { kind: "transition", transition: "edit", from: "draft", to: "review", sourceStates },
     send: { kind: "transition", transition: "send", from: "draft", to: "sent", sourceStates },
     pick: { kind: "transition", transition: "pick", from: "draft", to: "help", sourceStates },
@@ -72,22 +79,23 @@ test("an instruction carries the ends the Graph resolved and where input can sta
 
 test("a movement runs in the context that offers it, and a continuation in that of the child that exited", () => {
   const contexts = [[page, "edit"], [page, "border"], [sent, "again"]] as const;
-  assert.deepEqual(contexts.map(([configuration, edge]) => kernel.instruction(configuration, candidateOf(configuration, edge)).entry), ["form", "site", "form"]);
+  assert.deepEqual(contexts.map(([configuration, edge]) => planned(configuration, candidateOf(configuration, edge)).entry), ["form", "site", "form"]);
 });
 
 test("only the identity of a movement is taken from the caller, and one that cannot be performed has no instruction", () => {
   const misstated = { ...candidateOf(page, "pick"), target: "landing", command: "another" };
-  assert.deepEqual(kernel.instruction(page, misstated), kernel.instruction(page, candidateOf(page, "pick")));
-  assert.throws(() => kernel.instruction(sent, candidateOf(page, "edit")), /edit is not offered by the current configuration/);
+  assert.deepEqual(planned(page, misstated), planned(page, candidateOf(page, "pick")));
+  assert.throws(() => planned(sent, candidateOf(page, "edit")), /edit is not offered by the current configuration/);
   const bare = createKernel(modelWith({ graph }));
-  assert.equal(bare.instruction(page, candidateOf(page, "border")).instruction.kind, "transition");
+  assert.equal(instructionFor(graph, bare.take(page, candidateOf(page, "border"))).instruction.kind, "transition");
   assert.equal(bare.candidates(page).find((item) => item.edge === "border")!.supported, false);
 });
 
 test("an operation leads where its instruction says, whichever construct declares the transition and whatever it declares", () => {
   const ends = { from: { id: "review", label: undefined, type: "State" }, to: { id: "landing", label: undefined, type: "State" } };
   for (const [name, instruction] of Object.entries(projected)) {
-    const elsewhere = { ...instruction, from: "review", to: "landing" } as Instruction;
+    assert.ok(instruction.kind !== "state");
+    const elsewhere = { ...instruction, from: { ...instruction.from, vertex: "review" }, to: { ...instruction.to, vertex: "landing" } };
     const operation = lower(elsewhere);
     assert.ok(operation.kind !== "state", name);
     assert.deepEqual([operation.transition.from, operation.transition.to], ["review", "landing"], name);

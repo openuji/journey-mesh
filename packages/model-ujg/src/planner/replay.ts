@@ -19,11 +19,12 @@ import type { ReplayedMove } from "./checks.js";
 import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
 import { createKernel, type Candidate, type SemanticKernel } from "./kernel.js";
-import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
+import { sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { scenarioProvenanceKeys, stepCandidates, stepProvenance, subjectAfter, withinSubject, subjectArrivals, type ScenarioAuthority } from "./authority.js";
 import { memberRequirements, witnessedRequirements, assertMemberProgress } from "./members.js";
 import { recognizedContext } from "./recognition.js";
-import { checkpoint, resolveMove, type PlannedInstruction, type ResolvedMove } from "./walk.js";
+import { instructionFor } from "./instructions.js";
+import { checkpoint, type PlannedInstruction, type ResolvedMove } from "./walk.js";
 
 export type { ReplayedMove } from "./checks.js";
 
@@ -453,6 +454,12 @@ function prepareScenarioMove(
   return { active, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
 }
 
+/** The published provenance of a member crossing or an entry selection. */
+function concreteProvenance({ from, targetMember: destination, toEntry: selectedEntry, arrivals, established }: Candidate): JourneySourceReferences {
+  return from.member || destination || arrivals || established !== undefined
+    ? { concrete: JSON.stringify({ from, destination, selectedEntry, arrivals }) } : {};
+}
+
 function recordReplayedMove(
   state: Replayer,
   session: Session,
@@ -462,17 +469,17 @@ function recordReplayedMove(
 ): void {
   const { candidate, after } = resolved;
   if (resolved.entered.length) assertSessionAssignment(state, session, after, candidate.edge);
-  const planned = state.kernel.instruction(resolved.before, candidate);
+  const planned = instructionFor(state.model.graph, resolved);
   const instructionIndex = state.instructions.length;
   const references: JourneySourceReferences = Object.freeze({
     ...baseProvenance, ...(candidate.supported ? {} : { executionProblem: candidate.reason ?? "unsupported movement" }), ...guardProvenance(candidate, basis), ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence
   });
-  state.instructions.push({ ...planned, session: session.key, references, ...opening(session, planned.entry) });
+  state.instructions.push({ ...planned, session: session.key, references: { ...references, ...concreteProvenance(candidate) }, ...opening(session, planned.entry) });
   session.pendingMoves.push(state.moves.length);
   state.moves.push({
     ref: `m${state.moves.length}`, proposalIndex: state.proposalIndex, proposal: state.proposal,
     sessionInstance: session.instance, session: session.key, edge: candidate.edge, source: candidate.source,
-    sourceVertex: candidate.sourceVertex, entry: planned.entry, instructionIndex, references,
+    sourceVertex: candidate.from.vertexOccurrence, entry: planned.entry, instructionIndex, references,
     ...(resolved.invocationReturn ? { invocationReturn: resolved.invocationReturn } : {})
   });
   Object.assign(session, { configuration: after, dirty: true, provenance: baseProvenance });
@@ -493,7 +500,9 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   if (!state.scenario) assertExtensionProvenance(state, step.provenance);
   const before = session.configuration;
   const offered = state.kernel.candidates(before);
-  const checked = assertStructuralPermission(state, session, step, offered.find((item) => refersTo(step.move, item)));
+  // An untyped extension can leave out the stay a move is taken from; such a reference names no candidate.
+  const key = step.move.from?.scope && candidateKey(step.move);
+  const checked = assertStructuralPermission(state, session, step, offered.find((item) => candidateKey(item) === key));
   const scenarioMove = state.scenario ? prepareScenarioMove(state, session, step, before, checked.candidate) : undefined;
   if (checked.unsupportedReason !== undefined) {
     reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
@@ -502,8 +511,7 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   // A required exit continuation follows its exit with no stable configuration between them to observe.
   flush(state, candidate.required ? session : undefined);
   if (scenarioMove) recordExclusions(state, session, before, scenarioMove.active, scenarioMove.classification.eligibility);
-  const after = state.kernel.apply(before, candidate);
-  const resolved = resolveMove(state.model, candidate, before, after);
+  const resolved = state.kernel.take(before, candidate);
   validateMemberMovement(state, session, resolved);
   for (const item of offered) state.discovered.add(item.edge);
   const scopePrefix = scenarioMove ? scenarioMove.active.step.step : state.proposal;
@@ -537,10 +545,10 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
     if (collectionOf(state.model.graph, occurrence.vertex)) state.executionProblems.push(occurrence.member ? `Concrete member ${occurrence.member.key} requires member-specific execution information` : `Concrete member identity at ${occurrence.vertex} is unresolved`);
   }
   const point = checkpoint(session.configuration, state.checkpoints++, state.kernel.observableLeaves(session.configuration), session.observed);
-  for (const item of point.observations) {
+  for (const { occurrence, entry, journey: _journey, continuity: _continuity, ...stay } of point.observations) {
     state.instructions.push({
-      instruction: { kind: "state", vertex: item.vertex, ...(item.member ? { member: item.member } : {}) }, occurrence: item.occurrence, entry: item.entry, checkpoint: point.index, session: session.key,
-      references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
+      instruction: { kind: "state", ...stay }, occurrence, entry, checkpoint: point.index, session: session.key,
+      references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: occurrence, checkpoint: String(point.index) }, ...opening(session, entry)
     });
   }
   if (point.observations.length) settlePendingMoves(state, session, state.instructions.length - 1);

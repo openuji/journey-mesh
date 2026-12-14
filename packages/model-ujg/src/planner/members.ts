@@ -1,14 +1,14 @@
 // Shared qualification and progress checks for member objectives, independently reused by resolution and replay.
 import { unsupported } from "../errors.js";
 import { ancestry, withinScope, type Configuration, type JourneyOccurrence } from "../graph/configuration.js";
-import { scopeOf } from "../graph/concrete.js";
+import { sameKey, scopeOf, type ConcreteMember } from "../graph/position.js";
 import { collectionOf } from "../graph/model.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
-import { memberSatisfaction, qualifyingMembers, type Recognition } from "../modules/observability.js";
+import { qualifyingMembers, type Recognition } from "../modules/observability.js";
 
 export type MemberRequirement = Readonly<{ id: Id; collection: Id; locators: readonly Id[] }>;
-export type CurrentRequirement = Readonly<{ source: JourneyOccurrence; requirements: readonly MemberRequirement[]; satisfied: boolean }>;
+export type CurrentRequirement = Readonly<{ source: JourneyOccurrence; requirements: readonly MemberRequirement[]; matches: readonly ConcreteMember[]; satisfied: boolean }>;
 
 export function memberRequirements(model: UjgModel, intended: readonly Id[], fixtures: readonly MemberRequirement[] = []): readonly MemberRequirement[] {
   return [...fixtures, ...intended.flatMap((id) => {
@@ -17,13 +17,23 @@ export function memberRequirements(model: UjgModel, intended: readonly Id[], fix
   })];
 }
 
+/**
+ * What `after` makes of an objective taken up at `source`: its Journey reaches the one qualifying member, is still among
+ * the members, or has left them.
+ */
+export function progressOf({ source, matches }: Pick<CurrentRequirement, "source" | "matches">, after: Configuration): "reached" | "pending" | "abandoned" {
+  const current = after.journeys.get(source.id);
+  if (current?.vertex !== source.vertex) return "abandoned";
+  return matches.length === 1 && sameKey(current.member, matches[0]) ? "reached" : "pending";
+}
+
 export function currentRequirements(model: UjgModel, recognition: Recognition, configuration: Configuration, requirements: readonly MemberRequirement[]): readonly CurrentRequirement[] {
   return [...configuration.journeys.values()].flatMap((source): CurrentRequirement[] => {
     const collection = collectionOf(model.graph, source.vertex);
     const applicable = requirements.filter((item) => item.collection === collection?.id);
     if (!applicable.length) return [];
-    return [{ source, requirements: applicable, satisfied: applicable.every((item) => memberSatisfaction(recognition, source.member, item.locators) === true)
-      && qualifyingMembers(recognition, applicable[0]!.collection, scopeOf(configuration, source), applicable.flatMap((item) => item.locators)).length === 1 }];
+    const matches = qualifyingMembers(recognition, applicable[0]!.collection, scopeOf(configuration, source), applicable.flatMap((item) => item.locators));
+    return [{ source, requirements: applicable, matches, satisfied: progressOf({ source, matches }, configuration) === "reached" }];
   }).sort((left, right) => ancestry(configuration, left.source.id).length - ancestry(configuration, right.source.id).length);
 }
 
@@ -37,8 +47,6 @@ export function witnessedRequirements(model: UjgModel, recognition: Recognition,
 /** Unsatisfied objectives may be traversed, but cannot be abandoned by taking an unrelated navigation. */
 export function assertMemberProgress(model: UjgModel, recognition: Recognition, before: Configuration, after: Configuration, requirements: readonly MemberRequirement[]): void {
   const pending = currentRequirements(model, recognition, before, requirements).find((item) => !item.satisfied);
-  if (!pending) return;
-  const next = after.journeys.get(pending.source.id);
-  if (next?.vertex !== pending.source.vertex) unsupported(`Unresolved member requirement ${pending.requirements.map((item) => item.id).join(", ")} was left without selecting a qualifying member`);
+  if (pending && progressOf(pending, after) === "abandoned") unsupported(`Unresolved member requirement ${pending.requirements.map((item) => item.id).join(", ")} was left without selecting a qualifying member`);
 }
 

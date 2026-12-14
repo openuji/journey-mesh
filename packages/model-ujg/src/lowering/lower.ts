@@ -36,13 +36,16 @@ const graphNodeOf = (instruction: Instruction) => instruction.kind === "state" ?
 
 export function lowerStep(model: UjgModel, instruction: Instruction, context: LowerContext): JourneyPlanOperation {
   const graphNodeId = graphNodeOf(instruction);
-  if (instruction.kind === "state" && instruction.member) unsupported(`Concrete member ${instruction.member.key} requires member-specific execution information`);
+  if (instruction.kind === "state") {
+    const member = instruction.member ?? instruction.scope.find((part) => part.member)?.member?.key;
+    if (member !== undefined) unsupported(`Concrete member ${member} requires member-specific execution information`);
+  }
   const entryBinding = entryBindingFor(model, context.entry);
   const base = {
     id: operationId(model.documentId, context.sequence, graphNodeId), sequence: context.sequence,
     actorId: context.actorId, touchpointId: context.touchpointId,
     entry: entryRef(required(model.graph.entries, context.entry, "JourneyEntry")),
-    source: { references: { ...context.references, graphNodeId, ...(instruction.kind !== "state" && instruction.concrete ? { concrete: JSON.stringify(instruction.concrete) } : {}) } },
+    source: { references: { ...context.references, graphNodeId } },
     ...(entryBinding ? { entryBinding } : {})
   };
   if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
@@ -69,11 +72,11 @@ const declarationOf = (model: GraphModel, transition: Id): Pick<ModelTransition,
 function lowerTransition(model: UjgModel, instruction: Extract<Instruction, { kind: "transition" }>, base: Base): TransitionPlanOperation {
   const declared = declarationOf(model.graph, instruction.transition);
   const { command } = declared;
-  const from = required(model.graph.vertices, instruction.from, "State or CompositeState");
+  const from = required(model.graph.vertices, instruction.from.vertex, "State or CompositeState");
   if (command !== undefined && from.kind !== "state") unsupported(`${instruction.transition}: a Command-backed Transition leaving a CompositeState is not supported`);
   const materializations = resolveMaterializations(model, instruction.transition, instruction);
   if (command === undefined && !materializations.length) unsupported(`${instruction.transition} has neither a Command nor an applicable TransitionMaterialization`);
-  const to = required(model.graph.vertices, instruction.to, "State, CompositeState, or JourneyExit");
+  const to = required(model.graph.vertices, instruction.to.vertex, "State, CompositeState, or JourneyExit");
   const observation = command === undefined ? undefined : resolveCommandObservation(model, command);
   const effect = model.effect.transitionEffects.get(instruction.transition);
   const requiredInputModalityProfiles = observation?.bindings.flatMap((binding) => binding.requiredInputModalityProfiles) ?? [];
@@ -91,7 +94,7 @@ function lowerTransition(model: UjgModel, instruction: Extract<Instruction, { ki
 function lowerControlFlow(model: UjgModel, instruction: Extract<Instruction, { kind: "control-flow" }>, base: Base): ControlFlowPlanOperation {
   const { transition, from, to, fromExit, toEntry } = instruction;
   return {
-    ...base, kind: "control-flow", transition: { ...labeledRef(declarationOf(model.graph, transition)), from, to, fromExitRef: fromExit, toEntryRef: toEntry },
+    ...base, kind: "control-flow", transition: { ...labeledRef(declarationOf(model.graph, transition)), from: from.vertex, to: to.vertex, fromExitRef: fromExit, toEntryRef: toEntry },
     fromExit: labeledRef(required(model.graph.vertices, fromExit, "JourneyExit")),
     ...(toEntry ? { toEntry: entryRef(required(model.graph.entries, toEntry, "JourneyEntry")) } : {})
   };

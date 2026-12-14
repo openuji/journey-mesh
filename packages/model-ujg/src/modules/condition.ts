@@ -111,10 +111,10 @@ function groupConditionSets(permitted: readonly GuardedCandidate[]): readonly Se
   for (const candidate of permitted) {
     const sets = [...candidate.conditionSets].sort();
     for (const setId of sets) {
-      const key = setGroupKey(candidate.sourceVertex, setId);
+      const key = setGroupKey(candidate.from.vertexOccurrence, setId);
       const existing = groups.get(key);
       if (existing) existing.members.push(candidate);
-      else groups.set(key, { key, sourceVertex: candidate.sourceVertex, setId, members: [candidate] });
+      else groups.set(key, { key, sourceVertex: candidate.from.vertexOccurrence, setId, members: [candidate] });
     }
   }
   return [...groups.values()];
@@ -190,7 +190,7 @@ function propagateSetTaint(
 
 function winningSetFor(candidate: GuardedCandidate, statuses: ReadonlyMap<string, SetStatus>): Readonly<{ setId: Id; winner: GuardedCandidate }> | undefined {
   for (const setId of [...candidate.conditionSets].sort()) {
-    const status = statuses.get(setGroupKey(candidate.sourceVertex, setId));
+    const status = statuses.get(setGroupKey(candidate.from.vertexOccurrence, setId));
     if (status?.status === "selected") return { setId, winner: status.winner };
   }
   return undefined;
@@ -206,7 +206,7 @@ function classifySingle<C extends GuardedCandidate>(
   if (polarity.kind === "conflict") {
     out.conflicted.push(candidate);
     out.diagnostics.push(Object.freeze({
-      kind: "intended-false-conflict", source: candidate.source, sourceVertex: candidate.sourceVertex, edges: [candidate.edge],
+      kind: "intended-false-conflict", source: candidate.source, sourceVertex: candidate.from.vertexOccurrence, edges: [candidate.edge],
       message: `Condition ${candidate.guard} on ${candidate.edge} is both intended and explicitly assumed false`
     }));
     return;
@@ -240,7 +240,7 @@ function classifySingle<C extends GuardedCandidate>(
   out.unresolved.push(Object.freeze({ candidate, reason }));
   if (candidate.required) {
     out.diagnostics.push(Object.freeze({
-      kind: "unresolved-required", source: candidate.source, sourceVertex: candidate.sourceVertex, edges: [candidate.edge],
+      kind: "unresolved-required", source: candidate.source, sourceVertex: candidate.from.vertexOccurrence, edges: [candidate.edge],
       message: `Unresolved required transition ${candidate.edge}: ${reason}`
     }));
   }
@@ -255,7 +255,7 @@ function ambiguousRequired(eligible: readonly EligibleCandidate[]): EligibilityD
   return [...bySource.values()].map((group) => [...new Map(group.map((item) => [item.edge, item])).values()]).filter((group) => group.length > 1).map((group) => {
     const edges = group.map((item) => item.edge);
     return Object.freeze({
-      kind: "ambiguous-required", source: group[0]!.source, sourceVertex: group[0]!.sourceVertex, edges,
+      kind: "ambiguous-required", source: group[0]!.source, sourceVertex: group[0]!.from.vertexOccurrence, edges,
       message: `ambiguous eligible required exit continuation: ${edges.join(", ")}`
     });
   });
@@ -270,7 +270,7 @@ export function evaluateEligibility<C extends GuardedCandidate>(permitted: reado
   const polarities = new Map<string, GuardPolarity>();
   const offeredGuards = new Set<Id>();
   for (const candidate of permitted) {
-    polarities.set(candidateKey(candidate), polarityOf(candidate, intendedSet, context.assumptions, context.evidence?.get(candidate.sourceVertex)));
+    polarities.set(candidateKey(candidate), polarityOf(candidate, intendedSet, context.assumptions, context.evidence?.get(candidate.from.vertexOccurrence)));
     if (candidate.guard !== undefined) offeredGuards.add(candidate.guard);
   }
   const out = {

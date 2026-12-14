@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { concreteStructure, type ConcreteMember, type ConcreteStructure } from "../../src/graph/concrete.js";
+import { candidateKey, candidateRef, type CandidateIdentity } from "../../src/graph/candidates.js";
+import { concreteStructure, type ConcreteStructure } from "../../src/graph/concrete.js";
 import { evaluate, perform, authorizedLifecycle } from "../../src/graph/kernel.js";
+import { verifyLifecycle } from "../../src/graph/lifecycle.js";
 import { movementOf } from "../../src/graph/movement.js";
+import { memberAt, type ConcreteMember } from "../../src/graph/position.js";
 import { openConfiguration } from "../../src/graph/scope.js";
-import { graphOf, occurrenceIn } from "../support/graph.js";
+import { graphOf, occurrenceIn, offeredIn } from "../support/graph.js";
 
 const graph = graphOf({ j: { entries: { start: "row" }, states: { row: {} }, transitions: { again: { from: "row", to: "row" } } } }, {
   collections: { rows: { member: "row", memberTransitions: { border: { kind: "adjacent", from: "row", to: "row" }, next: { from: "row", to: "row" } } } }
@@ -29,7 +32,7 @@ test("concrete member traversal offers distinct endpoints, preserves the Journey
   assert.equal(right.id, left.id);
   assert.equal(right.vertex, left.vertex);
   assert.notEqual(right.vertexOccurrence, left.vertexOccurrence);
-  assert.equal(right.member!.key, "b");
+  assert.deepEqual(right.member, { collection: "rows", key: "b" }, "a stay keeps no scope: the occurrences around it are its scope");
   const back = evaluate(graph, moved).offered.find((item) => item.edge === "border" && item.direction === "backward")!;
   assert.equal(occurrenceIn(perform(evaluate(graph, moved), back), "j").member!.key, "a");
   assert.throws(() => perform(evaluate(graph, moved), candidates[0]!), /not offered/);
@@ -39,7 +42,7 @@ test("Journey-owned self-transition retains the member while creating a fresh st
   const start = open();
   const again = evaluate(graph, start).offered.find((item) => item.edge === "again")!;
   const moved = perform(evaluate(graph, start), again);
-  assert.deepEqual(occurrenceIn(moved, "j").member, a);
+  assert.deepEqual(memberAt(moved, occurrenceIn(moved, "j")), a);
   assert.notEqual(occurrenceIn(moved, "j").vertexOccurrence, occurrenceIn(start, "j").vertexOccurrence);
 });
 
@@ -55,7 +58,8 @@ test("authorization independently grounds scoped endpoints instead of trusting c
   const before = open();
   const candidate = evaluate(graph, before).offered.find((item) => item.targetMember?.key === "b")!;
   for (const altered of [
-    { ...candidate, sourceMember: c },
+    { ...candidate, from: { ...candidate.from, member: "c" } },
+    { ...candidate, from: { ...candidate.from, scope: [{ journey: "other" }] } },
     { ...candidate, targetMember: a },
     { ...candidate, targetMember: { ...b, scope: [{ journey: "other" }] } }
   ]) assert.throws(() => authorizedLifecycle({ model: graph, before, candidate: altered }, movementOf(graph, altered)), /Graph does not ground/);
@@ -82,8 +86,58 @@ test("arrival selection is authorized at entry and cannot subsequently identify 
   assert.throws(() => openConfiguration(graph, { entry: "start", members: [a] }), /Unauthorized arrival member/);
 });
 
-test("independent lifecycle postconditions reject changing a retained member or entering the wrong destination", async () => {
-  const { verifyLifecycle } = await import("../../src/graph/lifecycle.js");
+test("every field of a candidate's identity separates it from another, and no other field does", () => {
+  const from = { scope: a.scope, vertex: "row", member: "a", vertexOccurrence: "o2" };
+  const candidate = { rule: "adjacent", edge: "border", source: "o1", from, targetMember: b, toEntry: "start", arrivals: [a], direction: "forward", child: "o3", required: false } as const;
+  const others = {
+    rule: "transition", edge: "next", source: "o4", from: { ...from, member: "c" }, targetMember: c, toEntry: "other", arrivals: [b], direction: "backward", child: "o5"
+  } satisfies Record<keyof CandidateIdentity, unknown>;
+  assert.deepEqual(Object.keys(candidateRef(candidate)).sort(), Object.keys(others).sort());
+  for (const [name, other] of Object.entries(others)) assert.notEqual(candidateKey({ ...candidate, [name]: other }), candidateKey(candidate), name);
+  assert.equal(candidateKey(candidateRef(candidate)), candidateKey({ ...candidate, limit: "claimed", target: "elsewhere" } as CandidateIdentity));
+});
+
+test("a fresh stay anywhere in the result needs its authorized member, whether or not its Journey was to move", () => {
+  const page = graphOf({
+    root: { entries: { root: "frame" }, composites: { frame: ["list", "side"] } },
+    list: { entries: { list: "row" }, states: { row: {} } },
+    side: { entries: { side: "here" }, states: { here: {}, there: {} }, transitions: { go: { from: "here", to: "there" } } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} } } });
+  const scope = [{ journey: "root" }, { journey: "list", via: "frame" }];
+  const before = openConfiguration(page, { entry: "root" }, { arrivals: [{ entry: "list", scope, members: [{ collection: "rows", scope, key: "a" }] }] });
+  const candidate = offeredIn(page, before, "go");
+  const movement = movementOf(page, candidate)!;
+  const after = perform(evaluate(page, before), candidate);
+  const { member, ...list } = occurrenceIn(after, "list");
+  assert.equal(member!.key, "a");
+  const replaced = (stay: typeof list) => ({ ...after, journeys: new Map([...after.journeys, [list.id, stay] as const]) });
+  const verify = (result: typeof after) => verifyLifecycle({ model: page, before, candidate }, movement, result);
+  assert.doesNotThrow(() => verify(after));
+  assert.doesNotThrow(() => verify(replaced({ ...list, vertexOccurrence: "o99", member } as typeof list)));
+  assert.throws(() => verify(replaced({ ...list, vertexOccurrence: "o99" })), /go: fresh stay o99 at row did not establish its authorized concrete member/);
+});
+
+test("a stay cannot be carried over into another member: what contains it is part of where it is", () => {
+  const list = graphOf({
+    list: { entries: { list: "row" }, composites: { row: ["card"] } },
+    card: { entries: { card: "shown" }, states: { shown: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: { next: { from: "row", to: "row" } } } } });
+  const scope = [{ journey: "list" }];
+  const [first, second] = ["a", "b"].map((key) => ({ collection: "rows", scope, key }));
+  const before = openConfiguration(list, { entry: "list" }, {
+    arrivals: [{ entry: "list", scope, members: [first!] }], movements: [{ source: { scope, vertex: "row", member: "a" }, transition: "next", destinations: [second!] }]
+  });
+  const candidate = offeredIn(list, before, "next");
+  const after = perform(evaluate(list, before), candidate);
+  const kept = occurrenceIn(before, "card"), fresh = occurrenceIn(after, "card"), row = after.composites.get(occurrenceIn(after, "list").vertexOccurrence)!;
+  const carried = {
+    ...after, composites: new Map([[row.id, { ...row, children: [kept.id] }]]),
+    journeys: new Map([...after.journeys].filter(([id]) => id !== fresh.id)).set(kept.id, { ...kept, parentScope: row.id })
+  };
+  assert.throws(() => verifyLifecycle({ model: list, before, candidate }, movementOf(list, candidate)!, carried), new RegExp(`retained stay ${kept.vertexOccurrence} changed its concrete member or scope`));
+});
+
+test("independent lifecycle postconditions reject changing a retained member or entering the wrong destination", () => {
   const before = open();
   const candidate = evaluate(graph, before).offered.find((item) => item.targetMember?.key === "b")!;
   const movement = movementOf(graph, candidate)!;

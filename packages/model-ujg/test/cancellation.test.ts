@@ -6,6 +6,7 @@ import test from "node:test";
 
 import type { OpenRef } from "../src/extension.js";
 import { type Configuration, type JourneyOccurrence, withComposite, withJourney } from "../src/graph/configuration.js";
+import { stayOf } from "../src/graph/position.js";
 import { movementOf, type Movement } from "../src/graph/movement.js";
 import { activateRoot, removeJourney } from "../src/graph/scope.js";
 import { type Candidate, createKernel } from "../src/planner/kernel.js";
@@ -90,7 +91,7 @@ test("ordinary completion still returns to the exact retained source", () => {
     assert.deepEqual(returned.journeys, opened.journeys, edge);
     // The suspended stay originates nothing while the invocation runs.
     const suspended = occurrenceOf(opened, "urn:j:account").vertexOccurrence;
-    assert.deepEqual(kernel.candidates(invoked).filter((item) => item.sourceVertex === suspended), []);
+    assert.deepEqual(kernel.candidates(invoked).filter((item) => item.from.vertexOccurrence === suspended), []);
   }
 });
 
@@ -185,7 +186,7 @@ test("invocation integrity verification rejects an incomplete nested cancellatio
   const departure = movementOf(model.graph, situation.candidate) as Extract<Movement, { kind: "depart" }>;
   const claimed = { ...departure, occurrence: settings.id };
   rejected(situation, after, /would leave or replace the retained source o\d+ of invocation urn:inv:settings/, claimed);
-  const intermediate = { ...situation.candidate, source: settings.id, sourceVertex: settings.vertexOccurrence };
+  const intermediate = { ...situation.candidate, source: settings.id, from: stayOf(before, settings) };
   rejected({ ...situation, candidate: intermediate }, after,
     new RegExp(`would change ${help.id}, which cancelling invocation urn:inv:settings \\(o\\d+\\) does not leave$`), claimed);
 });
@@ -269,7 +270,7 @@ test("invocation integrity verification accepts a cancellation only from the mov
   const claimed: Readonly<Record<string, readonly [Candidate, Movement?]>> = {
     "the same edge taken beside the invocation": [sibling!],
     "an edge the current State does not offer": [{ ...signOut, edge: "urn:out:account" }, departure],
-    "another stay of the source": [{ ...signOut, sourceVertex: "o99" }, departure],
+    "another stay of the source": [{ ...signOut, from: { ...signOut.from, vertexOccurrence: "o99" } }, departure],
     "a departure to another entry": [signOut, { ...departure, entry: "urn:e:home" }],
     "a departure of another occurrence": [signOut, { ...departure, occurrence: sibling!.source }],
     "no departure": [signOut, movementOf(model.graph, privacy)],

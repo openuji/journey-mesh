@@ -1,8 +1,9 @@
 // Graph data written by hand: the literal form of a GraphModel, without any document, and short ways to walk it.
-import type { GraphCandidate } from "../../src/graph/candidates.js";
-import type { Configuration, JourneyOccurrence } from "../../src/graph/configuration.js";
+import type { CandidateIdentity, GraphCandidate } from "../../src/graph/candidates.js";
+import { journeyOccurrence, type Configuration, type JourneyOccurrence } from "../../src/graph/configuration.js";
 import { evaluate, perform } from "../../src/graph/kernel.js";
 import type { GraphModel, ModelEntryTransition, ModelTransition, ModelVertex } from "../../src/graph/model.js";
+import { stayOf } from "../../src/graph/position.js";
 import { openConfiguration } from "../../src/graph/scope.js";
 import { byId } from "./records.js";
 
@@ -63,6 +64,10 @@ export function offeredIn(model: GraphModel, configuration: Configuration, edge:
   if (found.length !== 1) throw new Error(`${edge} is offered ${found.length} times`);
   return found[0]!;
 }
+
+/** A reference written by hand, taken from where `source` stands in `configuration`; nothing says it is offered there. */
+export const refAt = (configuration: Configuration, source: string, stated: Omit<CandidateIdentity, "source" | "from">): CandidateIdentity =>
+  ({ ...stated, source, from: stayOf(configuration, journeyOccurrence(configuration, source)) });
 
 /** Takes each edge in turn. */
 export const taking = (model: GraphModel, start: Configuration, ...path: readonly string[]) =>

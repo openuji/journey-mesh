@@ -47,5 +47,6 @@ function view(graph: ResolvedUjgDocumentGraph) {
 }
 
 export type { RepresentationInput } from "./representation.js";
-export type { ConcreteMember, ConcreteScope, ConcreteStructure } from "./graph/concrete.js";
+export type { ConcreteStructure } from "./graph/concrete.js";
+export type { ConcreteMember, ConcreteScope } from "./graph/position.js";
 export type { Recognition } from "./modules/observability.js";

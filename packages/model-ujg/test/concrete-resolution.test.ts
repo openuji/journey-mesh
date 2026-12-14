@@ -1,15 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { lowerStep } from "../src/lowering/lower.js";
 import type { ModelStep } from "../src/modules/scenario.js";
 import type { UjgModel } from "../src/model/model.js";
 import type { RepresentationInput } from "../src/representation.js";
 import { fileMember } from "./support/concrete.js";
 import { loadUjgDocumentGraph } from "../src/imports.js";
 import { createKernel } from "../src/planner/kernel.js";
+import type { CandidateRef } from "../src/planner/resolver.js";
 import { scenarioAuthority } from "../src/planner/authority.js";
 import { replay } from "../src/planner/replay.js";
-import { candidateRef } from "../src/planner/resolver.js";
+import { candidateRef } from "../src/graph/candidates.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/options.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
@@ -30,13 +32,13 @@ function resolveModel(model: UjgModel, representation: RepresentationInput) {
 
 for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
   test(`production resolution traverses from ${order[0]} to file b, then Rename, enters its form and returns (${order.join(",")})`, async () => {
-    const { result } = await resolved(order);
-    const transitions = result.instructions.filter((item) => item.instruction.kind === "transition");
-    const concrete = transitions.map((item) => item.instruction.kind === "transition" ? item.instruction.concrete : undefined);
-    assert.equal(concrete[0]!.source!.key, order[0]);
-    assert.equal(concrete.find((item) => item?.selectedEntry)?.selectedEntry, "urn:e:edit-b");
-    assert.equal(concrete.filter((item) => item?.destination?.collection === "urn:collection:files").at(-1)!.destination!.key, "b");
-    assert.ok(concrete.some((item) => item?.source?.key === "delete" && item.destination?.key === "rename"));
+    const { model, result } = await resolved(order);
+    const moves = result.instructions.map((item) => item.instruction).filter((item) => item.kind === "transition");
+    assert.equal(moves[0]!.from.member, order[0]);
+    assert.equal(moves.find((item) => item.selectedEntry)?.selectedEntry, "urn:e:edit-b");
+    const row = model.graph.stateCollections.get("urn:collection:files")!.member;
+    assert.equal(moves.filter((item) => item.to.vertex === row).at(-1)!.to.member, "b");
+    assert.ok(moves.some((item) => item.from.member === "delete" && item.to.member === "rename"));
     const returned = result.moves.find((item) => item.invocationReturn);
     assert.equal(returned!.edge, "urn:t:submit");
     assert.equal(returned!.invocationReturn!.sourceCurrent, true);
@@ -52,14 +54,24 @@ test("independent replay rejects stale stays, wrong members, wrong scopes, selec
   const moving = original.steps[index]!;
   assert.ok("move" in moving);
   const corruptions = [
-    { ...moving.move, sourceVertex: "o9999" },
-    { ...moving.move, sourceMember: { ...moving.move.sourceMember!, key: "wrong" } },
+    { ...moving.move, from: { ...moving.move.from, vertexOccurrence: "o9999" } },
+    { ...moving.move, from: { ...moving.move.from, member: "wrong" } },
     { ...moving.move, targetMember: { ...moving.move.targetMember!, scope: [{ journey: "urn:j:files" }] } },
     { ...moving.move, toEntry: "urn:e:edit-a" },
     { ...moving.move, arrivals: [{ ...moving.move.targetMember!, key: "unused" }] }
   ];
   for (const move of corruptions) {
     const steps = original.steps.map((step, position) => position === index ? { ...moving, move } : step);
+    assert.throws(() => replay(model, resolver, [{ ...original, steps }], kernel, authority), /not a current supported candidate/);
+  }
+  const submit = original.steps.find((step) => "move" in step && step.move.edge === "urn:t:submit");
+  assert.ok(submit && "move" in submit);
+  assert.equal(submit.move.from.member, undefined);
+  // The last two can only come from an extension that is not type-checked: the stay is never completed for it.
+  const { from, ...unplaced } = submit.move;
+  const { scope: _scope, ...unscoped } = from;
+  for (const move of [{ ...submit.move, from: { ...from, scope: [{ journey: "urn:j:edit" }] } }, { ...unplaced, from: unscoped }, unplaced]) {
+    const steps = original.steps.map((step) => step === submit ? { ...submit, move: move as CandidateRef } : step);
     assert.throws(() => replay(model, resolver, [{ ...original, steps }], kernel, authority), /not a current supported candidate/);
   }
   const selectedIndex = original.steps.findIndex((step) => "move" in step && step.move.edge === "urn:t:edit");
@@ -69,7 +81,7 @@ test("independent replay rejects stale stays, wrong members, wrong scopes, selec
   assert.throws(() => replay(model, resolver, [{ ...original, steps: wrongEntry }], kernel, authority), /not a current supported candidate/);
   const open = kernel.open({ entry: "urn:e:app" });
   const candidate = kernel.permittedMoves(open).find((item) => item.direction === "forward" && item.targetMember?.key === "b")!;
-  assert.equal(candidateRef(candidate).sourceVertex, candidate.sourceVertex);
+  assert.deepEqual(candidateRef(candidate).from, candidate.from);
 });
 
 test("unresolved fixture selections and unreachable references have meaningful diagnostics", async () => {
@@ -102,8 +114,8 @@ test("backward traversal reaches the fixture member from the last row", async ()
   const instruction = result.instructions.find((item) => item.instruction.kind === "transition")!.instruction;
   assert.ok(instruction.kind === "transition");
   assert.equal(instruction.direction, "backward");
-  assert.equal(instruction.concrete!.source!.key, "c");
-  assert.equal(instruction.concrete!.destination!.key, "b");
+  assert.equal(instruction.from.member, "c");
+  assert.equal(instruction.to.member, "b");
 });
 
 test("cancel returns to the same scoped Rename member and inherited observable intentions still resolve", async () => {
@@ -166,5 +178,21 @@ test("a required continuation selects the requested concrete destination before 
   assert.deepEqual(result.moves.map((move) => move.edge), ["urn:t:finish", "urn:t:next", "urn:t:finish"]);
   const required = result.instructions.find((item) => item.instruction.kind === "control-flow")!.instruction;
   assert.ok(required.kind === "control-flow");
-  assert.equal(required.concrete!.destination!.key, "c");
+  assert.equal(required.to.member, "c");
+});
+
+test("the edit form, its observation and its exit all retain the scope of the Rename action on file b", async () => {
+  const { model, result } = await resolved();
+  const instructions = result.instructions.map((planned) => planned.instruction);
+  const edit = instructions.find((item) => item.kind === "transition" && item.transition === "urn:t:edit");
+  const form = instructions.find((item) => item.kind === "state" && item.vertex === "urn:s:edit");
+  const submit = instructions.find((item) => item.kind === "transition" && item.transition === "urn:t:submit");
+  assert.ok(edit?.kind === "transition" && form?.kind === "state" && submit?.kind === "transition");
+  assert.deepEqual(form.scope.flatMap((part) => part.member?.key ?? []), ["b", "rename"]);
+  assert.equal(form.member, undefined);
+  assert.throws(() => lowerStep(model, form, { sequence: 0, actorId: "urn:persona", touchpointId: "urn:touchpoint", entry: "urn:e:edit-b", references: {} }), /member-specific execution information/);
+  assert.deepEqual(edit.to.scope, form.scope);
+  assert.deepEqual(submit.from.scope, form.scope);
+  assert.equal(submit.from.vertexOccurrence, form.vertexOccurrence);
+  assert.deepEqual(submit.to.scope, form.scope);
 });

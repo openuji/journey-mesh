@@ -4,7 +4,8 @@ import type { Id } from "../modules/core.js";
 import { allocationOrder, siblingOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { crossingsFrom, entryTransitionsFrom, type Crossing, type Direction } from "./edges.js";
 import { collectionOf, type GraphModel, type ModelEntryTransition, type ModelTransition } from "./model.js";
-import { expectedDestinations, memberKey, entryAlternatives, positionOf, type ConcreteMember } from "./concrete.js";
+import { entryAlternatives, expectedDestinations } from "./concrete.js";
+import { memberKey, positionKey, stayOf, type ConcreteMember, type ScopedStay } from "./position.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
 
@@ -17,7 +18,8 @@ export type GraphCandidate = Readonly<{
    * sibling, and an exit continuation changes the parent of the exited child.
    */
   source: OccurrenceId;
-  sourceVertex: OccurrenceId;
+  /** The stay of the source the movement is taken from. */
+  from: ScopedStay;
   /** The vertex the movement enters, when it enters one. */
   target?: Id;
   toEntry?: Id;
@@ -27,7 +29,6 @@ export type GraphCandidate = Readonly<{
   child?: OccurrenceId;
   direction?: Direction;
   command?: Id;
-  sourceMember?: ConcreteMember;
   targetMember?: ConcreteMember;
   arrivals?: readonly ConcreteMember[];
   /** False for a structurally possible entry without supplied selection evidence. */
@@ -39,9 +40,8 @@ export type GraphCandidate = Readonly<{
 }>;
 
 /** What the offering occurrence and the edge determine by themselves. */
-const offering = (source: JourneyOccurrence, edge: ModelTransition | ModelEntryTransition) => ({
-  edge: edge.id, source: source.id, sourceVertex: source.vertexOccurrence,
-  ...(source.member ? { sourceMember: source.member } : {}),
+const offering = (source: JourneyOccurrence, from: ScopedStay, edge: ModelTransition | ModelEntryTransition) => ({
+  edge: edge.id, source: source.id, from,
   ...(edge.toEntry ? { toEntry: edge.toEntry } : {}), ...(edge.command ? { command: edge.command } : {}), required: false
 });
 
@@ -52,22 +52,22 @@ const exitedChildren = (configuration: Configuration, source: JourneyOccurrence,
     return child.status === "exited" && child.vertex === exit;
   });
 
-function localCandidates(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, { edge, to, direction, collection }: Crossing): readonly GraphCandidate[] {
-  const offered = { ...offering(source, edge), target: to, ...(direction ? { direction } : {}) };
+function localCandidates(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, from: ScopedStay, { edge, to, direction, collection }: Crossing): readonly GraphCandidate[] {
+  const offered = { ...offering(source, from, edge), target: to, ...(direction ? { direction } : {}) };
   const bases: readonly GraphCandidate[] = edge.fromExit !== undefined
     ? exitedChildren(configuration, source, edge.fromExit).map((child) => ({ ...offered, rule: "exit-continuation", child, required: true }))
     : [{ ...offered, rule: collection ? "state-collection" : direction ? "adjacent" : "transition" }];
   if (!collectionOf(model, to)) return bases;
   if (collection !== undefined && source.member === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Source member of ${collection} is unknown` }));
-  if (collection === undefined && source.vertex === to) return bases.map((candidate) => ({ ...candidate, ...(source.member ? { targetMember: source.member } : {}) }));
-  const destinations = expectedDestinations(configuration, source, edge.id, direction);
+  if (collection === undefined && source.vertex === to) return bases.map((candidate) => ({ ...candidate, ...(source.member ? { targetMember: { ...source.member, scope: from.scope } } : {}) }));
+  const destinations = expectedDestinations(configuration.structure, from, edge.id, direction);
   if (destinations === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Concrete destination of ${edge.id}${direction ? ` (${direction})` : ""} is unknown` }));
   return bases.flatMap((candidate) => destinations.map((targetMember) => ({ ...candidate, targetMember })));
 }
 
-function compositionCandidate(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): GraphCandidate {
+function compositionCandidate(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, from: ScopedStay, edge: ModelEntryTransition): GraphCandidate {
   const { journey, state } = model.entries.get(edge.toEntry!)!;
-  const offered = { ...offering(source, edge), rule: "composition", target: state } as const;
+  const offered = { ...offering(source, from, edge), rule: "composition", target: state } as const;
   const sibling = siblingOf(configuration, source, journey);
   if (!sibling) return { ...offered, limit: `${journey} is not a direct sibling of ${source.journey} in its CompositeState` };
   const selecting = { ...offered, targetJourney: sibling.id };
@@ -76,29 +76,42 @@ function compositionCandidate(model: GraphModel, configuration: Configuration, s
 
 const navigations = { invoking: "invocation", outgoing: "entry-transition" } as const;
 
-function entryCandidates(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, edge: ModelEntryTransition): readonly GraphCandidate[] {
-  if (edge.kind === "composition") return [compositionCandidate(model, configuration, source, edge)];
-  const offered = { ...offering(source, edge), rule: navigations[edge.kind] };
+function entryCandidates(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, from: ScopedStay, edge: ModelEntryTransition): readonly GraphCandidate[] {
+  if (edge.kind === "composition") return [compositionCandidate(model, configuration, source, from, edge)];
+  const offered = { ...offering(source, from, edge), rule: navigations[edge.kind] };
   if (edge.toEntry !== undefined) return [{ ...offered, target: model.entries.get(edge.toEntry)!.state }];
-  const { entries, established, known } = entryAlternatives(model, configuration.structure, edge, positionOf(configuration, source));
+  const { entries, established, known } = entryAlternatives(model, configuration.structure, edge, from);
   if (!entries.length) return [{ ...offered, limit: known ? `EntrySelector ${edge.entrySelector} resolved no entry` : `EntrySelector ${edge.entrySelector} destination is unknown` }];
   return entries.map((toEntry) => ({ ...offered, toEntry, target: model.entries.get(toEntry)!.state, established }));
 }
 
 /** Everything the current vertex of an active occurrence offers. */
-export const candidatesAt = (model: GraphModel, configuration: Configuration, source: JourneyOccurrence): readonly GraphCandidate[] => [
-  ...crossingsFrom(model, source.journey, source.vertex).flatMap((crossing) => localCandidates(model, configuration, source, crossing)),
-  ...entryTransitionsFrom(model, source.vertex).flatMap((edge) => entryCandidates(model, configuration, source, edge))
-];
-
-/** Candidates in a stable order: by source occurrence, then edge, then direction. */
-export function compareCandidates(left: GraphCandidate, right: GraphCandidate): number {
-  return allocationOrder(left.source) - allocationOrder(right.source)
-    || (left.edge < right.edge ? -1 : left.edge > right.edge ? 1 : 0)
-    || (left.direction ?? "").localeCompare(right.direction ?? "")
-    || candidateKey(left).localeCompare(candidateKey(right));
+export function candidatesAt(model: GraphModel, configuration: Configuration, source: JourneyOccurrence): readonly GraphCandidate[] {
+  const from = stayOf(configuration, source);
+  return [
+    ...crossingsFrom(model, source.journey, source.vertex).flatMap((crossing) => localCandidates(model, configuration, source, from, crossing)),
+    ...entryTransitionsFrom(model, source.vertex).flatMap((edge) => entryCandidates(model, configuration, source, from, edge))
+  ];
 }
 
-export type CandidateIdentity = Readonly<Pick<GraphCandidate, "rule" | "edge" | "source" | "sourceVertex" | "sourceMember" | "targetMember" | "toEntry" | "arrivals" | "direction" | "child">>;
+/** What names a candidate of one configuration. Nothing else that a caller states about a candidate is read. */
+const identity = ["rule", "edge", "source", "from", "targetMember", "toEntry", "arrivals", "direction", "child"] as const satisfies readonly (keyof GraphCandidate)[];
+export type CandidateIdentity = Readonly<Pick<GraphCandidate, (typeof identity)[number]>>;
 
-export const candidateKey = (candidate: CandidateIdentity) => [candidate.rule, candidate.source, candidate.sourceVertex, candidate.edge, candidate.direction ?? "", candidate.child ?? "", memberKey(candidate.sourceMember), memberKey(candidate.targetMember), candidate.toEntry ?? "", candidate.arrivals === undefined ? "" : JSON.stringify(candidate.arrivals.map(memberKey))].join("\u0000");
+export const candidateRef = (candidate: CandidateIdentity): CandidateIdentity =>
+  Object.fromEntries(identity.flatMap((name) => (candidate[name] === undefined ? [] : [[name, candidate[name]]]))) as CandidateIdentity;
+
+export const candidateKey = ({ rule, edge, source, from, targetMember, toEntry, arrivals, direction, child }: CandidateIdentity): string =>
+  [rule, source, from.vertexOccurrence, positionKey(from), edge, direction ?? "", child ?? "", memberKey(targetMember), toEntry ?? "",
+    arrivals === undefined ? "" : JSON.stringify(arrivals.map(memberKey))].join("\u0000");
+
+/** A candidate with its key, computed once. */
+export type Keyed = Readonly<{ key: string; candidate: GraphCandidate }>;
+
+/** Candidates in a stable order: by source occurrence, then edge, then direction, then identity. */
+export function compareCandidates(left: Keyed, right: Keyed): number {
+  return allocationOrder(left.candidate.source) - allocationOrder(right.candidate.source)
+    || (left.candidate.edge < right.candidate.edge ? -1 : left.candidate.edge > right.candidate.edge ? 1 : 0)
+    || (left.candidate.direction ?? "").localeCompare(right.candidate.direction ?? "")
+    || left.key.localeCompare(right.key);
+}

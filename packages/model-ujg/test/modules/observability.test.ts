@@ -38,4 +38,6 @@ test("recognition validates locators and member scopes and detaches its immutabl
   assert.ok(Object.isFrozen(result[0]!.members[0]!.matches));
   assert.throws(() => recognitionInformation(graph, observability, [{ ...recognition[0]!, scope: [{ journey: "unknown" }] }]), /unknown Journey/);
   assert.throws(() => recognitionInformation(graph, observability, [{ ...recognition[0]!, members: [{ key: "rename", matches: { missing: true } }] }]), /unknown locator/);
+  assert.throws(() => recognitionInformation(graph, observability, [recognition[0]!, recognition[0]!]), /Duplicate or contradictory recognition/);
+  assert.throws(() => recognitionInformation(graph, observability, [{ ...recognition[0]!, members: [recognition[0]!.members[0]!, recognition[0]!.members[0]!] }]), /Duplicate or contradictory recognized member/);
 });

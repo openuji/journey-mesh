@@ -2,7 +2,6 @@
 // builds, the provenance a Step owns, where a Step subject is current, and which candidates a Step's Conditions are
 // judged over. It resolves nothing: the resolver proposes with it and replay verifies independently with it.
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
-import { unsupported } from "../errors.js";
 import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
@@ -68,8 +67,9 @@ export function subjectArrivals<S extends Readonly<{ configuration: Configuratio
 export const stepCandidates = (configuration: Configuration, permitted: readonly Candidate[], subject: OccurrenceId): readonly Candidate[] =>
   permitted.filter((candidate) => candidate.required || withinSubject(configuration, candidate, subject));
 
-const changesSubjectMember = (candidate: Candidate, subject: OccurrenceId) => candidate.sourceVertex === subject && candidate.targetMember !== undefined
-  && candidate.sourceMember?.collection === candidate.targetMember.collection;
+/** A vertex is the member State of one StateCollection at most: entering a member at the same vertex stays in the collection. */
+const changesSubjectMember = ({ from, target, targetMember }: Candidate, subject: OccurrenceId) =>
+  from.vertexOccurrence === subject && targetMember !== undefined && target === from.vertex;
 
 export const withinSubject = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): boolean =>
   withinScope(configuration, candidate.source, subject) || changesSubjectMember(candidate, subject);

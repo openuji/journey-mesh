@@ -1,7 +1,7 @@
 // The one interpretation of a declared edge: which Journey or State offers it, where it leads in the direction it is
 // taken, and what it continues from. Discovery, authorization, footprints and invocation completion all read it here.
 import type { Id } from "../modules/core.js";
-import type { GraphModel, ModelEntryTransition, ModelTransition } from "./model.js";
+import { collectionOf, holdersOf, permitsEntry, type GraphModel, type ModelEntryTransition, type ModelTransition } from "./model.js";
 
 export type Direction = "forward" | "backward";
 
@@ -29,8 +29,9 @@ function crossing(edge: ModelTransition, vertex: Id): readonly Crossing[] {
  */
 export function crossingsFrom(model: GraphModel, journey: Id, vertex: Id): readonly Crossing[] {
   const listed = model.journeys.get(journey)!.transitions.flatMap((id) => crossing(model.transitions.get(id)!, vertex));
-  const members = [...model.stateCollections.values()].filter((collection) => collection.member === vertex)
-    .flatMap((collection) => collection.memberTransitions.flatMap((id) => crossing(model.transitions.get(id)!, vertex).map((item) => ({ ...item, collection: collection.id }))));
+  const collection = collectionOf(model, vertex);
+  const members = collection?.memberTransitions.flatMap((id) =>
+    crossing(model.transitions.get(id)!, vertex).map((item) => ({ ...item, collection: collection.id }))) ?? [];
   return [...listed, ...members];
 }
 
@@ -48,4 +49,11 @@ export function exitTransitions(model: GraphModel, journey: Id): readonly ModelT
 export function entryTransitionsFrom(model: GraphModel, vertex: Id): readonly ModelEntryTransition[] {
   const state = model.vertices.get(vertex);
   return state?.kind === "state" ? state.toEntryTransitions.map((id) => model.entryTransitions.get(id)!) : [];
+}
+
+/** Where a Journey can lie: inside a CompositeState that holds it, or invoked from a State. `via` names which of the two. */
+export function containersOf(model: GraphModel, journey: Id): readonly Readonly<{ via: Id; vertex: Id }>[] {
+  const { entries } = model.journeys.get(journey)!;
+  const invoking = [...model.entryTransitions.values()].filter((edge) => edge.kind === "invoking" && entries.some((entry) => permitsEntry(model, edge, entry)));
+  return [...holdersOf(model, journey).map(({ id }) => ({ via: id, vertex: id })), ...invoking.flatMap((edge) => edge.sources.map((vertex) => ({ via: edge.id, vertex })))];
 }

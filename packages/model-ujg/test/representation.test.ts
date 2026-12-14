@@ -5,7 +5,7 @@ import { compileUjgJourneyPlan, UjgCompileError } from "../src/index.js";
 import { combineUjgDocumentGraphs } from "../src/imports.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { createKernel } from "../src/planner/kernel.js";
-import { candidateRef } from "../src/planner/resolver.js";
+import { candidateRef } from "../src/graph/candidates.js";
 import { replay } from "../src/planner/replay.js";
 import { documentOf, load } from "./support/documents.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";

@@ -4,11 +4,11 @@ import type { GraphCandidate } from "../graph/candidates.js";
 import type { Configuration, JourneyOccurrence } from "../graph/configuration.js";
 import type { Footprint } from "../graph/footprint.js";
 import { observableLeaves } from "../graph/invocation.js";
-import { denialOf, evaluate, footprintOf, offeredAs, perform, refuse, type CompletionBlocker as GraphBlocker, type Evaluation, type MoveDenial } from "../graph/kernel.js";
+import { denialOf, evaluate, footprintOf, offeredAs, perform, type CompletionBlocker as GraphBlocker, type MoveDenial } from "../graph/kernel.js";
 import { openConfiguration, type OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
 import { guarded, type GuardedCandidate } from "../modules/condition.js";
-import { instructionFor, type MoveInstruction } from "./instructions.js";
+import { resolveMove, type ResolvedMove } from "./walk.js";
 import { executionProblem } from "./support.js";
 import { representationInformation, type RepresentationInput, type Representation } from "../representation.js";
 
@@ -35,7 +35,7 @@ export type KernelView = Readonly<{
 export type SemanticKernel = KernelView & Readonly<{
   observableLeaves(configuration: Configuration): readonly JourneyOccurrence[];
   denialFor(configuration: Configuration, candidate: Candidate): MoveDenial | undefined;
-  instruction(configuration: Configuration, candidate: Candidate): MoveInstruction;
+  take(configuration: Configuration, candidate: Candidate): ResolvedMove;
 }>;
 
 export function createKernel(model: UjgModel, input: RepresentationInput = {}): SemanticKernel {
@@ -46,12 +46,6 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
     const structure = { ...guard, resolvable: candidate.limit === undefined };
     const reason = problemOf(configuration, candidate);
     return Object.freeze(reason === undefined ? { ...structure, supported: true } : { ...structure, supported: false, reason });
-  };
-  /** The evaluated configuration, once it is established that `requested` can be taken there. */
-  const permitting = (configuration: Configuration, requested: Candidate): Evaluation => {
-    const state = evaluate(model.graph, configuration);
-    const denial = denialOf(state, requested);
-    return denial ? refuse(requested, denial) : state;
   };
   return Object.freeze({
     representation,
@@ -65,8 +59,13 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
     footprint: (configuration, candidate) => footprintOf(model.graph, configuration, candidate),
     observableLeaves,
     denialFor: (configuration, candidate) => denialOf(evaluate(model.graph, configuration), candidate),
-    apply: (configuration, candidate) => perform(permitting(configuration, candidate), candidate),
-    instruction: (configuration, candidate) => instructionFor(model.graph, configuration, offeredAs(permitting(configuration, candidate), candidate)!)
+    apply: (configuration, candidate) => perform(evaluate(model.graph, configuration), candidate),
+    take(configuration, candidate) {
+      const evaluation = evaluate(model.graph, configuration);
+      const after = perform(evaluation, candidate);
+      const canonical = composed(configuration)(offeredAs(evaluation, candidate)!);
+      return resolveMove(model, canonical, configuration, after);
+    }
   } satisfies SemanticKernel);
 }
 

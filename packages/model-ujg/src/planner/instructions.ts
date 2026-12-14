@@ -2,6 +2,8 @@
 // the Graph candidate and the occurrence it leaves; no declaration is read again.
 import type { GraphCandidate } from "../graph/candidates.js";
 import { journeyOccurrence, nestedIn, type Configuration, type OccurrenceId } from "../graph/configuration.js";
+import { stayOf } from "../graph/position.js";
+import type { ResolvedMove } from "./walk.js";
 import type { GraphModel } from "../graph/model.js";
 import type { Instruction } from "../instruction.js";
 import type { Id } from "../modules/core.js";
@@ -23,13 +25,13 @@ export const inputContext = (model: GraphModel, configuration: Configuration, { 
   ({ ...(direction ? { direction } : {}), sourceStates: activeSourceStates(model, configuration, source) });
 
 /** An exit continuation runs where its child exited; every other movement runs where it is offered. */
-export function instructionFor(model: GraphModel, configuration: Configuration, candidate: GraphCandidate): MoveInstruction {
-  const { edge, source, target, toEntry, child } = candidate;
-  const taken = { transition: edge, from: journeyOccurrence(configuration, source).vertex, to: target!,
-    ...(candidate.sourceMember || candidate.targetMember || candidate.established !== undefined || candidate.arrivals ? { concrete: {
-      sourceStay: candidate.sourceVertex, source: candidate.sourceMember, destination: candidate.targetMember, selectedEntry: candidate.toEntry, arrivals: candidate.arrivals
-    } } : {})
-  };
+export function instructionFor(model: GraphModel, { candidate, before: configuration, after, entered }: ResolvedMove): MoveInstruction {
+  const { edge, source, from, target, toEntry, child, targetJourney } = candidate;
+  const destination = targetJourney ? after.journeys.get(targetJourney)
+    : entered.map((id) => journeyOccurrence(after, id)).find((item) => item.vertex === target);
+  // A completing invocation leaves its Journey at the exit without allocating another stay.
+  const to = destination ? stayOf(after, destination) : { scope: from.scope, vertex: target! };
+  const taken = { transition: edge, from, to, selectedEntry: toEntry, arrivals: candidate.arrivals };
   const { id, entry, vertex } = journeyOccurrence(configuration, child ?? source);
   const instruction: Instruction = child === undefined
     ? { kind: "transition", ...taken, ...inputContext(model, configuration, candidate) }

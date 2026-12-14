@@ -12,11 +12,12 @@ import { observableLeaves } from "../src/graph/invocation.js";
 import { activateRoot, exitJourney } from "../src/graph/scope.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
+import { instructionFor } from "../src/planner/instructions.js";
 import { lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { type UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
-import { candidateRef } from "../src/planner/resolver.js";
+import { candidateRef } from "../src/graph/candidates.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
@@ -237,7 +238,8 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
   const model = await buildDoc(doc);
   const ctx = { sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: "urn:e:root", references: {} };
 
-  const crossing = { kind: "transition", transition: "urn:adj:comp-other", from: "urn:s:comp", to: "urn:s:other", sourceStates: ["urn:s:c1"] } as const;
+  const scope = [{ journey: "urn:j:root" }];
+  const crossing = { kind: "transition", transition: "urn:adj:comp-other", from: { scope, vertex: "urn:s:comp", vertexOccurrence: "o2" }, to: { scope, vertex: "urn:s:other" }, sourceStates: ["urn:s:c1"] } as const;
   const inapplicable = unsupported(/urn:adj:comp-other has neither a Command nor an applicable TransitionMaterialization/);
   const rejectedInstructions: readonly [string, Parameters<typeof lowerStep>[1], (error: unknown) => boolean][] = [
     ["missing adjacency direction", crossing, inapplicable],
@@ -344,7 +346,7 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   assert.equal(kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:comp-ambig")?.supported, false);
   const leaveAfterExit = kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:intro-comp" && c.direction === "backward")!;
   assert.equal(leaveAfterExit.supported, true);
-  const leaveInst = kernel.instruction(leftExited, leaveAfterExit);
+  const leaveInst = instructionFor(model.graph, kernel.take(leftExited, leaveAfterExit));
   const lowered = lowerStep(model, leaveInst.instruction, {
     sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: leaveInst.entry, references: {}
   });

@@ -6,9 +6,10 @@ import {
   allocate, containment, emptyConfiguration, journeyOccurrence, nestedIn, withComposite, withJourney,
   type Configuration, type InvocationOrigin, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
+import { openingArrivals } from "./arrivals.js";
 import type { GraphModel } from "./model.js";
-import { collectionOf } from "./model.js";
-import { arrivalMembers, concreteStructure, sameMember, sameScope, scopeOf, type ConcreteMember, type ConcreteStructure } from "./concrete.js";
+import { concreteStructure, type ConcreteStructure } from "./concrete.js";
+import { keyOf, type ConcreteMember, type MemberKey } from "./position.js";
 
 /** Explicitly selected child entries, by child Journey: a parent `toEntry` selects only its owning child. */
 export type EntrySelection = ReadonlyMap<Id, Id>;
@@ -40,18 +41,18 @@ export function childEntry(model: GraphModel, journeyId: Id, selection: EntrySel
  * A root Journey occurrence at an entry, with every scope its entry State opens. `arrival` selects child entries on
  * the way to an independently entered Step subject, at any depth.
  */
-export function activateRoot(model: GraphModel, configuration: Configuration, entry: Id, arrival: EntrySelection = none, members: readonly ConcreteMember[] = [], invokedFrom?: InvocationOrigin): Activation {
+export function activateRoot(model: GraphModel, configuration: Configuration, entry: Id, arrival: EntrySelection = none, invokedFrom?: InvocationOrigin): Activation {
   const journey = model.entries.get(entry)?.journey;
   if (journey === undefined) throw new Error(`No JourneyEntry ${entry}`);
-  return activateJourney(model, configuration, { journey, entry, path: [], arrival, members, invokedFrom });
+  return activateJourney(model, configuration, { journey, entry, path: [], arrival, invokedFrom });
 }
 
 /** A CompositeState that no Journey owns, activated as a root scope with all its children. */
-export function activateComposite(model: GraphModel, configuration: Configuration, composite: Id, arrival: EntrySelection = none, members: readonly ConcreteMember[] = []): Activation {
+export function activateComposite(model: GraphModel, configuration: Configuration, composite: Id, arrival: EntrySelection = none): Activation {
   const vertex = model.vertices.get(composite);
   if (vertex?.kind !== "composite" || vertex.journey !== undefined) throw new Error(`${composite} is not a CompositeState outside every Journey`);
   const [id, allocated] = allocate(configuration);
-  return { configuration: openComposite(model, allocated, { composite, id, path: [], selection: none, arrival, members }), occurrence: id };
+  return { configuration: openComposite(model, allocated, { composite, id, path: [], selection: none, arrival }), occurrence: id };
 }
 
 /** What an independent arrival activates: a JourneyEntry, or a CompositeState no Journey owns, with child entries. */
@@ -61,57 +62,33 @@ export type OpenRef = Readonly<{ entry: Id; select?: Readonly<Record<Id, Id>>; m
 export function openConfiguration(model: GraphModel, { entry, select = {}, members = [] }: OpenRef, structure?: ConcreteStructure): Configuration {
   const arrival = new Map(Object.entries(select));
   const start = structure === undefined ? emptyConfiguration : { ...emptyConfiguration, structure: concreteStructure(model, structure) };
-  const opened = model.entries.has(entry) ? activateRoot(model, start, entry, arrival, members).configuration : openRootComposite(model, start, entry, arrival, members);
-  assertArrivals(start, opened, members);
-  return opened;
+  const opened = model.entries.has(entry) ? activateRoot(model, start, entry, arrival).configuration : openRootComposite(model, start, entry, arrival);
+  return openingArrivals(model, start, opened, members);
 }
 
-function openRootComposite(model: GraphModel, start: Configuration, entry: Id, arrival: EntrySelection, members: readonly ConcreteMember[]): Configuration {
+function openRootComposite(model: GraphModel, start: Configuration, entry: Id, arrival: EntrySelection): Configuration {
   const vertex = model.vertices.get(entry);
-  if (vertex?.kind === "composite" && vertex.journey === undefined) return activateComposite(model, start, entry, arrival, members).configuration;
+  if (vertex?.kind === "composite" && vertex.journey === undefined) return activateComposite(model, start, entry, arrival).configuration;
   return unsupported(`${entry} is neither a JourneyEntry nor a CompositeState outside every Journey; it cannot be opened`);
 }
 
-type JourneyStart = Readonly<{ journey: Id; entry: Id; parentScope?: OccurrenceId; path: readonly Id[]; arrival: EntrySelection; members: readonly ConcreteMember[]; invokedFrom?: InvocationOrigin }>;
+type JourneyStart = Readonly<{ journey: Id; entry: Id; parentScope?: OccurrenceId; path: readonly Id[]; arrival: EntrySelection; invokedFrom?: InvocationOrigin }>;
 
 function activateJourney(model: GraphModel, start: Configuration, input: JourneyStart): Activation {
   const [id, allocated] = allocate(start);
   const [vertexOccurrence, configuration] = allocate(allocated);
   const vertex = model.entries.get(input.entry)!.state;
   const occurrence: JourneyOccurrence = { id, journey: input.journey, entry: input.entry, vertex, vertexOccurrence, status: "active", ...(input.parentScope ? { parentScope: input.parentScope } : {}), ...(input.invokedFrom ? { invokedFrom: input.invokedFrom } : {}) };
-  const current = identifyArrival(model, withJourney(configuration, occurrence), occurrence, input.members);
-  return { configuration: enterVertex(model, current, journeyOccurrence(current, id), none, input.path, input.arrival, input.members), occurrence: id };
-}
-
-/** Identity is established only while entering a stay, from expected arrival information or an authorized endpoint. */
-function identifyArrival(model: GraphModel, configuration: Configuration, occurrence: JourneyOccurrence, members: readonly ConcreteMember[]): Configuration {
-  const collection = collectionOf(model, occurrence.vertex);
-  if (!collection) return configuration;
-  const scope = scopeOf(configuration, occurrence);
-  const expected = arrivalMembers(configuration.structure, occurrence.entry, scope);
-  const selected = members.filter((member) => member.collection === collection.id && sameScope(member.scope, scope));
-  if (selected.length > 1) unsupported(`Ambiguous arrival members for ${collection.id}`);
-  const member = selected[0] ?? (expected?.length === 1 ? expected[0] : undefined);
-  if (!member) return configuration;
-  if (selected.length && !expected?.some((item) => sameMember(item, member))) unsupported(`Unauthorized arrival member ${member.key} of ${collection.id}`);
-  return withJourney(configuration, { ...occurrence, member });
-}
-
-/** A proposal cannot attach selections to retained stays, unrelated scopes or unused collection arrivals. */
-export function assertArrivals(before: Configuration, after: Configuration, members: readonly ConcreteMember[]): void {
-  for (const member of members) {
-    const entered = [...after.journeys.values()].some((item) => before.journeys.get(item.id)?.vertexOccurrence !== item.vertexOccurrence && sameMember(item.member, member));
-    if (!entered) unsupported(`Unused or stale arrival member ${member.key} of ${member.collection}`);
-  }
+  return { configuration: enterVertex(model, withJourney(configuration, occurrence), occurrence, none, input.path, input.arrival), occurrence: id };
 }
 
 /** Opens the scope of a vertex just entered: a CompositeState activates every child Journey. */
-function enterVertex(model: GraphModel, configuration: Configuration, occurrence: JourneyOccurrence, selection: EntrySelection, path: readonly Id[], arrival: EntrySelection = none, members: readonly ConcreteMember[] = []): Configuration {
+function enterVertex(model: GraphModel, configuration: Configuration, occurrence: JourneyOccurrence, selection: EntrySelection, path: readonly Id[], arrival: EntrySelection = none): Configuration {
   if (model.vertices.get(occurrence.vertex)?.kind !== "composite") return configuration;
-  return openComposite(model, configuration, { composite: occurrence.vertex, id: occurrence.vertexOccurrence, parentJourney: occurrence.id, path, selection, arrival, members });
+  return openComposite(model, configuration, { composite: occurrence.vertex, id: occurrence.vertexOccurrence, parentJourney: occurrence.id, path, selection, arrival });
 }
 
-type CompositeStart = Readonly<{ composite: Id; id: OccurrenceId; parentJourney?: OccurrenceId; path: readonly Id[]; selection: EntrySelection; arrival: EntrySelection; members: readonly ConcreteMember[] }>;
+type CompositeStart = Readonly<{ composite: Id; id: OccurrenceId; parentJourney?: OccurrenceId; path: readonly Id[]; selection: EntrySelection; arrival: EntrySelection }>;
 
 function openComposite(model: GraphModel, configuration: Configuration, input: CompositeStart): Configuration {
   const vertex = model.vertices.get(input.composite)!;
@@ -122,7 +99,7 @@ function openComposite(model: GraphModel, configuration: Configuration, input: C
   const children: OccurrenceId[] = [];
   for (const child of [...vertex.subjourneys].sort()) {
     const entry = childEntry(model, child, new Map([...input.arrival, ...input.selection]));
-    const activation = activateJourney(model, current, { journey: child, entry, parentScope: input.id, path: [...input.path, vertex.id], arrival: input.arrival, members: input.members });
+    const activation = activateJourney(model, current, { journey: child, entry, parentScope: input.id, path: [...input.path, vertex.id], arrival: input.arrival });
     current = activation.configuration;
     children.push(activation.occurrence);
   }
@@ -144,7 +121,7 @@ export function removeJourney(configuration: Configuration, id: OccurrenceId): C
   return { ...removed, journeys: new Map([...removed.journeys].filter(([key]) => key !== id)) };
 }
 
-export type VertexChange = Readonly<{ vertex: Id; entry?: Id; selection?: EntrySelection; member?: ConcreteMember; arrivals?: readonly ConcreteMember[] }>;
+export type VertexChange = Readonly<{ vertex: Id; entry?: Id; selection?: EntrySelection; member?: MemberKey }>;
 
 /**
  * Leaves the current vertex and enters `vertex`, even when it is the same vertex: the Journey occurrence stays, the
@@ -155,9 +132,8 @@ export function replaceVertex(model: GraphModel, configuration: Configuration, i
   const [vertexOccurrence, allocated] = allocate(removeNested(configuration, occurrence.vertexOccurrence));
   const { member: _member, ...previous } = occurrence;
   const member = change.member;
-  const next: JourneyOccurrence = { ...previous, vertex: change.vertex, vertexOccurrence, entry: change.entry ?? occurrence.entry, ...(member ? { member } : {}) };
-  const current = change.entry !== undefined && member === undefined ? identifyArrival(model, withJourney(allocated, next), next, change.arrivals ?? []) : withJourney(allocated, next);
-  return enterVertex(model, current, journeyOccurrence(current, id), change.selection ?? none, scopePath(allocated, next), none, change.arrivals);
+  const next: JourneyOccurrence = { ...previous, vertex: change.vertex, vertexOccurrence, entry: change.entry ?? occurrence.entry, ...(member ? { member: keyOf(member) } : {}) };
+  return enterVertex(model, withJourney(allocated, next), next, change.selection ?? none, scopePath(allocated, next));
 }
 
 /** Selects `vertex` as current: a vertex that is already current is kept with its nested scopes. */

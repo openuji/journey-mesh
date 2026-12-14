@@ -2,11 +2,11 @@
 // through the kernel, rejects any move that is not a current, supported candidate, adds the checkpoints and lowers.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { candidateKey, type CandidateIdentity } from "../graph/candidates.js";
+import type { CandidateIdentity } from "../graph/candidates.js";
 import type { OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
-import type { Candidate, KernelView } from "./kernel.js";
+import type { KernelView } from "./kernel.js";
 
 /** The resolved model, read-only. It grows a narrower shape when a resolver outside this package needs one. */
 export type ModelView = UjgModel;
@@ -61,14 +61,3 @@ export interface Resolver {
 }
 
 export const sessionId = (session: SessionKey) => `${session.personaId} ${session.touchpointId}`;
-
-export const candidateRef = (candidate: Candidate): CandidateRef => ({
-  rule: candidate.rule, edge: candidate.edge, source: candidate.source, sourceVertex: candidate.sourceVertex,
-  ...(candidate.sourceMember ? { sourceMember: candidate.sourceMember } : {}),
-  ...(candidate.targetMember ? { targetMember: candidate.targetMember } : {}),
-  ...(candidate.toEntry ? { toEntry: candidate.toEntry } : {}),
-  ...(candidate.arrivals ? { arrivals: candidate.arrivals } : {}),
-  ...(candidate.direction ? { direction: candidate.direction } : {}), ...(candidate.child ? { child: candidate.child } : {})
-});
-
-export const refersTo = (ref: CandidateRef, candidate: Candidate) => candidateKey(ref) === candidateKey(candidate);

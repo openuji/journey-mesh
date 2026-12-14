@@ -27,6 +27,7 @@ import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
 import { focusRestoreCheckProvider } from "../../focus/src/provider.js";
+import { refAt } from "./support/graph.js";
 import { edgePath, followEdges } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -307,10 +308,13 @@ test("occurrence-once omits already-decided unresolved work, blocks unsupported 
   const model = buildUjgModel(await loadUjgDocumentGraph(headerDoc as unknown as UjgDocument));
   const open = activateRoot(model.graph, emptyConfiguration, "urn:entry:website").configuration;
   const headerOcc = [...open.journeys.values()].find((item) => item.journey === "urn:journey:header")!;
-  const openCat = createKernel(model).permittedMoves(open).find((item) => item.edge === "urn:ct:open-category")!;
-  const decidedResult = occurrenceOnce(open, createKernel(model).permittedMoves(open).filter((item) => item.source === headerOcc.id), [
-    { candidate: openCat, before: open, required: false }
-  ], new Map([[`${openCat.rule}\u0000${openCat.source}\u0000${openCat.sourceVertex}\u0000urn:ct:admin-only\u0000\u0000`, "unresolved guard urn:cond:admin"]]));
+  const offered = createKernel(model).permittedMoves(open).filter((item) => item.source === headerOcc.id);
+  const [openCat, adminOnly] = ["urn:ct:open-category", "urn:ct:admin-only"].map((edge) => offered.find((item) => item.edge === edge)!);
+  const unresolved = new Map([[candidateKey(adminOnly!), "unresolved guard urn:cond:admin"]]);
+  assert.throws(() => occurrenceOnce(open, [adminOnly!], [], unresolved), unsupported(/urn:ct:admin-only: unresolved guard urn:cond:admin/));
+  const decidedResult = occurrenceOnce(open, offered, [
+    { candidate: openCat!, before: open, required: false }
+  ], unresolved);
   assert.deepEqual(decidedResult.selected, []);
   assert.equal(decidedResult.omitted.length, 2);
 
@@ -814,7 +818,7 @@ test("a guarded InvokingTransition is valid ED but unsupported; guarded invocati
         { open: { entry: "urn:entry:app", session: visitor }, provenance: shareProv },
         { move: candidateRef(kernel.permittedMoves(startCfg).find((item) => item.edge === "urn:t:enter-share")!), session: visitor, provenance: shareProv },
         { move: candidateRef(kernel.permittedMoves(afterGate).find((item) => item.edge === "urn:inv:open-share")!), session: visitor, provenance: shareProv },
-        { move: { rule: "transition", edge: "urn:t:leave-app", source: appOcc, sourceVertex: duringDialog.journeys.get(appOcc)!.vertexOccurrence }, session: visitor, provenance: shareProv }
+        { move: refAt(duringDialog, appOcc, { rule: "transition", edge: "urn:t:leave-app" }), session: visitor, provenance: shareProv }
       ]
     }], kernel, authEscape),
     unsupported(/is proposed while invocation urn:inv:open-share .* is active/)
