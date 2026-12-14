@@ -38,6 +38,12 @@ export function crossingsFrom(model: GraphModel, journey: Id, vertex: Id): reado
 export const exitContinuations = (model: GraphModel, journey: Id, composite: Id, exit: Id): readonly ModelTransition[] =>
   crossingsFrom(model, journey, composite).map(({ edge }) => edge).filter((edge) => edge.fromExit === exit);
 
+/** The Transitions by which `journey` reaches one of its own JourneyExits. */
+export function exitTransitions(model: GraphModel, journey: Id): readonly ModelTransition[] {
+  const { transitions, exits } = model.journeys.get(journey)!;
+  return transitions.map((id) => model.transitions.get(id)!).filter((edge) => exits.includes(edge.to));
+}
+
 /** The entry transitions a State offers; any other vertex offers none. */
 export function entryTransitionsFrom(model: GraphModel, vertex: Id): readonly ModelEntryTransition[] {
   const state = model.vertices.get(vertex);

@@ -31,3 +31,7 @@ export type GraphModel = Readonly<{
   commands: Table<Labeled>;
   entryIndexes: Table<ModelEntryIndex>;
 }>;
+
+/** The CompositeStates that hold `journey` as a child; a root Journey has none. */
+export const holdersOf = (model: GraphModel, journey: Id): readonly ModelVertex[] =>
+  [...model.vertices.values()].filter((vertex) => vertex.kind === "composite" && vertex.subjourneys.includes(journey));

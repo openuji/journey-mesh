@@ -10,3 +10,10 @@ export type SurfaceModel = Readonly<{
   touchpoints: Table<ModelTouchpoint>;
   surfaces: Table<ModelSurface>;
 }>;
+
+/** The Surfaces that present each Graph node. */
+export function surfacesByNode({ surfaces }: SurfaceModel): Table<readonly ModelSurface[]> {
+  const presented = new Map<Id, ModelSurface[]>();
+  for (const surface of surfaces.values()) presented.set(surface.graphNode, [...presented.get(surface.graphNode) ?? [], surface]);
+  return presented;
+}

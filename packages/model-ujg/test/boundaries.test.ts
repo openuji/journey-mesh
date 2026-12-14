@@ -151,9 +151,24 @@ test("extension and resolver contracts never expose Scenario expansion or Condit
   }
 });
 
-test("only what states a movement, or says how it executes, branches on the rule of a candidate", async () => {
+test("only what states a movement, or says why it cannot be executed, branches on the rule of a candidate", async () => {
   const sources = await readSources();
   const ruleBranch = /\brule\s*[!=]==?\s*["'`]|switch\s*\((?:\w+\.)?rule\)/;
   const branching = [...sources].filter(([, text]) => ruleBranch.test(text)).map(([file]) => file);
-  assert.deepEqual(branching, ["graph/movement.ts", "planner/instructions.ts", "planner/kernel.ts", "planner/support.ts"]);
+  assert.deepEqual(branching, ["graph/movement.ts", "planner/kernel.ts", "planner/support.ts"]);
+});
+
+test("what a record is associated with is read by its domain, and asked of it everywhere else", async () => {
+  // Validation reads documents rather than records, and may not depend on what a domain says about its records.
+  const sources = [...await readSources()].filter(([file]) => !file.startsWith("versions/"));
+  const owners: Readonly<Record<string, readonly string[]>> = {
+    "\\.graphNode\\b": ["surface/model.ts"],
+    "\\.entryBindings": ["modules/entry-binding.ts"],
+    "subjectKind === \"scenario\"": ["modules/scenario.ts"],
+    "subjourneys\\.includes": ["graph/model.ts"],
+    "operability:(?:forward|backward)": ["modules/operability.ts"]
+  };
+  for (const [association, own] of Object.entries(owners)) {
+    assert.deepEqual(sources.filter(([, text]) => new RegExp(association).test(text)).map(([file]) => file), own, association);
+  }
 });

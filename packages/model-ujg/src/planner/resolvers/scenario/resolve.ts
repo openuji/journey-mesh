@@ -8,6 +8,7 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 import { unsupported } from "../../../errors.js";
 import { candidateKey, compareCandidates } from "../../../graph/candidates.js";
 import { compositeOccurrences, journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../graph/configuration.js";
+import { holdersOf } from "../../../graph/model.js";
 import { maxDepth, type OpenRef } from "../../../graph/scope.js";
 import type { UjgModel } from "../../../model/model.js";
 import { emptyConditionContext, evaluateEligibility, type ConditionContext } from "../../../modules/condition.js";
@@ -271,7 +272,7 @@ function rootFor(model: UjgModel, subject: Id): OpenRef {
     const journey = model.graph.vertices.get(vertex)!.journey;
     if (journey === undefined) return { entry: vertex, select };
     const entry = entryAt(model, journey, vertex);
-    const parents = [...model.graph.vertices.values()].filter((item) => item.kind === "composite" && item.subjourneys.includes(journey));
+    const parents = holdersOf(model.graph, journey);
     if (!parents.length) return { entry, select };
     if (parents.length > 1) unsupported(`${subject}: ${journey} is a child of several CompositeStates; independent arrival needs a selected path`);
     select[journey] = entry;

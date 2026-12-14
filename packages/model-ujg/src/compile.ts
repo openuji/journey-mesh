@@ -8,7 +8,7 @@ import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { unsupported } from "./errors.js";
 import { lowerStep } from "./lowering/lower.js";
 import { checkId } from "./lowering/refs.js";
-import { entryOpeningFor } from "./lowering/resolvers/operability.js";
+import { entryOpeningFor } from "./lowering/resolvers/entry-binding.js";
 import type { UjgModel } from "./model/model.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
 import { replay, type ReplayedInstruction } from "./planner/replay.js";

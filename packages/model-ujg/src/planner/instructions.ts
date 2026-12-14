@@ -1,32 +1,34 @@
-// The execution instruction of a movement, with the occurrence and entry context it runs in.
-import { unsupported } from "../errors.js";
+// The execution instruction of a movement, with the occurrence and entry context it runs in. Its endpoints are those of
+// the Graph candidate and the occurrence it leaves; no declaration is read again.
 import type { GraphCandidate } from "../graph/candidates.js";
-import { journeyOccurrence, type Configuration, type OccurrenceId } from "../graph/configuration.js";
+import { journeyOccurrence, nestedIn, type Configuration, type OccurrenceId } from "../graph/configuration.js";
+import type { GraphModel } from "../graph/model.js";
 import type { Instruction } from "../instruction.js";
-import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
-import { activeSourceStates, operabilityDirection } from "./support.js";
+import type { MaterializationQuery } from "../modules/operability.js";
 
 /** What a movement executes as, with the occurrence and entry context it runs in. */
 export type MoveInstruction = Readonly<{ instruction: Instruction; occurrence: OccurrenceId; entry: Id }>;
 
-function instructionOf(model: UjgModel, configuration: Configuration, { rule, edge, source, toEntry, child, direction }: GraphCandidate): Instruction {
-  switch (rule) {
-    case "transition":
-      return { kind: "transition", transition: edge };
-    case "adjacent":
-      return { kind: "transition", transition: edge, direction: operabilityDirection[direction!], sourceStates: activeSourceStates(model.graph, configuration, source) };
-    case "exit-continuation":
-      return { kind: "control-flow", transition: edge, fromExit: journeyOccurrence(configuration, child!).vertex, ...(toEntry ? { toEntry } : {}) };
-    case "state-collection":
-      return unsupported(`${edge}: ${rule} movements have no execution instruction`);
-    default:
-      return { kind: "entry-transition", transition: edge, source: journeyOccurrence(configuration, source).vertex, toEntry: toEntry! };
-  }
+/** The State an occurrence is at, or the active States nested in its CompositeState. */
+function activeSourceStates(model: GraphModel, configuration: Configuration, id: OccurrenceId): readonly Id[] {
+  const occurrence = journeyOccurrence(configuration, id);
+  const within = [occurrence, ...nestedIn(configuration, occurrence.vertexOccurrence).journeys.map((nested) => journeyOccurrence(configuration, nested))];
+  const states = within.filter((item) => item.status === "active" && model.vertices.get(item.vertex)?.kind === "state").map((item) => item.vertex);
+  return [...new Set(states)].sort();
 }
 
+/** Where the input of a movement can start, and the direction it crosses in. */
+export const inputContext = (model: GraphModel, configuration: Configuration, { source, direction }: GraphCandidate): MaterializationQuery =>
+  ({ ...(direction ? { direction } : {}), sourceStates: activeSourceStates(model, configuration, source) });
+
 /** An exit continuation runs where its child exited; every other movement runs where it is offered. */
-export function instructionFor(model: UjgModel, configuration: Configuration, candidate: GraphCandidate): MoveInstruction {
-  const { id, entry } = journeyOccurrence(configuration, candidate.child ?? candidate.source);
-  return { instruction: instructionOf(model, configuration, candidate), occurrence: id, entry };
+export function instructionFor(model: GraphModel, configuration: Configuration, candidate: GraphCandidate): MoveInstruction {
+  const { edge, source, target, toEntry, child } = candidate;
+  const taken = { transition: edge, from: journeyOccurrence(configuration, source).vertex, to: target! };
+  const { id, entry, vertex } = journeyOccurrence(configuration, child ?? source);
+  const instruction: Instruction = child === undefined
+    ? { kind: "transition", ...taken, ...inputContext(model, configuration, candidate) }
+    : { kind: "control-flow", ...taken, fromExit: vertex, ...(toEntry ? { toEntry } : {}) };
+  return { instruction, occurrence: id, entry };
 }

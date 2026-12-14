@@ -51,6 +51,12 @@ export function createKernel(model: UjgModel): SemanticKernel {
     const reason = problemOf(state.configuration, offeredAs(state, requested)!);
     return reason === undefined ? denial : Object.freeze({ kind: "unsupported", reason });
   };
+  /** The evaluated configuration, once it is established that `requested` can be taken there. */
+  const permitting = (configuration: Configuration, requested: Candidate): Evaluation => {
+    const state = evaluate(model.graph, configuration);
+    const denial = denialIn(state, requested);
+    return denial ? refuse(requested, denial) : state;
+  };
   return Object.freeze({
     open: (open) => openConfiguration(model.graph, open),
     candidates: (configuration) => Object.freeze(evaluate(model.graph, configuration).offered.map(composed(configuration))),
@@ -62,12 +68,8 @@ export function createKernel(model: UjgModel): SemanticKernel {
     footprint: (configuration, candidate) => footprintOf(model.graph, configuration, candidate),
     observableLeaves,
     denialFor: (configuration, candidate) => denialIn(evaluate(model.graph, configuration), candidate),
-    apply(configuration, candidate) {
-      const state = evaluate(model.graph, configuration);
-      const denial = denialIn(state, candidate);
-      return denial ? refuse(candidate, denial) : perform(state, candidate);
-    },
-    instruction: (configuration, candidate) => instructionFor(model, configuration, candidate)
+    apply: (configuration, candidate) => perform(permitting(configuration, candidate), candidate),
+    instruction: (configuration, candidate) => instructionFor(model.graph, configuration, offeredAs(permitting(configuration, candidate), candidate)!)
   } satisfies SemanticKernel);
 }
 

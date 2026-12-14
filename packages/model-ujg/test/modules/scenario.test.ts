@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { UjgCompileError } from "../../src/errors.js";
-import { expandScenario, selectScenario, type ModelStep, type ScenarioModel } from "../../src/modules/scenario.js";
+import { expandScenario, rootScenarios, selectScenario, type ModelStep, type ScenarioModel } from "../../src/modules/scenario.js";
 import { graphOf } from "../support/graph.js";
 import { byId } from "../support/records.js";
 
@@ -42,6 +42,11 @@ test("an expansion is immutable, and only of a Scenario", () => {
   const [first] = expandScenario(checkout, "checkout");
   assert.ok(Object.isFrozen(first) && Object.isFrozen(first!.effectiveConditions) && Object.isFrozen(first!.scenarioPath));
   assert.throws(() => expandScenario(checkout, "shipping"), /Expected shipping to be Scenario/);
+});
+
+test("a Scenario is a root unless a Step uses it, wherever that Step is", () => {
+  const nested = scenariosOf({ inner: { x: ["page"] }, middle: { y: ["inner"] }, outer: { z: ["middle"] }, alone: { w: ["page"] } });
+  assert.deepEqual([rootScenarios(checkout), rootScenarios(nested), rootScenarios(scenariosOf({}))], [["checkout"], ["outer", "alone"], []]);
 });
 
 test("the selected Scenario is the named one, or the only one no Step uses", () => {

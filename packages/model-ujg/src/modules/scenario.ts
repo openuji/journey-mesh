@@ -25,15 +25,20 @@ export type ExperienceStep = Readonly<{
   effectiveConditions: readonly Id[];
 }>;
 
-/** The selected Scenario, or the only root Scenario (one no Step uses as its subject). */
+/** The Scenarios that no Step uses as its subject. */
+export function rootScenarios({ scenarios, steps }: ScenarioModel): Ids {
+  const referenced = new Set([...steps.values()].filter((step) => step.subjectKind === "scenario").map((step) => step.subject));
+  return [...scenarios.keys()].filter((id) => !referenced.has(id));
+}
+
+/** The selected Scenario, or the only root Scenario. */
 export function selectScenario({ graph, scenario }: Readonly<{ graph: GraphModel; scenario: ScenarioModel }>, selection: string | undefined): Id {
   if (selection !== undefined) {
     if (graph.journeys.has(selection)) unsupported(`select a Scenario; ${selection} is a Journey`);
     if (!scenario.scenarios.has(selection)) unsupported(`select a Scenario; ${selection} is not a Scenario`);
     return selection;
   }
-  const referenced = new Set([...scenario.steps.values()].filter((step) => step.subjectKind === "scenario").map((step) => step.subject));
-  const roots = [...scenario.scenarios.keys()].filter((id) => !referenced.has(id));
+  const roots = rootScenarios(scenario);
   if (roots.length > 1) unsupported("select a Scenario; root Scenarios have no defined order");
   if (!roots.length) unsupported("document declares no Scenario");
   return roots[0]!;

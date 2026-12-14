@@ -9,7 +9,7 @@
 // reject a witness the compile fails, and no longer witness is tried. Their validation is not repeated here.
 import { UjgCompileError } from "@journey-mesh/model-ujg";
 import {
-  assignmentFor, type ModelView, type PathProposal, type ResolveInput, type Resolver, type ResolverPolicies
+  assignmentFor, entryBindingsOf, entryTransitionsFrom, exitTransitions, type ModelView, type PathProposal, type ResolveInput, type Resolver, type ResolverPolicies
 } from "@journey-mesh/model-ujg/extension";
 import { findPath, type PathResult, type SearchLimits, type SessionStart } from "./search.js";
 
@@ -34,7 +34,7 @@ function selectedJourney(model: ModelView, selection: string | undefined): strin
 }
 
 function boundEntry(model: ModelView, journey: string): string {
-  const bound = model.graph.journeys.get(journey)!.entries.filter((entry) => [...model.entryBinding.entryBindings.values()].some((binding) => binding.entry === entry));
+  const bound = model.graph.journeys.get(journey)!.entries.filter((entry) => entryBindingsOf(model.entryBinding, entry).length > 0);
   if (bound.length !== 1) unsupported(`${journey} needs exactly one JourneyEntry with an EntryBinding to open, and has ${bound.length}`);
   return bound[0]!;
 }
@@ -53,21 +53,19 @@ function scopeStates(model: ModelView, journey: string): readonly string[] {
   return states;
 }
 
-/** The Transitions by which the Journey that `invocation` invokes reaches one of its own JourneyExits. */
+/** The returns of an invocation: the Transitions by which the Journey it invokes exits. */
 function exitEdges(model: ModelView, invocation: string): readonly string[] {
   const toEntry = model.graph.entryTransitions.get(invocation)!.toEntry;
   if (toEntry === undefined) unsupported(`${invocation} selects its entry by an EntrySelector; it has no invoked Journey whose returns can be listed`);
-  const invoked = model.graph.journeys.get(model.graph.entries.get(toEntry!)!.journey)!;
-  const edges = invoked.transitions.filter((edge) => invoked.exits.includes(model.graph.transitions.get(edge)!.to)).sort();
-  if (!edges.length) unsupported(`${invocation} has no return target: ${invoked.id} has no Transition to one of its own JourneyExits`);
+  const invoked = model.graph.entries.get(toEntry!)!.journey;
+  const edges = exitTransitions(model.graph, invoked).map((edge) => edge.id).sort();
+  if (!edges.length) unsupported(`${invocation} has no return target: ${invoked} has no Transition to one of its own JourneyExits`);
   return edges;
 }
 
 function returnTargets(model: ModelView, journey: string): readonly ReturnTarget[] {
-  const invocations = new Set(scopeStates(model, journey).flatMap((state) => {
-    const vertex = model.graph.vertices.get(state)!;
-    return vertex.kind === "state" ? vertex.toEntryTransitions.filter((edge) => model.graph.entryTransitions.get(edge)!.kind === "invoking") : [];
-  }));
+  const offered = scopeStates(model, journey).flatMap((state) => entryTransitionsFrom(model.graph, state));
+  const invocations = new Set(offered.filter((edge) => edge.kind === "invoking").map((edge) => edge.id));
   if (!invocations.size) unsupported(`${journey} offers no InvokingTransition; there is no invocation return to cover`);
   return [...invocations].sort().flatMap((invocation) => exitEdges(model, invocation).map((exitEdge) => ({ invocation, exitEdge })));
 }

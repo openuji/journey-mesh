@@ -11,6 +11,7 @@ import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, with
 import type { UjgModel } from "../model/model.js";
 import { eligibilityOf, evaluateEligibility, type ConditionContext, type EligibilityBasis, type EligibilityResult } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
+import { entryBindingsOf } from "../modules/entry-binding.js";
 import type { ExperienceStep } from "../modules/scenario.js";
 import { assignmentFor } from "../surface/assignment.js";
 import type { ReplayedMove } from "./checks.js";
@@ -535,7 +536,7 @@ function opening(session: Session, entry: Id): Pick<ReplayedInstruction, "opensE
   return { opensEntry: true, ...(pending.entry === entry ? {} : { entryOpening: pending.entry }) };
 }
 
-const hasBinding = (model: UjgModel, entry: Id) => [...model.entryBinding.entryBindings.values()].some((binding) => binding.entry === entry);
+const hasBinding = (model: UjgModel, entry: Id) => entryBindingsOf(model.entryBinding, entry).length > 0;
 
 /**
  * The entry an independent arrival opens: the outermost bound entry, descending only through CompositeStates with a

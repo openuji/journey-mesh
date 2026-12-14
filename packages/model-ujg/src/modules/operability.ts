@@ -1,9 +1,13 @@
 // The Operability domain: how a user performs a Graph transition through an input modality.
+import type { Direction } from "../graph/edges.js";
 import type { Extensible, Id, Ids, Labeled, Table } from "./core.js";
+
+/** How Operability names the direction an AdjacentTransition is crossed in. */
+export const operabilityDirection = { forward: "operability:forward", backward: "operability:backward" } as const satisfies Record<Direction, string>;
 
 /** A TransitionMaterialization with its steps in `previousStep` order. */
 export type ModelMaterialization = Labeled & Extensible & Readonly<{
-  transition: Id; modality: Id; steps: Ids; startLocator?: Id; sourceState?: Id; direction?: "operability:forward" | "operability:backward";
+  transition: Id; modality: Id; steps: Ids; startLocator?: Id; sourceState?: Id; direction?: (typeof operabilityDirection)[Direction];
 }>;
 export type ModelMaterializationStep = Labeled & Extensible & Readonly<{ kind: "move" | "activation" | "shortcut"; previous?: Id; locator?: Id; moveKind?: Id }>;
 export type ModelMoveKind = Labeled & Readonly<{ kind: "focus" | "move" }>;
@@ -14,23 +18,12 @@ export type OperabilityModel = Readonly<{
   moveKinds: Table<ModelMoveKind>;
 }>;
 
-export type MaterializationQuery = Readonly<{
-  direction?: ModelMaterialization["direction"];
-  sourceStates?: readonly Id[];
-}>;
+/** How a transition is taken: the direction it is crossed in, if it has one, and the active States it is taken from. */
+export type MaterializationQuery = Readonly<{ direction?: Direction; sourceStates: Ids }>;
 
-/**
- * Declared TransitionMaterializations matching `transition`, optional crossing `direction`, and active `sourceStates`.
- * Fails closed: when `sourceStates` is absent, source-specific materializations never match.
- */
-export function matchingMaterializations(
-  model: OperabilityModel,
-  transition: Id,
-  query: MaterializationQuery = {}
-): readonly ModelMaterialization[] {
+/** The declared TransitionMaterializations that can perform `transition` as it is taken. */
+export function matchingMaterializations(model: OperabilityModel, transition: Id, { direction, sourceStates }: MaterializationQuery): readonly ModelMaterialization[] {
+  const crossed = direction && operabilityDirection[direction];
   return [...model.materializations.values()].filter((item) =>
-    item.transition === transition
-    && item.direction === query.direction
-    && (item.sourceState === undefined || (query.sourceStates !== undefined && query.sourceStates.includes(item.sourceState)))
-  );
+    item.transition === transition && item.direction === crossed && (item.sourceState === undefined || sourceStates.includes(item.sourceState)));
 }

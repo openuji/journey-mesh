@@ -64,5 +64,7 @@ export { candidateRef } from "./planner/resolver.js";
 // still recomputes and validates everything a resolver proposes.
 export { candidateKey } from "./graph/candidates.js";
 export { journeyPath } from "./graph/configuration.js";
+export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
+export { entryBindingsOf } from "./modules/entry-binding.js";
 export { resolveMove } from "./planner/walk.js";
 export { assignmentFor } from "./surface/assignment.js";

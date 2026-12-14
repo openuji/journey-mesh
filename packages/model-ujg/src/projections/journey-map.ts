@@ -8,9 +8,11 @@
 // - CompositionTransitions and other entry transitions are not drawn: the renderer has no edge for them, and drawing
 //   one as a local edge would misstate it.
 import { unsupported } from "../errors.js";
-import type { ModelTransition } from "../graph/model.js";
+import { holdersOf, type ModelTransition } from "../graph/model.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
+import { expandScenario, rootScenarios } from "../modules/scenario.js";
+import { surfacesByNode } from "../surface/model.js";
 
 export type JourneyMapDocument = {
   touchpoints?: Record<string, Fields>;
@@ -63,10 +65,9 @@ export function toEdJourneyMap(model: UjgModel): JourneyMapDocument {
     return result;
   };
 
-  const children = new Set([...model.graph.vertices.values()].flatMap((vertex) => vertex.kind === "composite" ? vertex.subjourneys : []));
   const roots: [Id, MapState][] = [
     ...[...model.graph.vertices.values()].filter((vertex) => vertex.kind === "composite" && vertex.journey === undefined).map((vertex): [Id, MapState] => [vertex.id, state(vertex.id)]),
-    ...[...model.graph.journeys.values()].filter((item) => !children.has(item.id)).map((item): [Id, MapState] => [item.id, { type: "CompositeState", ...label(item), subjourney: journey(item.id) }])
+    ...[...model.graph.journeys.values()].filter((item) => !holdersOf(model.graph, item.id).length).map((item): [Id, MapState] => [item.id, { type: "CompositeState", ...label(item), subjourney: journey(item.id) }])
   ];
   const [index] = [...model.graph.entryIndexes.values()];
   return defined({
@@ -84,9 +85,10 @@ export function toEdJourneyMap(model: UjgModel): JourneyMapDocument {
 }
 
 function surfaceIndex(model: UjgModel): ReadonlyMap<Id, Readonly<{ id: Id; label?: string }>> {
-  const targets = [...model.surface.surfaces.values()].map((surface) => surface.graphNode);
-  if (new Set(targets).size !== targets.length) unsupported("Map projection requires one Surface per Graph node");
-  return new Map([...model.surface.surfaces.values()].map((surface) => [surface.graphNode, { id: surface.id, ...label(surface) }]));
+  return new Map([...surfacesByNode(model.surface)].map(([node, [surface, ...others]]) => {
+    if (others.length) unsupported("Map projection requires one Surface per Graph node");
+    return [node, { id: surface!.id, ...label(surface!) }];
+  }));
 }
 
 function transition(model: UjgModel, edge: ModelTransition, surfaces: ReadonlyMap<Id, Readonly<{ id: Id; label?: string }>>): Fields {
@@ -99,16 +101,8 @@ function transition(model: UjgModel, edge: ModelTransition, surfaces: ReadonlyMa
 
 /** Scenarios that directly contain CompositeState Steps, as phases, in first appearance from the root Scenarios. */
 function phasesAndSteps(model: UjgModel): Pick<JourneyMapDocument, "phases" | "steps"> {
-  const referenced = new Set([...model.scenario.steps.values()].filter((step) => step.subjectKind === "scenario").map((step) => step.subject));
-  const order: Id[] = [];
-  const visit = (scenario: Id): void => {
-    for (const id of model.scenario.scenarios.get(scenario)!.steps) {
-      const step = model.scenario.steps.get(id)!;
-      if (step.subjectKind === "scenario") visit(step.subject);
-      else if (!order.includes(scenario)) order.push(scenario);
-    }
-  };
-  for (const root of [...model.scenario.scenarios.keys()].filter((id) => !referenced.has(id)).sort()) visit(root);
+  const expanded = [...rootScenarios(model.scenario)].sort().flatMap((root) => expandScenario(model.scenario, root));
+  const order = [...new Set(expanded.map((step) => step.scenario))];
   if (!order.length) return {};
   const steps = order.flatMap((scenario) => model.scenario.scenarios.get(scenario)!.steps.map((id, position) => [id, position] as const))
     .filter(([id]) => model.scenario.steps.get(id)!.subjectKind === "composite");

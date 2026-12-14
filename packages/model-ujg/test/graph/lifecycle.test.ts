@@ -5,7 +5,7 @@ import test from "node:test";
 
 import type { GraphCandidate } from "../../src/graph/candidates.js";
 import { invokingSource, type Configuration } from "../../src/graph/configuration.js";
-import { observableLeaves } from "../../src/graph/invocation.js";
+import { observableLeaves, returnedInvocation } from "../../src/graph/invocation.js";
 import { denialOf, evaluate, footprintOf, perform } from "../../src/graph/kernel.js";
 import type { GraphModel } from "../../src/graph/model.js";
 import { graphOf, named, occurrenceIn, offeredIn, outcome, reaching, standing, taking, type JourneySource } from "../support/graph.js";
@@ -104,6 +104,14 @@ test("the invoked Journey returns by its own exit: it is gone, and its source re
   const back = taking(shop, sharing, "answer");
   assert.deepEqual([outcome(sharing, back), observed(back), blocker(shop, back)], [{ site: "kept", body: "kept", footer: "kept", dialog: "gone" }, ["home", "links"], undefined]);
   assert.equal(occurrenceIn(taking(shop, sharing, "explain"), "dialog").invokedFrom?.edge, "share");
+});
+
+test("a return is recorded only for the Transition the invoked Journey took from where it stood to its own exit", () => {
+  const back = taking(shop, sharing, "answer"), answer = offeredIn(shop, sharing, "answer"), dialog = occurrenceIn(sharing, "dialog");
+  assert.deepEqual(returnedInvocation(shop, answer, sharing, back), { edge: "share", source: dialog.invokedFrom!.source, exit: "closed" });
+  const elsewhere = { ...sharing, journeys: new Map([...sharing.journeys, [dialog.id, { ...dialog, vertex: "home" }]]) };
+  const misstated = [[{ ...answer, edge: "close" }, sharing], [{ ...answer, target: "home" }, sharing], [{ ...answer, source: dialog.invokedFrom!.source }, sharing], [answer, elsewhere]] as const;
+  for (const [candidate, before] of misstated) assert.equal(returnedInvocation(shop, candidate, before, back), undefined);
 });
 
 test("an active invocation denies the movements of every CompositeState it retains, but is no limit of them", () => {

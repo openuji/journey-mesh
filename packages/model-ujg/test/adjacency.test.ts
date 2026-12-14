@@ -239,24 +239,22 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
   const model = await buildDoc(doc);
   const ctx = { sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: "urn:e:root", references: {} };
 
+  const crossing = { kind: "transition", transition: "urn:adj:comp-other", from: "urn:s:comp", to: "urn:s:other", sourceStates: ["urn:s:c1"] } as const;
+  const inapplicable = unsupported(/urn:adj:comp-other has neither a Command nor an applicable TransitionMaterialization/);
   const rejectedInstructions: readonly [string, Parameters<typeof lowerStep>[1], (error: unknown) => boolean][] = [
-    ["missing adjacency direction", { kind: "transition", transition: "urn:adj:comp-other" }, invalidDoc(/requires direction operability:forward or operability:backward/)],
-    ["invalid adjacency direction", { kind: "transition", transition: "urn:adj:comp-other", direction: "sideways" as never }, invalidDoc(/requires direction operability:forward or operability:backward/)],
-    ["unprefixed candidate direction", { kind: "transition", transition: "urn:adj:comp-other", direction: "forward" as never }, invalidDoc(/requires direction operability:forward or operability:backward/)],
-    ["CompositeState departure missing sourceStates", { kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward" }, invalidDoc(/leaving CompositeState urn:s:comp requires active sourceStates/)],
-    ["CompositeState departure empty sourceStates", { kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward", sourceStates: [] }, unsupported(/no applicable TransitionMaterialization/)],
-    ["ordinary Transition from CompositeState", { kind: "transition", transition: "urn:t:comp-cmd" }, invalidDoc(/Expected urn:s:comp to be State/)],
-    ["ordinary Transition with direction", { kind: "transition", transition: "urn:t:other-cmd", direction: "operability:forward" }, invalidDoc(/Transition instruction cannot specify adjacency direction or sourceStates/)],
-    ["ordinary Transition with sourceStates", { kind: "transition", transition: "urn:t:other-cmd", sourceStates: ["urn:s:other"] }, invalidDoc(/Transition instruction cannot specify adjacency direction or sourceStates/)]
+    ["missing adjacency direction", crossing, inapplicable],
+    ["invalid adjacency direction", { ...crossing, direction: "sideways" as never }, inapplicable],
+    ["no active source State", { ...crossing, direction: "forward", sourceStates: [] }, inapplicable],
+    ["a source State without a materialization", { ...crossing, direction: "forward", sourceStates: ["urn:s:other"] }, inapplicable],
+    ["a Command taken at a CompositeState", { ...crossing, transition: "urn:t:comp-cmd" }, invalidDoc(/Expected urn:s:comp to be State/)],
+    ["an undeclared transition", { ...crossing, transition: "urn:t:none" }, invalidDoc(/Expected urn:t:none to be a transition/)]
   ];
   for (const [label, instruction, matcher] of rejectedInstructions) {
     assert.throws(() => lowerStep(model, instruction, ctx), matcher, label);
   }
 
   // Valid sourceStates lowers cleanly with CompositeState from ref.
-  const loweredComp = lowerStep(model, {
-    kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward", sourceStates: ["urn:s:c1"]
-  }, ctx);
+  const loweredComp = lowerStep(model, { ...crossing, direction: "forward" }, ctx);
   assert.ok(loweredComp.kind === "transition");
   assert.deepEqual([loweredComp.from.id, loweredComp.from.type, loweredComp.to.id, loweredComp.to.type], [
     "urn:s:comp", "CompositeState", "urn:s:other", "State"
@@ -343,7 +341,7 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   assert.equal(toAmbigAtL2.supported, true);
   assert.throws(() => kernel.apply(atL2, toAmbigAtL2), unsupported(/urn:j:ambig: no entry is selected/));
 
-  // 3. Exiting left excludes it from activeSourceStates: to-ambig becomes unsupported, while backward via r1 lowers ONLY r1's materialization.
+  // 3. Exiting left excludes it from the active source States: to-ambig becomes unsupported, while backward via r1 lowers ONLY r1's materialization.
   const leftExited = exitJourney(atL2, occurrence(atL2, "urn:j:left")!.id, "urn:x:left-done");
   assert.equal(kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:comp-ambig")?.supported, false);
   const leaveAfterExit = kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:intro-comp" && c.direction === "backward")!;

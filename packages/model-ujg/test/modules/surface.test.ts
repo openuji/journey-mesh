@@ -1,10 +1,11 @@
-// Surface: the Persona and Touchpoint an experience is performed as, along the actual occurrences.
+// Surface: what presents a Graph node, and the Persona and Touchpoint an experience is performed as, along the actual
+// occurrences.
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { UjgCompileError } from "../../src/errors.js";
 import { assignmentFor } from "../../src/surface/assignment.js";
-import type { SurfaceModel } from "../../src/surface/model.js";
+import { surfacesByNode, type SurfaceModel } from "../../src/surface/model.js";
 import { graphOf, occurrenceIn, reaching } from "../support/graph.js";
 import { byId } from "../support/records.js";
 
@@ -25,6 +26,13 @@ const assigned = (personas: Readonly<Record<string, readonly string[]>>, ...jour
   assignmentFor({ surface: surfaceOf(personas) }, asking, journeys.map((journey) => occurrenceIn(asking, journey).id));
 const refused = (run: () => unknown, message: RegExp) =>
   assert.throws(run, (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message));
+
+test("a Graph node is presented by every Surface that names it, in the order they are declared", () => {
+  const surfaces = byId({ id: "button", graphNode: "press" }, { id: "heading", graphNode: "home" }, { id: "shortcut", graphNode: "press" });
+  const presented = surfacesByNode({ ...surfaceOf({}), surfaces });
+  assert.deepEqual([...presented].map(([node, own]) => [node, own.map(({ id }) => id)]), [["press", ["button", "shortcut"]], ["home", ["heading"]]]);
+  assert.equal(presented.get("text"), undefined);
+});
 
 test("an occurrence is assigned by its own Journey or any that contains it", () => {
   assert.deepEqual(assigned({ alice: ["header"] }, "header"), { personaId: "alice", touchpointId: "alice-device" });

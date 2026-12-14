@@ -7,7 +7,7 @@ import {
   allocationOrder, ancestry, containment, currentLeaves, invokingSource, nestedIn,
   type Configuration, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
-import { crossingsFrom } from "./edges.js";
+import { exitTransitions } from "./edges.js";
 import type { GraphModel } from "./model.js";
 import { unauthorized, type Movement, type Situation } from "./movement.js";
 import { childEntry } from "./scope.js";
@@ -45,8 +45,7 @@ export type InvocationReturn = Readonly<{ edge: Id; source: OccurrenceId; exit: 
  */
 function completingExit(model: GraphModel, invoked: JourneyOccurrence, candidate: GraphCandidate): Id | undefined {
   if (candidate.source !== invoked.id) return undefined;
-  const taken = crossingsFrom(model, invoked.journey, invoked.vertex).find(({ edge, to }) => edge.id === candidate.edge && to === candidate.target);
-  return taken && model.journeys.get(invoked.journey)!.exits.includes(taken.to) ? taken.to : undefined;
+  return exitTransitions(model, invoked.journey).find((edge) => edge.id === candidate.edge && edge.from === invoked.vertex && edge.to === candidate.target)?.to;
 }
 
 /** The invocation `candidate` legitimately completed: its invoked occurrence is gone and the source stay remains. */
