@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { compileUjgJourneyPlan, toJourneyMapDocument, type UjgDocument } from "../src/index.js";
 import { Registry } from "../../../vendor/journey-path/src/data/parser.js";
-import { edContext } from "./ed-fixtures.js";
+import { edContext, edFixture } from "./ed-fixtures.js";
+import { specDocument } from "./support/documents.js";
 
 const document: UjgDocument & { nodes: NonNullable<UjgDocument["nodes"]> } = {
   "@context": ["core", "graph", "surface", "scenario", "entry-binding", "observability", "l10n"].map(edContext),
@@ -184,4 +185,17 @@ test("the journey map is projected from the executed JSON-LD: nested journeys, s
   assert.equal(registry.getRootStartOptions()[0].stateRef, "urn:composite");
   assert.deepEqual(registry.getJourneyProperties("urn:composite").users, [{ id: "urn:persona", label: undefined }]);
   assert.throws(() => toJourneyMapDocument({ ...document, nodes: document.nodes.filter((node) => node["@id"] !== "urn:journey") }), /Missing UJG node urn:journey/);
+});
+
+test("ED compilation walks the Scenario and reports a State it cannot observe as unsupported, not invalid", async () => {
+  await assert.rejects(compileUjgJourneyPlan(edFixture() as unknown as UjgDocument), /unsupported-feature: occurrence o\d+, checkpoint 0: No state ObservationBinding found for surface urn:surface:start/);
+});
+
+test("a valid document whose Step names an ObservableCondition is refused, never planned without its locators", async () => {
+  const base = "https://example.com/ujg/observability/options#";
+  const document = await specDocument("observability-example-14.yamlld") as unknown as UjgDocument;
+  await assert.rejects(
+    compileUjgJourneyPlan(document, { journeyId: `${base}RenameManagement` }),
+    /^UjgCompileError: unsupported-feature: \S+#RenameStep: ObservableCondition \S+#RenameCondition is not supported by this binding$/
+  );
 });

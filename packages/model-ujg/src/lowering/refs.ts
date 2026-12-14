@@ -1,7 +1,8 @@
 import type { ControlFlowPlanOperation, GraphVertexRef, JourneyEntryRef, LabeledRef, TransitionPlanOperation } from "@journey-mesh/execution-model";
 
-import { invalid } from "../document.js";
-import type { Id, ModelEntry, ModelTransition, ModelVertex } from "../model/model.js";
+import { invalid } from "../errors.js";
+import type { ModelEntry, ModelTransition, ModelVertex } from "../graph/model.js";
+import type { Id } from "../modules/core.js";
 
 /** A record from a model table, or an invalid-document error naming what was expected. */
 export function required<T>(table: ReadonlyMap<Id, T>, id: Id, what: string): T {
@@ -18,10 +19,10 @@ export const graphVertexRef = (vertex: ModelVertex): GraphVertexRef => ({ ...lab
 export const entryRef = (entry: ModelEntry): JourneyEntryRef => ({ ...labeledRef(entry), stateId: entry.state });
 
 /** The parts of a transition that its operation references; entry transitions supply their actual endpoints. */
-export type Movement = Pick<ModelTransition, "id" | "label" | "command" | "from" | "to" | "effect">;
+export type Movement = Pick<ModelTransition, "id" | "label" | "command" | "from" | "to">;
 
-export const transitionRef = (transition: Movement): TransitionPlanOperation["transition"] =>
-  ({ ...labeledRef(transition), from: transition.from, to: transition.to, effectRef: transition.effect });
+export const transitionRef = (transition: Movement, effect: Id | undefined): TransitionPlanOperation["transition"] =>
+  ({ ...labeledRef(transition), from: transition.from, to: transition.to, effectRef: effect });
 
 export function controlFlowTransitionRef(transition: ModelTransition): ControlFlowPlanOperation["transition"] {
   if (transition.kind !== "transition") invalid(`Expected ${transition.id} to be Transition`);

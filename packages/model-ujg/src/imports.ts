@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { readUjgText } from "./text.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { canonicalNode, snapshot, unsupported, UjgCompileError, type UjgNode, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph } from "./document.js";
+import { canonicalNode, type UjgNode, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph } from "./document.js";
+import { snapshot, unsupported, UjgCompileError } from "./errors.js";
 import { validateEdGraph } from "./versions/ed/validation.js";
 import { parseEdDocument, specVersion } from "./versions/ed/vocabulary.js";
 

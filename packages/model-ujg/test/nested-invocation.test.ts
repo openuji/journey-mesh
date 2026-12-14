@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { OpenRef } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef, type ProposedStep } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";

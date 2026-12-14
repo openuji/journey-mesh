@@ -1,9 +1,9 @@
-// Check providers (Amendment A1, Stage 6b): read a replayed path and declare checks tied to its moves.
+// Check providers: read a replayed path and declare checks tied to its moves.
 // Providers are pure and cannot alter the resolved path; the core validates every move reference.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { snapshot, UjgCompileError, unsupported } from "../document.js";
-import type { Id } from "../model/model.js";
+import { snapshot, UjgCompileError, unsupported } from "../errors.js";
+import type { Id } from "../modules/core.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
 import type { InvocationReturn } from "../semantics/walk.js";
 import type { ModelView, SessionKey } from "./resolver.js";

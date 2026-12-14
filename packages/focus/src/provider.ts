@@ -15,7 +15,7 @@ function isMatchingInvocation(
     && candidate.sessionInstance === returnMove.sessionInstance
     && candidate.edge === returned.edge
     && candidate.sourceVertex === returned.source
-    && model.entryTransitions.get(candidate.edge)?.kind === "invoking";
+    && model.graph.entryTransitions.get(candidate.edge)?.kind === "invoking";
 }
 
 function findInvokingMove(
@@ -34,8 +34,8 @@ function findInvokingMove(
 }
 
 function checkLabel(returnMove: ResolvedPathMove, invoking: ResolvedPathMove, model: ModelView): string {
-  const returnName = model.transitions.get(returnMove.edge)?.label ?? returnMove.edge;
-  const invokeName = model.entryTransitions.get(invoking.edge)?.label ?? invoking.edge;
+  const returnName = model.graph.transitions.get(returnMove.edge)?.label ?? returnMove.edge;
+  const invokeName = model.graph.entryTransitions.get(invoking.edge)?.label ?? invoking.edge;
   return `Focus returns after ${returnName} to ${invokeName}`;
 }
 

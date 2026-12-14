@@ -1,7 +1,7 @@
 // Scheduling policies of the Scenario resolver: the order of work progression selected at independent occurrences.
 // A schedule is one test realization: it claims no order is necessary, intended by the Graph or safe for every
 // domain, takes no order from `subjourneys` or serialized nodes, and never drops selected work.
-import { unsupported } from "../../../document.js";
+import { unsupported } from "../../../errors.js";
 import type { Candidate } from "../../../semantics/candidates.js";
 import { journeyOccurrence, journeyPath, type Configuration } from "../../../semantics/configuration.js";
 import { conflicts, type Footprint } from "../../../semantics/footprint.js";

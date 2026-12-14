@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { candidateRef, type OpenRef, type ProposedStep, type SessionKey } from "../src/extension.js";
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
 import type { Candidate, ExecutableMoveRule, MoveRule } from "../src/semantics/candidates.js";
@@ -206,8 +206,8 @@ async function everyOpening() {
   const names = ["semantics/", "executable/"].map(async (folder) => (await readdir(new URL(folder, fixtures))).map((name) => `${folder}${name}`));
   return Promise.all((await Promise.all(names)).flat().filter((name) => name.endsWith(".yamlld")).map(async (name) => {
     const model = await modelOf(new URL(name, fixtures));
-    const unowned = [...model.vertices].filter(([, vertex]) => vertex.kind === "composite" && vertex.journey === undefined).map(([id]) => id);
-    return { name, model, entries: [...model.entries.keys(), ...unowned] };
+    const unowned = [...model.graph.vertices].filter(([, vertex]) => vertex.kind === "composite" && vertex.journey === undefined).map(([id]) => id);
+    return { name, model, entries: [...model.graph.entries.keys(), ...unowned] };
   }));
 }
 
@@ -230,11 +230,11 @@ type Field = Movement extends infer M ? M extends Movement ? Exclude<keyof M, "k
 /** Every value of the same sort as each field of a movement. */
 const values = (model: UjgModel, before: Configuration): Record<Field, readonly unknown[]> => ({
   occurrence: [...before.journeys.keys()],
-  vertex: [...model.vertices.keys()],
-  exit: [...model.vertices.keys()],
-  entry: [...model.entries.keys()],
-  edge: [...model.transitions.keys(), ...model.entryTransitions.keys()],
-  selection: [new Map(), ...[...model.entries.keys()].map((entry) => selectionOf(model, entry))]
+  vertex: [...model.graph.vertices.keys()],
+  exit: [...model.graph.vertices.keys()],
+  entry: [...model.graph.entries.keys()],
+  edge: [...model.graph.transitions.keys(), ...model.graph.entryTransitions.keys()],
+  selection: [new Map(), ...[...model.graph.entries.keys()].map((entry) => selectionOf(model, entry))]
 });
 
 /** Every movement that differs from `movement` in exactly one field. */

@@ -29,12 +29,12 @@ const unsupported = (message: string): never => {
 
 function selectedJourney(model: ModelView, selection: string | undefined): string {
   if (selection === undefined) return unsupported("select the Journey whose invocation returns to cover");
-  if (model.journeys.has(selection)) return selection;
-  return unsupported(`select a Journey; ${selection} is ${model.scenarios.has(selection) ? "a Scenario" : "not a Journey"}`);
+  if (model.graph.journeys.has(selection)) return selection;
+  return unsupported(`select a Journey; ${selection} is ${model.scenario.scenarios.has(selection) ? "a Scenario" : "not a Journey"}`);
 }
 
 function boundEntry(model: ModelView, journey: string): string {
-  const bound = model.journeys.get(journey)!.entries.filter((entry) => [...model.entryBindings.values()].some((binding) => binding.entry === entry));
+  const bound = model.graph.journeys.get(journey)!.entries.filter((entry) => [...model.entryBinding.entryBindings.values()].some((binding) => binding.entry === entry));
   if (bound.length !== 1) unsupported(`${journey} needs exactly one JourneyEntry with an EntryBinding to open, and has ${bound.length}`);
   return bound[0]!;
 }
@@ -44,8 +44,8 @@ function scopeStates(model: ModelView, journey: string): readonly string[] {
   const journeys = [journey];
   const states: string[] = [];
   for (let index = 0; index < journeys.length; index++) {
-    for (const id of model.journeys.get(journeys[index]!)!.states) {
-      const vertex = model.vertices.get(id)!;
+    for (const id of model.graph.journeys.get(journeys[index]!)!.states) {
+      const vertex = model.graph.vertices.get(id)!;
       if (vertex.kind === "state") states.push(id);
       if (vertex.kind === "composite") journeys.push(...vertex.subjourneys.filter((child) => !journeys.includes(child)));
     }
@@ -55,18 +55,18 @@ function scopeStates(model: ModelView, journey: string): readonly string[] {
 
 /** The Transitions by which the Journey that `invocation` invokes reaches one of its own JourneyExits. */
 function exitEdges(model: ModelView, invocation: string): readonly string[] {
-  const toEntry = model.entryTransitions.get(invocation)!.toEntry;
+  const toEntry = model.graph.entryTransitions.get(invocation)!.toEntry;
   if (toEntry === undefined) unsupported(`${invocation} selects its entry by an EntrySelector; it has no invoked Journey whose returns can be listed`);
-  const invoked = model.journeys.get(model.entries.get(toEntry!)!.journey)!;
-  const edges = invoked.transitions.filter((edge) => invoked.exits.includes(model.transitions.get(edge)!.to)).sort();
+  const invoked = model.graph.journeys.get(model.graph.entries.get(toEntry!)!.journey)!;
+  const edges = invoked.transitions.filter((edge) => invoked.exits.includes(model.graph.transitions.get(edge)!.to)).sort();
   if (!edges.length) unsupported(`${invocation} has no return target: ${invoked.id} has no Transition to one of its own JourneyExits`);
   return edges;
 }
 
 function returnTargets(model: ModelView, journey: string): readonly ReturnTarget[] {
   const invocations = new Set(scopeStates(model, journey).flatMap((state) => {
-    const vertex = model.vertices.get(state)!;
-    return vertex.kind === "state" ? vertex.toEntryTransitions.filter((edge) => model.entryTransitions.get(edge)!.kind === "invoking") : [];
+    const vertex = model.graph.vertices.get(state)!;
+    return vertex.kind === "state" ? vertex.toEntryTransitions.filter((edge) => model.graph.entryTransitions.get(edge)!.kind === "invoking") : [];
   }));
   if (!invocations.size) unsupported(`${journey} offers no InvokingTransition; there is no invocation return to cover`);
   return [...invocations].sort().flatMap((invocation) => exitEdges(model, invocation).map((exitEdge) => ({ invocation, exitEdge })));

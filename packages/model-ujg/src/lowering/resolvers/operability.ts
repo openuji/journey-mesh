@@ -1,7 +1,9 @@
 import type { EntryBindingRef, EntryOpening, ResolvedTransitionMaterialization } from "@journey-mesh/execution-model";
 
-import { unsupported } from "../../document.js";
-import { matchingMaterializations, type Id, type MaterializationQuery, type ModelMaterialization, type UjgModel } from "../../model/model.js";
+import { unsupported } from "../../errors.js";
+import { matchingMaterializations, type MaterializationQuery, type UjgModel } from "../../model/model.js";
+import type { Id } from "../../modules/core.js";
+import type { ModelMaterialization } from "../../modules/operability.js";
 import { entryRef, labeledRef, required } from "../refs.js";
 import { resolveAccessibleLocator, resolveInputModality } from "./observability.js";
 
@@ -29,8 +31,8 @@ function resolveMaterialization(model: UjgModel, item: ModelMaterialization): Re
 }
 
 function resolveStep(model: UjgModel, id: Id): ResolvedStep {
-  const step = required(model.materializationSteps, id, "materialization step");
-  const moveKind = step.moveKind === undefined ? undefined : required(model.moveKinds, step.moveKind, "move kind");
+  const step = required(model.operability.materializationSteps, id, "materialization step");
+  const moveKind = step.moveKind === undefined ? undefined : required(model.operability.moveKinds, step.moveKind, "move kind");
   return {
     ...labeledRef(step), kind: step.kind,
     ...(step.previous ? { previousStepId: step.previous } : {}),
@@ -42,7 +44,7 @@ function resolveStep(model: UjgModel, id: Id): ResolvedStep {
 
 /** The EntryBinding that opens an entry, if one is declared. */
 export function entryBindingFor(model: UjgModel, entryId: Id): EntryBindingRef | undefined {
-  const bindings = [...model.entryBindings.values()].filter((binding) => binding.entry === entryId);
+  const bindings = [...model.entryBinding.entryBindings.values()].filter((binding) => binding.entry === entryId);
   if (bindings.length > 1) unsupported(`Expected at most one EntryBinding for ${entryId}, found ${bindings.length}`);
   return bindings.length ? { id: bindings[0].id, label: bindings[0].label, value: bindings[0].value } : undefined;
 }
@@ -51,5 +53,5 @@ export function entryBindingFor(model: UjgModel, entryId: Id): EntryBindingRef |
 export function entryOpeningFor(model: UjgModel, entryId: Id): EntryOpening {
   const entryBinding = entryBindingFor(model, entryId);
   if (!entryBinding) unsupported(`${entryId} has no EntryBinding to open`);
-  return { entry: entryRef(required(model.entries, entryId, "JourneyEntry")), entryBinding };
+  return { entry: entryRef(required(model.graph.entries, entryId, "JourneyEntry")), entryBinding };
 }

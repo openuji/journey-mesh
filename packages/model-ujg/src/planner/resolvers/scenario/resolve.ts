@@ -5,8 +5,9 @@
 // scheduling orders that work.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { unsupported } from "../../../document.js";
-import type { Id, UjgModel } from "../../../model/model.js";
+import { unsupported } from "../../../errors.js";
+import type { UjgModel } from "../../../model/model.js";
+import type { Id } from "../../../modules/core.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../../../model/scenario.js";
 import { assignmentFor } from "../../../semantics/assignment.js";
 import { candidateKey, compareCandidates, type Candidate } from "../../../semantics/candidates.js";
@@ -266,10 +267,10 @@ function rootFor(model: UjgModel, subject: Id): OpenRef {
   const select: Record<Id, Id> = {};
   let vertex = subject;
   for (let depth = 0; depth <= maxDepth; depth++) {
-    const journey = model.vertices.get(vertex)!.journey;
+    const journey = model.graph.vertices.get(vertex)!.journey;
     if (journey === undefined) return { entry: vertex, select };
     const entry = entryAt(model, journey, vertex);
-    const parents = [...model.vertices.values()].filter((item) => item.kind === "composite" && item.subjourneys.includes(journey));
+    const parents = [...model.graph.vertices.values()].filter((item) => item.kind === "composite" && item.subjourneys.includes(journey));
     if (!parents.length) return { entry, select };
     if (parents.length > 1) unsupported(`${subject}: ${journey} is a child of several CompositeStates; independent arrival needs a selected path`);
     select[journey] = entry;
@@ -279,8 +280,8 @@ function rootFor(model: UjgModel, subject: Id): OpenRef {
 }
 
 function entryAt(model: UjgModel, journeyId: Id, vertex: Id): Id {
-  const journey = model.journeys.get(journeyId)!;
-  const entries = journey.entries.filter((id) => model.entries.get(id)!.state === vertex);
+  const journey = model.graph.journeys.get(journeyId)!;
+  const entries = journey.entries.filter((id) => model.graph.entries.get(id)!.state === vertex);
   if (entries.length === 1) return entries[0]!;
   if (entries.length > 1 && journey.defaultEntry !== undefined && entries.includes(journey.defaultEntry)) return journey.defaultEntry;
   if (entries.length > 1) unsupported(`Several entries of ${journeyId} reach ${vertex}; independent arrival needs a selected entry`);

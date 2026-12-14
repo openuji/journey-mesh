@@ -5,7 +5,7 @@ import test from "node:test";
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
 import { loadUjgDocumentGraph, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { lowerStep, type LowerInstruction } from "../src/lowering/lower.js";
 import { expandScenario } from "../src/model/scenario.js";
 import { readUjgText } from "../src/text.js";
@@ -15,18 +15,6 @@ const spec = new URL("./fixtures/ed/spec/", import.meta.url);
 const json = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 const modelOf = async (document: unknown) => buildUjgModel(await loadUjgDocumentGraph(structuredClone(document) as UjgDocument));
 const specModel = async (name: string) => modelOf(readUjgText(await readFile(new URL(name, spec), "utf8")));
-
-test("the model resolves composition: entry transitions know the States that offer them", async () => {
-  const model = await specModel("graph-example-25.yamlld");
-  const composition = model.entryTransitions.get("urn:ct:open-category")!;
-  assert.equal(composition.kind, "composition");
-  assert.deepEqual(composition.sources, ["urn:state:header"]);
-  assert.equal(model.vertices.get("urn:state:header")!.journey, "urn:journey:header");
-  const page = model.vertices.get("urn:state:page")!;
-  assert.equal(page.kind, "composite");
-  assert.ok(page.kind === "composite" && ["urn:journey:body", "urn:journey:header"].every((child) => page.subjourneys.includes(child)));
-  assert.ok(Object.isFrozen(model) && Object.isFrozen(composition));
-});
 
 const reuse = "https://example.com/ujg/scenario/reuse#";
 const short = (ids: Iterable<string>) => [...ids].map((id) => id.split("#")[1]);

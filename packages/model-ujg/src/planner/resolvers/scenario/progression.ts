@@ -1,7 +1,7 @@
 // Progression policies of the Scenario resolver: which offered work a Step still owes, given what its walk has taken.
 // They select alternatives at a source occurrence; ordering selected work between occurrences is scheduling.
-import { unsupported } from "../../../document.js";
-import type { Id } from "../../../model/model.js";
+import { unsupported } from "../../../errors.js";
+import type { Id } from "../../../modules/core.js";
 import { candidateKey, type Candidate } from "../../../semantics/candidates.js";
 import { journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
 

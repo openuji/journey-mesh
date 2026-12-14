@@ -9,7 +9,7 @@ export const stateCollectionRule: DiscoveryMoveRule = {
   rule: "state-collection",
   executable: false,
   candidates(model, configuration) {
-    return activeJourneys(configuration).flatMap((occurrence) => [...model.stateCollections.values()].filter((collection) => collection.member === occurrence.vertex).flatMap((collection) => collection.memberTransitions.map((edge): UnsupportedCandidate => ({
+    return activeJourneys(configuration).flatMap((occurrence) => [...model.graph.stateCollections.values()].filter((collection) => collection.member === occurrence.vertex).flatMap((collection) => collection.memberTransitions.map((edge): UnsupportedCandidate => ({
       rule: "state-collection", edge, ...sourceFields(occurrence), target: occurrence.vertex,
       conditionSets: [], required: false, supported: false, reason: `StateCollection ${collection.id} execution is not implemented`
     }))));

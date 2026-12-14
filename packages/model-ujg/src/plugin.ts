@@ -2,10 +2,10 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stringify } from "yaml";
 import { defineModelPlugin, knownOptions, optionalString, optionsObject, type ModelCompileRequest } from "@journey-mesh/plugin";
-import { snapshot, unsupported } from "./document.js";
+import { snapshot, unsupported } from "./errors.js";
 import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, toJourneyMapDocument } from "./index.js";
-import type { Id } from "./model/model.js";
+import type { Id } from "./modules/core.js";
 import type { CheckProvider } from "./planner/checks.js";
 import { isAbsoluteIri, mergeConditionAssumptions, parseConditionMap, parseStepPath, type ConditionAssumptions } from "./planner/conditions.js";
 import type { Resolver } from "./planner/resolver.js";
@@ -56,7 +56,7 @@ function parseAssumptionEntry(raw: unknown, index: number): ConditionAssumptionE
 }
 
 /**
- * Only Scenario-scoped Condition assumptions are configurable on the model; Graph traversal controls remain forbidden (D15).
+ * Only Scenario-scoped Condition assumptions are configurable on the model; Graph traversal controls remain forbidden.
  */
 function parseModelOptions(options: Record<string, unknown>): ModelSettings | undefined {
   knownOptions(options, modelOptionKeys);

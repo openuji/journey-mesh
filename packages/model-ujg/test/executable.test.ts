@@ -5,7 +5,7 @@ import test from "node:test";
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import type { PathProposal, SessionKey } from "../src/planner/resolver.js";
 import { readUjgText } from "../src/text.js";

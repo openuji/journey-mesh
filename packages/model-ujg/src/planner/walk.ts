@@ -1,6 +1,6 @@
 // Where a planned instruction sits, for diagnostics.
 import type { Instruction } from "../instruction.js";
-import type { Id } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
 
 /** An instruction with the occurrence and entry context it runs in, and the checkpoint it belongs to. */

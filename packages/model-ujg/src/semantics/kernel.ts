@@ -1,8 +1,9 @@
 // The semantic kernel: structural discovery, Graph authorization, the shared lifecycle calculation, the binding's
 // restrictions, movement precedence, application, footprints, observable leaves and lowering-instruction projection.
 // It holds no path policy.
-import { unsupported } from "../document.js";
-import type { Id, UjgModel } from "../model/model.js";
+import { unsupported } from "../errors.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import { candidateKey, compareCandidates, type Candidate, type ExecutableMoveRule, type MoveInstruction, type MoveRule, type ScopeConstraint } from "./candidates.js";
 import { allocationOrder, ancestry, containment, currentLeaves, emptyConfiguration, invokingSource, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { withExitContinuations, type Footprint } from "./footprint.js";
@@ -104,7 +105,7 @@ function lifecycleOf(rule: ExecutableMoveRule, situation: Situation): Lifecycle 
 /** A departure enters a fresh root occurrence, or re-enters the root Journey it left. */
 function occupiesDestination(situation: Situation, { movement, departed }: Lifecycle): string | undefined {
   if (movement?.kind !== "depart") return undefined;
-  const destination = situation.model.entries.get(movement.entry!)!.journey;
+  const destination = situation.model.graph.entries.get(movement.entry!)!.journey;
   const reentered = departed.filter(({ root }) => root.parentScope === undefined).map(({ root }) => root.id);
   const existing = [...situation.before.journeys.values()].find((item) => item.journey === destination && !reentered.includes(item.id));
   return existing && `${at(situation)}: ${destination} already has occurrence ${existing.id}; only a fresh root occurrence or re-entry of the departed root Journey is supported`;
@@ -268,7 +269,7 @@ type Departure = NonNullable<ReturnType<typeof departureOf>>;
  * both ways, else nothing.
  */
 function holdsScopeOf(model: UjgModel, configuration: Configuration, item: JourneyOccurrence): boolean {
-  const vertex = model.vertices.get(item.vertex);
+  const vertex = model.graph.vertices.get(item.vertex);
   const held = configuration.composites.get(item.vertexOccurrence);
   if (vertex?.kind !== "composite") return held === undefined;
   if (held?.composite !== item.vertex || held.parentJourney !== item.id) return false;
@@ -279,7 +280,7 @@ function holdsScopeOf(model: UjgModel, configuration: Configuration, item: Journ
 
 /** Whether a Journey occurrence stands as activation at `entry` leaves it. */
 function activatedAt(model: UjgModel, configuration: Configuration, item: JourneyOccurrence, entry: Id): boolean {
-  const declared = model.entries.get(entry);
+  const declared = model.graph.entries.get(entry);
   return item.status === "active" && !item.invokedFrom && item.entry === entry
     && declared?.journey === item.journey && declared.state === item.vertex && holdsScopeOf(model, configuration, item);
 }
@@ -397,8 +398,8 @@ function footprintOf(model: UjgModel, rules: readonly MoveRule[], configuration:
 
 function openConfiguration(model: UjgModel, open: OpenRef): Configuration {
   const select = new Map(Object.entries(open.select ?? {}));
-  if (model.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;
-  if (model.vertices.get(open.entry)?.kind === "composite" && model.vertices.get(open.entry)!.journey === undefined) {
+  if (model.graph.entries.has(open.entry)) return activateRoot(model, emptyConfiguration, open.entry, select).configuration;
+  if (model.graph.vertices.get(open.entry)?.kind === "composite" && model.graph.vertices.get(open.entry)!.journey === undefined) {
     return activateComposite(model, emptyConfiguration, open.entry, select).configuration;
   }
   return unsupported(`${open.entry} is neither a JourneyEntry nor a CompositeState outside every Journey; it cannot be opened`);

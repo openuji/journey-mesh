@@ -8,7 +8,7 @@ import type { TransitionPlanOperation } from "@journey-mesh/execution-model";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { lowerStep } from "../src/lowering/lower.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { matchingMaterializations, type UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/planner/resolver.js";

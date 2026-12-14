@@ -1,6 +1,6 @@
 // OutgoingTransition: from a current State, navigate through a fixed JourneyEntry without implying a return. What the
 // departure leaves, and whether this binding performs it, follow from the shared lifecycle and its restrictions.
-import type { ModelEntryTransition } from "../../model/model.js";
+import type { ModelEntryTransition } from "../../graph/model.js";
 import { entryCandidates, entryTransitionInstruction, type ExecutableMoveRule } from "../candidates.js";
 import type { JourneyOccurrence } from "../configuration.js";
 

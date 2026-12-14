@@ -1,12 +1,13 @@
-// The core every resolver goes through (A1, D9): replay each proposal from an empty configuration per session, accept
+// The core every resolver goes through: replay each proposal from an empty configuration per session, accept
 // only current supported candidates, take required exit continuations at once, observe every current leaf at each
-// stable configuration (D7), and decide the one physical entry opening of each independent arrival (decision 5).
+// stable configuration, and decide the one physical entry opening of each independent arrival.
 // Scenario-specific Step authority, Condition eligibility and conditional coverage run only when the compiler supplies
-// explicit Scenario authority; non-Scenario resolvers replay strictly over structural Graph semantics (D19).
+// explicit Scenario authority; non-Scenario resolvers replay strictly over structural Graph semantics.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { unsupported } from "../document.js";
-import type { Id, UjgModel } from "../model/model.js";
+import { unsupported } from "../errors.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import type { ExperienceStep } from "../model/scenario.js";
 import { assignmentFor } from "../semantics/assignment.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
@@ -537,7 +538,7 @@ function opening(session: Session, entry: Id): Pick<ReplayedInstruction, "opensE
   return { opensEntry: true, ...(pending.entry === entry ? {} : { entryOpening: pending.entry }) };
 }
 
-const hasBinding = (model: UjgModel, entry: Id) => [...model.entryBindings.values()].some((binding) => binding.entry === entry);
+const hasBinding = (model: UjgModel, entry: Id) => [...model.entryBinding.entryBindings.values()].some((binding) => binding.entry === entry);
 
 /**
  * The entry an independent arrival opens: the outermost bound entry, descending only through CompositeStates with a

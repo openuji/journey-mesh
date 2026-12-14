@@ -9,7 +9,7 @@ import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-
 
 import { ujgModelExtension, type PathProposal, type ProposedStep, type Resolver, type ResolverPolicies, type SessionKey } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { replay, replayLimit } from "../src/planner/replay.js";
 import { journeyMeshPlugin } from "../src/plugin.js";

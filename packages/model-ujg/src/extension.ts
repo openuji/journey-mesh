@@ -1,4 +1,4 @@
-// The model-extension contract of this binding (D13): what a host-loaded `model-extension` plugin adds to the UJG
+// The model-extension contract of this binding: what a host-loaded `model-extension` plugin adds to the UJG
 // model, and the resolver and check-provider interfaces its components implement. A resolver only proposes; a check
 // provider only declares checks; the core replays every path and validates every reference.
 import { contract } from "@journey-mesh/plugin";

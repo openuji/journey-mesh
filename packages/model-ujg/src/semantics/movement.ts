@@ -1,7 +1,9 @@
 // The direct movement a rule's candidate performs, and its Graph authorization. A rule states which primitive moves
 // which occurrence towards which vertex or entry, never a lifecycle consequence. Authorization checks that intent
 // against the declared edge and the current configuration, apart from what this binding supports.
-import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
+import type { ModelEntryTransition, ModelTransition } from "../graph/model.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import { entryTransitionsAt, siblingFor, type Candidate } from "./candidates.js";
 import type { Configuration, JourneyOccurrence, OccurrenceId } from "./configuration.js";
 import type { EntrySelection } from "./scope.js";
@@ -24,7 +26,7 @@ export type Situation = Readonly<{ model: UjgModel; before: Configuration; candi
 
 /** The child entries `toEntry` selects: its owning child Journey's, if any. */
 export const selectionOf = (model: UjgModel, toEntry: Id | undefined): EntrySelection =>
-  new Map(toEntry === undefined ? [] : [[model.entries.get(toEntry)!.journey, toEntry]]);
+  new Map(toEntry === undefined ? [] : [[model.graph.entries.get(toEntry)!.journey, toEntry]]);
 
 const sameSelection = (stated: EntrySelection = new Map(), declared: EntrySelection) =>
   stated.size === declared.size && [...declared].every(([journey, entry]) => stated.get(journey) === entry);
@@ -46,7 +48,7 @@ function continues({ before, candidate }: Situation, source: JourneyOccurrence, 
 /** The declared local edge of the source's Journey that leads from its current vertex to the candidate's target. */
 function localEdge(situation: Situation, source: JourneyOccurrence): ModelTransition | undefined {
   const { model, candidate } = situation;
-  const declared = model.journeys.get(source.journey)!.transitions.includes(candidate.edge) ? model.transitions.get(candidate.edge) : undefined;
+  const declared = model.graph.journeys.get(source.journey)!.transitions.includes(candidate.edge) ? model.graph.transitions.get(candidate.edge) : undefined;
   const ends = declared && endsOf(declared, candidate.direction);
   return ends?.[0] === source.vertex && ends[1] === candidate.target && continues(situation, source, declared!) ? declared : undefined;
 }
@@ -62,15 +64,15 @@ const grounds: { [K in Movement["kind"]]: Ground<K> } = {
   enter(situation, source, { occurrence, vertex, selection }) {
     const edge = localEdge(situation, source);
     return edge !== undefined && occurrence === source.id && vertex === situation.candidate.target
-      && situation.model.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.toEntry));
+      && situation.model.graph.vertices.get(vertex)?.kind !== "exit" && sameSelection(selection, selectionOf(situation.model, edge.toEntry));
   },
   exit: (situation, source, { occurrence, exit }) => localEdge(situation, source)?.kind === "transition" && occurrence === source.id
-    && exit === situation.candidate.target && situation.model.journeys.get(source.journey)!.exits.includes(exit),
+    && exit === situation.candidate.target && situation.model.graph.journeys.get(source.journey)!.exits.includes(exit),
   select(situation, source, { occurrence, vertex, entry }) {
     const { model, before, candidate } = situation;
     if (offeredAt(situation, source, "composition")?.toEntry !== entry) return false;
     const sibling = siblingFor(model, before, source, entry);
-    return sibling?.id === occurrence && vertex === model.entries.get(entry)!.state && (!candidate.supported || sibling.status === "active");
+    return sibling?.id === occurrence && vertex === model.graph.entries.get(entry)!.state && (!candidate.supported || sibling.status === "active");
   },
   suspend(situation, source, { occurrence, edge, entry }) {
     const declared = offeredAt(situation, source, "invoking");

@@ -4,7 +4,7 @@ import test from "node:test";
 import { scenarioAuthority } from "../src/planner/authority.js";
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { lowerStep } from "../src/lowering/lower.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { assignmentFor } from "../src/semantics/assignment.js";
@@ -138,8 +138,8 @@ test("architectural extensibility: a test-only MoveRule inherits central movemen
     executable: true,
     candidates(ujg, configuration) {
       return [...configuration.journeys.values()].filter((item) => item.status === "active").flatMap((item) =>
-        ujg.journeys.get(item.journey)!.transitions.flatMap((edge): Candidate[] => {
-          const transition = ujg.transitions.get(edge)!;
+        ujg.graph.journeys.get(item.journey)!.transitions.flatMap((edge): Candidate[] => {
+          const transition = ujg.graph.transitions.get(edge)!;
           if (transition.kind !== "adjacent" || transition.from !== item.vertex) return [];
           return [{
             rule: "adjacent", edge, source: item.id, sourceVertex: item.vertexOccurrence, direction: "forward",
@@ -256,14 +256,14 @@ test("architectural extensibility: a test-only MoveRule reusing the depart primi
     executable: true,
     candidates(ujg, configuration) {
       return [...configuration.journeys.values()].filter((item) => item.status === "active").flatMap((item) => {
-        const vertex = ujg.vertices.get(item.vertex);
+        const vertex = ujg.graph.vertices.get(item.vertex);
         if (vertex?.kind !== "state") return [];
         return vertex.toEntryTransitions
-          .map((id) => ujg.entryTransitions.get(id)!)
+          .map((id) => ujg.graph.entryTransitions.get(id)!)
           .filter((edge) => edge.kind === "outgoing" && edge.toEntry !== undefined && edge.command !== undefined)
           .map((edge): Candidate => ({
             rule: "entry-transition", edge: edge.id, source: item.id, sourceVertex: item.vertexOccurrence,
-            toEntry: edge.toEntry, target: ujg.entries.get(edge.toEntry!)!.state, command: edge.command,
+            toEntry: edge.toEntry, target: ujg.graph.entries.get(edge.toEntry!)!.state, command: edge.command,
             conditionSets: [], required: false, supported: true
           }));
       });

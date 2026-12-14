@@ -8,7 +8,7 @@ import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-
 
 import { scenarioAuthority } from "../src/planner/authority.js";
 import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import type { ProposedStep, SessionKey } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";

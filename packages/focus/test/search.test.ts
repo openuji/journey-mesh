@@ -4,7 +4,7 @@ import test from "node:test";
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "@journey-mesh/model-ujg";
 import { journeyPath, type Configuration, type KernelView, type ModelView, type OpenRef, type ResolvedMove } from "@journey-mesh/model-ujg/extension";
 
-import { buildUjgModel } from "../../model-ujg/src/model/build.js";
+import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
 import { asKernelView, createKernel } from "../../model-ujg/src/semantics/kernel.js";
 import { findPath, searchKey, type PathResult, type SearchLimits } from "../src/search.js";
 

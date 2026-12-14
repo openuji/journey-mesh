@@ -1,8 +1,9 @@
-// Scenario-scoped Condition premises, context derivation and pure eligibility classification (Stage 7, D19).
+// Scenario-scoped Condition premises, context derivation and pure eligibility classification.
 // Internal to journey-model-ujg: shared only between the built-in Scenario resolver and Scenario replay.
 // Independent of Candidate.supported and Candidate.rule; never exposed through extension or KernelView contracts.
-import { snapshot, unsupported } from "../document.js";
-import type { Id, UjgModel } from "../model/model.js";
+import { snapshot, unsupported } from "../errors.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import type { ExperienceStep } from "../model/scenario.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
@@ -145,7 +146,7 @@ export function parseStepPath(raw: unknown, label: string, fail: ParseFailure = 
 function knownConditions(model: UjgModel, raw: unknown, label: string): Map<Id, boolean> {
   const parsed = parseConditionMap(raw, label);
   for (const id of Object.keys(parsed)) {
-    if (!model.conditions.has(id)) unsupported(`${label}: unknown Condition ${id}`);
+    if (!model.condition.conditions.has(id)) unsupported(`${label}: unknown Condition ${id}`);
   }
   return new Map(Object.entries(parsed));
 }

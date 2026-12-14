@@ -1,5 +1,7 @@
 import type { Instruction } from "../instruction.js";
-import type { Id, ModelEntryTransition, ModelTransition, UjgModel } from "../model/model.js";
+import type { ModelEntryTransition, ModelTransition } from "../graph/model.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import { activeJourneys, allocationOrder, journeyOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 import type { Movement } from "./movement.js";
@@ -82,7 +84,7 @@ export type MoveRule = ExecutableMoveRule | DiscoveryMoveRule;
 
 /** The direct sibling Journey occurrence that owns `entry`, in the source's own CompositeState occurrence. */
 export function siblingFor(model: UjgModel, configuration: Configuration, source: JourneyOccurrence, entry: Id): JourneyOccurrence | undefined {
-  const owner = model.entries.get(entry)!.journey;
+  const owner = model.graph.entries.get(entry)!.journey;
   const scope = source.parentScope === undefined ? undefined : configuration.composites.get(source.parentScope);
   return scope?.children.map((id) => journeyOccurrence(configuration, id)).find((child) => child.journey === owner && child.id !== source.id);
 }
@@ -100,7 +102,7 @@ export function entryTransitionInstruction(_model: UjgModel, configuration: Conf
 /** The ConditionalTransitionSets an edge belongs to, in deterministic code-unit order. */
 export const conditionSetsOf = (model: UjgModel, edge: Id): readonly Id[] =>
   Object.freeze(
-    [...model.conditionSets.values()]
+    [...model.condition.conditionSets.values()]
       .filter((set) => set.transitions.includes(edge))
       .map((set) => set.id)
       .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
@@ -117,15 +119,15 @@ export const edgeFields = (model: UjgModel, edge: ModelTransition | ModelEntryTr
   edge: edge.id,
   ...(edge.toEntry ? { toEntry: edge.toEntry } : {}),
   ...(edge.command ? { command: edge.command } : {}),
-  ...(edge.condition ? { guard: edge.condition } : {}),
+  ...(model.condition.guards.has(edge.id) ? { guard: model.condition.guards.get(edge.id)! } : {}),
   conditionSets: conditionSetsOf(model, edge.id)
 });
 
 /** The EntryTransitions of one kind that the current State of `occurrence` offers. */
 export function entryTransitionsAt(model: UjgModel, occurrence: JourneyOccurrence, kind: ModelEntryTransition["kind"]): readonly ModelEntryTransition[] {
-  const vertex = model.vertices.get(occurrence.vertex);
+  const vertex = model.graph.vertices.get(occurrence.vertex);
   if (vertex?.kind !== "state") return [];
-  return vertex.toEntryTransitions.map((id) => model.entryTransitions.get(id)!).filter((item) => item.kind === kind);
+  return vertex.toEntryTransitions.map((id) => model.graph.entryTransitions.get(id)!).filter((item) => item.kind === kind);
 }
 
 /**
@@ -140,7 +142,7 @@ export function entryCandidates(
   unsupportedReason: (source: JourneyOccurrence, edge: ModelEntryTransition) => string | undefined
 ): Candidate[] {
   return activeJourneys(configuration).flatMap((source) => entryTransitionsAt(model, source, kind).map((edge): Candidate => {
-    const entry = edge.toEntry === undefined ? undefined : model.entries.get(edge.toEntry);
+    const entry = edge.toEntry === undefined ? undefined : model.graph.entries.get(edge.toEntry);
     const draft = { rule, ...sourceFields(source), ...(entry ? { target: entry.state } : {}), ...edgeFields(model, edge), required: false };
     const reason = unsupportedReason(source, edge);
     return reason === undefined ? { ...draft, supported: true } : { ...draft, supported: false, reason };
@@ -149,7 +151,7 @@ export function entryCandidates(
 
 /** The Transitions of `journey` that continue from its CompositeState `composite` once a child reaches `exit`. */
 export const exitContinuations = (model: UjgModel, journey: Id, composite: Id, exit: Id): readonly ModelTransition[] =>
-  model.journeys.get(journey)!.transitions.map((id) => model.transitions.get(id)!)
+  model.graph.journeys.get(journey)!.transitions.map((id) => model.graph.transitions.get(id)!)
     .filter((edge) => edge.kind === "transition" && edge.from === composite && edge.fromExit === exit);
 
 /** Candidates in a stable order: by source occurrence, then edge, then direction. */

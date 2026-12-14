@@ -89,6 +89,7 @@ the boundary contract that reporting reads.
 - **Co-presence:** Co-present Journeys imply no order, and composition retains both its source and its destination.
 - **Coverage:** Planned, verified and omitted work stay distinct, and one schedule never stands for all interleavings.
 - **Document edge:** Only the binding's document edge reads UJG documents; every layer beyond it works on the typed model.
+- **Domains:** Each specification domain depends only on the domains its specification depends on.
 - **Model independence:** The runner executes plans without knowledge of the model that produced them.
 
 ### Records and reporting

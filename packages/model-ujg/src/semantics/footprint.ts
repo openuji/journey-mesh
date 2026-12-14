@@ -1,6 +1,7 @@
 // Structural footprint primitives: which Journey occurrences a movement relies on and directly changes or removes,
 // plus downstream scope closure through triggered parent exit continuations. Topology only; says nothing about effects.
-import type { Id, UjgModel } from "../model/model.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import { exitContinuations } from "./candidates.js";
 import { journeyOccurrence, nestedIn, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
@@ -34,7 +35,7 @@ function continuedScope(model: UjgModel, configuration: Configuration, exited: J
     if (!matches.length) continue;
     if (hops + 1 > maxHops) { maxHops = hops + 1; outermost = parent; }
     for (const edge of matches) {
-      if (model.vertices.get(edge.to)?.kind === "exit") queue.push([parent, edge.to, hops + 1]);
+      if (model.graph.vertices.get(edge.to)?.kind === "exit") queue.push([parent, edge.to, hops + 1]);
     }
   }
   return outermost;
@@ -53,7 +54,7 @@ export function withExitContinuations(
   candidate: Readonly<{ source: OccurrenceId; target?: Id }>,
   direct: Footprint
 ): Footprint {
-  if (model.vertices.get(candidate.target ?? "")?.kind !== "exit") return direct;
+  if (model.graph.vertices.get(candidate.target ?? "")?.kind !== "exit") return direct;
   const scheduled = continuationWrites(model, configuration, journeyOccurrence(configuration, candidate.source), candidate.target!);
   return scheduled.length ? { reads: direct.reads, writes: new Set([...direct.writes, ...scheduled]) } : direct;
 }

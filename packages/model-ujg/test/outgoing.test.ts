@@ -9,7 +9,7 @@ import type { JourneyPlan, TransitionPlanOperation } from "@journey-mesh/executi
 
 import { candidateRef, type ProposedStep } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { evaluateEligibility } from "../src/planner/conditions.js";
 import { replay } from "../src/planner/replay.js";
 import type { Candidate } from "../src/semantics/candidates.js";

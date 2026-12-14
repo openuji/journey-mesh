@@ -11,7 +11,7 @@ function support(candidate: Omit<Candidate, "supported" | "reason">): Candidate 
 
 /** Moving within the offering Journey: reaching its exit, or entering another vertex with the child entry selected. */
 export function localMovement(model: UjgModel, _configuration: Configuration, candidate: Candidate): Movement {
-  const target = model.vertices.get(candidate.target!)!;
+  const target = model.graph.vertices.get(candidate.target!)!;
   if (target.kind === "exit") return { kind: "exit", occurrence: candidate.source, exit: target.id };
   return { kind: "enter", occurrence: candidate.source, vertex: target.id, selection: selectionOf(model, candidate.toEntry) };
 }
@@ -20,8 +20,8 @@ export const transitionRule: MoveRule = {
   rule: "transition",
   executable: true,
   candidates(model, configuration) {
-    return activeJourneys(configuration).flatMap((occurrence) => model.journeys.get(occurrence.journey)!.transitions
-      .map((edge) => model.transitions.get(edge)!)
+    return activeJourneys(configuration).flatMap((occurrence) => model.graph.journeys.get(occurrence.journey)!.transitions
+      .map((edge) => model.graph.transitions.get(edge)!)
       .filter((transition) => transition.kind === "transition" && transition.from === occurrence.vertex && transition.fromExit === undefined)
       .map((transition) => support({
         rule: "transition", ...sourceFields(occurrence), target: transition.to, ...edgeFields(model, transition), required: false

@@ -1,6 +1,7 @@
 // InvokingTransition: from a current State, activate the invoked Journey at its selected entry with `invokedFrom` set,
 // suspending the source until the invoked Journey reaches one of its own JourneyExits.
-import type { ModelEntryTransition } from "../../model/model.js";
+import type { ModelEntryTransition } from "../../graph/model.js";
+import type { UjgModel } from "../../model/model.js";
 import { entryCandidates, entryTransitionInstruction, type MoveRule, type ScopeConstraint } from "../candidates.js";
 import { containment, invokingSource, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../configuration.js";
 
@@ -10,10 +11,10 @@ function retainedAround(configuration: Configuration, invoked: JourneyOccurrence
   return Object.freeze(source ? containment(configuration, source.id).flatMap((item) => item.parentScope ?? []) : []);
 }
 
-function unsupportedReason(source: JourneyOccurrence, edge: ModelEntryTransition): string | undefined {
+function unsupportedReason(model: UjgModel, source: JourneyOccurrence, edge: ModelEntryTransition): string | undefined {
   if (edge.toEntry === undefined) return `${edge.id} at ${source.id}: InvokingTransition with EntrySelector is not supported`;
-  if (edge.condition !== undefined) return "guarded movement selection needs Condition resolution";
-  if (edge.effect !== undefined) return `${edge.id} at ${source.id}: InvokingTransition with Effect is not supported`;
+  if (model.condition.guards.has(edge.id)) return "guarded movement selection needs Condition resolution";
+  if (model.effect.transitionEffects.has(edge.id)) return `${edge.id} at ${source.id}: InvokingTransition with Effect is not supported`;
   if (edge.command === undefined) return `${edge.id} at ${source.id}: an InvokingTransition without a Command is not supported`;
   return undefined;
 }
@@ -21,7 +22,7 @@ function unsupportedReason(source: JourneyOccurrence, edge: ModelEntryTransition
 export const invocationRule: MoveRule = {
   rule: "invocation",
   executable: true,
-  candidates: (model, configuration) => entryCandidates(model, configuration, "invoking", "invocation", unsupportedReason),
+  candidates: (model, configuration) => entryCandidates(model, configuration, "invoking", "invocation", (source, edge) => unsupportedReason(model, source, edge)),
   movement: (_model, _configuration, candidate) => ({
     kind: "suspend", occurrence: candidate.source, edge: candidate.edge, ...(candidate.toEntry ? { entry: candidate.toEntry } : {})
   }),

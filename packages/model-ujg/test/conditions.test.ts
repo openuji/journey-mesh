@@ -10,7 +10,7 @@ import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-
 import { scenarioAuthority } from "../src/planner/authority.js";
 import { candidateRef, type CheckProvider, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type SessionKey } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type ConditionAssumptions, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { expandScenario } from "../src/model/scenario.js";
 import { conditionContextFor, evaluateEligibility, normalizeConditionAssumptions } from "../src/planner/conditions.js";
 import { scopeLeftBy } from "../src/planner/evidence.js";

@@ -6,7 +6,7 @@ import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
-import { buildUjgModel } from "../../model-ujg/src/model/build.js";
+import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
 import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
 import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";

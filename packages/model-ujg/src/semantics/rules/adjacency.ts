@@ -1,6 +1,7 @@
 // AdjacentTransition: bidirectional crossing across a shared border between neighboring local vertices of the same
 // Journey. Supported in a crossing direction when at least one applicable TransitionMaterialization is declared for it.
-import { matchingMaterializations, type Id, type UjgModel } from "../../model/model.js";
+import { matchingMaterializations, type UjgModel } from "../../model/model.js";
+import type { Id } from "../../modules/core.js";
 import { sourceFields, type Candidate, type ExecutableMoveRule } from "../candidates.js";
 import { activeJourneys, journeyOccurrence, nestedIn, type Configuration, type JourneyOccurrence } from "../configuration.js";
 import { localMovement } from "./transition.js";
@@ -9,12 +10,12 @@ const operabilityDirection = { forward: "operability:forward", backward: "operab
 
 /** Active nested leaf States of a CompositeState occurrence (excluding exited/non-State occurrences), or the State itself. */
 function activeSourceStates(model: UjgModel, configuration: Configuration, occurrence: JourneyOccurrence): readonly Id[] {
-  const vertex = model.vertices.get(occurrence.vertex);
+  const vertex = model.graph.vertices.get(occurrence.vertex);
   if (vertex?.kind === "state") return [occurrence.vertex];
   if (vertex?.kind !== "composite") return [];
   const states = nestedIn(configuration, occurrence.vertexOccurrence).journeys
     .map((id) => journeyOccurrence(configuration, id))
-    .filter((child) => child.status === "active" && model.vertices.get(child.vertex)?.kind === "state")
+    .filter((child) => child.status === "active" && model.graph.vertices.get(child.vertex)?.kind === "state")
     .map((child) => child.vertex);
   return [...new Set(states)].sort();
 }
@@ -41,8 +42,8 @@ export const adjacencyRule: ExecutableMoveRule = {
   candidates(model, configuration) {
     return activeJourneys(configuration).flatMap((occurrence) => {
       const sourceStates = activeSourceStates(model, configuration, occurrence);
-      return model.journeys.get(occurrence.journey)!.transitions.flatMap((edge): Candidate[] => {
-        const transition = model.transitions.get(edge)!;
+      return model.graph.journeys.get(occurrence.journey)!.transitions.flatMap((edge): Candidate[] => {
+        const transition = model.graph.transitions.get(edge)!;
         if (transition.kind !== "adjacent") return [];
         const crossings: Candidate[] = [];
         if (transition.from === occurrence.vertex) crossings.push(crossingCandidate(model, occurrence, sourceStates, edge, "forward", transition.to));

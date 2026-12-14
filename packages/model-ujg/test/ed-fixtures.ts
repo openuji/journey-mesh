@@ -1,5 +1,7 @@
 import { readFileSync } from "node:fs";
-import { parseUjgDocument, type UjgDocument, type UjgNode } from "../src/index.js";
+import type { UjgDocument, UjgNode } from "../src/document.js";
+import { readUjgText } from "../src/text.js";
+import { parseEdDocument } from "../src/versions/ed/vocabulary.js";
 
 export const edContext = (module: string) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`;
 
@@ -13,7 +15,7 @@ const minimalFixtureText = readFileSync(new URL("./fixtures/ed/executable/minima
  * materialized transition and a State, in an unowned root CompositeState without an EntryBinding.
  */
 export function minimalFixture(): UjgDocument & { nodes: UjgNode[] } {
-  return parseUjgDocument(minimalFixtureText) as UjgDocument & { nodes: UjgNode[] };
+  return parseEdDocument(readUjgText(minimalFixtureText)) as UjgDocument & { nodes: UjgNode[] };
 }
 
 /** A document of a working composition under `examples/`, such as `nextcloud-filesharing/ujg/filesharing.ujg.yamlld`. */

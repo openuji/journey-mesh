@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { OpenRef } from "../src/extension.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import type { Candidate } from "../src/semantics/candidates.js";
 import { withComposite, withJourney, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";

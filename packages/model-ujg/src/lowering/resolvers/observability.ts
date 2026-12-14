@@ -4,8 +4,11 @@ import type {
   ResolvedTransitionObservation
 } from "@journey-mesh/execution-model";
 
-import { invalid, unsupported } from "../../document.js";
-import type { Id, ModelObservationBinding, ModelSurface, UjgModel } from "../../model/model.js";
+import { invalid, unsupported } from "../../errors.js";
+import type { UjgModel } from "../../model/model.js";
+import type { Id } from "../../modules/core.js";
+import type { ModelObservationBinding } from "../../modules/observability.js";
+import type { ModelSurface } from "../../surface/model.js";
 import { labeledRef, required } from "../refs.js";
 import { resolveMessage } from "./l10n.js";
 
@@ -13,7 +16,7 @@ import { resolveMessage } from "./l10n.js";
 const stateObservationEventIds = new Set(["urn:observation-event:presence", "urn:observation-event:absence"]);
 
 export function surfaceFor(model: UjgModel, graphNode: Id): ModelSurface {
-  const surfaces = [...model.surfaces.values()].filter((surface) => surface.graphNode === graphNode);
+  const surfaces = [...model.surface.surfaces.values()].filter((surface) => surface.graphNode === graphNode);
   if (surfaces.length !== 1) unsupported(`Expected one Surface for ${graphNode}, found ${surfaces.length}`);
   return surfaces[0];
 }
@@ -21,7 +24,7 @@ export function surfaceFor(model: UjgModel, graphNode: Id): ModelSurface {
 export const surfaceRef = (model: UjgModel, graphNode: Id): LabeledRef => labeledRef(surfaceFor(model, graphNode));
 
 const bindingsFor = (model: UjgModel, surface: Id): ModelObservationBinding[] =>
-  [...model.observationBindings.values()].filter((binding) => binding.surface === surface);
+  [...model.observability.observationBindings.values()].filter((binding) => binding.surface === surface);
 
 export function resolveStateObservationTarget(model: UjgModel, stateId: Id): ResolvedStateObservationTarget {
   const observation = resolveStateObservation(model, stateId);
@@ -32,7 +35,7 @@ const stateBindingsFor = (model: UjgModel, surface: Id) => bindingsFor(model, su
 
 /** Why a State cannot be observed as required: no single Surface, or no single state binding with a match count. */
 export function stateObservationProblem(model: UjgModel, stateId: Id): string | undefined {
-  const surfaces = [...model.surfaces.values()].filter((surface) => surface.graphNode === stateId);
+  const surfaces = [...model.surface.surfaces.values()].filter((surface) => surface.graphNode === stateId);
   if (surfaces.length !== 1) return `Expected one Surface for ${stateId}, found ${surfaces.length}`;
   const bindings = stateBindingsFor(model, surfaces[0].id);
   if (bindings.length === 0) return `No state ObservationBinding found for surface ${surfaces[0].id}`;
@@ -42,7 +45,7 @@ export function stateObservationProblem(model: UjgModel, stateId: Id): string | 
 }
 
 function resolveStateObservation(model: UjgModel, stateId: Id): ResolvedStateObservation {
-  const state = required(model.vertices, stateId, "State");
+  const state = required(model.graph.vertices, stateId, "State");
   if (state.kind !== "state") invalid(`Expected ${stateId} to be State`);
   const problem = stateObservationProblem(model, stateId);
   if (problem !== undefined) unsupported(problem);
@@ -65,7 +68,7 @@ export function resolveCommandObservation(
   const surface = surfaceFor(model, commandId);
   const activations = bindingsFor(model, surface.id).filter((binding) => !stateObservationEventIds.has(binding.event));
   if (activations.length !== 1) unsupported(`Expected one activation ObservationBinding for surface ${surface.id}, found ${activations.length}`);
-  const event = required(model.observationEvents, activations[0].event, "ObservationEvent");
+  const event = required(model.observability.observationEvents, activations[0].event, "ObservationEvent");
   return {
     observation: {
       surface: labeledRef(surface),
@@ -77,7 +80,7 @@ export function resolveCommandObservation(
 }
 
 export function resolveObservationBinding(model: UjgModel, binding: ModelObservationBinding): ResolvedObservationBinding {
-  const event = required(model.observationEvents, binding.event, "ObservationEvent");
+  const event = required(model.observability.observationEvents, binding.event, "ObservationEvent");
   return {
     id: binding.id, label: binding.label, surfaceId: binding.surface, eventId: event.id, eventLabel: event.label,
     expectedMatchCount: binding.expectedMatchCount,
@@ -89,7 +92,7 @@ export function resolveObservationBinding(model: UjgModel, binding: ModelObserva
 
 export function resolveAccessibleLocator(model: UjgModel, locatorId: Id, seen: readonly Id[] = []): ResolvedAccessibleLocator {
   if (seen.includes(locatorId)) invalid(`Cycle detected in AccessibleLocator context chain: ${[...seen, locatorId].join(" -> ")}`);
-  const locator = required(model.locators, locatorId, "AccessibleLocator");
+  const locator = required(model.observability.locators, locatorId, "AccessibleLocator");
   if (locator.kind === "custom") {
     if (!locator.extensions) unsupported(`CustomLocator ${locatorId} must declare extensions`);
     return { id: locatorId, label: locator.label, extensions: locator.extensions as Record<string, unknown>, features: [], contexts: [] };
@@ -104,23 +107,23 @@ export function resolveAccessibleLocator(model: UjgModel, locatorId: Id, seen: r
 }
 
 function resolveSurfaceInstanceResolver(model: UjgModel, resolverId: Id): ResolvedSurfaceInstanceResolver {
-  const resolver = required(model.instanceResolvers, resolverId, "SurfaceInstanceResolver");
+  const resolver = required(model.observability.instanceResolvers, resolverId, "SurfaceInstanceResolver");
   return { id: resolver.id, label: resolver.label, instanceKeyFeature: resolveAccessibleFeature(model, resolver.feature) };
 }
 
 function resolveAccessibleFeature(model: UjgModel, featureId: Id): AccessibleFeature {
-  const feature = required(model.features, featureId, "AccessibleFeature");
+  const feature = required(model.observability.features, featureId, "AccessibleFeature");
   if (feature.name === undefined) invalid(`Missing ${featureId}.accessibleFeatureName`);
   if (feature.value === undefined) invalid(`Missing ${featureId}.accessibleFeatureValue`);
   return { id: feature.id, label: feature.label, name: feature.name, value: feature.value };
 }
 
 function resolveInputModalityProfile(model: UjgModel, id: Id): ResolvedInputModalityProfile {
-  const inputModalityProfile = required(model.inputModalityProfiles, id, "InputModalityProfile");
+  const inputModalityProfile = required(model.observability.inputModalityProfiles, id, "InputModalityProfile");
   return { id, label: inputModalityProfile.label, modalities: inputModalityProfile.modalities.map((modality) => resolveInputModality(model, modality)) };
 }
 
 export function resolveInputModality(model: UjgModel, modalityId: Id): ResolvedInputModality {
-  const modality = required(model.inputModalities, modalityId, "InputModality");
+  const modality = required(model.observability.inputModalities, modalityId, "InputModality");
   return { id: modality.id, label: modality.label };
 }

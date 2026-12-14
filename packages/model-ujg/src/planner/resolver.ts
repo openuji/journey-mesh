@@ -1,8 +1,9 @@
-// The resolver interface (Amendment A1, D9). A resolver only proposes paths. The core replays every proposed step
+// The resolver interface. A resolver only proposes paths. The core replays every proposed step
 // through the kernel, rejects any move that is not a current, supported candidate, adds the checkpoints and lowers.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import type { Id, UjgModel } from "../model/model.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import type { Candidate } from "../semantics/candidates.js";
 import type { OccurrenceId } from "../semantics/configuration.js";
 import type { KernelView, OpenRef } from "../semantics/kernel.js";

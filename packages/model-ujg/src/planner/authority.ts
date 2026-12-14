@@ -1,8 +1,10 @@
-// Scenario Step authority shared by the built-in Scenario resolver and Scenario replay (Stage 7, D19): what the compiler
+// Scenario Step authority shared by the built-in Scenario resolver and Scenario replay: what the compiler
 // builds, the provenance a Step owns, where a Step subject is current, and which candidates a Step's Conditions are
 // judged over. It resolves nothing: the resolver proposes with it and replay verifies independently with it.
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
-import type { Id, UjgModel } from "../model/model.js";
+import { unsupported } from "../errors.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../model/scenario.js";
 import type { Candidate } from "../semantics/candidates.js";
 import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
@@ -19,12 +21,21 @@ export type ScenarioAuthority = Readonly<{
 export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions): ScenarioAuthority {
   const scenario = selectScenario(model, selection);
   const steps = expandScenario(model, scenario);
+  refuseObservableConditions(model, steps);
   const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
   return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });
 }
 
+/** Planning does not yet tell members of a StateCollection apart, so a Step that names one by its locators is refused. */
+function refuseObservableConditions(model: UjgModel, steps: readonly ExperienceStep[]): void {
+  for (const { step, effectiveConditions } of steps) {
+    const observable = effectiveConditions.find((id) => model.observability.observableConditions.has(id));
+    if (observable !== undefined) unsupported(`${step}: ObservableCondition ${observable} is not supported by this binding`);
+  }
+}
+
 /**
- * Decision 8 provenance of one expanded Step. `phaseId` repeats `scenarioId` (D3) for consumers that still read it.
+ * The provenance of one expanded Step. `phaseId` repeats `scenarioId` for consumers that still read it.
  * Known limitation: excluding a Scenario by `phaseId` excludes only the Steps it directly contains, not Steps of
  * Scenarios it references.
  */

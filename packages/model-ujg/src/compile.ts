@@ -1,22 +1,44 @@
 // The editor's-draft compiler: build the model, let the selected resolver propose paths, replay them through the
 // kernel with checkpoints and openings, run selected check providers, then lower instructions and checks. The Scenario
-// resolver is built in and the default; others and check providers come from model extensions or the caller (D1, D2).
+// resolver is built in and the default; others and check providers come from model extensions or the caller.
 import { immutableJourneyPlan, type JourneyPlan, type JourneyPlanOperation, type PlanCheck } from "@journey-mesh/execution-model";
+import type { ResolverSelection } from "@journey-mesh/plugin";
 
-import { unsupported, type CompileUjgJourneyPlanOptions, type ResolvedUjgDocumentGraph } from "./document.js";
+import type { ResolvedUjgDocumentGraph } from "./document.js";
+import { unsupported } from "./errors.js";
 import { lowerStep } from "./lowering/lower.js";
 import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/operability.js";
-import { buildUjgModel } from "./model/build.js";
 import type { UjgModel } from "./model/model.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
 import { replay, type ReplayedInstruction } from "./planner/replay.js";
+import type { ConditionAssumptions } from "./planner/conditions.js";
 import type { Resolver } from "./planner/resolver.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
 import { asKernelView, createKernel } from "./semantics/kernel.js";
+import { buildUjgModel } from "./versions/ed/build.js";
 import { specCommit, specVersion } from "./versions/ed/terms.js";
+
+export type CompileUjgJourneyPlanOptions = {
+  /** What the resolver plans from: a Scenario IRI for the built-in Scenario resolver. */
+  journeyId?: string;
+  documentUrl?: URL | string;
+  /**
+   * The resolver that proposes the paths, by name, with its named policies. Omitted, the built-in
+   * Scenario resolver with its defaults. A selection names a resolver and its named policies, never a path.
+   */
+  resolver?: ResolverSelection;
+  /** Resolvers available by name besides the built-in `scenario`, such as a model extension's. */
+  resolvers?: Readonly<Record<string, Resolver>>;
+  /** Check providers to run on the resolved path, by name. */
+  checks?: readonly string[];
+  /** Check providers available by name, such as a model extension's. */
+  checkProviders?: Readonly<Record<string, CheckProvider>>;
+  /** Optional Scenario-scoped boolean premises supplementing intended Conditions (Scenario resolver only). */
+  conditionAssumptions?: ConditionAssumptions;
+};
 
 /** Identifies this binding of the pinned editor's draft. */
 export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;

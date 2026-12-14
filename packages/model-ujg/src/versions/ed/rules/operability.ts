@@ -1,17 +1,23 @@
 // Operability structural rules. Structural validity is independent of whether a materialization can be performed.
-import { invalid, type UjgNode } from "../../../document.js";
+import type { UjgNode } from "../../../document.js";
+import { invalid } from "../../../errors.js";
 import { has, node, refs, type EdGraph, type EdIndex, type GraphRule, type NodeRule } from "../graph.js";
+import { requires } from "./core.js";
+
+const required = ["materializationTransition", "materializationModality", "materializationSteps"];
+const checkRequired = requires({ TransitionMaterialization: required, FallbackTransitionMaterialization: required });
 
 const stepTypes = ["MoveStep", "ActivationStep", "ShortcutStep"];
 const directions = ["operability:forward", "operability:backward"];
 
 const checkKinds: NodeRule = (item) => {
   if (stepTypes.filter((type) => has(item, type)).length > 1) invalid(`${item["@id"]}: materialization step types are exclusive`);
+  if (has(item, "TransitionMaterialization") && has(item, "FallbackTransitionMaterialization")) invalid(`${item["@id"]}: a materialization is either a primary or a fallback`);
   if (has(item, "FocusMoveKind") && has(item, "MoveKind")) invalid(`${item["@id"]}: move kind types are exclusive`);
   if (has(item, "MaterializationDirection") && !directions.includes(item["@id"])) invalid(`${item["@id"]}: only forward and backward directions exist`);
 };
 
-export const operabilityNodeRules: readonly NodeRule[] = [checkKinds];
+export const operabilityNodeRules: readonly NodeRule[] = [checkRequired, checkKinds];
 
 /**
  * At most one materialization per transition, direction, input modality and source State. The pinned Operability rule
@@ -27,9 +33,19 @@ const checkOnePerTransition: GraphRule = (graph) => {
   }
 };
 
+/** Operability rule 2: a fallback is an alternative to the primary of the same transition, in the same direction. */
+const checkFallbacks: GraphRule = (graph) => {
+  const primaries = graph.ofType("TransitionMaterialization");
+  for (const fallback of graph.ofType("FallbackTransitionMaterialization")) {
+    const alternative = primaries.some((item) => item.materializationTransition === fallback.materializationTransition && item.materializationDirection === fallback.materializationDirection);
+    if (!alternative) invalid(`${fallback["@id"]}: a fallback requires a TransitionMaterialization of the same transition and direction`);
+  }
+};
+
+/** What holds for primary and fallback materializations alike. */
 const checkMaterializations: GraphRule = (graph) => {
   const owners = new Map<string, string>();
-  for (const material of graph.ofType("TransitionMaterialization")) {
+  for (const material of [...graph.ofType("TransitionMaterialization"), ...graph.ofType("FallbackTransitionMaterialization")]) {
     const transition = node(graph.index, material.materializationTransition);
     checkDirection(material, transition);
     checkSourceState(graph, material, transition);
@@ -51,7 +67,7 @@ function checkSourceState(graph: EdGraph, material: UjgNode, transition: UjgNode
   const state = node(graph.index, material.materializationSourceState);
   const left = material.materializationDirection === "operability:backward" ? transition.to : transition.from;
   const source = left === undefined ? undefined : node(graph.index, left);
-  const offers = refs(state.toEntryTransitions).includes(transition["@id"]);
+  const offers = graph.offering.get(transition["@id"])?.includes(state["@id"]);
   const nested = source !== undefined && has(source, "CompositeState") && nestedStates(graph.index, source).has(state["@id"]);
   if (!offers && !nested) invalid(`${material["@id"]}: source State must offer the entry transition or be nested in its source CompositeState`);
 }
@@ -99,4 +115,4 @@ function nestedStates(index: EdIndex, composite: UjgNode, seen = new Set<string>
   return result;
 }
 
-export const operabilityRules: readonly GraphRule[] = [checkOnePerTransition, checkMaterializations];
+export const operabilityRules: readonly GraphRule[] = [checkOnePerTransition, checkMaterializations, checkFallbacks];

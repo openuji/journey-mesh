@@ -1,6 +1,7 @@
 // Explicit execution instructions: what the planner resolved, for lowering to turn into operations. The planner and
 // lowering do not import each other; both use this vocabulary.
-import type { Id, ModelMaterialization } from "./model/model.js";
+import type { Id } from "./modules/core.js";
+import type { ModelMaterialization } from "./modules/operability.js";
 
 export type Instruction =
   | Readonly<{ kind: "state"; vertex: Id }>

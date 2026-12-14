@@ -1,7 +1,8 @@
 // Reads an ED JSON-LD document into the flat, compact node form the rest of the binding uses: ED contexts only,
 // keyword aliases resolved, embedded node objects flattened by identifier and node IRIs made absolute. It implements
 // the subset of JSON-LD that UJG ED documents use; anything outside it is unsupported rather than guessed.
-import { canonicalNode, invalid, unsupported, UjgCompileError, type UjgDocument, type UjgNode } from "../../document.js";
+import { canonicalNode, type UjgDocument, type UjgNode } from "../../document.js";
+import { invalid, unsupported, UjgCompileError } from "../../errors.js";
 import { classes, contextRoot, modules, prefixes, terms, type EdModule, type Term } from "./terms.js";
 
 export { specCommit, specVersion } from "./terms.js";

@@ -1,6 +1,7 @@
 // What a movement did to the configuration, and what a checkpoint expects to observe. Both are derived from
 // configurations, never from raw edges: lowering does not reconstruct scopes.
-import type { Id, UjgModel } from "../model/model.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import type { Candidate } from "./candidates.js";
 import { invokingSource, journeyPath, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 
@@ -26,8 +27,8 @@ export type ResolvedMove = Readonly<{
  * Transition from its current vertex to one of its Journey's exits. The Graph and the configuration alone decide it.
  */
 export function completingExit(model: UjgModel, invoked: JourneyOccurrence, candidate: Candidate): Id | undefined {
-  const journey = model.journeys.get(invoked.journey)!;
-  const declared = candidate.source === invoked.id && journey.transitions.includes(candidate.edge) ? model.transitions.get(candidate.edge) : undefined;
+  const journey = model.graph.journeys.get(invoked.journey)!;
+  const declared = candidate.source === invoked.id && journey.transitions.includes(candidate.edge) ? model.graph.transitions.get(candidate.edge) : undefined;
   if (declared?.kind !== "transition" || declared.from !== invoked.vertex || declared.to !== candidate.target) return undefined;
   return journey.exits.includes(declared.to) ? declared.to : undefined;
 }

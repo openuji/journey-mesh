@@ -1,7 +1,8 @@
 // Planned coverage evidence that replay records for every resolver. It is what the compiler left aside, not what ran:
 // a plan is not an exercise, and none of these categories counts as covered. Not-reached edges carry no reachability
 // claim.
-import type { Id, UjgModel } from "../model/model.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
 import { candidateKey, type Candidate } from "../semantics/candidates.js";
 import { journeyOccurrence, type Configuration } from "../semantics/configuration.js";
 import type { Checkpoint, ResolvedMove } from "../semantics/walk.js";
@@ -74,5 +75,5 @@ export const describeOmitted = (item: OmittedWork) => `${item.edge} at ${item.jo
 /** Graph edges the walks never offered: elsewhere in the Graph, with no claim that they are reachable. */
 export function notReached(model: UjgModel, discovered: Iterable<Id>): Id[] {
   const seen = new Set(discovered);
-  return [...model.transitions.keys(), ...model.entryTransitions.keys()].filter((edge) => !seen.has(edge)).sort();
+  return [...model.graph.transitions.keys(), ...model.graph.entryTransitions.keys()].filter((edge) => !seen.has(edge)).sort();
 }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { ancestry, currentLeaves, emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
 import { activateRoot, childEntry, exitJourney, removeJourney, replaceVertex, selectVertex } from "../src/semantics/scope.js";
 import { readUjgText } from "../src/text.js";
