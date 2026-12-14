@@ -5,8 +5,8 @@
  */
 export type * from "./artifacts.js";
 export type {
-  ExecutorDependencies, ExecutorDiscovery, ExecutorPlugin, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
-  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
+  ExecutorDependencies, ExecutorDiscovery, ExecutorMaterialisation, ExecutorPlugin, MaterialisingExecutor, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
+  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelMaterialisation, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
   PluginOfKind, ModalitySelectorPlugin, ResolverSelection, ServicePlugin, RuntimeObserverPlugin, TransitionSelection
 } from "./plugins.js";
 export {
@@ -27,3 +27,8 @@ export type {
   ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, DiscoveredMaterializationStep, DiscoveryFinding, DiscoveryFindings,
   JourneyRunMode, MaterializationWrite
 } from "./discovery.js";
+export { MaterialisationError, operationOf } from "./materialisation.js";
+export type {
+  DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
+  MaterialisedMovement, MovementModalities, RequiredMovement, ResolvedPath, ResolvedStep
+} from "./materialisation.js";

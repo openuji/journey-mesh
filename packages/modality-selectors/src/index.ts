@@ -6,9 +6,10 @@ import {
   type ResolvedInputModality,
   type ResolvedInputModalityProfile,
   type ResolvedTransitionMaterialization,
+  type TransitionInputInteraction,
   type TransitionPlanOperation
 } from "@journey-mesh/execution-model";
-import type { JourneyExecutionContext, JourneyInputMode } from "@journey-mesh/runner";
+import type { JourneySessionContext, JourneyInputMode } from "@journey-mesh/runner";
 
 export type JourneyModalitySelectorScope = Pick<JourneyInputMode, "appliesTo">;
 
@@ -27,6 +28,11 @@ export type MaterializationSelectionOptions = {
    * declared materialization.
    */
   requireMaterialization?: boolean;
+  /**
+   * Modalities a failed transition may be continued through besides the selected one, in this order.
+   * The InputModalityProfiles of the transition must allow them too. Empty by default.
+   */
+  fallbackModalities?: readonly string[];
 };
 
 export type ModalityPreferenceSelectorOptions = JourneyModalitySelectorScope & MaterializationSelectionOptions & {
@@ -40,7 +46,8 @@ export function modalityPreferenceSelector(options: ModalityPreferenceSelectorOp
   const preference = Object.freeze([...options.modalityPreference]);
   const selection = Object.freeze({
     materializationPreference: Object.freeze([...(options.materializationPreference ?? [])]),
-    requireMaterialization: options.requireMaterialization ?? true
+    requireMaterialization: options.requireMaterialization ?? true,
+    fallbackModalities: Object.freeze([...(options.fallbackModalities ?? [])])
   });
   return Object.freeze({
     id: options.id,
@@ -84,7 +91,7 @@ export function touchpointModalitySelector(options: {
   selectors: Readonly<Record<string, JourneyInputMode>>;
 }): JourneyInputMode {
   const selectors = Object.freeze({ ...options.selectors });
-  const childContext = (context: JourneyExecutionContext, selector: JourneyInputMode) => ({ ...context, inputMode: selector });
+  const childContext = (context: JourneySessionContext, selector: JourneyInputMode) => ({ ...context, inputMode: selector });
   return Object.freeze({
     id: options.id,
     ...(options.label ? { label: options.label } : {}),
@@ -123,14 +130,24 @@ function selectDecision(
     if (!match) continue;
     const modality = match.modality;
     const materialization = selectMaterialization(inputModeId, operation, modality, selection);
+    const fallbacks = permittedFallbacks(interaction, [modality.id, ...selection.fallbackModalities]);
     return Object.freeze({
       inputModeId,
       modality,
       ...("inputModalityProfile" in match ? { inputModalityProfile: match.inputModalityProfile } : {}),
-      ...(materialization ? { materialization } : {})
+      ...(materialization ? { materialization } : {}),
+      ...(fallbacks ? { fallbacks } : {})
     });
   }
   throw new Error(`No supported input modality for ${operation.transition.id} in input mode ${inputModeId}`);
+}
+
+/** The prepared fallbacks this input mode may continue with, by the order of `modalities`. */
+function permittedFallbacks(
+  { fallbacks, requiredInputModalityProfiles }: TransitionInputInteraction, modalities: readonly string[]
+): readonly ResolvedTransitionMaterialization[] | undefined {
+  const allowed = (id: string) => !requiredInputModalityProfiles.length || requiredInputModalityProfiles.some((item) => item.modalities.some((modality) => modality.id === id));
+  return fallbacks && [...new Set(modalities)].filter(allowed).flatMap((id) => fallbacks.filter(({ modality }) => modality.id === id));
 }
 
 /** Choose the one declared materialization to perform; never guess among alternatives. */

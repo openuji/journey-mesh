@@ -15,4 +15,6 @@ export type { PreparedSuite } from "./execute.js";
 export { configuredServiceOptions } from "./services.js";
 export { declareFindings } from "./discovery.js";
 export type { DeclaredSource, SuiteDiscovery } from "./discovery.js";
+export { materialiseSuite } from "./materialisation/materialise.js";
+export type { CanonicalFailure, MaterialisedSuite, MaterialisedTest, MaterialiseOptions } from "./materialisation/materialise.js";
 export { withManualEnvironment } from "./manual.js";

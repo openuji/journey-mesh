@@ -20,7 +20,7 @@ const types = (node: UjgNode): unknown[] => [node["@type"]].flat();
 const slug = (value: string) => value.replace(/[^A-Za-z0-9._:-]+/g, "-");
 const transitionName = (id: string) => slug(id.replace(/^.*[/#]/, "").replace(/^urn:(transition:)?/, ""));
 /** Standard modalities and move kinds as the ED contexts spell them: `observability:keyboard` is `ujgobservability:keyboard`. */
-const documentIri = (id: string) => /^(observability|operability):/.test(id) ? `ujg${id}` : id;
+export const documentIri = (id: string) => /^(observability|operability):/.test(id) ? `ujg${id}` : id;
 
 export function declareEdMaterializations(document: unknown, found: readonly DiscoveredMaterialization[]): { document: UjgJsonDocument; writes: MaterializationWrite[] } {
   if (!document || typeof document !== "object" || !Array.isArray((document as Json).nodes)) throw new Error("A UJG document with a nodes array is required");
@@ -76,7 +76,7 @@ function writePath(result: Json & { nodes: Json[] }, keys: Keys, nodes: Readonly
   return { transitionId: entry.transitionId, modalityId: entry.modalityId, outcome: replaced ? "replaced" : "added", materializationId: id };
 }
 
-function stepNode(keys: Keys, step: DiscoveredMaterializationStep, id: string, previous: string | undefined): Json {
+export function stepNode(keys: Keys, step: DiscoveredMaterializationStep, id: string, previous: string | undefined): Json {
   return {
     [keys.id]: id, [keys.type]: step.kind === "move" ? "MoveStep" : "ActivationStep",
     ...(step.kind === "move" ? { stepMoveKind: documentIri(step.moveKindId) } : {}),

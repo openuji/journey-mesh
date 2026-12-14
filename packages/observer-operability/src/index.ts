@@ -34,6 +34,9 @@ export type OperabilityExecutionObserver = {
   observeOperation?(observation: OperabilityOperationObservation): Promise<void> | void;
 };
 
+/** Where an executor says how it is about to take a transition: the selected way, then each fallback. */
+const decisionStages: readonly string[] = ["transition-ready", "transition-continued"];
+
 export const operabilityObserverName = "@journey-mesh/observer-operability";
 
 export function operabilityObserver(options: OperabilityObserverOptions): OperabilityExecutionObserver & {
@@ -49,7 +52,7 @@ export function operabilityObserver(options: OperabilityObserverOptions): Operab
       actions = Object.freeze([...actions, immutableSnapshot(action)]);
     },
     observeOperation(observation: OperabilityOperationObservation) {
-      if (observation.stage !== "transition-ready" || !observation.decision) return;
+      if (!decisionStages.includes(observation.stage) || !observation.decision) return;
       const { decision, execution, operation } = observation;
       if (!decision.inputModalityProfile && !decision.materialization) {
         throw new Error(`Operability decision for ${operation.id} must name an InputModalityProfile or TransitionMaterialization`);

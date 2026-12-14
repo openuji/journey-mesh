@@ -1,0 +1,82 @@
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+id: urn:journey-mesh:materialisations:orphaned-step-viewport
+type: UJGDocument
+nodes:
+  - id: urn:journey-mesh:materialisation:5bf25eae7726e7c7:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+  - id: urn:journey-mesh:materialisation:5bf25eae7726e7c7:step:2
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:5bf25eae7726e7c7:step:1
+    stepLocator: urn:locator:username
+  - id: urn:journey-mesh:materialisation:5bf25eae7726e7c7
+    type: TransitionMaterialization
+    label: Username or email, by typing
+    materializationTransition: urn:transition:admin-enters-username
+    materializationModality: urn:openuji:input-modality:keyboard-text-entry
+    materializationSteps:
+      - urn:journey-mesh:materialisation:5bf25eae7726e7c7:step:1
+      - urn:journey-mesh:materialisation:5bf25eae7726e7c7:step:2
+  - id: urn:journey-mesh:materialisation:ad9c23d8fcdbf85f:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:locator:password
+  - id: urn:journey-mesh:materialisation:ad9c23d8fcdbf85f
+    type: TransitionMaterialization
+    label: Password, by typing
+    materializationTransition: urn:transition:admin-enters-password
+    materializationModality: urn:openuji:input-modality:keyboard-text-entry
+    materializationStartLocator: urn:locator:username
+    materializationSteps:
+      - urn:journey-mesh:materialisation:ad9c23d8fcdbf85f:step:1
+  - id: urn:journey-mesh:materialisation:3f5c2a4a915cbdc6:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:log-in
+  - id: urn:journey-mesh:materialisation:3f5c2a4a915cbdc6:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:3f5c2a4a915cbdc6:step:1
+  - id: urn:journey-mesh:materialisation:3f5c2a4a915cbdc6
+    type: TransitionMaterialization
+    label: Log in, by pointer
+    materializationTransition: urn:transition:admin-submits-login
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:3f5c2a4a915cbdc6:step:1
+      - urn:journey-mesh:materialisation:3f5c2a4a915cbdc6:step:2
+  - id: urn:journey-mesh:materialisation:55ea1967906f15ff:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:next
+  - id: urn:journey-mesh:materialisation:55ea1967906f15ff:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:55ea1967906f15ff:step:1
+  - id: urn:journey-mesh:materialisation:55ea1967906f15ff
+    type: TransitionMaterialization
+    label: Next (1/2), by pointer
+    materializationTransition: urn:transition:tour-next
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:55ea1967906f15ff:step:1
+      - urn:journey-mesh:materialisation:55ea1967906f15ff:step:2
+  - id: urn:journey-mesh:materialisation:f2b55d73291965b5:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:end-tour
+  - id: urn:journey-mesh:materialisation:f2b55d73291965b5:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:f2b55d73291965b5:step:1
+  - id: urn:journey-mesh:materialisation:f2b55d73291965b5
+    type: TransitionMaterialization
+    label: End tour, by pointer
+    materializationTransition: urn:transition:tour-end
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:f2b55d73291965b5:step:1
+      - urn:journey-mesh:materialisation:f2b55d73291965b5:step:2

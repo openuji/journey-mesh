@@ -70,3 +70,23 @@ test("a test failing only because of a plan check surfaces that failure in TestM
   assert.equal(model.failures[0]!.source, "observer");
   assert.match(model.failures[0]!.message, /focus left on body/);
 });
+
+test("a failed step names the fallback the journey went on with, so later steps do not read as ordinary passes", () => {
+  const base = { sequence: 0, actorId: "user", touchpointId: "web", entry: { id: "entry", stateId: "a" }, kind: "transition" as const, effects: [] };
+  const way = (id: string, label?: string) => ({ id, ...(label ? { label } : {}), transitionId: "t", modality: { id: "pointer" }, steps: [] });
+  const operation = (id: string, fallback: ReturnType<typeof way>) => ({
+    ...base, id, transition: { id, from: "a", to: "b" }, from: { id: "a", type: "State" as const }, to: { id: "b", type: "State" as const },
+    interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations: [way("canonical")], fallbacks: [fallback] }
+  });
+  const error = { name: "Error", message: "focus did not move" };
+  const failed = (operationId: string, continuation: object) => ({ operationId, operationKind: "transition" as const, outcome: { kind: "failed" as const, error }, ...continuation });
+  const record = suite("task", "keyboard", 1).tests[0]!;
+  const testRecord = {
+    ...record, ok: false, plan: { id: "plan", operations: [operation("open", way("by-pointer", "Open, by pointer")), operation("save", way("by-walk"))] },
+    result: { ...record.result, evidence: { executions: [{ executionId: "execution", inputModeId: "keyboard", operations: [failed("open", { continuedWith: "by-pointer" }), failed("save", { notContinued: "the application may have changed" })] }] } }
+  } as TestRecord;
+  const model = buildTestModel({ test: testRecord, excludedPhaseIds: [], views: {}, interpreted: [] });
+  assert.deepEqual(model.inputModes[0]!.steps.map(({ outcome, continuedWith, notContinued }) => [outcome, continuedWith, notContinued]), [
+    ["failed", "Open, by pointer", undefined], ["failed", undefined, "the application may have changed"]
+  ]);
+});

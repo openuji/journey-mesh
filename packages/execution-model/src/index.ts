@@ -219,6 +219,8 @@ export type TransitionInputInteraction = Readonly<{
   kind: "input";
   requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[];
   materializations: readonly ResolvedTransitionMaterialization[];
+  /** Other ways to go on after a declared one failed. None of them is ever chosen in its place. */
+  fallbacks?: readonly ResolvedTransitionMaterialization[];
 }>;
 
 /** Whether performing a transition requires user input and, if so, what alternatives and constraints apply. */
@@ -366,4 +368,9 @@ export type InputModalityDecision = Readonly<{
    * modality selector allows unmaterialized transitions, or for producer text entry without focus moves.
    */
   materialization?: ResolvedTransitionMaterialization;
+  /**
+   * What the run may continue with, in this order, when the selected way fails. Present, even when empty,
+   * when the caller can continue, so that the executor then reports what it observed of a failed attempt.
+   */
+  fallbacks?: readonly ResolvedTransitionMaterialization[];
 }>;

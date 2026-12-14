@@ -1,7 +1,6 @@
 import { dirname, resolve } from "node:path";
 import type { ExecutorDiscoveryInput, DiscoveredMaterialization, MaterializationWrite } from "@journey-mesh/plugin";
 import { interpolate, JourneyConfigError, loadSuiteConfig, type Environment } from "./config/load.js";
-import type { TestConfig } from "./config/schema.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader } from "./plugins/loader.js";
 
@@ -23,12 +22,6 @@ export function discoveryInput(testId: string, discovery: SuiteDiscovery): Execu
     rediscover: discovery.rediscover,
     findings: Object.freeze({ record: (finding: Omit<DiscoveredMaterialization, "testId">) => discovery.record(Object.freeze({ testId, ...finding })) })
   });
-}
-
-/** Preflight of a discovery run: a journey on an executor without a discovery mode cannot be discovered. */
-export function undiscoverableExecutor(test: TestConfig, executor: string, use: string): Error {
-  const journeys = test.journeys.filter((item) => item.executor === executor).map((item) => item.id);
-  return new Error(`Test ${test.id} cannot be discovered: journeys ${journeys.join(", ")} run on executor ${executor} (${use}), which has no discovery mode`);
 }
 
 export type DeclaredSource = Readonly<{ source: string; document?: string; writes: readonly MaterializationWrite[] }>;

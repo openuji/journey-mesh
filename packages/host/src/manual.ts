@@ -5,11 +5,11 @@ import { withEvidenceWorkspace } from "@journey-mesh/run-record/node";
 import { timeoutMs } from "@journey-mesh/plugin";
 import { errorToJourneyRunError, withDeadline, withResourceScope } from "@journey-mesh/runner";
 import { fixtureServices, prepareFixtures } from "./assemble.js";
-import { compileTest } from "./compile.js";
+import { compileTest, resolveTest } from "./compile.js";
 import { interpolate, JourneyConfigError, loadSuiteConfig } from "./config/load.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader } from "./plugins/loader.js";
-import { loadServices, orderServices, ServiceUsage, startServices } from "./services.js";
+import { loadServices, orderServices, outputContracts, scopeErrors, ServiceUsage, startServices } from "./services.js";
 
 type ManualOptions = Readonly<{ test: string; inputMode?: string; signal?: AbortSignal; env?: Record<string, string | undefined> }>;
 type ManualSession = Readonly<{ test: string; inputMode: string; access: readonly string[] }>;
@@ -29,13 +29,16 @@ async function prepareManual(path: string, options: ManualOptions) {
     const common = { configPath: loaded.path, env: loaded.env, testId: test.id, mode: "manual" as const };
     const context = pluginContext({ ...common, artifacts: preflightArtifacts });
     const compiler = await (await plugins.loadModel(loaded.config.model, "model", context)).create();
-    const compiled = await compileTest(test, compiler, loaded.path, loaded.env);
+    // No step is performed, so a test with a materialisation needs no more than its path.
+    const compiled = test.materialisation === undefined
+      ? await compileTest(test, compiler, loaded.path, loaded.env)
+      : (await resolveTest(test, compiler, loaded.path, loaded.env)).compiled;
     const fixtureContext = { ...common, operations: compiled.plan.operations, segments: compiled.segments };
     const fixtures = await prepareFixtures(test, compiled, loaded, plugins, pluginContext({ ...fixtureContext, artifacts: preflightArtifacts }));
     const inputMode = fixtures.applicable[0];
     if (!inputMode) throw new Error(`Test ${test.id} has no applicable input mode ${options.inputMode ?? ""}`.trim());
     const services = await loadServices(loaded, plugins, orderServices(loaded.config.services, fixtureServices(test)), "manual");
-    fixtures.validateInputs(Object.fromEntries(services.map((entry) => [entry.key, entry.component.plugin.outputs ?? {}])));
+    fixtures.validateInputs(outputContracts(services));
     return { loaded, test, plan: compiled.plan, fixtures, fixtureContext, inputMode, services, setupMs };
   };
   return withDeadline(() => prepare().catch((error: unknown) => {
@@ -73,7 +76,7 @@ export async function withManualEnvironment(path: string, options: ManualOptions
       await visit({ test: test.id, inputMode: inputMode.id, access: Object.freeze(access) });
       executionFailed = false;
     });
-    const errors = [...(result.kind === "failed" ? [errorToJourneyRunError(result.error)] : []), ...(result.disposition.kind === "unknown" ? result.disposition.errors : [])];
+    const errors = scopeErrors(result);
     if (errors.length) throw new AggregateError(errors, errors.map((error) => error.message).join("; "));
   }, { sealTimeoutMs: cleanupTimeoutMs, onCleanupError: (error) => console.warn(errorToJourneyRunError(error).message) });
 }

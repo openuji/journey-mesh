@@ -42,7 +42,7 @@ for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
     const returned = result.moves.find((item) => item.invocationReturn);
     assert.equal(returned!.edge, "urn:t:submit");
     assert.equal(returned!.invocationReturn!.sourceCurrent, true);
-    assert.ok(result.executionProblems.some((problem) => problem.includes("TransitionMaterialization")), "structural success carries its execution gap");
+    assert.ok(result.executionProblems.some((problem) => problem.includes("requires member-specific execution information")), "structural success carries its execution gap");
     assert.equal(new Set(result.instructions.filter((item) => item.instruction.kind === "state").map((item) => item.instruction.kind === "state" ? item.instruction.vertex : "")).has("urn:s:option"), true);
   });
 }

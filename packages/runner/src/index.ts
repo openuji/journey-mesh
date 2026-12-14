@@ -14,6 +14,7 @@ export {
 export { createFunctionalBudget } from "./clock.js";
 export { abortable, maxTimeoutMs, timeoutError, withDeadline } from "./deadlines.js";
 export { errorToJourneyRunError } from "./errors.js";
+export { withJourneySession } from "./journey-session.js";
 export { defaultCleanupTimeoutMs, defaultObserverTimeoutMs, runJourney } from "./run-journey.js";
 export { defaultProgressTimeoutMs } from "./progress/progress-dispatcher.js";
 export { routedExecutor } from "./executors/routed-executor.js";
@@ -22,8 +23,11 @@ export type { LateCompensationFailure, ResourceOwner, ResourceScope, ResourceSco
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
 export { runResultPassed } from "./results/build-result.js";
-export { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
-export { planTransitionProblem } from "./transition-operation.js";
+export { declaredInputModalityDecision, fallbackDecisions } from "./input-modes/declared-decision.js";
+export { attemptOf, TransitionAttemptError } from "./executors/attempt.js";
+export type { TransitionAttempt } from "./executors/attempt.js";
+export type { Continuation } from "./continuation.js";
+export { fallbackLabel, planTransitionProblem } from "./transition-operation.js";
 
 export type {
   AccessibleFeature,
@@ -69,9 +73,11 @@ export type {
   JourneyExecutorSession,
   JourneyExecutorSessionInput,
   JourneyExecutionContext,
-  JourneyInputMode
+  JourneyInputMode,
+  JourneySessionContext
 } from "./executors/contracts.js";
 export type { JourneyTouchpointExecutors } from "./executors/touchpoint-executor.js";
+export type { JourneySession, JourneySessionOptions, SettledJourneySession } from "./journey-session.js";
 export type { RunJourneyOptions } from "./run-journey.js";
 export type {
   JourneyComponentDescriptor,
@@ -94,6 +100,7 @@ export type {
 } from "./environment/contracts.js";
 export { declaredEffectIds } from "./environment/effects.js";
 export type {
+  ContinuationEvidence,
   ExecutionResult,
   JourneyExecutionEvidence,
   JourneyOperationEvidence,

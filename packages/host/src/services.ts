@@ -1,10 +1,10 @@
 import { immutableSnapshot } from "@journey-mesh/core";
 import { dirname, resolve } from "node:path";
 import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type ServiceBinding, type ServiceAcquisition, type ObservationPublisher, type ServicePlugin } from "@journey-mesh/plugin";
-import { type JourneyEnvironment, type ResourceOwner, type ResourceScope } from "@journey-mesh/runner";
+import { errorToJourneyRunError, type JourneyEnvironment, type JourneyRunError, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "@journey-mesh/runner";
 import { interpolate, loadSuiteConfig, JourneyConfigError, type Environment, type LoadedSuiteConfig } from "./config/load.js";
 import type { ComponentConfig, ServiceConfig } from "./config/schema.js";
-import { resolveInputs, validateInputs, type ServiceValues } from "./inputs.js";
+import { resolveInputs, validateInputs, type ServiceContracts, type ServiceValues } from "./inputs.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { type LoadedServicePlugin, type PluginLoader } from "./plugins/loader.js";
 
@@ -146,6 +146,16 @@ export function orderServices(services: Readonly<Record<string, ServiceConfig>>,
 function validateServiceInputs(plugin: ServicePlugin, key: string, definition: ServiceConfig, before: readonly Readonly<{ key: string; plugin: ServicePlugin }>[]): void {
   validateInputs(plugin, definition.inputs, Object.fromEntries(before.map((entry) => [entry.key, entry.plugin.outputs ?? {}])), `services.${key}`);
 }
+
+/** What the services promise to whatever is bound to them. */
+export const outputContracts = (services: readonly LoadedService[]): ServiceContracts =>
+  Object.fromEntries(services.map(({ key, component }) => [key, component.plugin.outputs ?? {}]));
+
+/** What went wrong in a scope that held services: its work, and any release that was not confirmed. */
+export const scopeErrors = (settlement: ResourceScopeSettlement<unknown>): readonly JourneyRunError[] => [
+  ...(settlement.kind === "failed" ? [errorToJourneyRunError(settlement.error)] : []),
+  ...(settlement.disposition.kind === "unknown" ? settlement.disposition.errors : [])
+];
 
 export async function loadServices(loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[], mode?: "manual"): Promise<LoadedService[]> {
   const result: LoadedService[] = [];

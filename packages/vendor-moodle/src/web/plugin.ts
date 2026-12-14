@@ -13,5 +13,6 @@ export const journeyMeshPlugin = defineClientPlugin({
     moodleWebClient(settings);
     return settings;
   },
+  structureInputs: ({ entries }) => ({ entries }),
   create(settings) { return moodleWebClient(settings); }
 });

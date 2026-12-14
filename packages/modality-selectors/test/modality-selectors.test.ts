@@ -89,12 +89,12 @@ test("requireMaterialization false allows executors with direct commands", async
 test("the modality selector plugin parses materialization options for presets and custom selectors", async () => {
   const parse = (options: Record<string, unknown>) => journeyMeshPlugin.parse(options, {} as never);
   assert.deepEqual(parse({ preset: "keyboard-only" }), {
-    kind: "preset", preset: "keyboard-only", selection: { materializationPreference: [], requireMaterialization: true }
+    kind: "preset", preset: "keyboard-only", selection: { materializationPreference: [], requireMaterialization: true, fallbackModalities: [] }
   });
   const custom = parse({ id: "touch", modalityPreference: ["urn:openuji:input:touch-tap"], requireMaterialization: false, materializationPreference: ["urn:m"] });
   assert.deepEqual(custom, {
     kind: "custom", id: "touch", modalityPreference: ["urn:openuji:input:touch-tap"],
-    selection: { materializationPreference: ["urn:m"], requireMaterialization: false }
+    selection: { materializationPreference: ["urn:m"], requireMaterialization: false, fallbackModalities: [] }
   });
   assert.throws(() => parse({ preset: "default", materializationPreference: "urn:m" }), /materializationPreference must be an array/);
   const touch = await journeyMeshPlugin.create(custom as never, {} as never);
@@ -153,4 +153,23 @@ test("a selector rejects a no-input transition if called directly", async () => 
     async () => inputMode.selectInputModality!({ transition: { id: "auto" }, touchpointId: "touchpoint", interaction: { kind: "none" } } as never, { inputMode } as never),
     /Transition auto requires no user input/
   );
+});
+
+test("a decision offers the prepared fallbacks of its own modality, and others only when the input mode names them", async () => {
+  const keyboard = "observability:keyboard", pointer = "observability:pointer", touch = "urn:test:touch";
+  const prepared = [materialization("urn:fallback:pointer", pointer), materialization("urn:fallback:touch", touch), materialization("urn:fallback:walk", keyboard)];
+  const offered = async (options: { fallbackModalities?: readonly string[] }, operation: ReturnType<typeof withModalities> | ReturnType<typeof unconstrained>, fallbacks: readonly unknown[] | undefined = prepared) => {
+    const inputMode = keyboardOnlyModalitySelector(options);
+    const decision = await inputMode.selectInputModality!({ ...operation, interaction: { ...operation.interaction, ...(fallbacks ? { fallbacks } : {}) } } as never, { inputMode } as never);
+    return decision.fallbacks?.map(({ id }) => id);
+  };
+  const free = unconstrained(materialization("urn:material:keyboard", keyboard));
+  assert.deepEqual(await offered({}, free), ["urn:fallback:walk"]);
+  assert.deepEqual(await offered({ fallbackModalities: [touch, pointer] }, free), ["urn:fallback:walk", "urn:fallback:touch", "urn:fallback:pointer"], "its own modality first, then the configured order");
+  assert.deepEqual(await offered({ fallbackModalities: [touch, pointer] }, withModalities([keyboard, pointer])), ["urn:fallback:walk", "urn:fallback:pointer"], "the profiles of the transition must allow it");
+  assert.deepEqual(await offered({}, free, []), [], "none prepared is not the same as no continuation");
+  const inputMode = keyboardOnlyModalitySelector();
+  assert.equal(Object.hasOwn(await inputMode.selectInputModality!(free as never, { inputMode } as never), "fallbacks"), false);
+  assert.deepEqual((journeyMeshPlugin.parse({ preset: "default", fallbackModalities: [pointer] }, {} as never) as { selection: { fallbackModalities: readonly string[] } }).selection.fallbackModalities, [pointer]);
+  assert.throws(() => journeyMeshPlugin.parse({ preset: "default", fallbackModalities: pointer }, {} as never), /fallbackModalities must be an array/);
 });

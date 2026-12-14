@@ -17,5 +17,6 @@ export const journeyMeshPlugin = defineServicePlugin({
     validateMoodleBuild(settings);
     return settings;
   },
+  structureInputs: () => ({}),
   create(settings, _context, { inputs }) { return moodleBuildService(settings, undefined, inputs); }
 });

@@ -45,7 +45,8 @@ export class PlaywrightObserverDispatcher {
     );
   }
 
-  async observe(observation: NativeObservation): Promise<void> {
+  async observe(observed: NativeObservation): Promise<void> {
+    const observation = { ...observed, execution: this.execution };
     await dispatchObservers(
       this.observers,
       (observer, guard) => observer.observeOperation?.(scopedObservation(observation, guard)),
@@ -56,12 +57,12 @@ export class PlaywrightObserverDispatcher {
 
 type NativeObservation = PlaywrightOperationObservation extends infer O
   ? O extends { page: unknown }
-    ? Omit<O, "page" | "locator"> & { page: Page } & (O extends { locator: PlaywrightObservationLocator } ? { locator: Locator } : { locator?: never })
-    : O
+    ? Omit<O, "page" | "locator" | "execution"> & { page: Page } & (O extends { locator: PlaywrightObservationLocator } ? { locator: Locator } : { locator?: never })
+    : Omit<O, "execution">
   : never;
 
 function scopedObservation(
-  observation: NativeObservation,
+  observation: NativeObservation & Pick<PlaywrightOperationObservation, "execution">,
   guard: InvocationGuard
 ): PlaywrightOperationObservation {
   if ("page" in observation) {

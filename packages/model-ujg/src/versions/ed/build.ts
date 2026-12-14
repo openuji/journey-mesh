@@ -1,7 +1,6 @@
 // Builds the typed model from a structurally valid ED document graph, one specification domain at a time. Past this
 // edge no code reads node properties by their ED term names.
 import type { ResolvedUjgDocumentGraph, UjgNode } from "../../document.js";
-import { unsupported } from "../../errors.js";
 import type { GraphModel, ModelEntryTransition, ModelTransition, ModelVertex } from "../../graph/model.js";
 import type { UjgModel } from "../../model/model.js";
 import type { ArtifactModel } from "../../modules/artifact.js";
@@ -113,19 +112,19 @@ const buildObservability = (graph: EdGraph): ObservabilityModel => ({
   observableConditions: records(graph, "ObservableCondition", (item) => ({ ...labeled(item), collection: one(item, "collection"), locators: refs(item.locators) }))
 });
 
-/** Fallbacks are valid in a document, but this binding plans with primaries only: it refuses them rather than drop them silently. */
 function buildOperability(graph: EdGraph): OperabilityModel {
-  for (const item of graph.ofType("FallbackTransitionMaterialization")) unsupported(`${item["@id"]}: FallbackTransitionMaterialization is not supported by this binding`);
   const step = (kind: ModelMaterializationStep["kind"]) => (item: UjgNode): ModelMaterializationStep => ({
     ...labeled(item), ...extensions(item), kind, ...reference(item, "previous", "previousStep"), ...reference(item, "locator", "stepLocator"), ...reference(item, "moveKind", "stepMoveKind")
   });
+  const materialization = (item: UjgNode): ModelMaterialization => ({
+    ...labeled(item), ...extensions(item), transition: one(item, "materializationTransition"), modality: one(item, "materializationModality"),
+    steps: orderedMaterializationSteps(graph.index, item).map((ordered) => ordered["@id"]),
+    ...reference(item, "startLocator", "materializationStartLocator"), ...reference(item, "sourceState", "materializationSourceState"),
+    ...optional("direction", item.materializationDirection as ModelMaterialization["direction"])
+  });
   return {
-    materializations: records(graph, "TransitionMaterialization", (item): ModelMaterialization => ({
-      ...labeled(item), ...extensions(item), transition: one(item, "materializationTransition"), modality: one(item, "materializationModality"),
-      steps: orderedMaterializationSteps(graph.index, item).map((ordered) => ordered["@id"]),
-      ...reference(item, "startLocator", "materializationStartLocator"), ...reference(item, "sourceState", "materializationSourceState"),
-      ...optional("direction", item.materializationDirection as ModelMaterialization["direction"])
-    })),
+    materializations: records(graph, "TransitionMaterialization", materialization),
+    fallbacks: records(graph, "FallbackTransitionMaterialization", materialization),
     materializationSteps: union(records(graph, "MoveStep", step("move")), records(graph, "ActivationStep", step("activation")), records(graph, "ShortcutStep", step("shortcut"))),
     moveKinds: union<ModelMoveKind>(
       records(graph, "FocusMoveKind", (item) => ({ ...labeled(item), kind: "focus" })),

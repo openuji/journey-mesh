@@ -288,12 +288,12 @@ const allShapes: TestRecord["plan"] = {
   ]
 };
 
-test("a run record round-trips separated interaction/observation transition plans at version 6", async (t) => {
+test("a run record round-trips separated interaction/observation transition plans", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "run-record-shapes-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await writeRunRecord(dir, validSuiteRun([{ ...validTest(), plan: allShapes }]));
   const stored = JSON.parse(await readFile(join(dir, "tests/task/run.json"), "utf8")) as { version: number };
-  assert.equal(stored.version, 6);
+  assert.equal(stored.version, runRecordVersion);
   const read = await readRunRecord(dir);
   assert.deepEqual(read.tests[0]!.plan, allShapes);
 });

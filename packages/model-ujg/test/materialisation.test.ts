@@ -1,0 +1,128 @@
+// Materialisations derived outside the authored documents: what the model resolves without them, the document it
+// writes for them, and the plan it compiles from that document.
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+
+import { keyboardInputModalityId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, type TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { DerivedLocator, DerivedMaterialisation, DerivedWays, JourneyModelCompiler, MaterialisedMovement, RequiredMovement, ResolvedPath } from "@journey-mesh/plugin";
+import { parseUjgDocument } from "../src/index.js";
+import { journeyMeshPlugin } from "../src/plugin.js";
+import { edContext, edFixture, find, type EdFixture } from "./ed-fixtures.js";
+
+/** A document without materializations, written to disk as an author has it. */
+async function authored(t: TestContext, change: (document: EdFixture) => void = () => {}) {
+  const document = edFixture();
+  document.nodes = document.nodes.filter(({ id }) => !["urn:material", "urn:move", "urn:activate"].includes(id as string));
+  change(document);
+  const directory = await mkdtemp(join(tmpdir(), "ujg-materialisation-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const source = join(directory, "authored.ujg.jsonld");
+  await writeFile(source, JSON.stringify(document).replaceAll("urn:presence", "urn:observation-event:presence"));
+  const compiler: JourneyModelCompiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
+  return { source, compiler, model: compiler.materialisation!, compile: (materialisation?: string) => compiler.compile(source, "urn:scenario", { ...(materialisation === undefined ? {} : { materialisation }) }) };
+}
+
+const movementsOf = ({ steps }: ResolvedPath): RequiredMovement[] => steps.filter((step) => step.kind === "required-movement");
+const transitionsOf = (operations: readonly { kind: string }[]) => operations.filter((item): item is TransitionPlanOperation => item.kind === "transition");
+
+const tab: DerivedLocator = { declared: "urn:locator" };
+const open: DerivedLocator = { role: "button", accessibleName: "Open", features: { "accessible-name-exact": "true" } };
+const byKeyboard = (moves: number, start: DerivedLocator = open): DerivedMaterialisation => ({
+  label: "Tab, by keyboard", modalityId: keyboardInputModalityId, start,
+  steps: [...Array.from({ length: moves }, (_, index) => ({ kind: "move" as const, moveKindId: nextStopMoveKindId, ...(index === moves - 1 ? { locator: tab } : {}) })), { kind: "activation" }]
+});
+const byPointer: DerivedMaterialisation = { label: "Tab, by pointer", modalityId: pointerInputModalityId, steps: [{ kind: "move", moveKindId: pointAtMoveKindId, locator: tab }, { kind: "activation" }] };
+const ways: DerivedWays = { canonical: byKeyboard(2), fallbacks: [byPointer] };
+
+test("a path is what the plan performs, with its movements still open", async (t) => {
+  const { model, source, compile } = await authored(t);
+  const { steps, ...path } = await model.resolvePath(source, "urn:scenario");
+  const { operations, ...plan } = await compile();
+  assert.deepEqual(path, plan);
+  assert.deepEqual(steps.map((step) => step.kind), ["state", "required-movement", "state"]);
+  assert.deepEqual(steps.map((step) => step.kind === "required-movement" ? step.operation : step), operations);
+  const [movement] = movementsOf({ steps, ...path });
+  assert.deepEqual([movement!.sourceStates, movement!.direction, movement!.destination], [["urn:start"], undefined, undefined]);
+  assert.deepEqual(movement!.operation.interaction.requiredInputModalityProfiles.map(({ id }) => id), ["urn:profile"]);
+  assert.deepEqual(movement!.operation.interaction.materializations, []);
+});
+
+test("the plan compiled from a generated document performs exactly the operations completed while deriving it", async (t) => {
+  const { model, source, compile } = await authored(t);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  const item: MaterialisedMovement = { source, movement: movement!, ways };
+  const completed = await model.complete(item);
+  assert.ok(completed.interaction.kind === "input");
+  const [canonical] = completed.interaction.materializations, [fallback] = completed.interaction.fallbacks!;
+  assert.deepEqual([canonical!.label, canonical!.modality.id, canonical!.steps.map((step) => step.moveKind?.id ?? step.kind)], ["Tab, by keyboard", keyboardInputModalityId, [nextStopMoveKindId, nextStopMoveKindId, "activation"]]);
+  assert.deepEqual([canonical!.startLocator?.role, canonical!.startLocator?.accessibleName, canonical!.startLocator?.features.map(({ name, value }) => [name, value])], ["button", "Open", [["accessible-name-exact", "true"]]]);
+  assert.equal(canonical!.steps[1]!.locator?.id, "urn:locator", "a locator the author declared is referred to, not copied");
+  assert.deepEqual([fallback!.modality.id, fallback!.startLocator], [pointerInputModalityId, undefined]);
+
+  const text = await model.write("menu", [item]);
+  assert.deepEqual(transitionsOf((await compile(text)).operations), [completed]);
+  assert.equal(await model.write("menu", [item]), text, "the same derivation gives the same bytes");
+  assert.equal(await model.write("menu", [item, item]), text, "and a way derived twice is declared once");
+  assert.equal(parseUjgDocument(text).imports, undefined);
+});
+
+test("a generated document is the only source of materializations", async (t) => {
+  const { model, source, compile } = await authored(t, (document) => document.nodes.push(
+    { id: "urn:own", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:own:1"] },
+    { id: "urn:own:1", type: "ActivationStep", stepLocator: "urn:locator" }
+  ));
+  const refused = /urn:document declares urn:own; a test with a materialisation performs only the generated document, so remove them/;
+  await assert.rejects(model.resolvePath(source, "urn:scenario"), refused);
+  await assert.rejects(compile(`{"@context": ["${edContext("core")}"], "id": "urn:generated", "type": "UJGDocument", "nodes": []}`), refused);
+  assert.equal((await compile()).operations.length, 3, "without one, authored steps keep working");
+});
+
+test("an item takes from a document only what is about its own transitions", async (t) => {
+  const { model, source } = await authored(t);
+  const other = await authored(t, (document) => {
+    for (const [id, key] of [["urn:child", "transitions"], ["urn:surface:command", "graphNode"]] as const) assert.ok(find(document, id)[key]);
+    const renamed = JSON.parse(JSON.stringify(document).replaceAll("urn:transition", "urn:other-transition")) as EdFixture;
+    document.nodes = renamed.nodes;
+  });
+  const [mine] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  const [theirs] = movementsOf(await other.model.resolvePath(other.source, "urn:scenario"));
+  const text = await model.write("both", [{ source, movement: mine!, ways }, { source: other.source, movement: theirs!, ways }]);
+  const [performed] = transitionsOf((await other.compile(text)).operations);
+  assert.deepEqual(performed, await other.model.complete({ source: other.source, movement: theirs!, ways }));
+});
+
+test("two intended ways that the model cannot tell apart fail and name both places", async (t) => {
+  const { model, source } = await authored(t);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  const at = (id: string, canonical: DerivedMaterialisation): MaterialisedMovement => ({ source, movement: { ...movement!, operation: { ...movement!.operation, id } }, ways: { canonical, fallbacks: [] } });
+  await assert.rejects(model.write("twice", [at("first", byKeyboard(1)), at("second", byKeyboard(2))]),
+    /urn:transition is performed through observability:keyboard with different steps at first and at second, and the model can declare only one intended way/);
+  assert.ok(await model.write("modes", [at("first", byKeyboard(1)), at("first", byPointer)]), "one way for each modality");
+});
+
+test("a way derived where one of several States offers an entry transition names that State", async (t) => {
+  const { model, source } = await authored(t);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  const offeredBy = async (...states: string[]) => {
+    const { model, source } = await authored(t, (document) => {
+      document.nodes.push({ id: "urn:compose", type: "OutgoingTransition", toEntry: "urn:entry", command: "urn:command" });
+      for (const state of states) find(document, state).toEntryTransitions = ["urn:compose"];
+    });
+    const taken = { ...movement!, operation: { ...movement!.operation, transition: { ...movement!.operation.transition, id: "urn:compose" } } };
+    const { nodes = [] } = parseUjgDocument(await model.write("shared", [{ source, movement: taken, ways }]));
+    return nodes.filter((node) => node.materializationTransition === "urn:compose").map((node) => node.materializationSourceState);
+  };
+  assert.deepEqual(await offeredBy("urn:start", "urn:done"), ["urn:start", "urn:start"], "for the intended way and for its fallback");
+  assert.deepEqual(await offeredBy("urn:start"), [undefined, undefined]);
+});
+
+test("the digest of a source covers what it says, and not how it is written down", async (t) => {
+  const one = await authored(t), same = await authored(t, (document) => document.nodes.reverse());
+  const changed = await authored(t, (document) => { find(document, "urn:locator").role = "link"; });
+  const [first, reordered, different] = await Promise.all([one, same, changed].map(({ model, source }) => model.digest(source)));
+  assert.equal(first, reordered);
+  assert.notEqual(first, different);
+});

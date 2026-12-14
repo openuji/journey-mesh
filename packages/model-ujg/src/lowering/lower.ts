@@ -2,12 +2,11 @@
 // State to observe or which transition to perform, and lowering only looks up what the plan needs to do it.
 import type {
   ControlFlowPlanOperation,
-  JourneyPlanOperation,
   JourneySourceReferences,
   StatePlanOperation,
-  TransitionInteraction,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
+import type { RequiredMovement, ResolvedStep } from "@journey-mesh/plugin";
 
 import { invalid, unsupported } from "../errors.js";
 import type { GraphModel, ModelTransition } from "../graph/model.js";
@@ -34,7 +33,7 @@ export type LowerContext = Readonly<{
 
 const graphNodeOf = (instruction: Instruction) => instruction.kind === "state" ? instruction.vertex : instruction.transition;
 
-export function lowerStep(model: UjgModel, instruction: Instruction, context: LowerContext): JourneyPlanOperation {
+export function lowerStep(model: UjgModel, instruction: Instruction, context: LowerContext): ResolvedStep {
   const graphNodeId = graphNodeOf(instruction);
   if (instruction.kind === "state") {
     const member = instruction.member ?? instruction.scope.find((part) => part.member)?.member?.key;
@@ -49,7 +48,7 @@ export function lowerStep(model: UjgModel, instruction: Instruction, context: Lo
     ...(entryBinding ? { entryBinding } : {})
   };
   if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
-  if (instruction.kind === "transition") return lowerTransition(model, instruction, base);
+  if (instruction.kind === "transition") return lowerMovement(model, instruction, base, context.where);
   return lowerControlFlow(model, instruction, base);
 }
 
@@ -66,29 +65,37 @@ const declarationOf = (model: GraphModel, transition: Id): Pick<ModelTransition,
   model.transitions.get(transition) ?? required(model.entryTransitions, transition, "a transition");
 
 /**
- * A movement the user performs, by a Command, by a materialization that applies where it is taken, or by both. The
- * operation requires the input those declare.
+ * A movement that takes user interaction, because a Command is invoked or because it crosses to an adjacent State. How
+ * it is performed stays open: a missing declaration never means that no input is needed.
  */
-function lowerTransition(model: UjgModel, instruction: Extract<Instruction, { kind: "transition" }>, base: Base): TransitionPlanOperation {
+function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind: "transition" }>, base: Base, where: string | undefined): RequiredMovement {
+  const { direction, sourceStates } = instruction;
   const declared = declarationOf(model.graph, instruction.transition);
   const { command } = declared;
   const from = required(model.graph.vertices, instruction.from.vertex, "State or CompositeState");
   if (command !== undefined && from.kind !== "state") unsupported(`${instruction.transition}: a Command-backed Transition leaving a CompositeState is not supported`);
-  const materializations = resolveMaterializations(model, instruction.transition, instruction);
-  if (command === undefined && !materializations.length) unsupported(`${instruction.transition} has neither a Command nor an applicable TransitionMaterialization`);
+  if (command === undefined && direction === undefined) unsupported(`${instruction.transition} has no Command, and is not crossed as an AdjacentTransition`);
   const to = required(model.graph.vertices, instruction.to.vertex, "State, CompositeState, or JourneyExit");
   const observation = command === undefined ? undefined : resolveCommandObservation(model, command);
   const effect = model.effect.transitionEffects.get(instruction.transition);
   const requiredInputModalityProfiles = observation?.bindings.flatMap((binding) => binding.requiredInputModalityProfiles) ?? [];
-  const interaction: TransitionInteraction = requiredInputModalityProfiles.length || materializations.length
-    ? { kind: "input", requiredInputModalityProfiles, materializations }
-    : { kind: "none" };
   return {
-    ...base, kind: "transition", transition: { ...labeledRef(declared), from: from.id, to: to.id, effectRef: effect },
-    from: graphVertexRef(from), to: graphVertexRef(to),
-    effects: resolveTransitionEffects(model, effect), interaction,
-    ...(observation ? { observation } : {})
+    kind: "required-movement",
+    operation: {
+      ...base, kind: "transition", transition: { ...labeledRef(declared), from: from.id, to: to.id, effectRef: effect },
+      from: graphVertexRef(from), to: graphVertexRef(to),
+      effects: resolveTransitionEffects(model, effect), interaction: { kind: "input", requiredInputModalityProfiles, materializations: [] },
+      ...(observation ? { observation } : {})
+    },
+    sourceStates,
+    ...(direction ? { direction } : {}),
+    ...(observation || to.kind !== "state" ? {} : { destination: resolveStateObservation(model, to, where).target })
   };
+}
+
+/** The operation with what the model declares for performing the movement as it is taken: nothing, where it declares nothing. */
+export function completeMovement(model: UjgModel, { operation, direction, sourceStates }: RequiredMovement): TransitionPlanOperation {
+  return { ...operation, interaction: { ...operation.interaction, ...resolveMaterializations(model, operation.transition.id, { direction, sourceStates }) } };
 }
 
 function lowerControlFlow(model: UjgModel, instruction: Extract<Instruction, { kind: "control-flow" }>, base: Base): ControlFlowPlanOperation {

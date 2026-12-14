@@ -294,7 +294,7 @@ test("shortcuts come from aria-keyshortcuts or the Playwright extension, at the 
 
 test("the declared start object is checked before the first step", async () => {
   await fixture(tabsPage(), async (_page, perform) => {
-    await assert.rejects(perform(materialization(keyboard, [move("operability:nextItem"), activate()], tab("Drafts"))), /the user must start at urn:locator:drafts-tab; last value: focus is at the document/);
+    await assert.rejects(perform(materialization(keyboard, [move("operability:nextItem"), activate()], tab("Drafts"))), /the user must start at tab "Drafts" \(urn:locator:drafts-tab\); last value: focus is at the document/);
   });
 });
 

@@ -82,7 +82,7 @@ test("command surfaces supply activation without changing the UJG transition or 
   if (transition.kind !== "transition") throw new Error("Expected transition");
   assert.equal(transition.observation?.surface.id, "urn:command-surface");
   assert.equal(transition.observation?.event.id, "urn:invoke");
-  assert.deepEqual(transition.interaction, { kind: "none" });
+  assert.deepEqual(transition.interaction, { kind: "input", requiredInputModalityProfiles: [], materializations: [] }, "a Command always takes user interaction");
   assert.equal(transition.transition.id, "urn:transition");
   assert.deepEqual(transition.effects.map((effect) => effect.id), ["urn:effect"]);
 });
@@ -116,7 +116,7 @@ test("a declared TransitionMaterialization lowers to interaction kind input even
   assert.deepEqual(transition.interaction.materializations.map((item) => item.id), ["urn:mat:keyboard"]);
 });
 
-test("Stage 8b enables materialized AdjacentTransition while commandless Transition and unmaterialized AdjacentTransition remain unsupported", async () => {
+test("an AdjacentTransition always takes user interaction, and a commandless Transition stays unsupported", async () => {
   const withCommandlessTransition = structuredClone(document);
   const commandlessJourney = withCommandlessTransition.nodes.find((node) => node["@id"] === "urn:journey")!;
   commandlessJourney.states = ["urn:state", "urn:done"];
@@ -158,7 +158,8 @@ test("Stage 8b enables materialized AdjacentTransition while commandless Transit
 
   const withoutMaterialization = structuredClone(withAdjacent);
   withoutMaterialization.nodes = withoutMaterialization.nodes.filter((node) => node["@id"] !== "urn:mat:forward" && node["@id"] !== "urn:step:move");
-  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization), /unsupported-feature.*AdjacentTransition.*no applicable TransitionMaterialization/i);
+  const [, undeclared] = (await compileUjgJourneyPlan(withoutMaterialization)).operations;
+  assert.deepEqual(undeclared?.kind === "transition" && undeclared.interaction, { kind: "input", requiredInputModalityProfiles: [], materializations: [] });
 });
 
 test("the journey map is projected from the executed JSON-LD: nested journeys, surfaces, phases and steps", async () => {

@@ -1,0 +1,228 @@
+import type { Page } from "playwright";
+import { keyboardInputModalityId, keyboardTextEntryInputModalityId, pointerInputModalityId, type ResolvedAccessibleLocator, type ResolvedObservationBinding } from "@journey-mesh/execution-model";
+import {
+  MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type FoundWay, type MaterialisationFailure, type MaterialisationProvider,
+  type MovementModalities, type RequiredMovement
+} from "@journey-mesh/plugin";
+import type { JourneyPlanOperation } from "@journey-mesh/runner";
+import { PlaywrightFocus } from "../focus.js";
+import { assertPlaywrightLocator, boundLocator, exactNameFeature, isPlaywrightRole, toPlaywrightLocator, toPlaywrightObservationLocator } from "../locators.js";
+import { performedModalities } from "../materialization.js";
+import { awaitTransientUiGone, type PlaywrightTransientUi } from "../transient.js";
+import { searchMoves, type PlaywrightLivePage } from "./discovery.js";
+import type { CanonicalEnd, ExpectedStart, IntendedStep, InteractionPolicy, MaterialisedModality, RecognizedObject, RecognizedStructure, Unknown } from "./policy.js";
+import { PlaywrightRecognition } from "./recognition.js";
+import { activeSurface, containersAround, describeObject, findObject, openContainers, stepsTo, widgetsOf } from "./structure.js";
+
+/**
+ * Brings the recognized page, the configured policy and the fallback search together. The policy alone says what
+ * is intended. Where the user was observed decides only how a fallback starts.
+ */
+
+/** Changes whenever the same page and the same policy can give a different document. */
+export const materialisationProviderVersion = "1";
+
+/** The pages of the live session. */
+export type PlaywrightPages = Readonly<{ pageFor(operation: JourneyPlanOperation): Promise<PlaywrightLivePage & Readonly<{ transientUi?: PlaywrightTransientUi }>> }>;
+/** A policy with the options it parsed. */
+export type ConfiguredPolicy = Readonly<{ policy: InteractionPolicy; options: unknown }>;
+
+/** How long focus must stay put before a page is read. */
+const quietMs = 500;
+const byModality: Readonly<Record<MaterialisedModality, string>> = {
+  [keyboardInputModalityId]: "by keyboard", [pointerInputModalityId]: "by pointer", [keyboardTextEntryInputModalityId]: "by typing"
+};
+
+const nameOf = ({ operation: { transition } }: RequiredMovement): string => transition.label ? `${transition.label} (${transition.id})` : transition.id;
+const failure = (kind: MaterialisationFailure["kind"], movement: RequiredMovement, message: string, options?: ErrorOptions): MaterialisationError =>
+  new MaterialisationError({ kind, message: `${nameOf(movement)}: ${message}` }, options);
+
+function modalityOf(movement: RequiredMovement, id: string): MaterialisedModality {
+  const modality = performedModalities.find((item) => item === id);
+  if (!modality) throw failure("unsupported-interaction", movement, `Playwright derives no way through ${id}`);
+  return modality;
+}
+
+/** One movement on a page that was read for it. */
+type Reading = Readonly<{
+  movement: RequiredMovement;
+  live: PlaywrightLivePage;
+  visit: PageVisit;
+  structure: RecognizedStructure;
+  target: RecognizedObject;
+  /** The object the user was observed at. */
+  position?: RecognizedObject;
+}>;
+
+export class PlaywrightMaterialisationProvider implements MaterialisationProvider {
+  private readonly visits = new WeakMap<Page, PageVisit>();
+  private readonly structures: RecognizedStructure[] = [];
+
+  constructor(private readonly configured: ConfiguredPolicy, private readonly pages: PlaywrightPages) {}
+
+  /** Only an InputModalityProfile says that text is entered; a Command alone does not. */
+  modalitiesFor({ operation: { interaction } }: RequiredMovement): readonly MaterialisedModality[] {
+    return interaction.requiredInputModalityProfiles.length ? performedModalities : performedModalities.filter((id) => id !== keyboardTextEntryInputModalityId);
+  }
+
+  async derive(movement: RequiredMovement, modalities: MovementModalities): Promise<DerivedMovement> {
+    const reading = await this.read(movement);
+    const { structure, target, position, visit } = reading;
+    this.structures.push(structure);
+    const start = this.expectedStart(visit, structure);
+    const modality = modalityOf(movement, modalities.canonical);
+    const intent = this.intended(reading, modality, start);
+    if ("unknown" in intent) throw failure("unknown-intent", movement, `the intended way is not known: ${intent.unknown}`);
+    const canonical = await this.materialisation(reading, modality, intent.steps, "at" in start && start.at === "object" ? start.object : undefined);
+    visit.last = { movement, target, before: structure };
+    return {
+      ...(canonical ? { ways: { canonical, fallbacks: await this.fallbacks(reading, modalities.fallbacks) } } : {}),
+      expectedStart: "unknown" in start ? `unknown: ${start.unknown}` : start.at === "document" ? "the start of the document" : describeObject(start.object),
+      actualPosition: position ? describeObject(position) : "the document, where no object has focus"
+    };
+  }
+
+  async search(movement: RequiredMovement, modalityId: string): Promise<FoundWay> {
+    const modality = modalityOf(movement, modalityId);
+    if (modality === pointerInputModalityId) return { none: "the pointer reaches an object in one way only" };
+    const reading = await this.read(movement);
+    const { live, visit, structure, target, position } = reading;
+    if (!position || !await visit.locatorFor(position, movement)) return { none: `no locator can name where the user is (${position ? describeObject(position) : "at no object"}), so a way from there could not be checked` };
+    const widget = widgetsOf(activeSurface(structure)).find(({ items }) => items.some(({ key }) => key === target.key));
+    const typed = modality === keyboardTextEntryInputModalityId;
+    const searched = await searchMoves({ live, recognition: visit.recognition, from: position, to: target, ...(widget ? { widget } : {}), focus: typed ? "dom" : "object" });
+    if ("none" in searched) return searched;
+    const found = await this.materialisation(reading, modality, stepsTo(target, searched.moves, modality), position);
+    return found ? { found } : { none: `the user is at ${describeObject(target)} already` };
+  }
+
+  unusedOptions(): readonly string[] {
+    const { policy, options } = this.configured;
+    return policy.unusedOptions?.(options, this.structures) ?? [];
+  }
+
+  private async read(movement: RequiredMovement): Promise<Reading> {
+    const { transientUi, ...live } = await this.pages.pageFor(movement.operation);
+    let visit = this.visits.get(live.page);
+    if (!visit) { visit = new PageVisit(live.page); this.visits.set(live.page, visit); }
+    return { movement, live, visit, ...await visit.recognize(movement, live, transientUi) };
+  }
+
+  /** From where the canonical way of the movement before was meant to end, whatever was observed since. */
+  private expectedStart({ last }: PageVisit, structure: RecognizedStructure): ExpectedStart | Unknown {
+    const { policy, options } = this.configured;
+    const end: CanonicalEnd = last ? { kind: "movement", target: last.target, before: last.before } : { kind: "entry" };
+    const start = policy.startAfter(end, structure, options);
+    return last && "unknown" in start ? { unknown: `where the user is after ${nameOf(last.movement)} is not known, because ${start.unknown}` } : start;
+  }
+
+  private intended({ target, structure }: Reading, modality: MaterialisedModality, start: ExpectedStart | Unknown) {
+    const { policy, options } = this.configured;
+    return policy.canonical({ modality, target, start, structure }, options);
+  }
+
+  /** The same policy from where the user was observed. One that cannot be derived, or checked when it is needed, is left out. */
+  private async fallbacks(reading: Reading, modalities: readonly string[]): Promise<readonly DerivedMaterialisation[]> {
+    const { movement, structure, visit, position } = reading;
+    const found: DerivedMaterialisation[] = [];
+    const isHere = position && findObject(activeSurface(structure), position.key) && await visit.locatorFor(position, movement);
+    for (const modality of modalities.map((id) => modalityOf(movement, id))) {
+      if (modality !== pointerInputModalityId && !isHere) continue;
+      const intent = this.intended(reading, modality, position ? { at: "object", object: position } : { at: "document" });
+      const way = "unknown" in intent ? undefined : await this.materialisation(reading, modality, intent.steps, position);
+      if (way) found.push(way);
+    }
+    return found;
+  }
+
+  /** Nothing where no step is needed: there is nothing to declare then. */
+  private async materialisation(
+    { movement, live, visit, target }: Reading, modalityId: MaterialisedModality, steps: readonly IntendedStep[], from?: RecognizedObject
+  ): Promise<DerivedMaterialisation | undefined> {
+    if (!steps.length) return undefined;
+    const locatorOf = async (object: RecognizedObject): Promise<DerivedLocator> => {
+      const locator = await visit.locatorFor(object, movement);
+      if (!locator) throw failure("recognition", movement, `no locator can name ${describeObject(object)}, because its role and name do not identify it alone`);
+      return locator;
+    };
+    const derived: DerivedMaterialisation["steps"][number][] = [];
+    for (const step of steps) {
+      if (step.kind === "move" && modalityId !== pointerInputModalityId && !Object.hasOwn(live.keyboard.moves, step.moveKindId)) {
+        throw failure("unsupported-interaction", movement, `the keyboard of this executor has no key for ${step.moveKindId}`);
+      }
+      const at = step.kind === "move" ? step.to : step.on;
+      const locator = at ? { locator: await locatorOf(at) } : {};
+      derived.push(step.kind === "move" ? { kind: "move", moveKindId: step.moveKindId, ...locator } : { kind: "activation", ...locator });
+    }
+    const start = from && modalityId !== pointerInputModalityId ? { start: await locatorOf(from) } : {};
+    return { label: `${target.name || target.role}, ${byModality[modalityId]}`, modalityId, ...start, steps: derived };
+  }
+}
+
+/** What one page has shown in this session, and the movement that led to what it shows now. */
+class PageVisit {
+  readonly recognition: PlaywrightRecognition;
+  last?: Readonly<{ movement: RequiredMovement; target: RecognizedObject; before: RecognizedStructure }>;
+  private readonly openers = new Map<string, readonly RecognizedObject[]>();
+  /** The authored locators of the objects that movements act on, by object. */
+  private readonly authored = new Map<string, Readonly<{ segment?: string; locator: ResolvedAccessibleLocator }>>();
+
+  constructor(private readonly page: Page) { this.recognition = new PlaywrightRecognition(page); }
+
+  async recognize(movement: RequiredMovement, { timeoutMs, signal }: PlaywrightLivePage, transientUi?: PlaywrightTransientUi): Promise<Pick<Reading, "structure" | "target" | "position">> {
+    const bindings = targetBindings(movement);
+    if (!bindings) throw failure("unresolved-structure", movement, "nothing in the model says which object it acts on");
+    const locator = await toPlaywrightObservationLocator(this.page, bindings);
+    const settled = { timeoutMs, signal };
+    await assertPlaywrightLocator(locator, 1, settled).catch((cause: Error) => { throw failure("recognition", movement, `the object it acts on was not recognized: ${cause.message}`, { cause }); });
+    await awaitTransientUiGone(this.page, transientUi, "The page is read", settled);
+    await new PlaywrightFocus(this.page).settled({ quietMs, ...settled });
+    const { structure, targets, position } = await this.recognition.recognize(locator, (container) => this.openersOf(container));
+    const [target, ...others] = targets;
+    if (!target || others.length) throw failure("recognition", movement, `its locator matches ${targets.length} objects, and it must match exactly one`);
+    if (!movement.operation.observation) requireItem(movement, structure, target);
+    const authored = boundLocator(movement.operation);
+    if (authored) this.authored.set(target.key, { segment: movement.operation.segment, locator: authored });
+    return { structure, target, ...(position ? { position } : {}) };
+  }
+
+  /** A locator that matches this object alone: the authored one of its journey item, or its role and whole name. */
+  async locatorFor(object: RecognizedObject, { operation }: RequiredMovement): Promise<DerivedLocator | undefined> {
+    const authored = this.authored.get(object.key);
+    if (authored && authored.segment === operation.segment && await this.identifies(authored.locator, object)) return { declared: authored.locator.id };
+    const { role, name: accessibleName } = object;
+    if (!accessibleName || !isPlaywrightRole(role)) return undefined;
+    const features = { [exactNameFeature]: "true" };
+    const locator = { id: describeObject(object), role, accessibleName, contexts: [], features: Object.entries(features).map(([name, value]) => ({ id: name, name, value })) };
+    return await this.identifies(locator, object) ? { role, accessibleName, features } : undefined;
+  }
+
+  private async identifies(locator: ResolvedAccessibleLocator, { key }: RecognizedObject): Promise<boolean> {
+    const keys = await this.recognition.keysOf(await toPlaywrightLocator(this.page, locator));
+    return keys.length === 1 && keys[0] === key;
+  }
+
+  /** A container that was not there before the last movement was opened by it, and so by what opened the containers around that. */
+  private openersOf(container: string): readonly RecognizedObject[] {
+    if (this.last && !openContainers(this.last.before).has(container)) {
+      const { before, target } = this.last;
+      this.openers.set(container, [target, ...containersAround(before, target.key).flatMap(({ openers }) => openers)]);
+    }
+    return this.openers.get(container) ?? [];
+  }
+}
+
+/** The object of a Command, or else the object that stands for the State a movement leads to. */
+function targetBindings({ operation, destination }: RequiredMovement): readonly ResolvedObservationBinding[] | undefined {
+  if (operation.observation) return operation.observation.bindings;
+  // The States of an object, such as being selected, hold only once the movement was taken.
+  return destination?.bindings.map((binding) => ({
+    ...binding, locators: binding.locators.map((locator) => ({ ...locator, features: locator.features.filter(({ name }) => name === exactNameFeature) }))
+  }));
+}
+
+/** Without a Command, only the pattern of a widget says that going to an item and activating it takes the movement. */
+function requireItem(movement: RequiredMovement, structure: RecognizedStructure, { key, ...target }: RecognizedObject): void {
+  const isItem = containersAround(structure, key).some((container) => "items" in container && container.items.some((item) => item.key === key));
+  if (!isItem) throw failure("unresolved-structure", movement, `${describeObject(target)} is not an item of a recognized widget, so nothing says how to get there without a Command`);
+}

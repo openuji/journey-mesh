@@ -1,16 +1,18 @@
-import type { ResolvedTransitionMaterialization } from "@journey-mesh/execution-model";
+import type { ResolvedTransitionMaterialization, TransitionInputInteraction } from "@journey-mesh/execution-model";
 
 import type { UjgModel } from "../../model/model.js";
-import { required, type Id } from "../../modules/core.js";
+import { required, type Id, type Table } from "../../modules/core.js";
 import { matchingMaterializations, type MaterializationQuery, type ModelMaterialization } from "../../modules/operability.js";
 import { labeledRef } from "../refs.js";
 import { resolveAccessibleLocator, resolveInputModality } from "./observability.js";
 
 type ResolvedStep = ResolvedTransitionMaterialization["steps"][number];
 
-/** The declared TransitionMaterializations that can perform a transition as it is taken. */
-export function resolveMaterializations(model: UjgModel, transitionId: Id, query: MaterializationQuery): ResolvedTransitionMaterialization[] {
-  return matchingMaterializations(model.operability, transitionId, query).map((item) => resolveMaterialization(model, item));
+/** The declared ways to perform a transition as it is taken, and those to go on with after one of them failed. */
+export function resolveMaterializations(model: UjgModel, transitionId: Id, query: MaterializationQuery): Pick<TransitionInputInteraction, "materializations" | "fallbacks"> {
+  const resolved = (declared: Table<ModelMaterialization>) => matchingMaterializations(declared, transitionId, query).map((item) => resolveMaterialization(model, item));
+  const fallbacks = resolved(model.operability.fallbacks);
+  return { materializations: resolved(model.operability.materializations), ...(fallbacks.length ? { fallbacks } : {}) };
 }
 
 function resolveMaterialization(model: UjgModel, item: ModelMaterialization): ResolvedTransitionMaterialization {

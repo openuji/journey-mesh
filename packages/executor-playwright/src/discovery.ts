@@ -14,9 +14,10 @@ import {
 } from "@journey-mesh/execution-model";
 import type { DiscoveredMaterializationStep, DiscoveryFinding } from "@journey-mesh/plugin";
 import { PlaywrightFocus, deepActiveElement, focusedObject } from "./focus.js";
-import { pollUntil } from "./locators.js";
+import { boundLocator } from "./locators.js";
 import type { PlaywrightStepPerformer, PlaywrightStepPerformerOptions } from "./materialization.js";
-import { noPlaywrightTransientUi, playwrightTransientUiPresent } from "./transient.js";
+import { awaitTransientUiGone } from "./transient.js";
+import { compositeContainers } from "./widgets.js";
 
 /**
  * Discovery is an authoring aid and never part of a test run. When the model declares no
@@ -43,17 +44,6 @@ export type PlaywrightDiscovery = Readonly<{
   /** How long focus must stay put before a walk is measured. Default 500 ms. */
   quietMs?: number;
 }>;
-
-/** Item roles whose items are reached with arrow keys inside their container, not with Tab. */
-const compositeContainers: Readonly<Record<string, readonly string[]>> = {
-  tab: ["tablist"],
-  menuitem: ["menu", "menubar"],
-  menuitemcheckbox: ["menu", "menubar"],
-  menuitemradio: ["menu", "menubar"],
-  option: ["listbox"],
-  treeitem: ["tree", "treegrid"],
-  radio: ["radiogroup"]
-};
 
 type Walk = { count?: number; passed: string[]; first?: JSHandle<Element | null> };
 type Search =
@@ -91,8 +81,9 @@ export class PlaywrightPathFinder {
    * then with item moves. When a path is found, the user ends at the target.
    */
   async findPath(target: Locator, field: boolean): Promise<PlaywrightFoundPath> {
-    await this.awaitTransientUi();
-    await this.awaitFocusSettled();
+    const { page, transientUi, timeoutMs, signal } = this.options;
+    await awaitTransientUiGone(page, transientUi, "Discovery starts", { timeoutMs, signal });
+    await this.focus.settled({ quietMs: this.quietMs, timeoutMs, signal });
     const focus = field ? "dom" : "object";
     const start = await this.focus.describeFocus(focus);
     const arrived = () => this.focus.focusMatches(target, focus);
@@ -198,29 +189,6 @@ export class PlaywrightPathFinder {
     return { passed, ...(first ? { first } : {}) };
   }
 
-  /**
-   * An application often moves focus a moment after a transition: a dialog focuses its first
-   * field, or a closing menu drops focus. Measure only once focus has stayed put for `quietMs`.
-   */
-  private async awaitFocusSettled(): Promise<void> {
-    const { page } = this.options;
-    const deadline = Date.now() + this.options.timeoutMs;
-    let previous = await page.evaluateHandle(focusedObject);
-    let stableSince = Date.now();
-    try {
-      while (Date.now() - stableSince < this.quietMs && Date.now() < deadline) {
-        this.options.signal?.throwIfAborted();
-        await page.waitForTimeout(50);
-        if (await this.focus.focusIs(previous)) continue;
-        await previous.dispose();
-        previous = await page.evaluateHandle(focusedObject);
-        stableSince = Date.now();
-      }
-    } finally {
-      await previous.dispose();
-    }
-  }
-
   private async repeat(kind: string, count: number): Promise<void> {
     for (let index = 0; index < count; index++) await this.press(kind);
   }
@@ -230,15 +198,6 @@ export class PlaywrightPathFinder {
     const key = await this.focus.keyFor(this.options.keyboard.moves[kind], `moves["${kind}"]`, "Discovery");
     await this.options.page.keyboard.press(key);
     await this.options.page.waitForTimeout(this.settleMs);
-  }
-
-  /** Walks are measured without the interface the suite declared transient, as runs perform them. */
-  private async awaitTransientUi(): Promise<void> {
-    const transientUi = this.options.transientUi ?? noPlaywrightTransientUi;
-    if (!transientUi.length) return;
-    await pollUntil(() => playwrightTransientUiPresent(this.options.page, transientUi), {
-      message: "Discovery starts once the transientUi declared for this executor has expired", timeoutMs: this.options.timeoutMs, signal: this.options.signal
-    });
   }
 
   /** The tab list, menu, listbox, tree or radio group around a target with an item role. */
@@ -285,12 +244,6 @@ export class PlaywrightPathFinder {
 
 function repeated(search: Extract<Search, { found: true }>): string[] {
   return Array.from({ length: search.count }, () => search.moveKindId);
-}
-
-/** The transition's observed object as one locator a step can name, when its observation has a single binding with one locator. */
-export function boundLocator(operation: TransitionPlanOperation): ResolvedAccessibleLocator | undefined {
-  const bindings = operation.observation?.bindings;
-  return bindings?.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
 }
 
 export type DiscoverTransitionInput = Readonly<{

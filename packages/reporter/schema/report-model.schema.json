@@ -684,6 +684,10 @@
     "StepModel": {
       "additionalProperties": false,
       "properties": {
+        "continuedWith": {
+          "description": "The label of the fallback the journey went on with after this step failed, or why it did not go on.",
+          "type": "string"
+        },
         "error": {
           "type": "string"
         },
@@ -711,6 +715,9 @@
         },
         "metrics": {
           "$ref": "#/definitions/NodeMetrics"
+        },
+        "notContinued": {
+          "type": "string"
         },
         "outcome": {
           "$ref": "#/definitions/StepOutcome"

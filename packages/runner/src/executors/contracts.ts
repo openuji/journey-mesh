@@ -26,8 +26,11 @@ export type JourneyExecutionContext = {
   readonly observerDispatch?: ObserverDispatchPolicy;
 };
 
-/** @deprecated Use JourneyExecutionContext. */
-export type ExecutorSessionContext = JourneyExecutionContext;
+/** What one session is given. There is no plan while materialisations are prepared: the operations are completed one by one. */
+export type JourneySessionContext = Omit<JourneyExecutionContext, "plan"> & { readonly plan?: JourneyPlan };
+
+/** @deprecated Use JourneySessionContext. */
+export type ExecutorSessionContext = JourneySessionContext;
 
 /**
  * Runtime-neutral boundary implemented by browser, native, or other executors.
@@ -55,7 +58,7 @@ export type JourneyExecutor = {
 };
 
 export type JourneyExecutorSessionInput = {
-  readonly context: JourneyExecutionContext;
+  readonly context: JourneySessionContext;
   /** The input mode's resource scope: register what the session allocates; it is disposed in reverse. */
   readonly resources: ResourceOwner;
 };
@@ -64,13 +67,16 @@ export type JourneyExecutorSessionInput = {
  * start may allocate runtime resources. The scope calls close exactly once, after a partially
  * failed or abandoned start too, within its own cleanup window. Operations arrive in plan order.
  * A missing decision denotes a transition with no declared input; it must not be replaced with a
- * default UI action. Shared fixtures and service effect verification can be supplied through the
+ * default UI action. A failed transition reports what was observed of the attempt by rejecting with a
+ * TransitionAttemptError when its decision has `fallbacks`. Shared fixtures and service effect verification can be supplied through the
  * runner's environment hooks.
  */
 export type JourneyExecutorSession = {
   start(): Promise<void> | void;
   openEntry(operation: JourneyPlanOperation): Promise<void> | void;
   assertState(operation: StatePlanOperation): Promise<void> | void;
+  /** Check a State that was asserted before once more, without publishing an observation. Without this, no run continues after a failure. */
+  confirmState?(operation: StatePlanOperation): Promise<void> | void;
   performTransition(
     operation: TransitionPlanOperation,
     decision?: InputModalityDecision
@@ -85,11 +91,11 @@ export type JourneyInputMode = {
   /** A false result excludes the input mode in preflight; no execution is started. */
   appliesTo?(
     operation: JourneyPlanOperation,
-    context: JourneyExecutionContext
+    context: JourneySessionContext
   ): Promise<boolean> | boolean;
   /** Required when a transition declares `operation.interaction.kind === "input"`. */
   selectInputModality?(
     operation: TransitionPlanOperation,
-    context: JourneyExecutionContext
+    context: JourneySessionContext
   ): Promise<InputModalityDecision> | InputModalityDecision;
 };

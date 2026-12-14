@@ -21,7 +21,7 @@ function activeSourceStates(model: GraphModel, configuration: Configuration, id:
 }
 
 /** Where the input of a movement can start, and the direction it crosses in. */
-export const inputContext = (model: GraphModel, configuration: Configuration, { source, direction }: GraphCandidate): MaterializationQuery =>
+const inputContext = (model: GraphModel, configuration: Configuration, { source, direction }: GraphCandidate): MaterializationQuery =>
   ({ ...(direction ? { direction } : {}), sourceStates: activeSourceStates(model, configuration, source) });
 
 /** An exit continuation runs where its child exited; every other movement runs where it is offered. */

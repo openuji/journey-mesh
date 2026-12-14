@@ -85,6 +85,7 @@ services:
 
 tests:
   orphaned-step-viewport:
+    materialisation: ./generated/orphaned-step-viewport.ujg.yamlld
     services:
       - tours
     timeoutMs: ${MOODLE_EXAMPLE_TIMEOUT_MS:-600000}

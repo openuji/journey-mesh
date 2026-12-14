@@ -39,6 +39,15 @@ pnpm --filter @journey-mesh/example-moodle-usertour-viewport compare        # te
 pnpm --filter @journey-mesh/report-renderer serve examples/moodle-usertour-viewport/test-results/baseline
 ```
 
+The model says what the user does, not how. The steps are in
+[`generated/`](generated), made from the fixed source, and both runs perform
+that same document. After changing the model, the tour or the executor,
+generate it again instead of editing it:
+
+```sh
+pnpm --filter @journey-mesh/example-moodle-usertour-viewport materialise
+```
+
 A baseline run proves the bug only when it reached the orphaned step with the
 page scrolled and fails with that step's `inViewport` error; a failed build,
 install or login proves nothing. CI (`example-ci.yml`) checks exactly that.

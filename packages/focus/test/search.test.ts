@@ -255,7 +255,7 @@ test("structural search traverses adjacencies in both directions without requiri
         ]
       },
       command("urn:c:go"),
-      // urn:adj:ab materialized in both directions; urn:adj:bc materialized backward-only (forward B -> C unsupported); urn:adj:dlg forward-only.
+      // urn:adj:ab materialized in both directions; urn:adj:bc materialized backward-only (nothing declared for forward B -> C); urn:adj:dlg forward-only.
       mat("urn:mat:ab:fwd", "urn:adj:ab", "ujgoperability:forward"),
       mat("urn:mat:ab:bwd", "urn:adj:ab", "ujgoperability:backward"),
       mat("urn:mat:bc:bwd", "urn:adj:bc", "ujgoperability:backward"),
@@ -271,9 +271,8 @@ test("structural search traverses adjacencies in both directions without requiri
   const firstMove = found.found[1];
   assert.ok(firstMove && "move" in firstMove && firstMove.move.direction === "backward");
 
-  // Starting at B: trying to reach C fails because adj:bc has no forward materialization, reported as an unsupported blocker.
+  // Starting at B: reaching C crosses adj:bc forward, which nothing declares a materialization for.
   assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:page-b" }, enters("urn:s:c"))), ["urn:adj:bc"]);
-  assert.equal(frame.kernel.candidates(frame.kernel.open({ entry: "urn:e:page-b" })).find((item) => item.edge === "urn:adj:bc")!.supported, false);
 });
 
 test("structural search traverses OutgoingTransitions independently of execution support", async () => {

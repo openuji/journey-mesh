@@ -1,0 +1,59 @@
+/**
+ * What a generated document depends on besides the pages. Each input is kept as a digest under a name for people, so
+ * that a changed one can be pointed out and no configured value is stored.
+ */
+import { immutableSnapshot } from "@journey-mesh/core";
+import { digestOf } from "@journey-mesh/plugin/node";
+import { sourceOf } from "../compile.js";
+import { interpolate } from "../config/load.js";
+import type { InputModeConfig } from "../config/schema.js";
+import type { LoadedEnvironment, LoadedPlugin, LoadedServicePlugin } from "../plugins/loader.js";
+import type { OpenTest } from "./open-test.js";
+
+export type Fingerprint = Readonly<{ name: string; digest: string }>;
+
+const fingerprint = (name: string, value: unknown): Fingerprint => ({ name, digest: digestOf(immutableSnapshot(value)) });
+
+/** The names of the inputs that are not as recorded, also of those that were added or removed. */
+export function changedInputs(recorded: readonly Fingerprint[], current: readonly Fingerprint[]): readonly string[] {
+  const digests = (items: readonly Fingerprint[]) => new Map(items.map(({ name, digest }) => [name, digest]));
+  const [before, now] = [digests(recorded), digests(current)];
+  return [...new Set([...before.keys(), ...now.keys()])].filter((name) => before.get(name) !== now.get(name));
+}
+
+/** The inputs that every input mode of a test shares. */
+export async function testFingerprints(open: OpenTest): Promise<readonly Fingerprint[]> {
+  const { test, loaded: { config, path, env }, model, executors, services, fixtures } = open;
+  const fingerprints = [
+    fingerprint("the order of the journeys", test.journeys.map(({ id }) => id)),
+    fingerprint("the model", [model.version, interpolate(config.model, env, "model")])
+  ];
+  for (const item of test.journeys) fingerprints.push(
+    fingerprint(`the source of journey ${item.id}`, await model.digest(sourceOf(item, path, env))),
+    fingerprint(`the selection of journey ${item.id}`, item.select),
+    fingerprint(`the resolver of journey ${item.id}`, item.resolver ?? null),
+    fingerprint(`the executor of journey ${item.id}`, item.executor)
+  );
+  for (const executor of executors) {
+    const { policy, platform } = executor.component.materialisation!.inputs;
+    fingerprints.push(
+      fingerprint(`the policy of executor ${executor.name}`, policy),
+      ...Object.entries(platform).map(([name, value]) => fingerprint(`the ${name} of executor ${executor.name}`, value ?? null))
+    );
+    if (executor.client) fingerprints.push(await structure(`the client of executor ${executor.name}`, executor.client));
+  }
+  for (const { key, component } of services) fingerprints.push(await structure(`service ${key}`, component));
+  if (fixtures.environment) fingerprints.push(await structure("the environment", fixtures.environment));
+  return fingerprints;
+}
+
+/** The inputs of one input mode: how it chooses in every journey. */
+export const inputModeFingerprints = ({ loaded: { config, env }, fixtures }: OpenTest, { id, journeys }: InputModeConfig): readonly Fingerprint[] =>
+  Object.entries(journeys).map(([journey, selector]) => fingerprint(`the modality selector of journey ${journey} in input mode ${id}`, [
+    interpolate(config.modalitySelectors[selector].use, env, `modalitySelectors.${selector}.use`), fixtures.selectorRecipes.get(selector)!.settings
+  ]));
+
+async function structure(name: string, { plugin, settings }: LoadedPlugin<"client"> | LoadedServicePlugin | LoadedEnvironment): Promise<Fingerprint> {
+  if (!plugin.structureInputs) throw new Error(`The plugin of ${name} does not declare structureInputs, so nothing tells when its settings make a materialisation outdated`);
+  return fingerprint(name, await plugin.structureInputs(settings));
+}

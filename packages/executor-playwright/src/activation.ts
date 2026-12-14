@@ -41,7 +41,7 @@ export type ObserveActivationCommandInput = Readonly<{
 }>;
 
 export type PlaywrightActivationTrackerInput = Readonly<{
-  plan: Pick<JourneyPlan, "checks">;
+  checks: NonNullable<JourneyPlan["checks"]>;
   resources: ResourceOwner;
   signal?: AbortSignal;
 }>;
@@ -55,7 +55,7 @@ export class PlaywrightActivationTracker {
   private readonly targets = new Map<string, RecordedCheckTarget>();
 
   constructor(private readonly input: PlaywrightActivationTrackerInput) {
-    this.checkTargetIds = new Set((input.plan.checks ?? []).flatMap((check) => check.target ? [check.target] : []));
+    this.checkTargetIds = new Set(input.checks.flatMap((check) => check.target ? [check.target] : []));
   }
 
   recordNoInput(operationId: string): void {

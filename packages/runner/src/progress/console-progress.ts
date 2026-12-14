@@ -1,5 +1,6 @@
 import type { JourneyPlanOperation } from "@journey-mesh/execution-model";
 
+import { fallbackLabel } from "../transition-operation.js";
 import type { JourneyProgressSink } from "./contracts.js";
 
 export function consoleJourneyProgress(
@@ -28,7 +29,10 @@ export function consoleJourneyProgress(
 
       if (event.type === "operation-failed") {
         stream.write(`       ✗ failed after ${formatDuration(event.durationMs)}\n`);
-        stream.write(`         ${event.error.message}\n\n`);
+        stream.write(`         ${event.error.message}\n`);
+        if (event.continuedWith) stream.write(`         Continued with ${fallbackLabel(event.operation, event.continuedWith)}\n`);
+        if (event.notContinued) stream.write(`         Not continued: ${event.notContinued}\n`);
+        stream.write("\n");
       }
 
       if (event.type === "input-modes-assessed") {

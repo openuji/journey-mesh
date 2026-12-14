@@ -15,7 +15,7 @@ const undeclared: Domains = {
     observationBindings: byId(), observationEvents: byId(), inputModalityProfiles: byId(), inputModalities: byId(),
     locators: byId(), features: byId(), instanceResolvers: byId(), observableConditions: byId()
   },
-  operability: { materializations: byId(), materializationSteps: byId(), moveKinds: byId() },
+  operability: { materializations: byId(), fallbacks: byId(), materializationSteps: byId(), moveKinds: byId() },
   effect: { effects: byId(), effectResources: byId(), transitionEffects: new Map() },
   artifact: { artifacts: byId() },
   entryBinding: { entryBindings: byId() }

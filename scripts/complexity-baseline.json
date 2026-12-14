@@ -44,9 +44,6 @@
   "packages/plugin/src/client.ts#clientBindings": {
     "complexity": 15
   },
-  "packages/report-operability/src/index.ts#buildOperabilityReport.<callback:map>.<callback:map>": {
-    "complexity": 14
-  },
   "packages/reporter/src/comparison.ts#compareMeasurements": {
     "complexity": 18
   },

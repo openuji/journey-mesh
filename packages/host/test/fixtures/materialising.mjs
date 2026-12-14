@@ -1,0 +1,57 @@
+// Plugins around a materialisation that need no browser. Every component appends what it does to the file `events`.
+import { appendFile, readFile } from "node:fs/promises";
+
+const log = (context, line) => appendFile(context.resolvePath("events"), `${line}\n`);
+/** `structure` stands for the settings that decide what users meet; a component without it declares nothing. */
+const structureInputs = ({ structure }) => structure;
+
+const executorOf = (settings, context) => ({
+  name: "fixture",
+  createSession: () => ({
+    start: () => log(context, "session"),
+    openEntry() {}, assertState() {}, confirmState() {}, recordControlFlow() {},
+    async performTransition(operation, decision) {
+      await log(context, `${operation.transition.label} ${decision.materialization.label}`);
+      if (settings.broken?.includes(decision.materialization.label)) throw Object.assign(new Error(`${decision.materialization.label} is broken`), { attempt: { kind: "observed-unchanged" } });
+    }
+  })
+});
+
+const wayThrough = (modalityId, name) => ({
+  label: `${name} ${modalityId.split(":").at(-1)}`, modalityId, steps: [...(modalityId.endsWith("pointer") ? [{ kind: "move", moveKindId: "operability:pointAt" }] : []), { kind: "activation" }]
+});
+const providerOf = (settings, context) => ({
+  modalitiesFor: () => ["observability:keyboard", "observability:pointer"],
+  async derive({ operation: { transition: { label } } }, { canonical, fallbacks }) {
+    if (label === settings.unknown) throw new Error(`nothing is known about ${label}`);
+    const name = settings.page ? (await readFile(context.resolvePath(settings.page), "utf8")).trim() : "plain";
+    return { ways: { canonical: wayThrough(canonical, name), fallbacks: fallbacks.map((id) => wayThrough(id, name)) }, expectedStart: "the start", actualPosition: "the start" };
+  },
+  search: async () => ({ none: "this fixture searches nothing" }),
+  unusedOptions: () => settings.policy?.unused ?? []
+});
+
+const common = { observationContract: { id: "fixture" }, parse: (options) => options, create: executorOf };
+export const executor = {
+  ...common, kind: "executor", clientContract: { id: "fixture-client" },
+  materialisation: {
+    inputs: ({ policy = {}, screen = "small" }) => ({ policy: { name: "fixture", version: "1", options: policy }, platform: { screen } }),
+    create: (settings, context) => ({ executor: executorOf(settings, context), provider: providerOf(settings, context) })
+  }
+};
+export const preparedOnly = { ...common, kind: "executor" };
+export const client = { kind: "client", clientContract: { id: "fixture-client" }, parse: (options) => options, create: () => ({}), structureInputs };
+export const environment = { kind: "environment", parse: (options) => options, create: ({ stuck }, context) => ({ setup: () => log(context, "environment"), teardown: () => stuck ? new Promise(() => {}) : undefined }), structureInputs };
+export const service = {
+  kind: "service", parse: ({ content, ...options }, context) => ({ ...options, content: context.resolvePath(content) }),
+  async structureInputs({ structure, content }) { return { structure, content: await readFile(content, "utf8") }; },
+  create: ({ fail }, context) => ({
+    name: "fixture",
+    async acquire() {
+      await log(context, "service");
+      if (fail) throw new Error("no room for it");
+      return { outputs: {}, release: () => log(context, "released") };
+    }
+  })
+};
+export const silentService = { ...service, structureInputs: undefined };

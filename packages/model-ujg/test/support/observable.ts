@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 
 import type { JourneyPlan, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { RequiredMovement, ResolvedStep } from "@journey-mesh/plugin";
 
 import { readUjgText } from "../../src/text.js";
 
@@ -45,10 +46,18 @@ export const activationFrom = (id: string, transition: string, state: string, co
   { id: `${id}:activate`, type: "ActivationStep", stepLocator: `${command}#locator` }
 ];
 
+export const materializationsOf = ({ interaction }: TransitionPlanOperation) => interaction.kind === "input" ? interaction.materializations.map((item) => item.id) : [];
+
+/** A lowered step that takes user interaction. */
+export function movementOf(step: ResolvedStep): RequiredMovement {
+  if (step.kind !== "required-movement") throw new Error(`${step.id} takes no user interaction`);
+  return step;
+}
+
 /** The input materializations and the Effects with which the plan performs the movement `edge`. */
 export function performedWith(plan: JourneyPlan, edge: string) {
-  const { interaction, effects } = plan.operations.find((item): item is TransitionPlanOperation => item.kind === "transition" && item.transition.id === edge)!;
-  return [interaction.kind === "input" ? interaction.materializations.map((item) => item.id) : [], effects.map((effect) => effect.id)];
+  const operation = plan.operations.find((item): item is TransitionPlanOperation => item.kind === "transition" && item.transition.id === edge)!;
+  return [materializationsOf(operation), operation.effects.map((effect) => effect.id)];
 }
 
 /** Adds one Persona on one Touchpoint that names `journey`, so a semantic fixture can be compiled and replayed. */

@@ -11,11 +11,38 @@ export class PlaywrightFocus {
   /** The key a binding names for the focused object's role, tested with Playwright's role engine. */
   async keyFor(binding: PlaywrightKeyBinding | undefined, path: string, where: string): Promise<string> {
     if (binding === undefined) throw new Error(`${where}: no key for ${path}; set executors.<name>.options.keyboard.${path}`);
-    const focused = typeof binding === "string" ? undefined : await this.focusLocator("object");
-    const key = await resolveKey(binding, async (role) =>
-      focused !== undefined && await this.page.getByRole(role as Parameters<Page["getByRole"]>[0]).and(focused).count() > 0);
+    const key = await this.keyHere(binding);
     if (key) return key;
     throw new Error(`${where}: no key for ${path} at ${await this.describeFocus()}; name its role or "${anyRole}" in executors.<name>.options.keyboard.${path}`);
+  }
+
+  /** The same key, or none when the binding has no key for the focused object. */
+  async keyHere(binding: PlaywrightKeyBinding): Promise<string | undefined> {
+    const focused = typeof binding === "string" ? undefined : await this.focusLocator("object");
+    return resolveKey(binding, async (role) =>
+      focused !== undefined && await this.page.getByRole(role as Parameters<Page["getByRole"]>[0]).and(focused).count() > 0);
+  }
+
+  /**
+   * Wait until focus has stayed put for `quietMs`, at most `timeoutMs`. An application often moves focus a moment
+   * after a transition: a dialog focuses its first field, or a closing menu drops focus.
+   */
+  async settled({ quietMs, timeoutMs, signal }: Readonly<{ quietMs: number; timeoutMs: number; signal?: AbortSignal }>): Promise<void> {
+    const deadline = Date.now() + timeoutMs;
+    let previous = await this.page.evaluateHandle(focusedObject);
+    let stableSince = Date.now();
+    try {
+      while (Date.now() - stableSince < quietMs && Date.now() < deadline) {
+        signal?.throwIfAborted();
+        await this.page.waitForTimeout(50);
+        if (await this.focusIs(previous)) continue;
+        await previous.dispose();
+        previous = await this.page.evaluateHandle(focusedObject);
+        stableSince = Date.now();
+      }
+    } finally {
+      await previous.dispose();
+    }
   }
 
   async hasFocus(focus: "object" | "dom" = "object"): Promise<boolean> {

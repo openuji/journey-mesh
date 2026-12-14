@@ -120,7 +120,9 @@ class NativeAppiumExecution<Session extends NativeAppiumSession<unknown>, O exte
     private readonly options: O,
     private readonly platform: AppiumPlatform<Session, O>
   ) {
-    this.execution = executionDescriptor(input.context);
+    const { plan } = input.context;
+    if (!plan) throw new Error("The Appium executor performs complete plans only");
+    this.execution = executionDescriptor({ ...input.context, plan });
   }
 
   async start(): Promise<void> {

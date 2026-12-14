@@ -14,6 +14,8 @@ export type ModelMoveKind = Labeled & Readonly<{ kind: "focus" | "move" }>;
 
 export type OperabilityModel = Readonly<{
   materializations: Table<ModelMaterialization>;
+  /** Ways to go on after a TransitionMaterialization failed. */
+  fallbacks: Table<ModelMaterialization>;
   materializationSteps: Table<ModelMaterializationStep>;
   moveKinds: Table<ModelMoveKind>;
 }>;
@@ -21,9 +23,9 @@ export type OperabilityModel = Readonly<{
 /** How a transition is taken: the direction it is crossed in, if it has one, and the active States it is taken from. */
 export type MaterializationQuery = Readonly<{ direction?: Direction; sourceStates: Ids }>;
 
-/** The declared TransitionMaterializations that can perform `transition` as it is taken. */
-export function matchingMaterializations(model: OperabilityModel, transition: Id, { direction, sourceStates }: MaterializationQuery): readonly ModelMaterialization[] {
+/** The declared materializations that can perform `transition` as it is taken. */
+export function matchingMaterializations(declared: Table<ModelMaterialization>, transition: Id, { direction, sourceStates }: MaterializationQuery): readonly ModelMaterialization[] {
   const crossed = direction && operabilityDirection[direction];
-  return [...model.materializations.values()].filter((item) =>
+  return [...declared.values()].filter((item) =>
     item.transition === transition && item.direction === crossed && (item.sourceState === undefined || sourceStates.includes(item.sourceState)));
 }

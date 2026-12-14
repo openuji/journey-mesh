@@ -1,11 +1,19 @@
 import type { Locator, Page } from "playwright";
-import type { AccessibleFeature, ResolvedAccessibleLocator, ResolvedObservationBinding } from "@journey-mesh/runner";
+import type { AccessibleFeature, ResolvedAccessibleLocator, ResolvedObservationBinding, TransitionPlanOperation } from "@journey-mesh/runner";
 
 type LocatorQuery<L> = { locator(selector: string): L; getByRole(...args: Parameters<Page["getByRole"]>): L };
 type ComposableLocator<L> = LocatorQuery<L> & { and(other: L): L; or(other: L): L };
 export type LocatorRoot = Page | Locator;
 
-const roleOptionFeatureNames = Object.freeze(["expanded", "accessible-name-exact"] as const);
+/** Without it an accessible name also matches as a part of a longer one. */
+export const exactNameFeature = "accessible-name-exact";
+const roleOptionFeatureNames = Object.freeze(["expanded", exactNameFeature] as const);
+
+/** The transition's observed object as one locator a step can name, when its observation has a single binding with one locator. */
+export function boundLocator(operation: TransitionPlanOperation): ResolvedAccessibleLocator | undefined {
+  const bindings = operation.observation?.bindings;
+  return bindings?.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
+}
 
 export async function toPlaywrightObservationLocator<L extends ComposableLocator<L>>(
   root: LocatorQuery<L>,
@@ -110,12 +118,12 @@ function expandedOption(locator: ResolvedAccessibleLocator): boolean | undefined
 }
 
 function exactNameOption(locator: ResolvedAccessibleLocator): boolean | undefined {
-  const exact = locator.features.filter((feature) => feature.name === "accessible-name-exact" && feature.value !== "*");
+  const exact = locator.features.filter((feature) => feature.name === exactNameFeature && feature.value !== "*");
   if (exact.length === 0) return undefined;
-  if (exact.length > 1) throw new Error(`AccessibleLocator ${locator.id} repeats accessible-name-exact`);
+  if (exact.length > 1) throw new Error(`AccessibleLocator ${locator.id} repeats ${exactNameFeature}`);
   if (exact[0]!.value === "true") return true;
   if (exact[0]!.value === "false") return false;
-  throw new Error(`AccessibleLocator ${locator.id} has invalid accessible-name-exact value ${exact[0]!.value}`);
+  throw new Error(`AccessibleLocator ${locator.id} has invalid ${exactNameFeature} value ${exact[0]!.value}`);
 }
 
 function accessibleNamePattern(value: string): RegExp {

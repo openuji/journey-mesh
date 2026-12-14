@@ -10,12 +10,13 @@ type Selection = Required<MaterializationSelectionOptions>;
 export const journeyMeshPlugin = defineModalitySelectorPlugin({
   kind: "modality-selector",
   parse(options): ModalitySelectorSettings {
-    knownOptions(options, ["preset", "id", "modalityPreference", "materializationPreference", "requireMaterialization"]);
+    knownOptions(options, ["preset", "id", "modalityPreference", "materializationPreference", "requireMaterialization", "fallbackModalities"]);
     const selection: Selection = {
       materializationPreference: options.materializationPreference === undefined
         ? []
         : stringArray(options.materializationPreference, "materializationPreference"),
-      requireMaterialization: booleanOption(options.requireMaterialization, true)
+      requireMaterialization: booleanOption(options.requireMaterialization, true),
+      fallbackModalities: options.fallbackModalities === undefined ? [] : stringArray(options.fallbackModalities, "fallbackModalities")
     };
     if (options.preset === "default" || options.preset === "keyboard-only") return { kind: "preset", preset: options.preset, selection };
     if (options.preset !== undefined) throw new Error("Unknown modality selector preset");

@@ -1,5 +1,6 @@
 import type {
   InputModalityDecision,
+  TransitionInputInteraction,
   ResolvedInputModality,
   ResolvedInputModalityProfile,
   ResolvedTransitionMaterialization,
@@ -8,9 +9,9 @@ import type {
 
 /**
  * The decision the model authorizes for `operation`. A modality selector chooses among declared alternatives;
- * it never defines them: the InputModalityProfile, modality and materialization are taken from the operation's
- * `interaction` by `id`, so an undeclared choice is rejected and an altered copy of a declared one is replaced
- * by the declaration.
+ * it never defines them: the InputModalityProfile, modality, materialization and fallbacks are taken from the
+ * operation's `interaction` by `id`, so an undeclared choice is rejected and an altered copy of a declared one
+ * is replaced by the declaration.
  */
 export function declaredInputModalityDecision(
   operation: TransitionPlanOperation,
@@ -20,6 +21,42 @@ export function declaredInputModalityDecision(
   const where = `Transition ${operation.transition.id} in input mode ${inputModeId}`;
   const { interaction } = operation;
   if (interaction.kind !== "input") throw new Error(`${where}: transition requires no user input`);
+  const decision = declaredChoice(interaction, selected, inputModeId, where);
+  const { fallbacks } = (selected ?? {}) as { fallbacks?: unknown };
+  return fallbacks === undefined ? decision : Object.freeze({ ...decision, fallbacks: declaredFallbacks(interaction, fallbacks, where) });
+}
+
+/** The decision for each fallback of `decision`, in order. Each may continue with the ones after it. */
+export function fallbackDecisions(
+  operation: TransitionPlanOperation, { inputModeId, fallbacks = [] }: InputModalityDecision
+): readonly (InputModalityDecision & Required<Pick<InputModalityDecision, "materialization">>)[] {
+  const inputModalityProfiles = operation.interaction.kind === "input" ? operation.interaction.requiredInputModalityProfiles : [];
+  return fallbacks.map((materialization, index) => {
+    const { modality } = materialization;
+    const inputModalityProfile = inputModalityProfiles.find((item) => allows(item, modality));
+    return Object.freeze({ inputModeId, modality, ...(inputModalityProfile ? { inputModalityProfile } : {}), materialization, fallbacks: fallbacks.slice(index + 1) });
+  });
+}
+
+const allows = ({ modalities }: ResolvedInputModalityProfile, { id }: ResolvedInputModality): boolean => modalities.some((modality) => modality.id === id);
+
+function declaredFallbacks(
+  { fallbacks = [], requiredInputModalityProfiles }: TransitionInputInteraction, selected: unknown, where: string
+): readonly ResolvedTransitionMaterialization[] {
+  if (!Array.isArray(selected)) throw new Error(`${where}: the modality selector returned fallbacks that are not a list`);
+  return Object.freeze(selected.map((item: { id?: unknown } | null) => {
+    const fallback = fallbacks.find(({ id }) => id === item?.id);
+    if (!fallback) throw new Error(`${where}: the selector chose fallback ${String(item?.id)}, which the transition does not declare`);
+    if (requiredInputModalityProfiles.length && !requiredInputModalityProfiles.some((item) => allows(item, fallback.modality))) {
+      throw new Error(`${where}: the selector chose fallback ${fallback.id}, but no required InputModalityProfile allows ${fallback.modality.id}`);
+    }
+    return fallback;
+  }));
+}
+
+function declaredChoice(
+  interaction: TransitionInputInteraction, selected: unknown, inputModeId: string, where: string
+): InputModalityDecision {
   const raw = (typeof selected === "object" && selected !== null ? selected : {}) as {
     inputModalityProfile?: { id?: unknown } | null;
     modality?: { id?: unknown } | null;

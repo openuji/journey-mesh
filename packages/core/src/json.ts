@@ -86,3 +86,11 @@ export function immutableSnapshot<T>(value: T): Immutable<T> {
 export function assertJsonValue(value: unknown, label = "value"): asserts value is JsonValue {
   cloneJson(value, label, new Set());
 }
+
+/** One text for equal JSON values, whatever the order of their keys. The same on every machine, so digests of it can be stored. */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  const entries = Object.entries(value).filter(([, item]) => item !== undefined).sort(([a], [b]) => a < b ? -1 : 1);
+  return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${canonicalJson(item)}`).join(",")}}`;
+}

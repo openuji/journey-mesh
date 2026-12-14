@@ -101,16 +101,14 @@ test("execution support is independent of structural permission", () => {
   }
 });
 
-test("the other domains decide support where a Command does not: Effects, guards and materializations", () => {
+test("the other domains decide support where a Command does not: Effects and guards, and never Operability", () => {
   const asking = (declared: Omit<Parameters<typeof modelWith>[0], "graph">) => candidateOf(createKernel(modelWith({ graph, ...declared })), page, "ask").reason;
   assert.match(asking({ effect: { transitionEffects: new Map([["ask", "sent"]]) } })!, /InvokingTransition with Effect is not supported/);
   assert.match(asking({ condition: { guards: new Map([["ask", "wanted"]]) } })!, /needs Condition resolution/);
 
   const pages = graphOf({ pages: { entries: { first: "one", last: "two" }, states: { one: {}, two: {} }, transitions: { border: { kind: "adjacent", from: "one", to: "two" } } } });
-  const crossing = createKernel(modelWith({
-    graph: pages, operability: { materializations: byId({ id: "next", transition: "border", modality: "keyboard", steps: [], direction: "operability:forward" }) }
-  }));
-  assert.deepEqual(["first", "last"].map((entry) => support(crossing.candidates(crossing.open({ entry })))), [["border"], ["border!"]]);
+  const crossing = createKernel(modelWith({ graph: pages }));
+  assert.deepEqual(["first", "last"].map((entry) => support(crossing.candidates(crossing.open({ entry })))), [["border"], ["border"]]);
 });
 
 test("an exit continuation runs without a Command, and is not supported with one", () => {
@@ -165,7 +163,7 @@ function graphResults(model: GraphModel) {
 
 const without = (document: JsonDocument, ...types: string[]): JsonDocument => ({ ...document, nodes: document.nodes.filter(({ type }) => !types.includes(type as string)) });
 
-test("materializations, observation bindings and Scenarios change what a plan can do, and nothing the Graph says", async () => {
+test("materializations, observation bindings and Scenarios change nothing the Graph says, and materializations nothing that is planned", async () => {
   const executable = new URL("./fixtures/ed/executable/", import.meta.url);
   const materializations = ["TransitionMaterialization", "MoveStep", "ActivationStep", "ShortcutStep"];
   for (const [name, crossed] of [["adjacent-pages.yamlld", "urn:adjacent:summary-delivery"], ["website.yamlld", undefined]] as const) {
@@ -182,6 +180,6 @@ test("materializations, observation bindings and Scenarios change what a plan ca
     assert.deepEqual([authored, bare].map((model) => {
       const planning = createKernel(model);
       return candidateOf(planning, planning.open({ entry: "urn:entry:app" }), crossed).supported;
-    }), [true, false]);
+    }), [true, true]);
   }
 });

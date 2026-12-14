@@ -1,4 +1,4 @@
-import type { JourneyPlan, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { JourneyPlan, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
 
 // Keep this validator local to journey-runner (type-only imports only) so runner-portability stays
 // zero-external-runtime-import; host and run-record import it from here.
@@ -22,6 +22,12 @@ export function planTransitionProblem(plan: Pick<JourneyPlan, "operations">): st
   return undefined;
 }
 
+/** What to call the fallback a journey went on with: its label in the plan, otherwise its id. */
+export function fallbackLabel(operation: JourneyPlanOperation, id: string): string {
+  const interaction = operation.kind === "transition" && operation.interaction.kind === "input" ? operation.interaction : undefined;
+  return interaction?.fallbacks?.find((fallback) => fallback.id === id)?.label ?? id;
+}
+
 function transitionOperationProblem(operation: TransitionPlanOperation): string | undefined {
   const where = `Transition operation ${operation.id}`;
   const raw = operation as Partial<Record<"interaction" | "observation", unknown>>;
@@ -36,12 +42,19 @@ function interactionProblem(value: unknown, where: string): string | undefined {
       : undefined;
   }
   if (value.kind !== "input") return `${where} has unsupported interaction kind ${String(value.kind)}`;
+  return inputInteractionProblem(value, where);
+}
+
+function inputInteractionProblem(value: Record<string, unknown>, where: string): string | undefined {
   if (!Array.isArray(value.requiredInputModalityProfiles)) return `${where} has requiredInputModalityProfiles that are not a list`;
   if (!Array.isArray(value.materializations)) return `${where} has materializations that are not a list`;
   if (value.requiredInputModalityProfiles.length === 0 && value.materializations.length === 0) {
     return `${where} declares neither required InputModalityProfiles nor a TransitionMaterialization`;
   }
-  return inputModalityProfilesProblem(value.requiredInputModalityProfiles, where) ?? materializationsProblem(value.materializations, where);
+  const { fallbacks = [] } = value;
+  if (!Array.isArray(fallbacks)) return `${where} has fallbacks that are not a list`;
+  if (fallbacks.length && !value.materializations.length) return `${where} declares fallbacks without a TransitionMaterialization they could stand in for`;
+  return inputModalityProfilesProblem(value.requiredInputModalityProfiles, where) ?? materializationsProblem([...value.materializations, ...fallbacks], where);
 }
 
 function inputModalityProfilesProblem(items: readonly unknown[], where: string): string | undefined {

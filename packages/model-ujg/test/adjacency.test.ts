@@ -13,7 +13,7 @@ import { activateRoot, exitJourney } from "../src/graph/scope.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
 import { instructionFor } from "../src/planner/instructions.js";
-import { lowerStep } from "../src/lowering/lower.js";
+import { completeMovement, lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { type UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
@@ -22,7 +22,7 @@ import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { edContext } from "./ed-fixtures.js";
-import { observable, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
+import { materializationsOf, movementOf, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -167,7 +167,7 @@ test("executable adjacent-pages fixture compiles forward cleanly under Scenario 
   assert.deepEqual(roundTrip.operations.map((op) => op.opensEntry), [true, false, false, false, false]);
 });
 
-test("a direction lacking an applicable materialization remains unsupported and never reuses the opposite direction", async () => {
+test("a direction without an applicable materialization is planned, and never performed by the one of the opposite direction", async () => {
   const doc = singleJourneyDoc(
     ["urn:s:a", "urn:s:b"],
     [adj("urn:adj:ab", "urn:s:a", "urn:s:b")],
@@ -180,35 +180,18 @@ test("a direction lacking an applicable materialization remains unsupported and 
   assert.equal(backward?.rule, "adjacent");
   assert.equal(backward?.direction, "backward");
   assert.equal(backward?.target, "urn:s:a");
-  assert.equal(backward?.supported, false);
-  assert.match(backward?.reason ?? "", /operability:backward.*no applicable TransitionMaterialization/);
+  assert.equal(backward?.supported, true);
   assert.equal(kernel.apply(atB, backward!).journeys.get(backward!.source)!.vertex, "urn:s:a");
 
-  // Starting at B under Scenario fails blocked because backward has no materialization.
-  await assert.rejects(compileDoc(doc), unsupported(/Blocked at urn:j:flow \(o\d+\): urn:adj:ab:.*operability:backward/));
+  // Starting at B under Scenario crosses backward, with nothing declared to perform it.
+  assert.deepEqual(performedWith(await compileDoc(doc), "urn:adj:ab"), [[], []]);
 
-  // Starting at A with only forward materialization: Scenario crosses A -> B and omits the unsupported immediate reverse.
+  // Starting at A, Scenario crosses A -> B and leaves out the immediate reverse.
   const fromA = structuredClone(doc);
   fromA.nodes.find((node) => node.id === "urn:j:flow")!.defaultEntry = "urn:e:a";
   const plan = await compileDoc(fromA);
   assert.deepEqual(plan.operations.map((op) => op.source!.references!.graphNodeId), ["urn:s:a", "urn:adj:ab", "urn:s:b"]);
-
-  // Custom resolver attempting the unmaterialized backward crossing after A -> B is rejected by replay.
-  const modelFromA = await buildDoc(withActor(observable(fromA), "urn:j:root"));
-  const kernelFromA = createKernel(modelFromA);
-  const openedA = kernelFromA.open({ entry: "urn:e:root" });
-  const fwd = kernelFromA.candidates(openedA)[0]!;
-  const bwd = kernelFromA.candidates(kernelFromA.apply(openedA, fwd))[0]!;
-  assert.equal(bwd.supported, false);
-  const reversed = replay(modelFromA, { name: "reverse-probe" }, [{
-      name: "try-bwd",
-      steps: [
-        { open: { entry: "urn:e:root", session: tester } },
-        { move: candidateRef(fwd), session: tester },
-        { move: candidateRef(bwd), session: tester }
-      ]
-    }]);
-  assert.ok(reversed.executionProblems.some((problem) => problem.includes("operability:backward")));
+  assert.deepEqual(performedWith(plan, "urn:adj:ab"), [["urn:mat:fwd"], []]);
 });
 
 test("malformed and incomplete lowering instructions are rejected", async () => {
@@ -240,12 +223,8 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
 
   const scope = [{ journey: "urn:j:root" }];
   const crossing = { kind: "transition", transition: "urn:adj:comp-other", from: { scope, vertex: "urn:s:comp", vertexOccurrence: "o2" }, to: { scope, vertex: "urn:s:other" }, sourceStates: ["urn:s:c1"] } as const;
-  const inapplicable = unsupported(/urn:adj:comp-other has neither a Command nor an applicable TransitionMaterialization/);
   const rejectedInstructions: readonly [string, Parameters<typeof lowerStep>[1], (error: unknown) => boolean][] = [
-    ["missing adjacency direction", crossing, inapplicable],
-    ["invalid adjacency direction", { ...crossing, direction: "sideways" as never }, inapplicable],
-    ["no active source State", { ...crossing, direction: "forward", sourceStates: [] }, inapplicable],
-    ["a source State without a materialization", { ...crossing, direction: "forward", sourceStates: ["urn:s:other"] }, inapplicable],
+    ["missing adjacency direction", crossing, unsupported(/urn:adj:comp-other has no Command, and is not crossed as an AdjacentTransition/)],
     ["a Command taken at a CompositeState", { ...crossing, transition: "urn:t:comp-cmd" }, unsupported(/Command-backed Transition leaving a CompositeState is not supported/)],
     ["an undeclared transition", { ...crossing, transition: "urn:t:none" }, invalidDoc(/Expected urn:t:none to be a transition/)]
   ];
@@ -253,12 +232,13 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
     assert.throws(() => lowerStep(model, instruction, ctx), matcher, label);
   }
 
-  // Valid sourceStates lowers cleanly with CompositeState from ref.
-  const loweredComp = lowerStep(model, { ...crossing, direction: "forward" }, ctx);
-  assert.ok(loweredComp.kind === "transition");
-  assert.deepEqual([loweredComp.from.id, loweredComp.from.type, loweredComp.to.id, loweredComp.to.type], [
-    "urn:s:comp", "CompositeState", "urn:s:other", "State"
-  ]);
+  // The crossing is lowered from its CompositeState, with only what is declared for where it is taken.
+  const declaredFrom = (sourceStates: readonly string[]) => {
+    const { operation, ...lowered } = movementOf(lowerStep(model, { ...crossing, direction: "forward", sourceStates }, ctx));
+    assert.deepEqual([operation.from.id, operation.from.type, operation.to.id, operation.to.type], ["urn:s:comp", "CompositeState", "urn:s:other", "State"]);
+    return materializationsOf(completeMovement(model, { ...lowered, operation }));
+  };
+  assert.deepEqual([["urn:s:c1"], [], ["urn:s:other"]].map(declaredFrom), [["urn:mat:from-c1"], [], []]);
 });
 
 test("CompositeState entry and departure follow lifecycle semantics, active nested sourceState filtering, and preserve modality ambiguity", async () => {
@@ -321,10 +301,6 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   const inComp = kernel.apply(atIntro, enterComp);
   assert.deepEqual(leaves(inComp), ["urn:s:l1", "urn:s:r1"]);
 
-  // At (l1, r1): backward leaving Comp is supported (both l1 and r1 match); to-ambig (requires l2) is unsupported.
-  assert.equal(kernel.candidates(inComp).find((c) => c.edge === "urn:adj:intro-comp" && c.direction === "backward")?.supported, true);
-  assert.equal(kernel.candidates(inComp).find((c) => c.edge === "urn:adj:comp-ambig")?.supported, false);
-
   // Lowering departure at (l1, r1) retains BOTH keyboard materializations so modality ambiguity handling stays intact.
   const leavePlan = await compileUjgJourneyPlan(
     doc as unknown as UjgDocument,
@@ -335,23 +311,20 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   assert.deepEqual(leaveOp.interaction.materializations.map((m) => m.id).sort(), ["urn:mat:leave-from-l1", "urn:mat:leave-from-r1"]);
   assert.ok((leavePlan.source?.references?.scopeLeft as string[]).some((line) => line.includes("urn:t:l-move") && line.includes("left by urn:adj:intro-comp")));
 
-  // 2. Moving left to l2 enables to-ambig (entering ambig fails unsupported because ambig has 2 entries & no defaultEntry).
+  // 2. Entering ambig fails because it has 2 entries & no defaultEntry.
   const atL2 = kernel.apply(inComp, kernel.candidates(inComp).find((c) => c.edge === "urn:t:l-move")!);
   const toAmbigAtL2 = kernel.candidates(atL2).find((c) => c.edge === "urn:adj:comp-ambig")!;
-  assert.equal(toAmbigAtL2.supported, true);
   assert.throws(() => kernel.apply(atL2, toAmbigAtL2), unsupported(/urn:j:ambig: no entry is selected/));
 
-  // 3. Exiting left excludes it from the active source States: to-ambig becomes unsupported, while backward via r1 lowers ONLY r1's materialization.
+  // 3. Exiting left excludes it from the active source States: backward via r1 has ONLY r1's materialization.
   const leftExited = exitJourney(atL2, occurrence(atL2, "urn:j:left")!.id, "urn:x:left-done");
-  assert.equal(kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:comp-ambig")?.supported, false);
   const leaveAfterExit = kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:intro-comp" && c.direction === "backward")!;
   assert.equal(leaveAfterExit.supported, true);
   const leaveInst = instructionFor(model.graph, kernel.take(leftExited, leaveAfterExit));
   const lowered = lowerStep(model, leaveInst.instruction, {
     sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: leaveInst.entry, references: {}
   });
-  assert.ok(lowered.kind === "transition" && lowered.interaction.kind === "input");
-  assert.deepEqual(lowered.interaction.materializations.map((m) => m.id), ["urn:mat:leave-from-r1"]);
+  assert.deepEqual(materializationsOf(completeMovement(model, movementOf(lowered))), ["urn:mat:leave-from-r1"]);
   const backAtIntro = kernel.apply(leftExited, leaveAfterExit);
   assert.deepEqual(leaves(backAtIntro), ["urn:s:intro"]);
   assert.equal(backAtIntro.composites.size, 0);

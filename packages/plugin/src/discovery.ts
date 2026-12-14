@@ -5,8 +5,8 @@
  * Playwright executor, so discovery covers Web journeys only.
  */
 
-/** Whether a run checks the model (`test`) or finds steps for it (`discovery`). */
-export type JourneyRunMode = "test" | "discovery" | "manual";
+/** Whether a run checks the model (`test`), finds steps for it (`discovery`) or derives its materialisations (`materialise`). */
+export type JourneyRunMode = "test" | "discovery" | "manual" | "materialise";
 
 /** One step of a discovered path, in the platform-neutral terms of a declared step. */
 export type DiscoveredMaterializationStep = Readonly<

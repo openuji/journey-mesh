@@ -12,7 +12,11 @@ import {
 import { describeElement, focusedObject, PlaywrightFocus } from "./focus.js";
 import type { PlaywrightKeyboard } from "./keyboard.js";
 import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator } from "./locators.js";
-import { noPlaywrightTransientUi, playwrightTransientUiPresent, type PlaywrightTransientUi } from "./transient.js";
+import { describeObject } from "./materialisation/structure.js";
+import { awaitTransientUiGone, type PlaywrightTransientUi } from "./transient.js";
+
+/** A custom locator has no role, and so only its identifier. */
+const describeLocator = ({ id, role, accessibleName = "" }: ResolvedAccessibleLocator): string => role ? `${describeObject({ role, name: accessibleName })} (${id})` : id;
 
 /**
  * Performs declared UJG Operability steps. It never places focus
@@ -22,7 +26,7 @@ import { noPlaywrightTransientUi, playwrightTransientUiPresent, type PlaywrightT
 /** Core `extensions` key on a ShortcutStep whose object does not expose its shortcut: `{ "keys": "Control+K" }`. */
 export const playwrightShortcutExtension = "urn:openuji:playwright:shortcut";
 
-const performedModalities: readonly string[] = [keyboardInputModalityId, pointerInputModalityId, keyboardTextEntryInputModalityId];
+export const performedModalities = Object.freeze([keyboardInputModalityId, pointerInputModalityId, keyboardTextEntryInputModalityId] as const);
 
 export type PlaywrightStepCommand = "move" | "activate" | "shortcut" | "text-entry";
 
@@ -59,7 +63,7 @@ const directDispatch: InputDispatch = (action) => action();
 
 /** Whether this executor performs transitions through the modality. */
 export function playwrightPerformsModality(modalityId: string): boolean {
-  return performedModalities.includes(modalityId);
+  return performedModalities.some((id) => id === modalityId);
 }
 
 /** Validate one materialization's steps when this executor handles its modality. */
@@ -157,18 +161,15 @@ export class PlaywrightStepPerformer {
    * shortcuts act at the current focus and do not count stops. Never dismisses anything.
    */
   private async awaitTransientUiGone(materialization: ResolvedTransitionMaterialization): Promise<void> {
-    const transientUi = this.options.transientUi ?? noPlaywrightTransientUi;
-    if (transientUi.length === 0 || !materialization.steps.some((step) => step.kind === "move")) return;
-    await this.poll(
-      `Materialization ${materialization.id}: its focus moves start once the transientUi declared for this executor has expired`,
-      async () => await playwrightTransientUiPresent(this.options.page, transientUi)
-    );
+    if (!materialization.steps.some((step) => step.kind === "move")) return;
+    const { page, transientUi, timeoutMs, signal } = this.options;
+    await awaitTransientUiGone(page, transientUi, `Materialization ${materialization.id}: its focus moves start`, { timeoutMs, signal });
   }
 
   private async checkStart(materialization: ResolvedTransitionMaterialization, pointer: boolean): Promise<void> {
     const start = materialization.startLocator!;
     const target = await toPlaywrightLocator(this.options.page, start);
-    await this.poll(`Materialization ${materialization.id}: the user must start at ${start.id}`, async () => pointer
+    await this.poll(`Materialization ${materialization.id}: start not reached, the user must start at ${describeLocator(start)}`, async () => pointer
       ? await this.pointerMatches(target) ? "ok" : `pointer is at ${await this.describePointer()}`
       : await this.focus.focusMatches(target) ? "ok" : `focus is at ${await this.focus.describeFocus()}`);
   }

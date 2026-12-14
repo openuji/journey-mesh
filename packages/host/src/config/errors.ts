@@ -10,3 +10,9 @@ export class JourneyConfigError extends Error {
     this.testIds = Object.freeze([...(context.testIds ?? [])]);
   }
 }
+
+/** A failed preflight as a configuration error. One that names its alternatives already stays as it is. */
+export function asConfigError(error: unknown, context: { testId?: string; testIds: readonly string[] }): JourneyConfigError {
+  if (error instanceof JourneyConfigError && error.testIds.length) return error;
+  return new JourneyConfigError(error instanceof Error ? error.message : "Invalid journey test configuration", context);
+}

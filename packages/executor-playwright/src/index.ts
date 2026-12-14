@@ -13,20 +13,21 @@ import {
 } from "playwright";
 import { type WebJourneyClient } from "@journey-mesh/platform-web";
 import { keyboardTextEntryInputModalityId } from "@journey-mesh/execution-model";
+import type { MaterialisingExecutor } from "@journey-mesh/plugin";
 import {
   executionDescriptor,
   type InputModalityDecision,
   type JourneyExecutor,
   type JourneyExecutorSession,
   type JourneyExecutorSessionInput,
-  type JourneyExecutionContext,
-  type JourneyExecutionDescriptor,
+  type JourneySessionContext,
   type JourneyPlanOperation,
   type ResourceOwner,
   type StatePlanOperation,
   type TransitionPlanOperation
 } from "@journey-mesh/runner";
 import { PlaywrightActivationTracker } from "./activation.js";
+import { withObservedAttempt, type PlaywrightAttempt } from "./attempt.js";
 import { ensureChromiumInstalled } from "./browser-binary.js";
 import type { PlaywrightTargetFocusStatus } from "./focus.js";
 import type { PlaywrightExecutionObserver } from "./observers/contracts.js";
@@ -35,6 +36,7 @@ import { defaultPlaywrightKeyboard, type PlaywrightKeyboard } from "./keyboard.j
 import { type PlaywrightTransientUi } from "./transient.js";
 import { PlaywrightPathFinder, discoverTransition, type PlaywrightDiscovery } from "./discovery.js";
 import { assertPlaywrightLocator, toPlaywrightObservationLocator, validatePlaywrightBindings } from "./locators.js";
+import { PlaywrightMaterialisationProvider, type ConfiguredPolicy, type PlaywrightPages } from "./materialisation/provider.js";
 import {
   PlaywrightStepPerformer,
   playwrightPerformsModality,
@@ -46,7 +48,7 @@ import {
 
 export { playwrightObservationContract } from "./observation-contract.js";
 export type { PlaywrightTargetFocusStatus };
-export { PlaywrightPathFinder, boundLocator, discoverTransition } from "./discovery.js";
+export { PlaywrightPathFinder, discoverTransition } from "./discovery.js";
 export type { DiscoverTransitionInput, PlaywrightDiscovery, PlaywrightFoundPath, PlaywrightPathFinderOptions } from "./discovery.js";
 export { defaultPlaywrightKeyboard, parsePlaywrightKeyboard, resolveKey } from "./keyboard.js";
 export type { PlaywrightKeyBinding, PlaywrightKeyboard } from "./keyboard.js";
@@ -54,6 +56,7 @@ export { noPlaywrightTransientUi, parsePlaywrightTransientUi, playwrightTransien
 export type { PlaywrightTransientObject, PlaywrightTransientUi } from "./transient.js";
 export {
   assertPlaywrightLocator,
+  boundLocator,
   toPlaywrightLocator,
   toPlaywrightObservationLocator,
   validatePlaywrightBindings,
@@ -117,7 +120,23 @@ export function playwrightDiscoveryExecutor(options: PlaywrightExecutorOptions, 
   return createPlaywrightExecutor(options, discovery);
 }
 
-function createPlaywrightExecutor(options: PlaywrightExecutorOptions, discovery?: PlaywrightDiscovery): JourneyExecutor {
+/** The executor of a test run, and a provider that derives ways of taking movements on the pages of its latest session. */
+export function playwrightMaterialisingExecutor(options: PlaywrightExecutorOptions, policy: ConfiguredPolicy): MaterialisingExecutor {
+  const executor = createPlaywrightExecutor(options);
+  let session: PlaywrightExecutorSession | undefined;
+  const pages: PlaywrightPages = {
+    async pageFor(operation) {
+      if (!session) throw new Error("Materialisations are derived in a running session");
+      return session.pageFor(operation);
+    }
+  };
+  return Object.freeze({
+    executor: Object.freeze({ ...executor, createSession: (input: JourneyExecutorSessionInput) => session = executor.createSession(input) }),
+    provider: new PlaywrightMaterialisationProvider(policy, pages)
+  });
+}
+
+function createPlaywrightExecutor(options: PlaywrightExecutorOptions, discovery?: PlaywrightDiscovery) {
   const configured = freezePlaywrightOptions(options);
   const keyboard = configured.keyboard ?? defaultPlaywrightKeyboard;
   return Object.freeze({
@@ -134,7 +153,7 @@ function createPlaywrightExecutor(options: PlaywrightExecutorOptions, discovery?
     createSession(input) {
       return new PlaywrightExecutorSession(input, configured, discovery);
     }
-  });
+  } satisfies JourneyExecutor);
 }
 
 /**
@@ -207,6 +226,17 @@ function freezeConfigValue<T>(value: T): T {
   return value;
 }
 
+/** An attempt nobody can continue after, so nothing is read from the page for it. */
+const directAttempt: PlaywrightAttempt = { send: (_command, dispatch) => dispatch() };
+
+type CommandContext = Readonly<{
+  operation: TransitionPlanOperation;
+  decision: InputModalityDecision;
+  page: Page;
+  observationLocator: Locator | undefined;
+  attempt: PlaywrightAttempt;
+}>;
+
 class PlaywrightExecutorSession implements JourneyExecutorSession {
   private actionSequence = 0;
   private readonly pointers = new WeakMap<Page, PlaywrightPointerState>();
@@ -215,11 +245,12 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   private readonly activations: PlaywrightActivationTracker;
   private browser?: Browser;
   private readonly resources: ResourceOwner;
-  private readonly context: JourneyExecutionContext;
-  private readonly execution: JourneyExecutionDescriptor;
+  private readonly context: JourneySessionContext;
   private readonly keyboard: PlaywrightKeyboard;
   private readonly assertionTimeoutMs: number;
-  private readonly observers: PlaywrightObserverDispatcher;
+  /** Absent without a plan: nothing observes while materialisations are prepared. */
+  private readonly observers?: PlaywrightObserverDispatcher;
+  private readonly attempted = new Set<string>();
 
   constructor(
     input: JourneyExecutorSessionInput,
@@ -229,19 +260,19 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   ) {
     this.resources = input.resources;
     this.context = input.context;
-    this.execution = executionDescriptor(input.context);
     this.keyboard = options.keyboard ?? defaultPlaywrightKeyboard;
     this.assertionTimeoutMs = options.assertionTimeoutMs ?? defaultAssertionTimeoutMs;
     this.activations = new PlaywrightActivationTracker({
-      plan: this.execution.plan,
+      checks: input.context.plan?.checks ?? [],
       resources: input.resources,
       signal: input.context.signal
     });
-    this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], this.execution, input.context.observerDispatch);
+    const { plan } = input.context;
+    if (plan) this.observers = new PlaywrightObserverDispatcher(options.executionObservers ?? [], executionDescriptor({ ...input.context, plan }), input.context.observerDispatch);
   }
 
   async start(): Promise<void> {
-    await this.observers.executionStarted();
+    await this.observers?.executionStarted();
     // A caller-supplied browser belongs to the caller and is never closed here.
     this.browser = this.options.browser ??
       await this.resources.acquire("Playwright browser", () => launchBrowser(this.options), (browser) => browser.close());
@@ -251,22 +282,15 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   async openEntry(operation: JourneyPlanOperation): Promise<void> {
     this.requireStarted();
     const target = this.options.client.resolveEntry(operation);
-    const page = await this.pageForOperation(operation);
+    const page = await this.openPageFor(operation);
     this.context.signal?.throwIfAborted();
     await page.goto(target.url, { waitUntil: "domcontentloaded" });
     this.context.signal?.throwIfAborted();
   }
 
   async assertState(operation: StatePlanOperation): Promise<void> {
-    const page = await this.pageForOperation(operation);
-    const locator = await toPlaywrightObservationLocator(page, operation.target.bindings);
-    await assertPlaywrightLocator(locator, operation.target.expectedMatchCount, {
-      timeoutMs: this.assertionTimeoutMs,
-      signal: this.context.signal
-    });
-    this.context.signal?.throwIfAborted();
-    await this.observers.observe({
-      execution: this.execution,
+    const { page, locator } = await this.locateState(operation);
+    await this.observers?.observe({
       expectedMatchCount: operation.target.expectedMatchCount,
       locator,
       operation,
@@ -276,11 +300,26 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     });
   }
 
+  async confirmState(operation: StatePlanOperation): Promise<void> {
+    await this.locateState(operation);
+  }
+
+  private async locateState(operation: StatePlanOperation): Promise<{ page: Page; locator: Locator }> {
+    const page = await this.openPageFor(operation);
+    const locator = await toPlaywrightObservationLocator(page, operation.target.bindings);
+    await assertPlaywrightLocator(locator, operation.target.expectedMatchCount, {
+      timeoutMs: this.assertionTimeoutMs,
+      signal: this.context.signal
+    });
+    this.context.signal?.throwIfAborted();
+    return { page, locator };
+  }
+
   /**
    * Performs the selected interaction against the original transition operation. Resolves and asserts
-   * `operation.observation` when declared (required for text entry and discovery), emits `transition-ready`,
-   * then performs declared steps, discovery, or text entry. Whether the transition was taken is checked by
-   * the next State operation.
+   * `operation.observation` when declared (required for text entry and discovery), emits `transition-ready`
+   * (or `transition-continued` for a fallback), then performs declared steps, discovery, or text entry.
+   * Whether the transition was taken is checked by the next State operation.
    */
   async performTransition(
     operation: TransitionPlanOperation,
@@ -292,22 +331,26 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
         throw new Error(`Transition ${operation.transition.id} requires an input modality decision`);
       }
       this.activations.recordNoInput(operation.id);
-      await this.observers.observe({ execution: this.execution, operation, stage: "transition-completed" });
+      await this.observers?.observe({ operation, stage: "transition-completed" });
       return;
     }
     validatePlaywrightTransitionDecision(operation, decision, this.keyboard, this.discovery);
+    const page = await this.openPageFor(operation);
+    if (!decision.fallbacks) return this.attemptTransition(operation, decision, page, directAttempt);
+    await withObservedAttempt(page, (attempt) => this.attemptTransition(operation, decision, page, attempt));
+  }
+
+  private async attemptTransition(operation: TransitionPlanOperation, decision: InputModalityDecision, page: Page, attempt: PlaywrightAttempt): Promise<void> {
     const textEntry = decision.modality.id === keyboardTextEntryInputModalityId;
     const materialization = decision.materialization;
     const declared = this.discovery?.rediscover ? undefined : materialization;
-    const page = await this.pageForOperation(operation);
     const locator = await this.observeTransitionReady(operation, decision, page);
     const text = textEntry ? this.resolveTransitionText(operation) : undefined;
     this.context.signal?.throwIfAborted();
     const performerOptions = {
-      page, keyboard: this.keyboard, transientUi: this.options.transientUi, pointer: this.pointerState(page),
+      ...await this.pageFor(operation), pointer: this.pointerState(page),
       record: (command: Parameters<PlaywrightCommandRecorder>[0], work: Parameters<PlaywrightCommandRecorder>[1]) =>
-        this.recordCommand(operation, decision, page, locator, command, work),
-      timeoutMs: this.assertionTimeoutMs, signal: this.context.signal
+        this.recordCommand({ operation, decision, page, observationLocator: locator, attempt }, command, work)
     };
     const performer = new PlaywrightStepPerformer(performerOptions);
     if (this.discovery && !declared) {
@@ -334,8 +377,13 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
       await assertPlaywrightLocator(locator, 1, { timeoutMs: this.assertionTimeoutMs, signal: this.context.signal });
     }
     this.context.signal?.throwIfAborted();
-    const base = { execution: this.execution, decision, operation, page, stage: "transition-ready" as const };
-    await this.observers.observe(locator ? { ...base, locator, expectedMatchCount: 1 } : base);
+    if (this.attempted.has(operation.id)) {
+      await this.observers?.observe({ decision, operation, stage: "transition-continued" });
+      return locator;
+    }
+    this.attempted.add(operation.id);
+    const base = { decision, operation, page, stage: "transition-ready" as const };
+    await this.observers?.observe(locator ? { ...base, locator, expectedMatchCount: 1 } : base);
     return locator;
   }
 
@@ -359,40 +407,37 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   }
 
   private async recordCommand(
-    operation: TransitionPlanOperation,
-    decision: InputModalityDecision,
-    page: Page,
-    observationLocator: Locator | undefined,
+    { operation, decision, page, observationLocator, attempt }: CommandContext,
     command: Parameters<PlaywrightCommandRecorder>[0],
     work: Parameters<PlaywrightCommandRecorder>[1]
   ): Promise<void> {
     let gesture: string | undefined;
     const action: JourneyInputAction = Object.freeze({
-      id: `${this.execution.executionId}/action/${this.actionSequence++}`,
-      runId: this.execution.runId, executionId: this.execution.executionId,
-      inputModeId: this.execution.inputMode.id, operationId: operation.id,
+      id: `${this.context.executionId}/action/${this.actionSequence++}`,
+      runId: this.context.runId, executionId: this.context.executionId,
+      inputModeId: this.context.inputMode.id, operationId: operation.id,
       modalityId: decision.modality.id, command: command.command,
       ...(command.materializationId ? { materializationId: command.materializationId } : {}),
       ...(command.stepId ? { stepId: command.stepId } : {}),
       unit: "adapter-command", status: "attempted"
     });
-    await this.observers.action(action);
+    await this.observers?.action(action);
     try {
       await work(
         (value) => { gesture = value; },
         (dispatch) => this.activations.observeCommand(
           { operationId: operation.id, modalityId: decision.modality.id, page, observationLocator, command },
-          dispatch
+          () => attempt.send(command.command, dispatch)
         )
       );
     } catch (error) {
-      await this.observers.action({
+      await this.observers?.action({
         ...action, ...(gesture ? { gesture } : {}), status: "failed",
         error: { name: error instanceof Error ? error.name : "Error", message: error instanceof Error ? error.message : String(error) }
       });
       throw error;
     }
-    await this.observers.action({ ...action, ...(gesture ? { gesture } : {}), status: "completed" });
+    await this.observers?.action({ ...action, ...(gesture ? { gesture } : {}), status: "completed" });
     this.context.signal?.throwIfAborted();
   }
 
@@ -406,10 +451,18 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
 
   async recordControlFlow(operation: Parameters<JourneyExecutorSession["recordControlFlow"]>[0]): Promise<void> {
     this.requireStarted();
-    await this.observers.observe({ execution: this.execution, operation, stage: "control-flow-recorded" });
+    await this.observers?.observe({ operation, stage: "control-flow-recorded" });
   }
 
-  private async pageForOperation(operation: JourneyPlanOperation): Promise<Page> {
+  /** The page an operation is performed on, with what it is performed by. */
+  async pageFor(operation: JourneyPlanOperation) {
+    return {
+      page: await this.openPageFor(operation), keyboard: this.keyboard, transientUi: this.options.transientUi,
+      timeoutMs: this.assertionTimeoutMs, signal: this.context.signal
+    };
+  }
+
+  private async openPageFor(operation: JourneyPlanOperation): Promise<Page> {
     const browser = this.requireStarted();
     const key = playwrightSessionKey(operation);
     const existing = this.pages.get(key);
@@ -438,7 +491,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     // Closing a context writes its HAR. A shared path lets a later input mode
     // (or another actor) replace the evidence from an earlier failure.
     const { path, ...recordHar } = contextOptions.recordHar;
-    const scope = createHash("sha256").update(JSON.stringify([this.execution.runId, this.execution.executionId, key])).digest("hex").slice(0, 16);
+    const scope = createHash("sha256").update(JSON.stringify([this.context.runId, this.context.executionId, key])).digest("hex").slice(0, 16);
     const extension = extname(path);
     return { ...contextOptions, recordHar: { ...recordHar, path: join(dirname(path), `${basename(path, extension)}.${scope}${extension}`) } };
   }

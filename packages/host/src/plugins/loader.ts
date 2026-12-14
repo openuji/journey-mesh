@@ -13,6 +13,8 @@ import {
   type JourneyMeshPlugin,
   type JourneyPluginContext,
   type JourneyPluginKind,
+  type MaterialisationInputs,
+  type MaterialisingExecutor,
   type PluginOfKind,
   type TransitionSelection
 } from "@journey-mesh/plugin";
@@ -28,6 +30,8 @@ export type ComponentKind = Exclude<JourneyPluginKind, "executor" | "service" | 
 /** A component whose options are parsed; `create` builds a fresh instance. */
 export type LoadedPlugin<K extends ComponentKind> = Readonly<{
   plugin: PluginOfKind<K>;
+  /** The parsed options; only the plugin knows what they mean. */
+  settings: unknown;
   create(runtimeContext?: JourneyPluginContext): Promise<ComponentOf<K>>;
 }>;
 /** An executor observer whose options are parsed, with the plan check kinds it claims to verify. */
@@ -37,6 +41,7 @@ export type LoadedExecutorObserver = LoadedPlugin<"executor-observer"> & Readonl
 }>;
 export type LoadedEnvironment = Readonly<{
   plugin: PluginOfKind<"environment">;
+  settings: unknown;
   create(dependencies: ServiceDependencies, context: JourneyPluginContext): Promise<ComponentOf<"environment">>;
 }>;
 export type LoadedExecutor = Readonly<{
@@ -46,6 +51,12 @@ export type LoadedExecutor = Readonly<{
   create(dependencies: ExecutorDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
   /** The executor's discovery mode, for `journey-mesh discover` only. */
   createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
+  /** For `journey-mesh materialise` and the tests that perform what it wrote. Absent when the executor cannot derive materialisations. */
+  materialisation?: LoadedMaterialisation;
+}>;
+export type LoadedMaterialisation = Readonly<{
+  inputs: MaterialisationInputs;
+  create(dependencies: ExecutorDependencies, runtimeContext: JourneyPluginContext): Promise<MaterialisingExecutor>;
 }>;
 /** A model with its extensions: `create` builds the extensions, then the model that takes them. */
 export type LoadedModel = Readonly<{
@@ -54,6 +65,7 @@ export type LoadedModel = Readonly<{
 }>;
 export type LoadedServicePlugin = Readonly<{
   plugin: ServicePlugin;
+  settings: unknown;
   create(dependencies: ServiceDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"service">>;
 }>;
 
@@ -198,7 +210,7 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     const settings = await settingsOf(plugin, component, label, context, []);
     // Every component kind creates from settings and a context, so the call needs no per-kind branch.
     const creator: PluginOfKind<ComponentKind> = plugin;
-    return Object.freeze({ plugin, create: async (runtimeContext = context): Promise<ComponentOf<K>> => checkedComponent(kind, label, await creator.create(settings, runtimeContext)) });
+    return Object.freeze({ plugin, settings, create: async (runtimeContext = context): Promise<ComponentOf<K>> => checkedComponent(kind, label, await creator.create(settings, runtimeContext)) });
   }
   return Object.freeze<PluginLoader>({
     resolve: resolvePlugin,
@@ -209,7 +221,7 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
       const settings = await settingsOf(plugin, component, label, context, []);
       const verifiedChecks = parseVerifiedChecks(plugin.verifiedChecks?.(settings) ?? [], label);
       return Object.freeze({
-        plugin, label, verifiedChecks,
+        plugin, settings, label, verifiedChecks,
         create: async (runtimeContext = context) => checkedComponent("executor-observer", label, await plugin.create(settings, runtimeContext))
       });
     },
@@ -226,14 +238,22 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     async loadEnvironment(component, label, context, inputNames) {
       const plugin = await resolvePlugin("environment", component.use, label);
       const settings = await settingsOf(plugin, component, label, context, inputNames);
-      return { plugin, create: async (dependencies, runtimeContext) =>
+      return { plugin, settings, create: async (dependencies, runtimeContext) =>
         checkedComponent("environment", label, await plugin.create(settings, runtimeContext, dependencies)) };
     },
     async loadExecutor(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedExecutor> {
       const plugin = await resolvePlugin("executor", component.use, label);
       const settings = await settingsOf(plugin, component, label, context, inputNames);
+      const { materialisation } = plugin;
       return Object.freeze({
         plugin,
+        ...(materialisation ? { materialisation: {
+          inputs: materialisation.inputs(settings),
+          async create(dependencies: ExecutorDependencies, runtimeContext: JourneyPluginContext): Promise<MaterialisingExecutor> {
+            const { executor, provider } = await materialisation.create(settings, runtimeContext, dependencies);
+            return { executor: checkedComponent("executor", `${label} materialisation`, executor), provider };
+          }
+        } } : {}),
         validate: (dependencies = {}) =>
           plugin.validateOperations?.(settings, configContext(context), dependencies),
         create: async (dependencies: ExecutorDependencies, runtimeContext = context) =>
@@ -248,7 +268,7 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
       const plugin = await resolvePlugin("service", component.use, label);
       const settings = await settingsOf(plugin, component, label, context, inputNames);
       return Object.freeze({
-        plugin,
+        plugin, settings,
         create: async (dependencies: ServiceDependencies, runtimeContext = context) =>
           checkedComponent("service", label, await plugin.create(settings, runtimeContext, dependencies))
       });

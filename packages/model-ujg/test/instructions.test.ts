@@ -3,16 +3,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { operationOf } from "@journey-mesh/plugin";
+
 import type { Configuration } from "../src/graph/configuration.js";
 import type { Instruction } from "../src/instruction.js";
 import { instructionFor } from "../src/planner/instructions.js";
-import { lowerStep } from "../src/lowering/lower.js";
+import { completeMovement, lowerStep } from "../src/lowering/lower.js";
 import { createKernel, type Candidate } from "../src/planner/kernel.js";
 import { graphOf } from "./support/graph.js";
 import { modelWith } from "./support/model.js";
+import { materializationsOf, movementOf } from "./support/observable.js";
 import { byId } from "./support/records.js";
 
-const command = "press";
+const command = "press", presence = "urn:observation-event:presence";
 /** A page with a form and an aside beside a page without any, and one movement of each class. */
 const graph = graphOf({
   site: {
@@ -33,11 +36,14 @@ const graph = graphOf({
 const modality = "keyboard", steps: string[] = [];
 const model = modelWith({
   graph,
-  surface: { surfaces: byId({ id: "button", graphNode: command }) },
+  surface: { surfaces: byId({ id: "button", graphNode: command }, ...["text", "landing"].map((state) => ({ id: `${state} shown`, graphNode: state }))) },
   observability: {
     inputModalities: byId({ id: modality }),
-    observationEvents: byId({ id: "activate", requiredInputModalityProfiles: [] }),
-    observationBindings: byId({ id: "pressed", surface: "button", event: "activate", locators: [] })
+    observationEvents: byId(...["activate", presence].map((id) => ({ id, requiredInputModalityProfiles: [] }))),
+    observationBindings: byId(
+      { id: "pressed", surface: "button", event: "activate", expectedMatchCount: 1, locators: [] },
+      ...["text shown", "landing shown"].map((surface) => ({ id: `${surface} once`, surface, event: presence, expectedMatchCount: 1, locators: [] }))
+    )
   },
   operability: { materializations: byId(
     { id: "leave-from-hint", transition: "border", modality, steps, direction: "operability:forward", sourceState: "hint" },
@@ -56,6 +62,7 @@ const projected: Readonly<Record<string, Instruction>> = {
   ...Object.fromEntries(["edit", "send", "pick", "ask", "go", "border"].map((edge) => [edge, instructionOf(page, edge)])),
   "border, back": instructionOf(text, "border"), again: instructionOf(sent, "again")
 };
+const completed = (instruction: Instruction) => completeMovement(model, movementOf(lower(instruction)));
 const lower = (instruction: Instruction) => lowerStep(model, instruction, { sequence: 0, actorId: "someone", touchpointId: "web", entry: "site", references: {} });
 
 test("an instruction carries the ends the Graph resolved and where input can start, the same for every construct", () => {
@@ -82,13 +89,10 @@ test("a movement runs in the context that offers it, and a continuation in that 
   assert.deepEqual(contexts.map(([configuration, edge]) => planned(configuration, candidateOf(configuration, edge)).entry), ["form", "site", "form"]);
 });
 
-test("only the identity of a movement is taken from the caller, and one that cannot be performed has no instruction", () => {
+test("only the identity of a movement is taken from the caller, and one that is not offered has no instruction", () => {
   const misstated = { ...candidateOf(page, "pick"), target: "landing", command: "another" };
   assert.deepEqual(planned(page, misstated), planned(page, candidateOf(page, "pick")));
   assert.throws(() => planned(sent, candidateOf(page, "edit")), /edit is not offered by the current configuration/);
-  const bare = createKernel(modelWith({ graph }));
-  assert.equal(instructionFor(graph, bare.take(page, candidateOf(page, "border"))).instruction.kind, "transition");
-  assert.equal(bare.candidates(page).find((item) => item.edge === "border")!.supported, false);
 });
 
 test("an operation leads where its instruction says, whichever construct declares the transition and whatever it declares", () => {
@@ -96,7 +100,7 @@ test("an operation leads where its instruction says, whichever construct declare
   for (const [name, instruction] of Object.entries(projected)) {
     assert.ok(instruction.kind !== "state");
     const elsewhere = { ...instruction, from: { ...instruction.from, vertex: "review" }, to: { ...instruction.to, vertex: "landing" } };
-    const operation = lower(elsewhere);
+    const operation = operationOf(lower(elsewhere));
     assert.ok(operation.kind !== "state", name);
     assert.deepEqual([operation.transition.from, operation.transition.to], ["review", "landing"], name);
     if (operation.kind === "transition") assert.deepEqual({ from: operation.from, to: operation.to }, ends, name);
@@ -106,23 +110,21 @@ test("an operation leads where its instruction says, whichever construct declare
   assert.deepEqual([continued.transition.fromExitRef, continued.fromExit?.id, continued.transition.toEntryRef, continued.toEntry?.stateId], ["draft", "draft", "other", "landing"]);
 });
 
-test("a movement requires what its Command and the materializations that apply to it declare, whichever construct it is", () => {
+test("a movement is performed by its Command and the materializations that apply to it, whichever construct it is", () => {
   const performed = (name: string) => {
-    const operation = lower(projected[name]!);
-    assert.ok(operation.kind === "transition", name);
-    return [operation.observation?.surface.id, operation.interaction.kind === "input" ? operation.interaction.materializations.map(({ id }) => id) : []];
+    const operation = completed(projected[name]!);
+    return [operation.observation?.surface.id, materializationsOf(operation)];
   };
   for (const name of ["edit", "send", "pick", "ask", "go"]) assert.deepEqual(performed(name), ["button", []], name);
   assert.deepEqual([performed("border"), performed("border, back")], [[undefined, ["leave-from-hint"]], [undefined, ["return"]]]);
   // The same crossing, once another child state is current.
   const helped = kernel.apply(page, candidateOf(page, "pick"));
-  const crossed = lower(instructionOf(helped, "border"));
-  assert.deepEqual(crossed.kind === "transition" && crossed.interaction.kind === "input" && crossed.interaction.materializations.map(({ id }) => id), ["leave-from-help"]);
+  assert.deepEqual(materializationsOf(completed(instructionOf(helped, "border"))), ["leave-from-help"]);
 });
 
 test("an operation carries the one EntryBinding of its entry, and several name no opening", () => {
   const opened = (...entryBindings: readonly Readonly<{ id: string; entry: string; value: string }>[]) =>
-    lowerStep({ ...model, entryBinding: { entryBindings: byId(...entryBindings) } }, projected.edit!, { sequence: 0, actorId: "someone", touchpointId: "web", entry: "site", references: {} }).entryBinding;
+    operationOf(lowerStep({ ...model, entryBinding: { entryBindings: byId(...entryBindings) } }, projected.edit!, { sequence: 0, actorId: "someone", touchpointId: "web", entry: "site", references: {} })).entryBinding;
   const home = { id: "home", entry: "site", value: "/" }, other = { id: "other", entry: "other", value: "/other" };
   assert.deepEqual([opened(home, other), opened(other)], [{ id: "home", label: undefined, value: "/" }, undefined]);
   assert.throws(() => opened(home, { ...home, id: "again" }), /Expected at most one EntryBinding for site, found 2/);

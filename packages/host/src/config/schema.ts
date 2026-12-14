@@ -1,3 +1,4 @@
+import { normalize } from "node:path";
 import { knownOptions, optionalString, optionsObject, requiredString, stringArray, timeoutMs, type ResolverSelection } from "@journey-mesh/plugin";
 import { JourneyConfigError } from "./errors.js";
 
@@ -41,6 +42,11 @@ export type TestConfig = Readonly<{
   }>;
   timeoutMs?: number | string;
   services: readonly string[];
+  /**
+   * The document that `journey-mesh materialise` generates and the test performs, relative to the configuration.
+   * Without it the steps are those that the model documents declare themselves.
+   */
+  materialisation?: string;
 }>;
 export type SuiteConfig = Readonly<{
   kind: "suite";
@@ -143,7 +149,7 @@ function fixtureEnvironment(value: unknown, label: string) {
 function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" | "modalitySelectors" | "services">): TestConfig {
   const raw = optionsObject(value, `tests.${id}`);
   renamed(raw, { "profiles": "inputModes" }, `tests.${id}`);
-  known(raw, ["journeys", "inputModes", "environment", "timeoutMs", "services", reportingSection], `tests.${id}`);
+  known(raw, ["journeys", "inputModes", "environment", "timeoutMs", "services", "materialisation", reportingSection], `tests.${id}`);
   const journeys = list(raw.journeys, `tests.${id}.journeys`).map((item, index): JourneyItemConfig => {
     const label = `tests.${id}.journeys[${index}]`;
     const journey = optionsObject(item, label);
@@ -192,8 +198,26 @@ function test(id: string, value: unknown, suite: Pick<SuiteConfig, "executors" |
   return {
     id, journeys, inputModes, services,
     ...(raw.environment !== undefined ? { environment: fixtureEnvironment(raw.environment, `tests.${id}.environment`) } : {}),
-    ...(raw.timeoutMs !== undefined ? { timeoutMs: raw.timeoutMs as number | string } : {})
+    ...(raw.timeoutMs !== undefined ? { timeoutMs: raw.timeoutMs as number | string } : {}),
+    ...(raw.materialisation !== undefined ? { materialisation: materialisationPath(raw.materialisation, `tests.${id}.materialisation`) } : {})
   };
+}
+
+/** Every test owns its file, so the paths must be comparable before any environment variable is known. */
+function materialisationPath(value: unknown, label: string): string {
+  const path = requiredString(value, label);
+  if (path.includes("${")) throw new Error(`${label} cannot refer to environment variables`);
+  return normalize(path);
+}
+
+function requireOwnMaterialisations(tests: readonly TestConfig[]): void {
+  const owners = new Map<string, string>();
+  for (const { id, materialisation } of tests) {
+    if (materialisation === undefined) continue;
+    const owner = owners.get(materialisation);
+    if (owner) throw new Error(`Tests ${owner} and ${id} have the same materialisation ${materialisation}`);
+    owners.set(materialisation, id);
+  }
 }
 
 /** The only place raw YAML becomes typed configuration; every unknown key is rejected. */
@@ -246,6 +270,7 @@ export function parseSuiteConfig(raw: Record<string, unknown>, testOrder: readon
     // A structural error is not fixed by selecting another test, so no alternatives are offered.
     catch (error) { throw new JourneyConfigError(error instanceof Error ? error.message : "Invalid test", { testId: id }); }
   });
+  requireOwnMaterialisations(tests);
   return Object.freeze({
     kind: "suite", ...(target ? { target } : {}), envFiles, model: modelComponent(raw.model), executors, modalitySelectors, services, tests,
     runtimeObservers: list(raw.runtimeObservers, "runtimeObservers").map((entry, index) => component(entry, `runtimeObservers[${index}]`)),

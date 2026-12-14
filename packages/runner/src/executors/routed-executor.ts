@@ -14,8 +14,11 @@ import type {
 import { componentDescriptor } from "../observers/contracts.js";
 import { assertExecutorSession } from "./validate-session.js";
 
-/** Route operations without introducing runtime or model-specific configuration. */
-export function routedExecutor(resolve: (operation: JourneyPlanOperation) => JourneyExecutor): JourneyExecutor {
+/**
+ * Route operations without introducing runtime or model-specific configuration. A session starts `children`,
+ * or the executors its plan needs when they are not named. A session without a plan needs them named.
+ */
+export function routedExecutor(resolve: (operation: JourneyPlanOperation) => JourneyExecutor, children?: readonly JourneyExecutor[]): JourneyExecutor {
   const cache = new WeakMap<JourneyPlanOperation, JourneyExecutor>();
   const select = (operation: JourneyPlanOperation) => {
     let executor = cache.get(operation);
@@ -32,7 +35,7 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
     validateTransitionDecision(operation, decision) {
       select(operation).validateTransitionDecision?.(operation, decision);
     },
-    createSession(input) { return new RoutedExecutorSession(input, select); }
+    createSession(input) { return new RoutedExecutorSession(input, select, children); }
   };
 }
 
@@ -45,15 +48,15 @@ class RoutedExecutorSession implements JourneyExecutorSession {
 
   constructor(
     private readonly input: JourneyExecutorSessionInput,
-    private readonly resolve: (operation: JourneyPlanOperation) => JourneyExecutor
+    private readonly resolve: (operation: JourneyPlanOperation) => JourneyExecutor,
+    private readonly children: readonly JourneyExecutor[] | undefined
   ) {}
 
   async start(): Promise<void> {
     // Resolve the whole plan before allocating resources.
-    const executors = new Set(
-      this.input.context.plan.operations.map((operation) => this.resolve(operation))
-    );
-    for (const executor of executors) {
+    const executors = this.children ?? this.input.context.plan?.operations.map((operation) => this.resolve(operation));
+    if (!executors) throw new Error("A routed executor without a plan must be given its children");
+    for (const executor of new Set(executors)) {
       this.input.context.signal?.throwIfAborted();
       const execution = assertExecutorSession(executor.createSession(this.input), executor.name);
       // Registered before start, so a partially started child is closed too.
@@ -70,6 +73,12 @@ class RoutedExecutorSession implements JourneyExecutorSession {
 
   async assertState(operation: StatePlanOperation): Promise<void> {
     await this.executionForOperation(operation).assertState(operation);
+  }
+
+  async confirmState(operation: StatePlanOperation): Promise<void> {
+    const execution = this.executionForOperation(operation);
+    if (!execution.confirmState) throw new Error(`Executor ${this.resolve(operation).name} cannot confirm a State again`);
+    await execution.confirmState(operation);
   }
 
   async performTransition(

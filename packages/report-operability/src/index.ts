@@ -3,11 +3,12 @@
  * recorded commands with the declared materialization steps of the plan and the operation outcomes.
  * Reads the run record only; no browser runtime.
  */
-import { immutableSnapshot } from "@journey-mesh/core";
+import { immutableSnapshot, type JourneyInputAction } from "@journey-mesh/core";
 import type {
   JourneyPlanOperation,
   ResolvedAccessibleLocator,
   ResolvedMaterializationStep,
+  ResolvedTransitionMaterialization,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 import { noOptions } from "@journey-mesh/plugin";
@@ -63,6 +64,11 @@ export type OperabilityTransitionReport = Readonly<{
   /** Absent when the transition declares no input or was not reached. */
   input?: OperabilityInput;
   steps: readonly OperabilityStepReport[];
+  /** The ways tried after the selected one failed. They never change the outcome. */
+  fallbacks?: readonly Readonly<{ input: OperabilityInput; steps: readonly OperabilityStepReport[] }>[];
+  /** The materialization the journey went on with, or why it did not go on. */
+  continuedWith?: string;
+  notContinued?: string;
 }>;
 
 export type OperabilityExecutionReport = Readonly<{
@@ -93,6 +99,48 @@ function operabilityInput(decision: OperabilityDecisionRecord, materialization: 
     } : {})
   };
 }
+/** The steps one decision declares and what happened to them, then the commands it performed without a declared step. */
+function attemptSteps(materialization: ResolvedTransitionMaterialization | undefined, actions: readonly JourneyInputAction[]): readonly OperabilityStepReport[] {
+  const declared = materialization?.steps ?? [];
+  const steps: OperabilityStepReport[] = declared.map((step, index) => {
+    const action = actions.filter((item) => item.stepId === step.id).at(-1);
+    return {
+      ...declaredStep(step, index + 1),
+      ...(action?.gesture ? { gesture: action.gesture } : {}),
+      status: action?.status ?? "not-performed",
+      ...(action?.error ? { error: action.error.message } : {})
+    };
+  });
+  const undeclared = actions.filter((item) => !item.stepId || !declared.some((step) => step.id === item.stepId));
+  return [...steps, ...undeclared.map((action, index): OperabilityStepReport => ({
+    position: steps.length + index + 1,
+    ...(action.stepId ? { stepId: action.stepId } : {}),
+    kind: action.command,
+    ...(action.gesture ? { gesture: action.gesture } : {}),
+    status: action.status,
+    ...(action.error ? { error: action.error.message } : {})
+  }))];
+}
+
+/** The selected way first, then the fallbacks in the order they were tried. */
+function attemptsOf(
+  operation: TransitionPlanOperation, decisions: readonly OperabilityDecisionRecord[], actions: readonly JourneyInputAction[]
+): Pick<OperabilityTransitionReport, "input" | "steps" | "fallbacks"> {
+  const [selected, ...continued] = decisions;
+  const interaction = operation.interaction.kind === "input" ? operation.interaction : undefined;
+  const declared = [...interaction?.materializations ?? [], ...interaction?.fallbacks ?? []];
+  const attempt = (decision: OperabilityDecisionRecord, performed: readonly JourneyInputAction[]) => {
+    const materialization = declared.find((item) => item.id === decision.materializationId);
+    return { input: operabilityInput(decision, materialization), steps: attemptSteps(materialization, performed) };
+  };
+  const fallbackIds = new Set(continued.map(({ materializationId }) => materializationId));
+  const fallbacks = continued.map((decision) => attempt(decision, actions.filter((item) => item.materializationId === decision.materializationId)));
+  return {
+    ...(selected ? attempt(selected, actions.filter((item) => !item.materializationId || !fallbackIds.has(item.materializationId))) : { steps: attemptSteps(undefined, actions) }),
+    ...(fallbacks.length ? { fallbacks } : {})
+  };
+}
+
 export function buildOperabilityReport(input: Readonly<{
   observerId: string;
   test: Pick<TestRecord, "plan" | "result">;
@@ -112,32 +160,7 @@ export function buildOperabilityReport(input: Readonly<{
       inputModeId: execution.inputModeId,
       transitions: transitions.map((operation): OperabilityTransitionReport => {
         const recorded = outcomes.find((item) => item.operationId === operation.id);
-        const decision = evidence.decisions.find((item) => item.executionId === execution.executionId && item.operationId === operation.id);
-        const actions = evidence.actions.filter((item) => item.executionId === execution.executionId && item.operationId === operation.id);
-        const materializations = operation.interaction.kind === "input" ? operation.interaction.materializations : [];
-        const materialization = decision?.materializationId
-          ? materializations.find((item) => item.id === decision.materializationId)
-          : undefined;
-        const declared = materialization?.steps ?? [];
-        const steps: OperabilityStepReport[] = declared.map((step, index) => {
-          const action = actions.filter((item) => item.stepId === step.id).at(-1);
-          return {
-            ...declaredStep(step, index + 1),
-            ...(action?.gesture ? { gesture: action.gesture } : {}),
-            status: action?.status ?? "not-performed",
-            ...(action?.error ? { error: action.error.message } : {})
-          };
-        });
-        for (const action of actions.filter((item) => !item.stepId || !declared.some((step) => step.id === item.stepId))) {
-          steps.push({
-            position: steps.length + 1,
-            ...(action.stepId ? { stepId: action.stepId } : {}),
-            kind: action.command,
-            ...(action.gesture ? { gesture: action.gesture } : {}),
-            status: action.status,
-            ...(action.error ? { error: action.error.message } : {})
-          });
-        }
+        const own = (item: Readonly<{ executionId: string; operationId: string }>) => item.executionId === execution.executionId && item.operationId === operation.id;
         const phaseId = phaseOf(operation);
         return {
           operationId: operation.id,
@@ -148,8 +171,9 @@ export function buildOperabilityReport(input: Readonly<{
           ...(phaseId ? { phaseId } : {}),
           outcome: recorded ? recorded.outcome.kind : "not-executed",
           ...(recorded?.outcome.kind === "failed" ? { error: recorded.outcome.error.message } : {}),
-          ...(decision ? { input: operabilityInput(decision, materialization) } : {}),
-          steps
+          ...(recorded?.continuedWith ? { continuedWith: recorded.continuedWith } : {}),
+          ...(recorded?.notContinued ? { notContinued: recorded.notContinued } : {}),
+          ...attemptsOf(operation, evidence.decisions.filter(own), evidence.actions.filter(own))
         };
       })
     };

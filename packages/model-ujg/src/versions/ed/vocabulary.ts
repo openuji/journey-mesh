@@ -1,7 +1,8 @@
 // Reads an ED JSON-LD document into the flat, compact node form the rest of the binding uses: ED contexts only,
 // keyword aliases resolved, embedded node objects flattened by identifier and node IRIs made absolute. It implements
 // the subset of JSON-LD that UJG ED documents use; anything outside it is unsupported rather than guessed.
-import { canonicalNode, type UjgDocument, type UjgNode } from "../../document.js";
+import { canonicalJson } from "@journey-mesh/core";
+import { type UjgDocument, type UjgNode } from "../../document.js";
 import { invalid, unsupported, UjgCompileError } from "../../errors.js";
 import { classes, contextRoot, modules, prefixes, terms, type EdModule, type Term } from "./terms.js";
 
@@ -185,7 +186,7 @@ function importReferences(value: unknown, where: string): string[] {
 /** JSON-LD merges repeated node objects; this binding accepts a repeat only when it says the same thing. */
 function record(node: UjgNode, nodes: Flat): void {
   const previous = nodes.get(node["@id"]);
-  if (previous && canonicalNode(previous) !== canonicalNode(node)) unsupported(`${node["@id"]}: split or conflicting node definitions are not supported`);
+  if (previous && canonicalJson(previous) !== canonicalJson(node)) unsupported(`${node["@id"]}: split or conflicting node definitions are not supported`);
   nodes.set(node["@id"], node);
 }
 

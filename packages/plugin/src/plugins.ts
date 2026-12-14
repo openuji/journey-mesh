@@ -3,6 +3,7 @@ import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, Transiti
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
 import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, JourneyRunMode } from "./discovery.js";
+import type { MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, ResolvedPath } from "./materialisation.js";
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
 
 /**
@@ -78,6 +79,22 @@ export type ModelCompileRequest = Readonly<{
   testId?: string;
   /** Configured journey item identifier within the test; optional for standalone callers. */
   segment?: string;
+  /** The text of a document that `ModelMaterialisation.write` returned: the only materializations to plan with. */
+  materialisation?: string;
+}>;
+
+/** How a model takes ways of performing its movements that were derived outside its authored documents. */
+export type ModelMaterialisation = Readonly<{
+  /** Changes whenever the same document can give another path. */
+  version: string;
+  /** What `compile` plans, with each movement that takes user interaction still open. */
+  resolvePath(source: string, selection: string, request?: ModelCompileRequest): Promise<ResolvedPath>;
+  /** The operation of the plan that `compile` returns for a document with these ways. */
+  complete(materialised: MaterialisedMovement): Promise<TransitionPlanOperation>;
+  /** One document with every way derived for a test. Fails when two intended ways differ but the model cannot tell them apart. */
+  write(testId: string, materialised: readonly MaterialisedMovement[]): Promise<string>;
+  /** Identifies the content of `source` and of everything it imports. */
+  digest(source: string): Promise<string>;
 }>;
 
 export type JourneyModelCompiler = {
@@ -90,6 +107,8 @@ export type JourneyModelCompiler = {
    * Returns the rewritten document instead of writing it. A model without it cannot take discovered steps.
    */
   declareMaterializations?(source: string, found: readonly DiscoveredMaterialization[]): Promise<DeclaredMaterializations>;
+  /** Omitted by a model that cannot plan with derived materialisations. */
+  readonly materialisation?: ModelMaterialisation;
 };
 
 export type JourneyObserverComponent<O = unknown> = {
@@ -118,6 +137,14 @@ export type ExecutorDiscovery<S = unknown, C = unknown, O = unknown, I = Resolve
   create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>, discovery: ExecutorDiscoveryInput): JourneyExecutor | Promise<JourneyExecutor>;
 }>;
 
+/** How an executor derives the ways of taking movements, for `journey-mesh materialise` only. */
+export type ExecutorMaterialisation<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{
+  inputs(settings: S): MaterialisationInputs;
+  /** The executor that a test run uses, and a provider for its live session. Executor observers are not attached. */
+  create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>): Promise<MaterialisingExecutor> | MaterialisingExecutor;
+}>;
+export type MaterialisingExecutor = Readonly<{ executor: JourneyExecutor; provider: MaterialisationProvider }>;
+
 /** One canonical transition decision chosen by an applicable input mode during preflight. */
 export type TransitionSelection = Readonly<{
   operation: TransitionPlanOperation;
@@ -142,8 +169,16 @@ export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedIn
   readonly clientContract?: Contract<C>;
   /** Omitted by executors that cannot find paths; `journey-mesh discover` rejects tests that use them. */
   readonly discovery?: ExecutorDiscovery<S, C, O, I>;
+  /** Omitted by executors that cannot derive materialisations; a test with a `materialisation` path is refused on them. */
+  readonly materialisation?: ExecutorMaterialisation<S, C, O, I>;
 };
-export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & { readonly clientContract: Contract<C> };
+/**
+ * What a component's settings say about the objects that users meet: which there are, what they are called and in which
+ * order they come. `{}` when nothing does. It is read to notice that a generated materialisation is outdated, and only
+ * digests of it are stored. Omitted, a test with a `materialisation` path is refused (fail closed).
+ */
+type StructureInputs<S> = { structureInputs?(settings: S): unknown };
+export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & StructureInputs<S> & { readonly clientContract: Contract<C> };
 /** Attached to an executor; implements the observation contract that executor publishes. */
 export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & {
   readonly observationContract: Contract<O>;
@@ -164,11 +199,11 @@ export type ModelExtensionPlugin<S = unknown, E = unknown> = Plugin<"model-exten
  * Selectors must be pure and deterministic; the host constructs fresh instances per input mode assignment.
  */
 export type ModalitySelectorPlugin<S = unknown> = Plugin<"modality-selector", S, JourneyInputMode>;
-export type EnvironmentPlugin<S = unknown, I = ResolvedInputs> = Plugin<"environment", S, JourneyEnvironment, ServiceDependencies<I>> & InputDeclarations & {
+export type EnvironmentPlugin<S = unknown, I = ResolvedInputs> = Plugin<"environment", S, JourneyEnvironment, ServiceDependencies<I>> & InputDeclarations & StructureInputs<S> & {
   /** Modeled effect IDs this environment verifies for the parsed settings. Omitted means none (fail closed). */
   verifiedEffects?(settings: S): Iterable<string>;
 };
-export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & {
+export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & StructureInputs<S> & {
   readonly outputs?: Readonly<Record<string, Contract<unknown>>>;
 };
 

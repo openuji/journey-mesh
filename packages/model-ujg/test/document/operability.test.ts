@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildUjgModel } from "../../src/versions/ed/build.js";
 import { edFixture, find } from "../ed-fixtures.js";
 import { fixture, invalid, load, modelOf, recordsOf } from "../support/documents.js";
 
@@ -38,9 +37,10 @@ const withFallback = (change: (fallback: Json, document: ReturnType<typeof edFix
   change(fallback, document);
 });
 
-test("a fallback beside its primary is valid to load, and unsupported to build a model from", async () => {
-  const graph = await load(withFallback());
-  assert.throws(() => buildUjgModel(graph), /^UjgCompileError: unsupported-feature: urn:fallback: FallbackTransitionMaterialization is not supported by this binding$/);
+test("a fallback becomes a record of its own beside its primary", async () => {
+  const { operability } = await modelOf(withFallback());
+  assert.deepEqual([operability.materializations, operability.fallbacks].map((table) => [...table.keys()]), [["urn:material"], ["urn:fallback"]]);
+  assert.deepEqual(operability.fallbacks.get("urn:fallback"), { id: "urn:fallback", transition: "urn:transition", modality: "observability:pointer", steps: ["urn:click"] });
 });
 
 test("a fallback follows the rules of every materialization and needs a primary", async () => {

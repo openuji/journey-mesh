@@ -1,0 +1,193 @@
+{
+  "format": "journey-mesh-materialisation",
+  "version": 1,
+  "test": "orphaned-step-viewport",
+  "fingerprints": [
+    {
+      "name": "the order of the journeys",
+      "digest": "2a10565e988625d663804e38e04dfe2b4c9338e4572275758846296648d283b4"
+    },
+    {
+      "name": "the model",
+      "digest": "86bb9d9445f3c6e08df1bdee74e2483a37dc0556d946d817686b53d87d38f865"
+    },
+    {
+      "name": "the source of journey login",
+      "digest": "0f52ebe838ddfaf737ca05bd6b1d5e96871ae37f7d4445f0a87e5ef5315cbb53"
+    },
+    {
+      "name": "the selection of journey login",
+      "digest": "28d57bfa8cf0ef98379c3e39bf92c08bb91dac5e9b5b8bad10020063d8ba5c68"
+    },
+    {
+      "name": "the resolver of journey login",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey login",
+      "digest": "bde1489624c3f4f8041d716bfb56754a5bbf2c99054424bc25eddc8a9139ad1a"
+    },
+    {
+      "name": "the source of journey tour",
+      "digest": "0f52ebe838ddfaf737ca05bd6b1d5e96871ae37f7d4445f0a87e5ef5315cbb53"
+    },
+    {
+      "name": "the selection of journey tour",
+      "digest": "a60db3b472a888a63759317e7390e3665907001e54f784082ebeb90583865571"
+    },
+    {
+      "name": "the resolver of journey tour",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey tour",
+      "digest": "bde1489624c3f4f8041d716bfb56754a5bbf2c99054424bc25eddc8a9139ad1a"
+    },
+    {
+      "name": "the policy of executor web",
+      "digest": "b828f5e43b475498ce2a54d19df7088e435446aebe61d567ff9e48a0c8070bc9"
+    },
+    {
+      "name": "the provider of executor web",
+      "digest": "391552c099c101b131feaf24c5795a6a15bc8ec82015424e0d2b4274a369a0bf"
+    },
+    {
+      "name": "the browser of executor web",
+      "digest": "cfd80b5473e342f992e6a07170620239acbbc50d7f63dc01852bdd118c377be5"
+    },
+    {
+      "name": "the keyboard of executor web",
+      "digest": "cfda045e33aea8a0bd62d391b70130308d71b4c167c68b5a1a2d4b33cdf92d27"
+    },
+    {
+      "name": "the transientUi of executor web",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "the contextOptions of executor web",
+      "digest": "4398c236e519b82fe2ad48bb5ec4d18f200fa61b96fdfe9ffb372217d36f6ace"
+    },
+    {
+      "name": "the client of executor web",
+      "digest": "39d69fae7b2dea2e75f19304c80760fc3521b3e72d8f3bc9cd17b37a30fbb5ae"
+    },
+    {
+      "name": "service source",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "service build",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "service stack",
+      "digest": "73698a892c11f69233f751c465a074d35b2098f04132841fcdd5252f4d39cdbb"
+    },
+    {
+      "name": "service tours",
+      "digest": "895a5bd4a181af44e1682895f9ccfc0babad24bd194b32e829953a9e6617b7a9"
+    }
+  ],
+  "policies": [
+    {
+      "executor": "web",
+      "name": "accessible-navigation",
+      "version": "1",
+      "options": {
+        "overrides": []
+      }
+    }
+  ],
+  "path": [
+    {
+      "journey": "login",
+      "operations": [
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:000:admin-login-ready",
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:001:admin-enters-username",
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:002:admin-username-entered",
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:003:admin-enters-password",
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:004:admin-password-entered",
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:005:admin-submits-login",
+        "login/urn:ujg:document:moodle-usertour-viewport:operation:006:admin-authenticated"
+      ]
+    },
+    {
+      "journey": "tour",
+      "operations": [
+        "tour/urn:ujg:document:moodle-usertour-viewport:operation:000:tour-footer-step",
+        "tour/urn:ujg:document:moodle-usertour-viewport:operation:001:tour-next",
+        "tour/urn:ujg:document:moodle-usertour-viewport:operation:002:tour-orphaned-step",
+        "tour/urn:ujg:document:moodle-usertour-viewport:operation:003:tour-end",
+        "tour/urn:ujg:document:moodle-usertour-viewport:operation:004:tour-ended"
+      ]
+    }
+  ],
+  "inputModes": [
+    {
+      "id": "pointer",
+      "fingerprints": [
+        {
+          "name": "the modality selector of journey login in input mode pointer",
+          "digest": "67e2faf8ee7343122802cf6d8b55c9bcff62379c4a35b77ecae90131e6ee4b95"
+        },
+        {
+          "name": "the modality selector of journey tour in input mode pointer",
+          "digest": "67e2faf8ee7343122802cf6d8b55c9bcff62379c4a35b77ecae90131e6ee4b95"
+        }
+      ],
+      "operations": [
+        {
+          "operation": "login/urn:ujg:document:moodle-usertour-viewport:operation:001:admin-enters-username",
+          "canonical": "urn:journey-mesh:materialisation:5bf25eae7726e7c7",
+          "fallbacks": [],
+          "expectedStart": "the start of the document",
+          "actualPosition": "the document, where no object has focus",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "login/urn:ujg:document:moodle-usertour-viewport:operation:003:admin-enters-password",
+          "canonical": "urn:journey-mesh:materialisation:ad9c23d8fcdbf85f",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Username or email\"",
+          "actualPosition": "textbox \"Username or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "login/urn:ujg:document:moodle-usertour-viewport:operation:005:admin-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:3f5c2a4a915cbdc6",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "textbox \"Password\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "tour/urn:ujg:document:moodle-usertour-viewport:operation:001:tour-next",
+          "canonical": "urn:journey-mesh:materialisation:55ea1967906f15ff",
+          "fallbacks": [],
+          "expectedStart": "the start of the document",
+          "actualPosition": "dialog \"Page footer\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "tour/urn:ujg:document:moodle-usertour-viewport:operation:003:tour-end",
+          "canonical": "urn:journey-mesh:materialisation:f2b55d73291965b5",
+          "fallbacks": [],
+          "expectedStart": "unknown: where the user is after Go to the next tour step (urn:transition:tour-next) is not known, because button \"Next (1/2)\" is not there any more",
+          "actualPosition": "dialog \"Orphaned step\"",
+          "result": {
+            "kind": "performed"
+          }
+        }
+      ]
+    }
+  ],
+  "representation": {}
+}

@@ -1,7 +1,7 @@
 import { access, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parse } from "yaml";
-import { executeSuite, JourneyConfigError, prepareSuite, withManualEnvironment, validateSuite } from "@journey-mesh/host";
+import { executeSuite, JourneyConfigError, materialiseSuite, prepareSuite, withManualEnvironment, validateSuite, type MaterialisedSuite } from "@journey-mesh/host";
 import { testFailures } from "@journey-mesh/run-record";
 import { runDirectory } from "@journey-mesh/run-record/node";
 import { buildReport, compareRuns, defaultReportConfig, exportReport, loadReportConfig, type ComparisonPairing, type ReportConfig } from "@journey-mesh/reporter";
@@ -20,13 +20,18 @@ export const cli: CliDefinition = {
   program: "journey-mesh",
   commands: {
     test: {
-      arguments: ["<config.yaml>"], options: { "--test": { value: "<id>" }, "--output": { value: "<directory>" } }, switches: ["--no-report"],
-      description: ["Run the tests and write a run record to --output (default: the YAML's outputDir, else test-results next to it), then build its report model below <output>/report/ from the YAML's report: section (skip with --no-report). Without --test, every test is selected, and all must pass preflight before any starts. Prints PASS <id> or FAIL <id> per test, then Run record: <path> and, with a report, Report model: <path>."],
+      arguments: ["<config.yaml>"], options: { "--test": { value: "<id>" }, "--materialisation": { value: "<file>" }, "--output": { value: "<directory>" } }, switches: ["--no-report"],
+      description: ["Run the tests and write a run record to --output (default: the YAML's outputDir, else test-results next to it), then build its report model below <output>/report/ from the YAML's report: section (skip with --no-report). Without --test, every test is selected, and all must pass preflight before any starts. A test with a materialisation: path performs only the document that materialise generated there, and is refused when it is missing or outdated; --materialisation names another document for the --test. Prints PASS <id> or FAIL <id> per test, then Run record: <path> and, with a report, Report model: <path>."],
       exits: { 1: "a test failed", 3: "the tests passed, but the report could not be built" }
+    },
+    materialise: {
+      arguments: ["<config.yaml>"], options: { "--test": { value: "<id>" }, "--materialisation": { value: "<file>" } },
+      description: ["Generate the document with the steps of each test that has a materialisation: path, from the executor's interaction policy and the pages of a live session. Starts the services, takes the path once per input mode and writes no run record. Without --test, every test with a path is selected, and all must pass preflight before any starts; --materialisation names another file for the --test. Replaces only a document that it generated for the same test, and leaves it as it was when the test fails. An intended way that does not work is still declared. Prints MATERIALISED <id>: <path> or FAIL <id> per test, below it Intended way failed: <transition> for each such way."],
+      exits: { 1: "a test was not materialised, or a resource was not released" }
     },
     validate: {
       arguments: ["<config.yaml>..."], options: { "--test": { value: "<id>" } },
-      description: ["Preflight configurations without starting services or running anything. Takes several, for example both sides of a comparison. Prints Valid tests: <ids>."]
+      description: ["Preflight configurations, including the generated documents they name, without starting services or running anything. Takes several, for example both sides of a comparison. Prints Valid tests: <ids>."]
     },
     discover: {
       arguments: ["<config.yaml>"], options: { "--test": { value: "<id>" }, "--input-mode": { value: "<id>" }, "--output": { value: "<directory>" } }, switches: ["--apply", "--rediscover"],
@@ -120,6 +125,39 @@ async function report(directory: string, config: ReportConfig): Promise<boolean>
   }
 }
 
+/** The test to select, and another document for it. One document cannot stand for several tests. */
+function selectedTest(flags: ParsedCommand["options"]) {
+  const { "--test": test, "--materialisation": materialisation } = flags;
+  if (materialisation && !test) throw new CliUsageError("--materialisation needs --test");
+  return { test, ...(materialisation ? { materialisation } : {}) };
+}
+
+/** The tests that pass preflight, with their configuration where there are several. */
+async function validTests(configs: readonly string[], test: string | undefined, signal: AbortSignal): Promise<readonly string[]> {
+  const valid: string[] = [];
+  for (const config of configs) {
+    await reportConfig(config);
+    const { tests } = await validateSuite(config, { test, signal });
+    valid.push(...tests.map((id) => configs.length > 1 ? `${config}#${id}` : id));
+  }
+  return valid;
+}
+
+function printMaterialised({ tests, errors }: MaterialisedSuite): number {
+  for (const test of tests) {
+    if (test.kind === "failed") {
+      console.log(`FAIL ${test.id}`);
+      console.error(`  ${test.error.name}: ${test.error.message}`);
+      continue;
+    }
+    console.log(`MATERIALISED ${test.id}: ${test.path}`);
+    for (const { transition, inputMode, message, continuedWith } of test.failures) console.log(`  Intended way failed: ${transition} (${inputMode}): ${message}; continued with ${continuedWith}`);
+    for (const note of test.unusedOptions) console.log(`  Note: ${note}`);
+  }
+  for (const error of errors) console.error(`  ${error.name}: ${error.message}`);
+  return tests.every(({ kind }) => kind === "materialised") && !errors.length ? exitCodes.passed : exitCodes.failed;
+}
+
 export async function main(args: string[]): Promise<number> {
   if (!args.length || args.includes("--help")) { console.log(help(cli)); return exitCodes.passed; }
   const controller = new AbortController();
@@ -172,17 +210,14 @@ export async function main(args: string[]): Promise<number> {
     if (name === "discover") {
       return await discover(path, { test: flags["--test"], inputMode: flags["--input-mode"], outputDir: flags["--output"], apply: switches.has("--apply"), rediscover: switches.has("--rediscover"), signal: controller.signal });
     }
+    if (name === "materialise") return printMaterialised(await materialiseSuite(path, { ...selectedTest(flags), signal: controller.signal }));
     if (name === "validate") {
-      const valid: string[] = [];
-      for (const config of positionals) {
-        await reportConfig(config);
-        const result = await validateSuite(config, { test: flags["--test"], signal: controller.signal });
-        valid.push(...result.tests.map((id) => positionals.length > 1 ? `${config}#${id}` : id));
-      }
-      console.log(`Valid tests: ${valid.join(", ")}`); return exitCodes.passed;
+      console.log(`Valid tests: ${(await validTests(positionals, flags["--test"], controller.signal)).join(", ")}`);
+      return exitCodes.passed;
     }
+    const selected = selectedTest(flags);
     const config = await reportConfig(path);
-    const options = { test: flags["--test"], outputDir: flags["--output"] ? resolve(flags["--output"]) : undefined, signal: controller.signal };
+    const options = { ...selected, outputDir: flags["--output"] ? resolve(flags["--output"]) : undefined, signal: controller.signal };
     const prepared = await prepareSuite(path, options);
     const run = await executeSuite(prepared, { ...options, progress: [
       consoleJourneyProgress(),
