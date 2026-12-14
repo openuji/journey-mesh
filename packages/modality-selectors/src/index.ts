@@ -3,6 +3,7 @@ import {
   keyboardTextEntryInputModalityId,
   pointerInputModalityId,
   type InputModalityDecision,
+  type MovementModalities,
   type ResolvedInputModality,
   type ResolvedInputModalityProfile,
   type ResolvedTransitionMaterialization,
@@ -55,6 +56,9 @@ export function modalityPreferenceSelector(options: ModalityPreferenceSelectorOp
     ...(options.appliesTo ? { appliesTo: options.appliesTo } : {}),
     selectInputModality(operation) {
       return selectDecision(options.id, operation, preference, selection);
+    },
+    selectModalities(operation, availableModalities) {
+      return selectModalitiesFor(options.id, operation, availableModalities, preference, selection);
     }
   });
 }
@@ -92,24 +96,34 @@ export function touchpointModalitySelector(options: {
 }): JourneyInputMode {
   const selectors = Object.freeze({ ...options.selectors });
   const childContext = (context: JourneySessionContext, selector: JourneyInputMode) => ({ ...context, inputMode: selector });
+  const selectorFor = (operation: TransitionPlanOperation) => {
+    const selector = selectors[operation.touchpointId];
+    if (!selector) throw new Error(`No modality selector for touchpoint ${operation.touchpointId}`);
+    return selector;
+  };
   return Object.freeze({
     id: options.id,
     ...(options.label ? { label: options.label } : {}),
     async appliesTo(operation, context) {
       const selector = selectors[operation.touchpointId];
-      if (!selector) return false;
-      return await selector.appliesTo?.(operation, childContext(context, selector)) ?? true;
+      return selector ? await selector.appliesTo?.(operation, childContext(context, selector)) ?? true : false;
     },
     async selectInputModality(operation, context) {
-      const selector = selectors[operation.touchpointId];
-      if (!selector) throw new Error(`No modality selector for touchpoint ${operation.touchpointId}`);
-      if (!selector.selectInputModality) {
-        throw new Error(`Modality selector ${selector.id} has no input modality selector for transition ${operation.transition.id}`);
-      }
-      const decision = await selector.selectInputModality(operation, childContext(context, selector));
-      return Object.freeze({ ...decision, inputModeId: options.id });
+      const selector = selectorFor(operation);
+      if (!selector.selectInputModality) throw new Error(`Modality selector ${selector.id} has no input modality selector for transition ${operation.transition.id}`);
+      return Object.freeze({ ...await selector.selectInputModality(operation, childContext(context, selector)), inputModeId: options.id });
+    },
+    async selectModalities(operation, availableModalities, context) {
+      const selector = selectorFor(operation);
+      if (!selector.selectModalities) throw new Error(`Modality selector ${selector.id} cannot select modalities for materialisation of transition ${operation.transition.id}`);
+      return selector.selectModalities(operation, availableModalities, childContext(context, selector));
     }
   });
+}
+
+function requireInputInteraction(operation: TransitionPlanOperation): TransitionInputInteraction {
+  if (operation.interaction.kind !== "input") throw new Error(`Transition ${operation.transition.id} requires no user input`);
+  return operation.interaction;
 }
 
 function selectDecision(
@@ -118,36 +132,78 @@ function selectDecision(
   modalityPreference: readonly string[],
   selection: Required<MaterializationSelectionOptions>
 ): InputModalityDecision {
-  const { interaction } = operation;
-  if (interaction.kind !== "input") {
-    throw new Error(`Transition ${operation.transition.id} requires no user input`);
-  }
-  const hasInputModalityProfiles = interaction.requiredInputModalityProfiles.length > 0;
-  for (const modalityId of modalityPreference) {
-    const match = hasInputModalityProfiles
-      ? findInputModalityProfileWithSingleModality(interaction.requiredInputModalityProfiles, modalityId)
-      : interaction.materializations.find((candidate) => candidate.modality.id === modalityId);
-    if (!match) continue;
-    const modality = match.modality;
-    const materialization = selectMaterialization(inputModeId, operation, modality, selection);
-    const fallbacks = permittedFallbacks(interaction, [modality.id, ...selection.fallbackModalities]);
-    return Object.freeze({
-      inputModeId,
-      modality,
-      ...("inputModalityProfile" in match ? { inputModalityProfile: match.inputModalityProfile } : {}),
-      ...(materialization ? { materialization } : {}),
-      ...(fallbacks ? { fallbacks } : {})
-    });
-  }
-  throw new Error(`No supported input modality for ${operation.transition.id} in input mode ${inputModeId}`);
+  const interaction = requireInputInteraction(operation);
+  const declared = interaction.materializations.map((candidate) => candidate.modality.id);
+  const match = selectCanonicalModality(inputModeId, operation.transition.id, interaction, modalityPreference, declared);
+  const modality = match.modality ?? interaction.materializations.find((candidate) => candidate.modality.id === match.modalityId)!.modality;
+  const materialization = selectMaterialization(inputModeId, operation, modality, selection);
+  const fallbacks = permittedFallbacks(interaction, modality.id, selection.fallbackModalities);
+  return Object.freeze({
+    inputModeId,
+    modality,
+    ...(match.inputModalityProfile ? { inputModalityProfile: match.inputModalityProfile } : {}),
+    ...(materialization ? { materialization } : {}),
+    ...(fallbacks ? { fallbacks } : {})
+  });
 }
 
-/** The prepared fallbacks this input mode may continue with, by the order of `modalities`. */
+function selectModalitiesFor(
+  inputModeId: string,
+  operation: TransitionPlanOperation,
+  availableModalities: readonly string[],
+  modalityPreference: readonly string[],
+  selection: Required<MaterializationSelectionOptions>
+): MovementModalities {
+  const interaction = requireInputInteraction(operation);
+  const { modalityId } = selectCanonicalModality(inputModeId, operation.transition.id, interaction, modalityPreference, availableModalities);
+  if (!availableModalities.includes(modalityId)) {
+    throw new Error(`Transition ${operation.transition.id} selects ${modalityId} (input mode ${inputModeId}), which is not available to materialise`);
+  }
+  const fallbacks = permittedFallbackModalities(interaction, modalityId, selection.fallbackModalities)
+    .filter((id) => availableModalities.includes(id));
+  return Object.freeze({ canonical: modalityId, fallbacks: Object.freeze(fallbacks) });
+}
+
+/** Shared canonical modality choice: preferred single-modality InputModalityProfile when constrained, else preferred available modality. */
+function selectCanonicalModality(
+  inputModeId: string,
+  transitionId: string,
+  { requiredInputModalityProfiles }: TransitionInputInteraction,
+  modalityPreference: readonly string[],
+  availableModalities: readonly string[]
+): { modalityId: string; inputModalityProfile?: ResolvedInputModalityProfile; modality?: ResolvedInputModality } {
+  const hasInputModalityProfiles = requiredInputModalityProfiles.length > 0;
+  for (const modalityId of modalityPreference) {
+    if (hasInputModalityProfiles) {
+      const match = findInputModalityProfileWithSingleModality(requiredInputModalityProfiles, modalityId);
+      if (match) return { modalityId: match.modality.id, ...match };
+    } else if (availableModalities.includes(modalityId)) {
+      return { modalityId };
+    }
+  }
+  throw new Error(`No supported input modality for ${transitionId} in input mode ${inputModeId}`);
+}
+
+/** Modalities this input mode may continue through after `canonical` fails, in order. */
+function permittedFallbackModalities(
+  { requiredInputModalityProfiles }: TransitionInputInteraction,
+  canonical: string,
+  fallbackModalities: readonly string[]
+): readonly string[] {
+  const allowed = (id: string) =>
+    !requiredInputModalityProfiles.length ||
+    requiredInputModalityProfiles.some((item) => item.modalities.some((modality) => modality.id === id));
+  return [...new Set([canonical, ...fallbackModalities])].filter(allowed);
+}
+
+/** The prepared fallbacks this input mode may continue with, in permitted modality order. */
 function permittedFallbacks(
-  { fallbacks, requiredInputModalityProfiles }: TransitionInputInteraction, modalities: readonly string[]
+  interaction: TransitionInputInteraction,
+  canonical: string,
+  fallbackModalities: readonly string[]
 ): readonly ResolvedTransitionMaterialization[] | undefined {
-  const allowed = (id: string) => !requiredInputModalityProfiles.length || requiredInputModalityProfiles.some((item) => item.modalities.some((modality) => modality.id === id));
-  return fallbacks && [...new Set(modalities)].filter(allowed).flatMap((id) => fallbacks.filter(({ modality }) => modality.id === id));
+  return interaction.fallbacks && permittedFallbackModalities(interaction, canonical, fallbackModalities)
+    .flatMap((id) => interaction.fallbacks!.filter(({ modality }) => modality.id === id));
 }
 
 /** Choose the one declared materialization to perform; never guess among alternatives. */

@@ -92,7 +92,7 @@ class Explorer {
   }
 
   async retrace(moves: readonly string[]): Promise<boolean> {
-    for (const kind of [...moves].reverse()) await this.press(opposite[kind]!);
+    for (const kind of [...moves].reverse()) if (!await this.press(opposite[kind]!)) return false;
     return await this.position() === this.search.from.key;
   }
 

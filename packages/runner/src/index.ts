@@ -23,10 +23,11 @@ export type { LateCompensationFailure, ResourceOwner, ResourceScope, ResourceSco
 export { touchpointExecutor } from "./executors/touchpoint-executor.js";
 export { executionPassed } from "./results/outcomes.js";
 export { runResultPassed } from "./results/build-result.js";
-export { declaredInputModalityDecision, fallbackDecisions } from "./input-modes/declared-decision.js";
+export { declaredInputModalityDecision, declaredMovementModalities, fallbackDecisions } from "./input-modes/declared-decision.js";
 export { attemptOf, TransitionAttemptError } from "./executors/attempt.js";
 export type { TransitionAttempt } from "./executors/attempt.js";
-export type { Continuation } from "./continuation.js";
+export { authorizeContinuation } from "./continuation.js";
+export type { Continuation, ContinuationAuthorization } from "./continuation.js";
 export { fallbackLabel, planTransitionProblem } from "./transition-operation.js";
 
 export type {
@@ -45,6 +46,7 @@ export type {
   JourneySourceReferences,
   JourneySourceReferenceValue,
   LabeledRef,
+  MovementModalities,
   ResolvedAccessibleLocator,
   ResolvedArtifact,
   ResolvedEffect,

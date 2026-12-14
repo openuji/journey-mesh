@@ -5,16 +5,16 @@ import type { JourneyProgressSink } from "@journey-mesh/runner";
 import { asConfigError } from "./config/errors.js";
 import { JourneyConfigError, loadSuiteConfig, type LoadedSuiteConfig } from "./config/load.js";
 import type { TestConfig } from "./config/schema.js";
-import { compileTest, type CompiledTest } from "./compile.js";
-import { prepareTest, type PreparedTest } from "./assemble.js";
+import { compileTest, resolveTest } from "./compile.js";
+import { loadSuiteModel, prepareTest, requiredServices, requireExecutorMode, validateExecutorInputs, type PreparedTest } from "./assemble.js";
 import type { SuiteDiscovery } from "./discovery.js";
 import { executeSuite, preparedSuite, suiteRecipe, type PreparedSuite } from "./execute.js";
-import { acceptMaterialisation, documentPath, requireRecordedPath } from "./materialisation/accept.js";
-import { openTest } from "./materialisation/open-test.js";
-import type { MaterialisationRecord } from "./materialisation/record.js";
+import { acceptMaterialisationFile, documentFingerprintsMatch, documentPath, requireRecordedPath } from "./materialisation/accept.js";
+import { componentFingerprints, documentFingerprints, inputModeFingerprints } from "./materialisation/fingerprints.js";
+import { readMaterialisation } from "./materialisation/record.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader, type PluginLoader } from "./plugins/loader.js";
-import { assertSourceIdentityTarget, loadServices, orderServices, outputContracts, outputDirectory } from "./services.js";
+import { assertSourceIdentityTarget, loadServices, orderServices, outputContracts, outputDirectory, type LoadedService } from "./services.js";
 
 export type RunSuiteOptions = {
   /** Run only this test; without it every test must pass preflight. */
@@ -39,13 +39,32 @@ export function selectTests({ config }: LoadedSuiteConfig, { test: id, materiali
   return materialisation === undefined ? selected : selected.map((test) => ({ ...test, materialisation: resolve(materialisation) }));
 }
 
-/** The plan of a test: from its own generated document when it has one, with what was recorded about that. */
-async function planTest(test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: JourneyModelCompiler): Promise<Readonly<{ compiled: CompiledTest; materialisation?: MaterialisationRecord }>> {
-  if (test.materialisation === undefined) return { compiled: await compileTest(test, compiler, loaded.path, loaded.env) };
-  const { document, record } = await acceptMaterialisation(documentPath(test.materialisation, loaded), await openTest(test, loaded, plugins, compiler));
-  const compiled = await compileTest(test, compiler, loaded.path, loaded.env, document);
-  requireRecordedPath(compiled, record, test);
-  return { compiled, materialisation: record };
+/** Single-pass preflight for a test that performs a generated materialisation document. */
+async function prepareMaterialisedTest(
+  test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: JourneyModelCompiler, serviceCache: Map<string, LoadedService>
+): Promise<PreparedTest> {
+  await requireExecutorMode("materialisation", test, loaded, plugins);
+  if (!compiler.materialisation) throw new Error("The model plugin cannot plan with a materialisation");
+  const path = documentPath(test.materialisation!, loaded);
+  const file = await readMaterialisation(path);
+  const docFingerprints = await documentFingerprints(test, loaded, compiler.materialisation);
+  const canCompile = file?.record?.test === test.id && documentFingerprintsMatch(file.record, docFingerprints);
+  const compiled = canCompile
+    ? await compileTest(test, compiler, loaded.path, loaded.env, file.document)
+    : (await resolveTest(test, compiler, loaded.path, loaded.env)).compiled;
+  return prepareTest(test, compiled, {
+    loaded, plugins, artifacts: preflightArtifacts,
+    async acceptMaterialisation({ fixtures, executors }) {
+      const services = await loadServices(loaded, plugins, orderServices(loaded.config.services, requiredServices(test, loaded)), undefined, serviceCache);
+      const contracts = outputContracts(services);
+      fixtures.validateInputs(contracts);
+      validateExecutorInputs(executors, contracts);
+      const fingerprints = [...docFingerprints, ...await componentFingerprints(executors, services, fixtures.environment)];
+      const { record } = acceptMaterialisationFile(path, file, test, fingerprints, (mode) => inputModeFingerprints(loaded, fixtures.selectorRecipes, mode));
+      requireRecordedPath(compiled, record, test);
+      return record;
+    }
+  });
 }
 
 /**
@@ -67,19 +86,20 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
   try {
     const outputDir = outputDirectory(loaded, options.outputDir);
     const plugins = pluginLoader(loaded.path, loaded.env);
-    const artifacts = preflightArtifacts;
-    const suiteContext = (testId: string) => pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts, mode });
-    const compiler = await (await plugins.loadModel(config.model, "model", suiteContext("suite"))).create();
+    const suiteContext = (testId: string) => pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts: preflightArtifacts, mode });
+    const compiler = await loadSuiteModel(loaded, plugins, mode);
+    const serviceCache = new Map<string, LoadedService>();
     const tests: PreparedTest[] = [];
     for (const test of selected) {
       current = test.id;
       if (options.discovery && test.materialisation !== undefined) throw new Error("A test with a materialisation cannot be discovered; its steps are generated with journey-mesh materialise");
-      const { compiled, ...performed } = await planTest(test, loaded, plugins, compiler);
-      tests.push(await prepareTest(test, compiled, { loaded, plugins, artifacts: preflightArtifacts, ...performed, ...(options.discovery ? { discovery: options.discovery } : {}) }));
+      tests.push(test.materialisation !== undefined
+        ? await prepareMaterialisedTest(test, loaded, plugins, compiler, serviceCache)
+        : await prepareTest(test, await compileTest(test, compiler, loaded.path, loaded.env), { loaded, plugins, artifacts: preflightArtifacts, ...(options.discovery ? { discovery: options.discovery } : {}) }));
     }
     current = undefined;
     const keys = [...new Set(tests.flatMap((test) => test.services))];
-    const services = await loadServices(loaded, plugins, orderServices(config.services, keys));
+    const services = await loadServices(loaded, plugins, orderServices(config.services, keys), undefined, serviceCache);
     assertSourceIdentityTarget(loaded, services);
     const runtimeObservers = await Promise.all(config.runtimeObservers.map((observer, index) =>
       plugins.load("runtime-observer", observer, `runtimeObservers[${index}]`, suiteContext("suite"))));

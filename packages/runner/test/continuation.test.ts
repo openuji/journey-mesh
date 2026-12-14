@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  authorizeContinuation,
+  declaredMovementModalities,
   planTransitionProblem,
   routedExecutor,
   runJourney,
   TransitionAttemptError,
   withJourneySession,
+  type Continuation,
   type InputModalityDecision,
   type JourneyExecutor,
   type JourneyExecutorSession,
@@ -204,4 +207,127 @@ test("a session needs no plan when its routed executor is given its children", a
   const unnamed = await withJourneySession({ executor: routedExecutor(() => web), context }, work);
   assert.match(unnamed.outcome.kind === "failed" ? unnamed.outcome.error.message : "", /without a plan must be given its children/);
   assert.equal(unnamed.value, undefined);
+});
+
+test("authorizeContinuation enforces observed-unchanged evidence and source confirmation", async () => {
+  let confirmed = 0;
+  const confirmOk = async () => { confirmed++; };
+  assert.deepEqual(await authorizeContinuation(unchanged(), confirmOk), { kind: "authorized" });
+  assert.equal(confirmed, 1);
+
+  assert.deepEqual(await authorizeContinuation(uncertain("activation sent"), confirmOk), {
+    kind: "refused", reason: "the application may have changed: activation sent"
+  });
+  assert.equal(confirmed, 1, "uncertain attempt is refused before confirming the source State");
+
+  assert.deepEqual(await authorizeContinuation(new Error("no report"), confirmOk), {
+    kind: "refused", reason: "the application may have changed: the executor reported nothing about the attempt"
+  });
+  assert.equal(confirmed, 1);
+
+  assert.deepEqual(await authorizeContinuation(unchanged(), async () => { throw new Error("menu gone"); }), {
+    kind: "refused", reason: "the source State was not confirmed again: menu gone"
+  });
+});
+
+test("session continuation distinguishes refusal from absence of a prepared fallback", async () => {
+  const probe = async (options: Readonly<{
+    fallbacks?: readonly (typeof everyFallback[number])[];
+    failure?: Error;
+    assertMenu?: boolean;
+    confirmState?: JourneyExecutorSession["confirmState"];
+    performFallback?: () => void;
+  }>) => {
+    const log: string[] = [];
+    const executor: JourneyExecutor = {
+      name: "probe",
+      createSession: () => ({
+        start() {}, openEntry() {}, recordControlFlow() {},
+        assertState: (op) => { log.push(`assert ${op.id}`); },
+        ...(options.confirmState === undefined ? { confirmState: (op) => { log.push(`confirm ${op.id}`); } } : options.confirmState ? { confirmState: options.confirmState } : {}),
+        performTransition(_op, decision) { log.push(`perform ${decision?.materialization?.id}`); options.performFallback?.(); }
+      })
+    };
+    const decision = { inputModeId: "mode", modality: keyboard, materialization: canonical, fallbacks: options.fallbacks ?? [] } as InputModalityDecision;
+    let continuation!: Continuation;
+    let authorization!: Awaited<ReturnType<typeof authorizeContinuation>>;
+    await withJourneySession({ executor, context: { runId: "r", executionId: "e", inputMode: { id: "mode" } } }, async (session) => {
+      if (options.assertMenu !== false) await session.run(state("menu", menu));
+      continuation = await session.continueWith(rename(), decision, options.failure ?? unchanged());
+      authorization = await session.authorizeContinuation(continuation.kind === "continued" ? unchanged() : continuation.failure);
+      return { outcome: { kind: "passed" as const } };
+    });
+    return { continuation, authorization, log };
+  };
+
+  // Empty fallbacks: exhausted (legitimate absence), then authorizeContinuation enforces source confirmation.
+  const emptyConfirmed = await probe({ fallbacks: [] });
+  assert.equal(emptyConfirmed.continuation.kind, "exhausted");
+  assert.deepEqual(emptyConfirmed.authorization, { kind: "authorized" });
+  assert.deepEqual(emptyConfirmed.log, ["assert menu", "confirm menu"]);
+
+  const emptyUnconfirmed = await probe({ fallbacks: [], confirmState: () => { throw new Error("source missing"); } });
+  assert.equal(emptyUnconfirmed.continuation.kind, "exhausted");
+  assert.deepEqual(emptyUnconfirmed.authorization, { kind: "refused", reason: "the source State was not confirmed again: source missing" });
+
+  const emptyNoState = await probe({ fallbacks: [], assertMenu: false });
+  assert.equal(emptyNoState.continuation.kind, "exhausted");
+  assert.equal(emptyNoState.authorization.kind, "refused");
+  assert.match(emptyNoState.authorization.kind === "refused" ? emptyNoState.authorization.reason : "", /no State was asserted/);
+
+  // Prepared fallback present + failed source confirmation -> refused directly without performing fallback.
+  const refusedConfirm = await probe({ fallbacks: [byPointer], confirmState: () => { throw new Error("menu closed"); } });
+  assert.equal(refusedConfirm.continuation.kind, "refused");
+  assert.match(refusedConfirm.continuation.kind === "refused" ? refusedConfirm.continuation.reason : "", /the source State was not confirmed again: menu closed/);
+  assert.deepEqual(refusedConfirm.log, ["assert menu"]);
+
+  // Prepared fallback present + uncertain canonical failure -> refused directly without calling confirmState.
+  const refusedUncertain = await probe({ fallbacks: [byPointer], failure: uncertain("click sent") });
+  assert.equal(refusedUncertain.continuation.kind, "refused");
+  assert.deepEqual(refusedUncertain.log, ["assert menu"]);
+
+  // Prepared fallback without checkable start -> exhausted, not refused.
+  const skipped = await probe({ fallbacks: [withoutStart] });
+  assert.equal(skipped.continuation.kind, "exhausted");
+  assert.deepEqual(skipped.authorization, { kind: "authorized" });
+});
+
+test("declaredMovementModalities enforces offered modalities and InputModalityProfile constraints", () => {
+  const unconstrained = rename();
+  assert.deepEqual(
+    declaredMovementModalities(unconstrained, { canonical: "keyboard", fallbacks: ["keyboard", "pointer", "keyboard"] }, ["keyboard", "pointer"], "mode"),
+    { canonical: "keyboard", fallbacks: ["keyboard", "pointer"] }
+  );
+  assert.throws(
+    () => declaredMovementModalities(unconstrained, { canonical: "touch", fallbacks: [] }, ["keyboard", "pointer"], "mode"),
+    /chose modality touch, which is not available to materialise/
+  );
+  assert.throws(
+    () => declaredMovementModalities(unconstrained, { canonical: "keyboard", fallbacks: ["touch"] }, ["keyboard", "pointer"], "mode"),
+    /chose fallback modality touch, which is not available to materialise/
+  );
+
+  const keyboardOnly = rename({ requiredInputModalityProfiles: [{ id: "p-kb", modalities: [keyboard] }] });
+  assert.deepEqual(
+    declaredMovementModalities(keyboardOnly, { canonical: "keyboard", fallbacks: ["keyboard"] }, ["keyboard", "pointer"], "mode"),
+    { canonical: "keyboard", fallbacks: ["keyboard"] }
+  );
+  assert.throws(
+    () => declaredMovementModalities(keyboardOnly, { canonical: "pointer", fallbacks: [] }, ["keyboard", "pointer"], "mode"),
+    /no required InputModalityProfile allows pointer/
+  );
+  assert.throws(
+    () => declaredMovementModalities(keyboardOnly, { canonical: "keyboard", fallbacks: ["pointer"] }, ["keyboard", "pointer"], "mode"),
+    /chose fallback modality pointer, but no required InputModalityProfile allows it/
+  );
+
+  const multi = rename({ requiredInputModalityProfiles: [{ id: "p-both", modalities: [keyboard, pointer] }] });
+  assert.throws(
+    () => declaredMovementModalities(multi, { canonical: "keyboard", fallbacks: [] }, ["keyboard", "pointer"], "mode"),
+    /InputModalityProfile p-both must contain exactly one modality/
+  );
+  assert.throws(
+    () => declaredMovementModalities({ ...unconstrained, interaction: { kind: "none" } }, { canonical: "keyboard", fallbacks: [] }, ["keyboard"], "mode"),
+    /requires no user input/
+  );
 });

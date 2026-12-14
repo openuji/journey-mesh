@@ -3,11 +3,14 @@
  * that a changed one can be pointed out and no configured value is stored.
  */
 import { immutableSnapshot } from "@journey-mesh/core";
+import type { ModelMaterialisation } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
+import type { ExecutorRecipe } from "../assemble.js";
 import { sourceOf } from "../compile.js";
-import { interpolate } from "../config/load.js";
-import type { InputModeConfig } from "../config/schema.js";
+import { interpolate, type LoadedSuiteConfig } from "../config/load.js";
+import type { InputModeConfig, TestConfig } from "../config/schema.js";
 import type { LoadedEnvironment, LoadedPlugin, LoadedServicePlugin } from "../plugins/loader.js";
+import type { LoadedService } from "../services.js";
 import type { OpenTest } from "./open-test.js";
 
 export type Fingerprint = Readonly<{ name: string; digest: string }>;
@@ -21,9 +24,8 @@ export function changedInputs(recorded: readonly Fingerprint[], current: readonl
   return [...new Set([...before.keys(), ...now.keys()])].filter((name) => before.get(name) !== now.get(name));
 }
 
-/** The inputs that every input mode of a test shares. */
-export async function testFingerprints(open: OpenTest): Promise<readonly Fingerprint[]> {
-  const { test, loaded: { config, path, env }, model, executors, services, fixtures } = open;
+/** The model and journey-level inputs of a test: checked before deciding whether a stored document can be compiled. */
+export async function documentFingerprints(test: TestConfig, { config, path, env }: LoadedSuiteConfig, model: ModelMaterialisation): Promise<readonly Fingerprint[]> {
   const fingerprints = [
     fingerprint("the order of the journeys", test.journeys.map(({ id }) => id)),
     fingerprint("the model", [model.version, interpolate(config.model, env, "model")])
@@ -34,6 +36,14 @@ export async function testFingerprints(open: OpenTest): Promise<readonly Fingerp
     fingerprint(`the resolver of journey ${item.id}`, item.resolver ?? null),
     fingerprint(`the executor of journey ${item.id}`, item.executor)
   );
+  return fingerprints;
+}
+
+/** The executor, client, service and environment inputs of a test. */
+export async function componentFingerprints(
+  executors: readonly ExecutorRecipe[], services: readonly LoadedService[], environment: LoadedEnvironment | undefined
+): Promise<readonly Fingerprint[]> {
+  const fingerprints: Fingerprint[] = [];
   for (const executor of executors) {
     const { policy, platform } = executor.component.materialisation!.inputs;
     fingerprints.push(
@@ -43,14 +53,22 @@ export async function testFingerprints(open: OpenTest): Promise<readonly Fingerp
     if (executor.client) fingerprints.push(await structure(`the client of executor ${executor.name}`, executor.client));
   }
   for (const { key, component } of services) fingerprints.push(await structure(`service ${key}`, component));
-  if (fixtures.environment) fingerprints.push(await structure("the environment", fixtures.environment));
+  if (environment) fingerprints.push(await structure("the environment", environment));
   return fingerprints;
 }
 
+/** The inputs that every input mode of a test shares. */
+export const testFingerprints = async (open: OpenTest): Promise<readonly Fingerprint[]> => [
+  ...await documentFingerprints(open.test, open.loaded, open.model),
+  ...await componentFingerprints(open.executors, open.services, open.fixtures.environment)
+];
+
 /** The inputs of one input mode: how it chooses in every journey. */
-export const inputModeFingerprints = ({ loaded: { config, env }, fixtures }: OpenTest, { id, journeys }: InputModeConfig): readonly Fingerprint[] =>
+export const inputModeFingerprints = (
+  { config, env }: LoadedSuiteConfig, selectorRecipes: ReadonlyMap<string, LoadedPlugin<"modality-selector">>, { id, journeys }: InputModeConfig
+): readonly Fingerprint[] =>
   Object.entries(journeys).map(([journey, selector]) => fingerprint(`the modality selector of journey ${journey} in input mode ${id}`, [
-    interpolate(config.modalitySelectors[selector].use, env, `modalitySelectors.${selector}.use`), fixtures.selectorRecipes.get(selector)!.settings
+    interpolate(config.modalitySelectors[selector].use, env, `modalitySelectors.${selector}.use`), selectorRecipes.get(selector)!.settings
   ]));
 
 async function structure(name: string, { plugin, settings }: LoadedPlugin<"client"> | LoadedServicePlugin | LoadedEnvironment): Promise<Fingerprint> {

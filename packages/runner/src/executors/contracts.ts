@@ -3,6 +3,7 @@ import type {
   InputModalityDecision,
   JourneyPlan,
   JourneyPlanOperation,
+  MovementModalities,
   StatePlanOperation,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
@@ -98,4 +99,13 @@ export type JourneyInputMode = {
     operation: TransitionPlanOperation,
     context: JourneySessionContext
   ): Promise<InputModalityDecision> | InputModalityDecision;
+  /**
+   * Choose the intended modality and permitted fallback modalities from `availableModalities`
+   * before materializations exist, applying the same preference and constraint policy as `selectInputModality`.
+   */
+  selectModalities?(
+    operation: TransitionPlanOperation,
+    availableModalities: readonly string[],
+    context: JourneySessionContext
+  ): Promise<MovementModalities> | MovementModalities;
 };

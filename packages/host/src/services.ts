@@ -157,13 +157,23 @@ export const scopeErrors = (settlement: ResourceScopeSettlement<unknown>): reado
   ...(settlement.disposition.kind === "unknown" ? settlement.disposition.errors : [])
 ];
 
-export async function loadServices(loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[], mode?: "manual"): Promise<LoadedService[]> {
+export async function loadServices(
+  loaded: LoadedSuiteConfig,
+  plugins: PluginLoader,
+  keys: readonly string[],
+  mode?: "manual",
+  cache?: Map<string, LoadedService>
+): Promise<LoadedService[]> {
   const result: LoadedService[] = [];
   for (const key of keys) {
+    const cached = cache?.get(key);
+    if (cached) { result.push(cached); continue; }
     const definition = loaded.config.services[key];
     const component = await plugins.loadService(definition, `services.${key}`, serviceContext(loaded, key, preflightArtifacts, undefined, mode), Object.keys(definition.inputs));
     validateServiceInputs(component.plugin, key, definition, result.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
-    result.push(Object.freeze({ key, definition, component }));
+    const entry = Object.freeze({ key, definition, component });
+    cache?.set(key, entry);
+    result.push(entry);
   }
   return result;
 }

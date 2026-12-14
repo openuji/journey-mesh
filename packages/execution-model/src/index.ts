@@ -374,3 +374,6 @@ export type InputModalityDecision = Readonly<{
    */
   fallbacks?: readonly ResolvedTransitionMaterialization[];
 }>;
+
+/** The modality a movement is taken through, and those it may go on through after that failed. */
+export type MovementModalities = Readonly<{ canonical: string; fallbacks: readonly string[] }>;

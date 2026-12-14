@@ -4,7 +4,7 @@ import { serviceFilesPrefix } from "@journey-mesh/run-record";
 import { withEvidenceWorkspace } from "@journey-mesh/run-record/node";
 import { timeoutMs } from "@journey-mesh/plugin";
 import { errorToJourneyRunError, withDeadline, withResourceScope } from "@journey-mesh/runner";
-import { fixtureServices, prepareFixtures } from "./assemble.js";
+import { fixtureServices, loadSuiteModel, prepareFixtures } from "./assemble.js";
 import { compileTest, resolveTest } from "./compile.js";
 import { interpolate, JourneyConfigError, loadSuiteConfig } from "./config/load.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
@@ -27,8 +27,7 @@ async function prepareManual(path: string, options: ManualOptions) {
   const prepare = async () => {
     const plugins = pluginLoader(loaded.path, loaded.env);
     const common = { configPath: loaded.path, env: loaded.env, testId: test.id, mode: "manual" as const };
-    const context = pluginContext({ ...common, artifacts: preflightArtifacts });
-    const compiler = await (await plugins.loadModel(loaded.config.model, "model", context)).create();
+    const compiler = await loadSuiteModel(loaded, plugins, "manual", test.id);
     // No step is performed, so a test with a materialisation needs no more than its path.
     const compiled = test.materialisation === undefined
       ? await compileTest(test, compiler, loaded.path, loaded.env)

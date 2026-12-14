@@ -114,7 +114,7 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   client: (value) => isObject(value),
   "executor-observer": (value) => isObject(value) && isObject((value as { observer?: unknown }).observer) && fn(value, "output"),
   "runtime-observer": (value) => isObject(value) && fn(value, "start") && fn(value, "close"),
-  "modality-selector": (value) => isObject(value) && nonEmptyStr(value, "id") && optStr(value, "label") && optFn(value, "appliesTo") && optFn(value, "selectInputModality"),
+  "modality-selector": (value) => isObject(value) && nonEmptyStr(value, "id") && optStr(value, "label") && optFn(value, "appliesTo") && optFn(value, "selectInputModality") && optFn(value, "selectModalities"),
   environment: (value) => isObject(value) && optFn(value, "setup") && optFn(value, "teardown") && optFn(value, "verifyEffect"),
   service: (value) => isObject(value) && nonEmptyStr(value, "name") && (fn(value, "acquire") ? !("resolve" in value) : fn(value, "resolve") && !("acquire" in value))
 };

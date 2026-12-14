@@ -11,7 +11,7 @@ import {
 } from "@journey-mesh/execution-model";
 import { describeElement, focusedObject, PlaywrightFocus } from "./focus.js";
 import type { PlaywrightKeyboard } from "./keyboard.js";
-import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator } from "./locators.js";
+import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator, withElementHandles } from "./locators.js";
 import { describeObject } from "./materialisation/structure.js";
 import { awaitTransientUiGone, type PlaywrightTransientUi } from "./transient.js";
 
@@ -260,23 +260,18 @@ export class PlaywrightStepPerformer {
   private async pointerMatches(target: Locator): Promise<boolean> {
     const position = this.options.pointer.position;
     if (!position) return false;
-    const elements = await target.elementHandles();
-    try {
-      return await this.options.page.evaluate(({ point, candidates }) => {
-        let hit: Element | null = document.elementFromPoint(point.x, point.y);
-        while (hit?.shadowRoot) {
-          const inner: Element | null = hit.shadowRoot.elementFromPoint(point.x, point.y);
-          if (!inner || inner === hit) break;
-          hit = inner;
-        }
-        for (let node: Node | null = hit; node; node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)) {
-          if ((candidates as Node[]).includes(node)) return true;
-        }
-        return false;
-      }, { point: position, candidates: elements });
-    } finally {
-      await Promise.all(elements.map((element) => element.dispose()));
-    }
+    return withElementHandles(target, (candidates) => this.options.page.evaluate(({ point, candidates }) => {
+      let hit: Element | null = document.elementFromPoint(point.x, point.y);
+      while (hit?.shadowRoot) {
+        const inner: Element | null = hit.shadowRoot.elementFromPoint(point.x, point.y);
+        if (!inner || inner === hit) break;
+        hit = inner;
+      }
+      for (let node: Node | null = hit; node; node = node.parentNode ?? (node instanceof ShadowRoot ? node.host : null)) {
+        if ((candidates as Node[]).includes(node)) return true;
+      }
+      return false;
+    }, { point: position, candidates }));
   }
 
   private async describePointer(): Promise<string> {

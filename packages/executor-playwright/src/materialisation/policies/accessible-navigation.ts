@@ -2,7 +2,7 @@ import {
   nextItemMoveKindId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, previousItemMoveKindId, previousStopMoveKindId
 } from "@journey-mesh/execution-model";
 import { knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
-import { compositeContainers } from "../../widgets.js";
+import { compositeWidgetRoles } from "../../widgets.js";
 import type {
   CanonicalEnd, ExpectedStart, InteractionPolicy, RecognizedMovement, RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface,
   RecognizedWidget, Unknown
@@ -27,7 +27,6 @@ export type ContainerOverride = Readonly<{
 
 export type AccessibleNavigationOptions = Readonly<{ overrides: readonly ContainerOverride[] }>;
 
-const widgetContainerRoles: ReadonlySet<string> = new Set(Object.values(compositeContainers).flat());
 const unknown = (reason: string): Unknown => ({ unknown: reason });
 
 export const accessibleNavigation: InteractionPolicy<AccessibleNavigationOptions> = {
@@ -74,8 +73,8 @@ function parseOverride(value: unknown, label: string): ContainerOverride {
   const { movement } = entry;
   if (movement === undefined && entry.initialFocus === undefined) throw new Error(`${label} must set movement or initialFocus`);
   if (movement !== undefined && movement !== "items" && movement !== "stops") throw new Error(`${label}.movement must be items or stops`);
-  if (movement !== undefined && !widgetContainerRoles.has(container.role)) {
-    throw new Error(`${label}.movement applies to a widget (${[...widgetContainerRoles].join(", ")}), not to a ${container.role}`);
+  if (movement !== undefined && !compositeWidgetRoles.has(container.role)) {
+    throw new Error(`${label}.movement applies to a widget (${[...compositeWidgetRoles].join(", ")}), not to a ${container.role}`);
   }
   return { container, ...(movement ? { movement } : {}), ...(entry.initialFocus === undefined ? {} : { initialFocus: parseRef(entry.initialFocus, `${label}.initialFocus`) }) };
 }

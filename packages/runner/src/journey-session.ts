@@ -1,6 +1,6 @@
 import type { InputModalityDecision, JourneyPlanOperation, StatePlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { FunctionalBudget } from "./clock.js";
-import { continueAfter, type Continuation } from "./continuation.js";
+import { authorizeContinuation, continueAfter, type Continuation, type ContinuationAuthorization } from "./continuation.js";
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { openingOf } from "./entry-opening.js";
 import type { JourneyEnvironment } from "./environment/contracts.js";
@@ -30,6 +30,8 @@ export type JourneySession = Readonly<{
   open(operation: JourneyPlanOperation): Promise<void>;
   /** Perform one operation as decided, and verify every effect it models. */
   run(operation: JourneyPlanOperation, decision?: InputModalityDecision): Promise<void>;
+  /** Whether further interaction may follow a failed attempt: the attempt observed no change and the source State holds again. */
+  authorizeContinuation(failure: unknown): Promise<ContinuationAuthorization>;
   /** After `run` failed, take the transition through one of the decision's fallbacks, when the evidence allows it. */
   continueWith(operation: TransitionPlanOperation, decision: InputModalityDecision, failure: unknown): Promise<Continuation>;
 }>;
@@ -82,12 +84,14 @@ async function openSession(options: JourneySessionOptions, resources: ResourceSc
     await performOperation(options, execution, operation, decision);
     source = operation.kind === "state" ? [...source, operation] : [];
   };
+  const confirmSource = () => confirmStates(execution, source);
   return Object.freeze({
     during: <T>(label: string, work: () => Promise<T>) => resources.run(label, work),
     open: (operation: JourneyPlanOperation) => openEntry(execution, entries, operation),
     run,
+    authorizeContinuation: (failure: unknown) => authorizeContinuation(failure, confirmSource),
     continueWith: (operation: TransitionPlanOperation, decision: InputModalityDecision, failure: unknown) => continueAfter(operation, decision, failure, {
-      confirmSource: () => confirmStates(execution, source),
+      confirmSource,
       perform: (fallback) => run(operation, fallback)
     })
   });

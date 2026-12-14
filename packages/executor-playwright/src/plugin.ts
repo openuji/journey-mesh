@@ -1,9 +1,9 @@
 import { chromium, firefox, webkit, type LaunchOptions, type BrowserContextOptions } from "playwright";
 import { booleanOption, defineExecutorPlugin, knownOptions, optionalString, optionsObject, positiveNumber, type MaterialisationInputs } from "@journey-mesh/plugin";
-import { webClientContract } from "@journey-mesh/platform-web";
+import { webClientContract, type WebJourneyClient } from "@journey-mesh/platform-web";
 import type { JourneyPlanOperation } from "@journey-mesh/runner";
 import { playwrightObservationContract } from "./observation-contract.js";
-import { playwrightDiscoveryExecutor, playwrightExecutor, playwrightMaterialisingExecutor } from "./index.js";
+import { playwrightDiscoveryExecutor, playwrightExecutor, playwrightMaterialisingExecutor, type PlaywrightExecutorOptions } from "./index.js";
 import { parsePlaywrightKeyboard } from "./keyboard.js";
 import { accessibleNavigation } from "./materialisation/policies/accessible-navigation.js";
 import type { InteractionPolicy } from "./materialisation/policy.js";
@@ -38,6 +38,31 @@ function policySelection(value: unknown, policies: ReadonlyMap<string, Interacti
   catch (error) { throw new Error(`Interaction policy ${name}: ${error instanceof Error ? error.message : "invalid options"}`); }
 }
 
+function parseSettings(options: Record<string, unknown>, policies: ReadonlyMap<string, InteractionPolicy>) {
+  knownOptions(options, ["browser", "headless", "launchOptions", "contextOptions", "assertionTimeoutMs", "actionTimeoutMs", "navigationTimeoutMs", "keyboard", "transientUi", "materialisation"]);
+  const browser = String(options.browser ?? "chromium");
+  if (!Object.hasOwn(browsers, browser)) throw new Error("Unknown browser");
+  return {
+    browser: browser as keyof typeof browsers,
+    headless: booleanOption(options.headless, true),
+    launchOptions: options.launchOptions === undefined ? undefined : optionsObject(options.launchOptions, "launchOptions") as LaunchOptions,
+    contextOptions: options.contextOptions === undefined ? undefined : optionsObject(options.contextOptions, "contextOptions") as BrowserContextOptions,
+    assertionTimeoutMs: positiveNumber(options.assertionTimeoutMs, 30_000),
+    actionTimeoutMs: positiveNumber(options.actionTimeoutMs, 30_000),
+    navigationTimeoutMs: positiveNumber(options.navigationTimeoutMs, 30_000),
+    keyboard: parsePlaywrightKeyboard(options.keyboard),
+    transientUi: parsePlaywrightTransientUi(options.transientUi),
+    materialisation: policySelection(options.materialisation, policies)
+  };
+}
+
+const requireClient = (client: WebJourneyClient | undefined): WebJourneyClient => { if (!client) throw new Error("Playwright requires a client"); return client; };
+const runtimeOptions = (
+  { browser, materialisation: _policy, ...settings }: ReturnType<typeof parseSettings>,
+  client: WebJourneyClient | undefined,
+  executionObservers?: PlaywrightExecutorOptions["executionObservers"]
+): PlaywrightExecutorOptions => ({ ...settings, client: requireClient(client), browserType: browsers[browser], ...(executionObservers ? { executionObservers } : {}) });
+
 /**
  * The Playwright executor as a plugin. A project that brings interaction policies of its own exports the result as
  * its `journeyMeshPlugin`, and its configuration selects one by name.
@@ -50,47 +75,26 @@ export const playwrightExecutorPlugin = ({ policies: own = [] }: Readonly<{ poli
   }
   return defineExecutorPlugin({
     kind: "executor", observationContract: playwrightObservationContract, clientContract: webClientContract,
-    parse(options) {
-      knownOptions(options, ["browser", "headless", "launchOptions", "contextOptions", "assertionTimeoutMs", "actionTimeoutMs", "navigationTimeoutMs", "keyboard", "transientUi", "materialisation"]);
-      const browser = String(options.browser ?? "chromium");
-      if (!Object.hasOwn(browsers, browser)) throw new Error("Unknown browser");
-      return {
-        browser: browser as keyof typeof browsers,
-        headless: booleanOption(options.headless, true),
-        launchOptions: options.launchOptions === undefined ? undefined : optionsObject(options.launchOptions, "launchOptions") as LaunchOptions,
-        contextOptions: options.contextOptions === undefined ? undefined : optionsObject(options.contextOptions, "contextOptions") as BrowserContextOptions,
-        assertionTimeoutMs: positiveNumber(options.assertionTimeoutMs, 30_000),
-        actionTimeoutMs: positiveNumber(options.actionTimeoutMs, 30_000),
-        navigationTimeoutMs: positiveNumber(options.navigationTimeoutMs, 30_000),
-        keyboard: parsePlaywrightKeyboard(options.keyboard),
-        transientUi: parsePlaywrightTransientUi(options.transientUi),
-        materialisation: policySelection(options.materialisation, policies)
-      };
-    },
+    parse: (options) => parseSettings(options, policies),
     validateOperations(settings, context, { client, selections }) {
-      if (!client) throw new Error("Playwright requires a client");
+      const checkedClient = requireClient(client);
       const executor = context.mode === "discovery"
-        ? playwrightDiscoveryExecutor({ client, keyboard: settings.keyboard }, { record() {} })
-        : playwrightExecutor({ client, keyboard: settings.keyboard });
+        ? playwrightDiscoveryExecutor({ client: checkedClient, keyboard: settings.keyboard }, { record() {} })
+        : playwrightExecutor({ client: checkedClient, keyboard: settings.keyboard });
       // While its ways are still to be derived, a transition without an observable target has nothing to check.
       const isOpen = (operation: JourneyPlanOperation) => context.mode === "materialise" && operation.kind === "transition" && !operation.observation;
       for (const operation of context.operations) if (!isOpen(operation)) executor.describeOperation?.(operation);
       for (const { operation, decision } of selections ?? []) executor.validateTransitionDecision?.(operation, decision);
     },
-    create({ browser, materialisation: _policy, ...settings }, _context, { client, observers }) {
-      if (!client) throw new Error("Playwright requires a client");
-      return playwrightExecutor({ ...settings, client, executionObservers: observers, browserType: browsers[browser] });
-    },
+    create: (settings, _context, { client, observers }) => playwrightExecutor(runtimeOptions(settings, client, observers)),
     /**
      * `journey-mesh discover` builds this instead of `create`, with the same settings, so a suite's
      * browser, viewport, keyboard table and transientUi apply unchanged. Web only: it walks the
      * browser's focus order. Findings go to the host's port, never to a file of the executor's own.
      */
     discovery: {
-      create({ browser, materialisation: _policy, ...settings }, _context, { client }, { rediscover, findings }) {
-        if (!client) throw new Error("Playwright requires a client");
-        return playwrightDiscoveryExecutor({ ...settings, client, browserType: browsers[browser] }, { rediscover, record: (finding) => findings.record(finding) });
-      }
+      create: (settings, _context, { client }, { rediscover, findings }) =>
+        playwrightDiscoveryExecutor(runtimeOptions(settings, client), { rediscover, record: (finding) => findings.record(finding) })
     },
     /** `journey-mesh materialise` builds this instead of `create`. Its provider sees the pages of the executor's live session. */
     materialisation: {
@@ -103,10 +107,8 @@ export const playwrightExecutorPlugin = ({ policies: own = [] }: Readonly<{ poli
           }
         };
       },
-      create({ browser, materialisation: { policy, options }, ...settings }, _context, { client }) {
-        if (!client) throw new Error("Playwright requires a client");
-        return playwrightMaterialisingExecutor({ ...settings, client, browserType: browsers[browser] }, { policy: policies.get(policy)!, options });
-      }
+      create: (settings, _context, { client }) =>
+        playwrightMaterialisingExecutor(runtimeOptions(settings, client), { policy: policies.get(settings.materialisation.policy)!, options: settings.materialisation.options })
     }
   });
 };

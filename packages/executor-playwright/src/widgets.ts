@@ -8,3 +8,6 @@ export const compositeContainers: Readonly<Record<string, readonly string[]>> = 
   treeitem: ["tree", "treegrid"],
   radio: ["radiogroup"]
 };
+
+/** Container roles of composite widgets, derived once from `compositeContainers`. */
+export const compositeWidgetRoles: ReadonlySet<string> = new Set(Object.values(compositeContainers).flat());

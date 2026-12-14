@@ -3,8 +3,9 @@
  * derives how a user is meant to take each of its movements, and the model writes that as a document of its own.
  */
 import type {
-  JourneyPlanOperation, JourneyPlanSource, PlanCheck, ResolvedStateObservationTarget, TransitionInputInteraction, TransitionPlanOperation
+  JourneyPlanOperation, JourneyPlanSource, MovementModalities, PlanCheck, ResolvedStateObservationTarget, TransitionInputInteraction, TransitionPlanOperation
 } from "@journey-mesh/execution-model";
+export type { MovementModalities };
 
 /** A movement that takes user interaction. Nothing says yet how it is performed. */
 export type RequiredMovement = Readonly<{
@@ -65,9 +66,6 @@ export class MaterialisationError extends Error {
   override readonly name = "MaterialisationError";
   constructor(readonly failure: MaterialisationFailure, options?: ErrorOptions) { super(failure.message, options); }
 }
-
-/** The modality a movement is taken through, and those it may go on through after that failed. */
-export type MovementModalities = Readonly<{ canonical: string; fallbacks: readonly string[] }>;
 
 export type DerivedMovement = Readonly<{
   /** Absent when the user is expected to be at the object already and the modality needs no steps, as for typing into a field. */

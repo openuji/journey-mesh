@@ -45,16 +45,19 @@ export class PlaywrightFocus {
     }
   }
 
-  async hasFocus(focus: "object" | "dom" = "object"): Promise<boolean> {
+  /** Run `work` with a handle to the focused object (`object`) or DOM focus (`dom`), disposing it afterwards. */
+  async withFocusedHandle<T>(focus: "object" | "dom", work: (handle: JSHandle<Element | null>) => Promise<T>): Promise<T> {
     const focused = await this.page.evaluateHandle(focus === "object" ? focusedObject : deepActiveElement);
-    try { return await focused.evaluate((element) => element !== null); }
+    try { return await work(focused); }
     finally { await focused.dispose(); }
   }
 
+  async hasFocus(focus: "object" | "dom" = "object"): Promise<boolean> {
+    return this.withFocusedHandle(focus, (focused) => focused.evaluate((element) => element !== null));
+  }
+
   async focusIs(previous: JSHandle<Element | null>): Promise<boolean> {
-    const focused = await this.page.evaluateHandle(focusedObject);
-    try { return await this.page.evaluate(([left, right]) => left === right, [previous, focused] as const); }
-    finally { await focused.dispose(); }
+    return this.withFocusedHandle("object", (focused) => this.page.evaluate(([left, right]) => left === right, [previous, focused] as const));
   }
 
   /**
@@ -76,9 +79,7 @@ export class PlaywrightFocus {
 
   /** A diagnostic description of the focused object; never used to decide anything. */
   async describeFocus(focus: "object" | "dom" = "object"): Promise<string> {
-    const focused = await this.page.evaluateHandle(focus === "object" ? focusedObject : deepActiveElement);
-    try { return await focused.evaluate(describeElement) ?? "the document (no object has focus)"; }
-    finally { await focused.dispose(); }
+    return this.withFocusedHandle(focus, async (focused) => await focused.evaluate(describeElement) ?? "the document (no object has focus)");
   }
 }
 

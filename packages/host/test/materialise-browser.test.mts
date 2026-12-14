@@ -223,3 +223,86 @@ test("a project brings its own policy, and only the executor's options name it",
   await assert.rejects(validateSuite((await choose("hops")).config), /Unknown interaction policy hops; available: accessible-navigation, jumps/);
   await assert.rejects(validateSuite((await choose("jumps", { speed: 2 })).config), /Interaction policy jumps: only item is an option/);
 });
+
+const unconfirmingExecutor = `
+import { writeFileSync } from "node:fs";
+import { playwrightExecutorPlugin } from ${JSON.stringify(join(packages, "executor-playwright/src/plugin.ts"))};
+const base = playwrightExecutorPlugin();
+export const journeyMeshPlugin = {
+  ...base,
+  parse: ({ logFile, ...rest }, context, meta) => ({ ...base.parse(rest, context, meta), logFile }),
+  materialisation: {
+    inputs: ({ logFile: _logFile, ...settings }) => base.materialisation.inputs(settings),
+    create({ logFile, ...settings }, context, dependencies) {
+      const built = base.materialisation.create(settings, context, dependencies);
+      const trace = { confirmedCalls: 0, searchCalls: 0, keysDuringConfirmOrAfter: 0 };
+      const record = () => writeFileSync(logFile, JSON.stringify(trace));
+      record();
+      let livePage;
+      const executor = {
+        name: built.executor.name,
+        version: built.executor.version,
+        describeOperation: (op) => built.executor.describeOperation?.(op),
+        validateTransitionDecision: (op, decision) => built.executor.validateTransitionDecision?.(op, decision),
+        createSession(input) {
+          const inner = built.executor.createSession(input);
+          return {
+            start: () => inner.start(),
+            openEntry: (op) => inner.openEntry(op),
+            assertState: (op) => inner.assertState(op),
+            performTransition: (op, decision) => inner.performTransition(op, decision),
+            recordControlFlow: (op) => inner.recordControlFlow(op),
+            close: () => inner.close?.(),
+            async confirmState(operation) {
+              trace.confirmedCalls++;
+              // Mutate the real page so the source menu State no longer holds, then run the real confirmState check.
+              const { page } = await inner.pageFor(operation);
+              livePage = page;
+              await page.evaluate(() => {
+                window.__keysAfterConfirm = 0;
+                window.addEventListener("keydown", () => { window.__keysAfterConfirm++; }, true);
+                document.getElementById("menu")?.removeAttribute("aria-label");
+              });
+              try { return await inner.confirmState(operation); }
+              finally { trace.keysDuringConfirmOrAfter = await page.evaluate(() => window.__keysAfterConfirm); record(); }
+            }
+          };
+        }
+      };
+      const provider = {
+        modalitiesFor: (movement) => built.provider.modalitiesFor(movement),
+        derive: (movement, modalities) => built.provider.derive(movement, modalities),
+        unusedOptions: () => built.provider.unusedOptions(),
+        async search(movement, modalityId) {
+          trace.searchCalls++;
+          record();
+          try { return await built.provider.search(movement, modalityId); }
+          finally { if (livePage) trace.keysDuringConfirmOrAfter = await livePage.evaluate(() => window.__keysAfterConfirm); record(); }
+        }
+      };
+      return { executor, provider };
+    }
+  }
+};`;
+
+test("in a real browser, failed source confirmation prevents fallback discovery and sends no further keyboard input", async (t) => {
+  for (const fallbackModalities of [[], ["observability:pointer"]] as const) {
+    const directory = await mkdtemp(join(tmpdir(), "materialise-trace-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const logFile = join(directory, "trace.json");
+    const menu = await suite(t, {
+      use: "./executor.mjs",
+      files: { "executor.mjs": unconfirmingExecutor },
+      fallbackModalities,
+      executor: { assertionTimeoutMs: 250, logFile }
+    });
+    // Same-modality Tab discovery IS permitted (stops: true) and would succeed if confirmState did not refuse.
+    const outcome = await menu.materialise({ ...ignoresArrows, stops: true });
+    assert.ok(outcome.kind === "failed", JSON.stringify(outcome));
+    assert.match(outcome.error.message, /the source State was not confirmed again/);
+    const trace = JSON.parse(await readFile(logFile, "utf8")) as { confirmedCalls: number; searchCalls: number; keysDuringConfirmOrAfter: number };
+    assert.equal(trace.confirmedCalls, 1, `fallbackModalities=${JSON.stringify(fallbackModalities)}`);
+    assert.equal(trace.searchCalls, 0, "provider.search must never be invoked after refused source confirmation");
+    assert.equal(trace.keysDuringConfirmOrAfter, 0, "zero physical keys may be sent after source confirmation fails");
+  }
+});

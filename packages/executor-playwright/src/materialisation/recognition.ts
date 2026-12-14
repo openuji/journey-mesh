@@ -1,6 +1,7 @@
 import type { ElementHandle, JSHandle, Locator, Page } from "playwright";
-import { deepActiveElement, focusedObject } from "../focus.js";
-import { compositeContainers } from "../widgets.js";
+import { PlaywrightFocus } from "../focus.js";
+import { withElementHandles } from "../locators.js";
+import { compositeContainers, compositeWidgetRoles } from "../widgets.js";
 import type { RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface, RecognizedWidget } from "./policy.js";
 
 /**
@@ -38,7 +39,7 @@ const vocabulary: Vocabulary = {
   ],
   focusable,
   controls: [...itemRoles, "button", "checkbox", "combobox", "link", "searchbox", "slider", "spinbutton", "switch", "textbox"],
-  widgets: [...new Set(Object.values(compositeContainers).flat())],
+  widgets: [...compositeWidgetRoles],
   namedByContent: [...itemRoles, "button", "cell", "checkbox", "columnheader", "gridcell", "heading", "link", "row", "rowheader", "switch", "tooltip"]
 };
 
@@ -215,16 +216,14 @@ export type RecognizedPage = Readonly<{
 
 /** Recognizes one page throughout a session, so that an object has the same key every time. */
 export class PlaywrightRecognition {
+  private readonly focus: PlaywrightFocus;
   private registry?: JSHandle<Registry>;
 
-  constructor(private readonly page: Page) {}
+  constructor(private readonly page: Page) { this.focus = new PlaywrightFocus(page); }
 
   async recognize(target: Locator, openersOf: OpenersOf): Promise<RecognizedPage> {
-    const reading = await this.withElements(target, async (registry, targets) => {
-      const position = await this.page.evaluateHandle(focusedObject);
-      try { return await this.page.evaluate(readPage, { registry, targets, position, vocabulary }); }
-      finally { await position.dispose(); }
-    });
+    const reading = await this.withElements(target, (registry, targets) =>
+      this.focus.withFocusedHandle("object", (position) => this.page.evaluate(readPage, { registry, targets, position, vocabulary })));
     return {
       structure: structureOf(reading, openersOf),
       targets: reading.targets.map((key) => objectOf(reading.objects.find((object) => object.key === key)!)),
@@ -240,15 +239,14 @@ export class PlaywrightRecognition {
 
   /** The key of the object the user is at (`object`), or of the element that typed text goes to (`dom`). */
   async focusedKey(focus: "object" | "dom"): Promise<string | undefined> {
-    const focused = await this.page.evaluateHandle(focus === "object" ? focusedObject : deepActiveElement);
-    try { return await this.page.evaluate(({ registry, element }) => element ? registry.keys.get(element) : undefined, { registry: await this.currentRegistry(), element: focused }); }
-    finally { await focused.dispose(); }
+    const registry = await this.currentRegistry();
+    return this.focus.withFocusedHandle(focus, (element) =>
+      this.page.evaluate(({ registry, element }) => element ? registry.keys.get(element) : undefined, { registry, element }));
   }
 
   private async withElements<T>(locator: Locator, work: (registry: JSHandle<Registry>, elements: ElementHandle[]) => Promise<T>): Promise<T> {
-    const elements = await locator.elementHandles();
-    try { return await work(await this.currentRegistry(), elements); }
-    finally { await Promise.all(elements.map((element) => element.dispose())); }
+    const registry = await this.currentRegistry();
+    return withElementHandles(locator, (elements) => work(registry, elements));
   }
 
   /** A loaded document takes the registry of the one before it along, so keys never outlive their document. */

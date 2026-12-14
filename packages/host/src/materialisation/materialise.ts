@@ -8,20 +8,20 @@ import {
   createFunctionalBudget, errorToJourneyRunError, routedExecutor, withJourneySession, withResourceScope,
   type FunctionalBudget, type JourneyEnvironment, type JourneyPlanOperation, type JourneyRunError, type ResourceDisposition, type TransitionPlanOperation
 } from "@journey-mesh/runner";
-import { executorDependencies, testTimeoutMs } from "../assemble.js";
+import { executorDependencies, loadSuiteModel, testTimeoutMs } from "../assemble.js";
 import { compileTest, segmentOf } from "../compile.js";
 import { asConfigError, JourneyConfigError } from "../config/errors.js";
 import { loadSuiteConfig, type LoadedSuiteConfig } from "../config/load.js";
 import type { ServiceValues } from "../inputs.js";
-import { pluginContext, preflightArtifacts } from "../plugins/context.js";
+import { pluginContext } from "../plugins/context.js";
 import { pluginLoader, type ComponentOf } from "../plugins/loader.js";
-import { scopeErrors, ServiceUsage, startServices } from "../services.js";
+import { scopeErrors, ServiceUsage, startServices, type LoadedService } from "../services.js";
 import { selectTests, type RunSuiteOptions } from "../suite.js";
-import { documentPath } from "./accept.js";
+import { documentPath, requireOwnTarget } from "./accept.js";
 import { derivePath, type PreparedMovement } from "./derive.js";
 import { inputModeFingerprints, testFingerprints, type Fingerprint } from "./fingerprints.js";
 import { openTest, type OpenTest } from "./open-test.js";
-import { newRecord, offeredIn, pathOf, publication, readMaterialisation, type MaterialisationRecord, type MaterialisedOperation } from "./record.js";
+import { newRecord, offeredIn, pathOf, publication, type MaterialisationRecord, type MaterialisedOperation } from "./record.js";
 
 export type MaterialiseOptions = Pick<RunSuiteOptions, "test" | "materialisation" | "env" | "signal" | "onCleanupError">;
 
@@ -77,27 +77,21 @@ async function prepareMaterialisation(configPath: string, options: MaterialiseOp
   let testId: string | undefined;
   try {
     const plugins = pluginLoader(loaded.path, loaded.env);
-    const context = pluginContext({ configPath: loaded.path, env: loaded.env, testId: "suite", artifacts: preflightArtifacts, mode: "materialise" });
-    const compiler = await (await plugins.loadModel(loaded.config.model, "model", context)).create();
+    const compiler = await loadSuiteModel(loaded, plugins, "materialise");
+    const serviceCache = new Map<string, LoadedService>();
     const candidates: Candidate[] = [];
     for (const test of selected) {
       testId = test.id;
-      const open = await openTest(test, loaded, plugins, compiler);
+      const open = await openTest(test, loaded, plugins, compiler, serviceCache);
       if (!open.fixtures.applicable.length) throw new Error(`Test ${test.id} has no applicable input mode`);
+      const unsupportedMode = open.fixtures.applicable.find((mode) => !mode.selectModalities);
+      if (unsupportedMode) throw new Error(`Test ${test.id}: input mode ${unsupportedMode.id} cannot select modalities for materialisation`);
       const path = documentPath(test.materialisation!, loaded);
       await requireOwnTarget(path, test.id);
       candidates.push({ open, path, fingerprints: await testFingerprints(open) });
     }
     return { loaded, compiler, candidates };
   } catch (error) { throw asConfigError(error, { testId, testIds }); }
-}
-
-/** Never replaces a file that it did not generate for the same test. */
-async function requireOwnTarget(path: string, testId: string): Promise<void> {
-  const existing = await readMaterialisation(path);
-  if (!existing) return;
-  if (!existing.record) throw new Error(`${path} exists and is not as journey-mesh generated it; restore it, remove it or name another path`);
-  if (existing.record.test !== testId) throw new Error(`${path} was generated for test ${existing.record.test}`);
 }
 
 type TestOutcome = Readonly<{ kind: "materialised"; failures: readonly CanonicalFailure[]; unusedOptions: readonly string[] }> | Readonly<{ kind: "failed"; error: JourneyRunError }>;
@@ -159,7 +153,7 @@ async function generate({ open, fingerprints }: Candidate, prepared: readonly Pr
   const document = await model.write(test.id, prepared.flatMap(({ movements }) => movements.flatMap(({ source, movement, ways }) => ways ? [{ source, movement, ways }] : [])));
   const { plan } = await compileTest(test, compiler, loaded.path, loaded.env, document);
   const inputModes = prepared.map(({ id, movements }) => ({
-    id, fingerprints: inputModeFingerprints(open, test.inputModes.find((mode) => mode.id === id)!), operations: movements.map(recorded)
+    id, fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, test.inputModes.find((mode) => mode.id === id)!), operations: movements.map(recorded)
   }));
   const planned = new Map(plan.operations.map((operation) => [operation.id, operation]));
   for (const [index, { id, movements }] of prepared.entries()) for (const { operation } of movements) {

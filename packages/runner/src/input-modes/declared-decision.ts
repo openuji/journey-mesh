@@ -1,5 +1,6 @@
 import type {
   InputModalityDecision,
+  MovementModalities,
   TransitionInputInteraction,
   ResolvedInputModality,
   ResolvedInputModalityProfile,
@@ -24,6 +25,43 @@ export function declaredInputModalityDecision(
   const decision = declaredChoice(interaction, selected, inputModeId, where);
   const { fallbacks } = (selected ?? {}) as { fallbacks?: unknown };
   return fallbacks === undefined ? decision : Object.freeze({ ...decision, fallbacks: declaredFallbacks(interaction, fallbacks, where) });
+}
+
+/**
+ * The modalities the model authorizes for materialising `operation`. A modality selector chooses
+ * among the transition's required InputModalityProfiles and the offered modalities; it never
+ * invents an unoffered modality or one forbidden by a required InputModalityProfile.
+ */
+export function declaredMovementModalities(
+  operation: TransitionPlanOperation, selected: unknown, availableModalities: readonly string[], inputModeId: string
+): MovementModalities {
+  const where = `Transition ${operation.transition.id} in input mode ${inputModeId}`;
+  const { interaction } = operation;
+  if (interaction.kind !== "input") throw new Error(`${where}: transition requires no user input`);
+  const { canonical, fallbacks } = parseMovementModalities(selected, where);
+  if (!availableModalities.includes(canonical)) throw new Error(`${where}: the selector chose modality ${canonical}, which is not available to materialise`);
+  for (const id of fallbacks) if (!availableModalities.includes(id)) throw new Error(`${where}: the selector chose fallback modality ${id}, which is not available to materialise`);
+  requirePermittedModalities(interaction, canonical, fallbacks, where);
+  return Object.freeze({ canonical, fallbacks: Object.freeze(fallbacks) });
+}
+
+function parseMovementModalities(selected: unknown, where: string): MovementModalities {
+  const raw = (typeof selected === "object" && selected !== null ? selected : {}) as { canonical?: unknown; fallbacks?: unknown };
+  if (typeof raw.canonical !== "string" || !raw.canonical.trim()) throw new Error(`${where}: the modality selector returned no valid canonical modality`);
+  if (!Array.isArray(raw.fallbacks) || raw.fallbacks.some((item) => typeof item !== "string" || !item.trim())) {
+    throw new Error(`${where}: the modality selector returned fallback modalities that are not a list of modality IDs`);
+  }
+  return { canonical: raw.canonical, fallbacks: [...new Set(raw.fallbacks as string[])] };
+}
+
+function requirePermittedModalities({ requiredInputModalityProfiles }: TransitionInputInteraction, canonical: string, fallbacks: readonly string[], where: string): void {
+  if (!requiredInputModalityProfiles.length) return;
+  const inputModalityProfile = requiredInputModalityProfiles.find((item) => allows(item, { id: canonical }));
+  if (!inputModalityProfile) throw new Error(`${where}: no required InputModalityProfile allows ${canonical}`);
+  if (inputModalityProfile.modalities.length !== 1) throw new Error(`${where}: InputModalityProfile ${inputModalityProfile.id} must contain exactly one modality for v1 execution`);
+  for (const id of fallbacks) {
+    if (!requiredInputModalityProfiles.some((item) => allows(item, { id }))) throw new Error(`${where}: the selector chose fallback modality ${id}, but no required InputModalityProfile allows it`);
+  }
 }
 
 /** The decision for each fallback of `decision`, in order. Each may continue with the ones after it. */

@@ -66,16 +66,21 @@ function appendPrefixedChecks(checks: PlanCheck[], child: JourneyPlan, itemId: s
 export const sourceOf = (item: JourneyItemConfig, configPath: string, env: Environment): string =>
   resolve(dirname(configPath), interpolate(item.source, env, `journey ${item.id}.source`));
 
+const sourceRefOf = (source: string, configPath: string): string => relative(dirname(configPath), source).split(sep).join("/");
 const prefixOf = (item: JourneyItemConfig): string => `${encodeURIComponent(item.id)}/`;
 
 /** Plans with the model's own materializations, or with those of a generated document only. */
-export function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: string): Promise<CompiledTest> {
-  return composeTest(test, compiler, configPath, env, async (source, item) => {
+export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: string): Promise<CompiledTest> {
+  const views = new Map<string, JourneyModelView>();
+  const compiled = await composeTest(test, compiler, configPath, env, async (source, item) => {
     const child = await compiler.compile(source, item.select, { ...compileRequest(test.id, item), ...(materialisation === undefined ? {} : { materialisation }) });
     const problem = child.operations.length ? planTransitionProblem(child) : undefined;
     if (problem) throw new Error(`Journey ${item.id}: ${problem}`);
+    const sourceRef = sourceRefOf(source, configPath);
+    if (!views.has(sourceRef)) { const view = await compiler.view?.(source); if (view) views.set(sourceRef, view); }
     return child;
   });
+  return Object.freeze({ ...compiled, views: immutableMap(views) });
 }
 
 /** A movement of a test whose way is still open, and the document of its journey item. */
@@ -87,11 +92,12 @@ export async function resolveTest(test: TestConfig, compiler: JourneyModelCompil
   const { materialisation } = compiler;
   if (!materialisation) throw new Error("The model plugin cannot plan with a materialisation");
   const open = new Map<string, OpenMovement>();
-  const compiled = await composeTest(test, compiler, configPath, env, async (source, item) => {
+  const base = await composeTest(test, compiler, configPath, env, async (source, item) => {
     const { steps, ...path } = await materialisation.resolvePath(source, item.select, compileRequest(test.id, item));
     for (const movement of steps) if (movement.kind === "required-movement") open.set(prefixOf(item) + movement.operation.id, { source, movement });
     return { ...path, operations: steps.map(operationOf) };
   });
+  const compiled: CompiledTest = Object.freeze({ ...base, views: immutableMap(new Map()) });
   // A movement carries its operation as the test names it.
   const movements = new Map(compiled.plan.operations.flatMap((operation) => {
     const found = open.get(operation.id);
@@ -108,15 +114,14 @@ export async function resolveTest(test: TestConfig, compiler: JourneyModelCompil
 async function composeTest(
   test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment,
   planOf: (source: string, item: JourneyItemConfig) => Promise<JourneyPlan>
-): Promise<CompiledTest> {
+): Promise<Omit<CompiledTest, "views">> {
   const operations: JourneyPlanOperation[] = [];
   const checks: PlanCheck[] = [];
   const segments = new Map<string, Segment>();
-  const views = new Map<string, JourneyModelView>();
   for (const item of test.journeys) {
     const source = sourceOf(item, configPath, env);
     // Provenance stays relative to the configuration, so run records carry no local paths.
-    const sourceRef = relative(dirname(configPath), source).split(sep).join("/");
+    const sourceRef = sourceRefOf(source, configPath);
     const child = await planOf(source, item);
     if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = prefixOf(item);
@@ -128,10 +133,6 @@ async function composeTest(
     }));
     const references = child.source?.references;
     segments.set(item.id, Object.freeze({ id: item.id, executor: item.executor, journeyId: item.select, source: sourceRef, aliases, ...(references ? { references } : {}) }));
-    if (!views.has(sourceRef)) {
-      const view = await compiler.view?.(source);
-      if (view) views.set(sourceRef, view);
-    }
     for (const operation of child.operations) {
       operations.push({
         ...operation, id: prefix + operation.id, sequence: operations.length, segment: item.id,
@@ -143,7 +144,7 @@ async function composeTest(
     }
   }
   const plan = immutableJourneyPlan<JourneyPlan>({ id: test.id, operations, ...(checks.length ? { checks } : {}) });
-  return Object.freeze({ plan, segments: immutableMap(segments), views: immutableMap(views) });
+  return Object.freeze({ plan, segments: immutableMap(segments) });
 }
 
 /** Expose a read-only facade, not a frozen Map whose .set() still mutates it. */

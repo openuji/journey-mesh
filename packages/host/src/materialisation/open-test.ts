@@ -20,8 +20,10 @@ export type OpenTest = ResolvedTest & Readonly<{
   context: Omit<ContextInput, "artifacts" | "operations">;
 }>;
 
-/** The one way to load an open test, so that generating a document and checking it later see the same inputs. */
-export async function openTest(test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: ComponentOf<"model">): Promise<OpenTest> {
+/** Load a test against its open path for `journey-mesh materialise`. */
+export async function openTest(
+  test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: ComponentOf<"model">, serviceCache?: Map<string, LoadedService>
+): Promise<OpenTest> {
   await requireExecutorMode("materialisation", test, loaded, plugins);
   const resolved = await resolveTest(test, compiler, loaded.path, loaded.env);
   const { compiled } = resolved;
@@ -29,7 +31,7 @@ export async function openTest(test: TestConfig, loaded: LoadedSuiteConfig, plug
   const contextFor = (operations: readonly JourneyPlanOperation[]) => pluginContext({ ...context, operations, artifacts: preflightArtifacts });
   const fixtures = await prepareFixtures(test, compiled, loaded, plugins, contextFor(compiled.plan.operations));
   const executors = await prepareExecutors(test, compiled, [], loaded, plugins, contextFor);
-  const services = await loadServices(loaded, plugins, orderServices(loaded.config.services, requiredServices(test, loaded)));
+  const services = await loadServices(loaded, plugins, orderServices(loaded.config.services, requiredServices(test, loaded)), undefined, serviceCache);
   const contracts = outputContracts(services);
   fixtures.validateInputs(contracts);
   validateExecutorInputs(executors, contracts);

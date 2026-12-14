@@ -252,3 +252,179 @@ test("a manual walkthrough needs no document, and discovery refuses a test with 
   assert.deepEqual(visited, ["keyboard"]);
   await assert.rejects(prepareSuite(config, { discovery: { rediscover: false, record() {} } }), /cannot be discovered; its steps are generated with journey-mesh materialise/);
 });
+
+test("refused source confirmation or uncertain fallback prevents provider search even when same-modality discovery is permitted", async (t) => {
+  // 1. Prepared fallback present + same-modality search permitted, but confirmState fails -> neither fallback nor search runs.
+  {
+    const { configure, materialise, events } = await project(t);
+    await configure((raw) => {
+      raw.executors.web.options.broken = ["first keyboard"];
+      raw.executors.web.options.failConfirm = true;
+      raw.executors.web.options.searchFinds = true;
+      raw.tests.buy.inputModes.pop();
+    });
+    const { tests: [buy] } = await materialise();
+    assert.ok(buy!.kind === "failed");
+    assert.match(buy!.error.message, /the source State was not confirmed again: source urn:state:start disappeared/);
+    const log = await events();
+    assert.ok(!log.some((line) => line.startsWith("search ")), `provider.search must not run: ${log.join(", ")}`);
+    assert.ok(!log.includes("Open first pointer"), `prepared fallback must not run: ${log.join(", ")}`);
+  }
+
+  // 2. No prepared fallback (fallbackModalities: []) + same-modality search IS permitted, but confirmState fails -> search is prevented.
+  {
+    const { configure, materialise, events } = await project(t);
+    await configure((raw) => {
+      raw.modalitySelectors.keyboard.options.fallbackModalities = [];
+      raw.executors.web.options.broken = ["first keyboard"];
+      raw.executors.web.options.failConfirm = true;
+      raw.executors.web.options.searchFinds = true;
+      raw.tests.buy.inputModes.pop();
+    });
+    const { tests: [buy] } = await materialise();
+    assert.ok(buy!.kind === "failed");
+    assert.match(buy!.error.message, /the source State was not confirmed again: source urn:state:start disappeared/);
+    const log = await events();
+    assert.ok(!log.some((line) => line.startsWith("search ")), `provider.search must not run when source confirmation fails: ${log.join(", ")}`);
+  }
+
+  // 3. Prepared pointer fallback runs and fails uncertain -> search is prevented.
+  {
+    const { configure, materialise, events } = await project(t);
+    await configure((raw) => {
+      raw.executors.web.options.broken = ["first keyboard"];
+      raw.executors.web.options.brokenUncertain = ["first pointer"];
+      raw.executors.web.options.searchFinds = true;
+      raw.tests.buy.inputModes.pop();
+    });
+    const { tests: [buy] } = await materialise();
+    assert.ok(buy!.kind === "failed");
+    assert.match(buy!.error.message, /the application may have changed: activation was sent/);
+    const log = await events();
+    assert.ok(log.includes("Open first pointer"));
+    assert.ok(!log.some((line) => line.startsWith("search ")), `provider.search must not run after uncertain fallback: ${log.join(", ")}`);
+  }
+
+  // 4. Prepared pointer fallback fails observed-unchanged, then 2nd confirmState fails -> search is prevented.
+  {
+    const { configure, materialise, events } = await project(t);
+    await configure((raw) => {
+      raw.executors.web.options.broken = ["first keyboard", "first pointer"];
+      raw.executors.web.options.failConfirm = 2;
+      raw.executors.web.options.searchFinds = true;
+      raw.tests.buy.inputModes.pop();
+    });
+    const { tests: [buy] } = await materialise();
+    assert.ok(buy!.kind === "failed");
+    assert.match(buy!.error.message, /the source State was not confirmed again/);
+    const log = await events();
+    assert.ok(log.includes("Open first pointer"));
+    assert.ok(!log.some((line) => line.startsWith("search ")), `provider.search must not run when re-confirmation fails: ${log.join(", ")}`);
+  }
+});
+
+test("execution-only custom modality selectors fail materialise preflight but remain usable for prepared test execution", async (t) => {
+  const { config, configure, write, materialise, events } = await project(t);
+  const fullSelector = `
+    export const journeyMeshPlugin = {
+      kind: "modality-selector",
+      parse: (options) => options,
+      create: () => ({
+        id: "custom-kb",
+        selectInputModality: (operation) => {
+          const mat = operation.interaction.materializations.find((item) => item.modality.id === "observability:keyboard");
+          return { inputModeId: "custom-kb", modality: mat.modality, materialization: mat, fallbacks: operation.interaction.fallbacks ?? [] };
+        },
+        selectModalities: () => ({ canonical: "observability:keyboard", fallbacks: ["observability:keyboard"] })
+      })
+    };`;
+  const execOnlySelector = `
+    export const journeyMeshPlugin = {
+      kind: "modality-selector",
+      parse: (options) => options,
+      create: () => ({
+        id: "custom-kb",
+        selectInputModality: (operation) => {
+          const mat = operation.interaction.materializations.find((item) => item.modality.id === "observability:keyboard");
+          return { inputModeId: "custom-kb", modality: mat.modality, materialization: mat, fallbacks: operation.interaction.fallbacks ?? [] };
+        }
+      })
+    };`;
+  await write("custom-selector.mjs", fullSelector);
+  await configure((raw) => {
+    raw.modalitySelectors.keyboard = { use: "./custom-selector.mjs", options: {} };
+    raw.tests.buy.inputModes.pop();
+  });
+  const generated = await materialise();
+  assert.equal(generated.tests[0]!.kind, "materialised");
+  await events();
+
+  // Switch the selector to execution-only (same module path & options, omitting selectModalities).
+  // Node caches ESM module URLs, so use a fresh file for materialise rejection and an execution-only variant for prepared test execution.
+  await write("exec-only-selector.mjs", execOnlySelector);
+  await configure((raw) => {
+    raw.modalitySelectors.keyboard = { use: "./exec-only-selector.mjs", options: {} };
+    raw.tests.buy.inputModes.pop();
+  });
+  await assert.rejects(materialise(), /input mode keyboard cannot select modalities for materialisation/);
+  assert.deepEqual(await events(), [], "materialise preflight fails before any service starts");
+
+  // Execution-only selector executes a prepared test whose materialisation record matches its configuration.
+  const execOnlyConfig = await project(t);
+  await execOnlyConfig.write("selector-v1.mjs", `
+    let includePrepare = true;
+    export const setMode = (v) => { includePrepare = v; };
+    export const journeyMeshPlugin = {
+      kind: "modality-selector",
+      parse: (options) => options,
+      create: () => ({
+        id: "custom-kb",
+        selectInputModality: (operation) => {
+          const mat = operation.interaction.materializations.find((item) => item.modality.id === "observability:keyboard");
+          return { inputModeId: "custom-kb", modality: mat.modality, materialization: mat, fallbacks: operation.interaction.fallbacks ?? [] };
+        },
+        ...(includePrepare ? { selectModalities: () => ({ canonical: "observability:keyboard", fallbacks: ["observability:keyboard"] }) } : {})
+      })
+    };`);
+  await execOnlyConfig.configure((raw) => {
+    raw.modalitySelectors.keyboard = { use: "./selector-v1.mjs", options: {} };
+    raw.tests.buy.inputModes.pop();
+  });
+  assert.equal((await execOnlyConfig.materialise()).tests[0]!.kind, "materialised");
+  const mod = await import(new URL(`file://${execOnlyConfig.path("selector-v1.mjs")}`).href) as { setMode(v: boolean): void };
+  mod.setMode(false);
+  assert.deepEqual(await validateSuite(execOnlyConfig.config), { tests: ["buy"] });
+  assert.equal((await runSuite(execOnlyConfig.config)).ok, true);
+});
+
+test("model authority rejects unoffered modalities returned by a custom selectModalities", async (t) => {
+  const { configure, write, materialise } = await project(t);
+  await write("bad-selector.mjs", `
+    export const journeyMeshPlugin = {
+      kind: "modality-selector",
+      parse: (options) => options,
+      create: () => ({
+        id: "bad",
+        selectInputModality: () => { throw new Error("unused"); },
+        selectModalities: () => ({ canonical: "urn:openuji:input:touch", fallbacks: [] })
+      })
+    };`);
+  await configure((raw) => {
+    raw.modalitySelectors.keyboard = { use: "./bad-selector.mjs", options: {} };
+    raw.tests.buy.inputModes.pop();
+  });
+  const { tests: [buy] } = await materialise();
+  assert.ok(buy!.kind === "failed");
+  assert.match(buy!.error.message, /chose modality urn:openuji:input:touch, which is not available to materialise/);
+});
+
+test("shared services are parsed once across multi-test materialise and suite preflight", async (t) => {
+  const { config, materialise, events } = await project(t, (raw) => {
+    raw.services.shop.options.logParse = true;
+    raw.tests.sell = { ...raw.tests.buy, materialisation: "./generated/sell.yaml" };
+  });
+  await materialise();
+  assert.equal((await events()).filter((line) => line === "parse-service").length, 1, "materialise parses shared service once");
+  assert.deepEqual(await validateSuite(config), { tests: ["buy", "sell"] });
+  assert.equal((await events()).filter((line) => line === "parse-service").length, 1, "validateSuite parses shared service once");
+});
