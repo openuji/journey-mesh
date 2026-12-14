@@ -8,7 +8,7 @@ export type ConcreteScope = readonly ScopePart[];
 export type ConcreteMember = MemberKey & Readonly<{ scope: ConcreteScope }>;
 export type ConcretePosition = Readonly<{ scope: ConcreteScope; vertex: Id; member?: string }>;
 
-/** An allocated stay at a scoped position, including ordinary vertices nested inside members. */
+/** An allocated stay at a scoped position, including ordinary vertices nested inside members. Frozen: every candidate of the stay shares it. */
 export type ScopedStay = ConcretePosition & Readonly<{ vertexOccurrence: OccurrenceId }>;
 
 export const scopeKey = (scope: ConcreteScope): string => JSON.stringify(scope.map(({ journey, via, member }) => [journey, via ?? null, member?.collection ?? null, member?.key ?? null]));
@@ -21,10 +21,10 @@ export const sameMember = (left: ConcreteMember | undefined, right: ConcreteMemb
 export const positionKey = (position: ConcretePosition): string => JSON.stringify([scopeKey(position.scope), position.vertex, position.member ?? null]);
 
 /** What a stay or a containing path keeps of a member: its scope is the path itself. */
-export const keyOf = ({ collection, key }: MemberKey): MemberKey => ({ collection, key });
+export const keyOf = ({ collection, key }: MemberKey): MemberKey => Object.freeze({ collection, key });
 
 function scopePart(journey: Id, via?: Id, member?: MemberKey): ScopePart {
-  return { journey, ...(via === undefined ? {} : { via }), ...(member && { member: keyOf(member) }) };
+  return Object.freeze({ journey, ...(via === undefined ? {} : { via }), ...(member && { member: keyOf(member) }) });
 }
 
 /** The member's containing path as seen by its children. */
@@ -34,9 +34,9 @@ export function memberScope(member: ConcreteMember): ConcreteScope {
 }
 
 export function scopeOf(configuration: Configuration, occurrence: JourneyOccurrence): ConcreteScope {
-  return [...ancestry(configuration, occurrence.id)].reverse().map((item) => scopePart(item.journey,
+  return Object.freeze([...ancestry(configuration, occurrence.id)].reverse().map((item) => scopePart(item.journey,
     item.invokedFrom?.edge ?? configuration.composites.get(item.parentScope ?? "")?.composite,
-    item.id === occurrence.id ? undefined : item.member));
+    item.id === occurrence.id ? undefined : item.member)));
 }
 
 export const positionOf = (configuration: Configuration, source: JourneyOccurrence): ConcretePosition =>
@@ -47,4 +47,4 @@ export const memberAt = (configuration: Configuration, source: JourneyOccurrence
   source.member && { ...source.member, scope: scopeOf(configuration, source) };
 
 export const stayOf = (configuration: Configuration, source: JourneyOccurrence): ScopedStay =>
-  ({ ...positionOf(configuration, source), vertexOccurrence: source.vertexOccurrence });
+  Object.freeze({ ...positionOf(configuration, source), vertexOccurrence: source.vertexOccurrence });

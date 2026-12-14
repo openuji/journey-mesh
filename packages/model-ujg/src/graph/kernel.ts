@@ -3,7 +3,7 @@
 // executable is decided by its callers.
 import { unsupported } from "../errors.js";
 import { candidateKey, candidatesAt, compareCandidates, type GraphCandidate, type Keyed } from "./candidates.js";
-import { activeJourneys, allocationOrder, type Configuration, type OccurrenceId } from "./configuration.js";
+import { activeJourneys, allocationOrder, sealed, type Configuration, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 import { suspensionsOf, verifyInvocations, type Suspension } from "./invocation.js";
 import { calculate, outcomes, verifyLifecycle, type Lifecycle } from "./lifecycle.js";
@@ -140,7 +140,7 @@ function offersAt(situation: Situation, holds: Holds): Offer[] {
 
 /** The single authoritative evaluation of a configuration. */
 export function evaluate(model: GraphModel, configuration: Configuration): Evaluation {
-  const suspensions = suspensionsOf(configuration);
+  const suspensions = suspensionsOf(sealed(configuration));
   const holds = holdsOf(suspensions);
   const offers = originating(configuration, holds).flatMap((source) => candidatesAt(model, configuration, source))
     .flatMap((candidate) => offersAt({ model, before: configuration, candidate }, holds))
@@ -186,7 +186,7 @@ export function perform(evaluation: Evaluation, requested: GraphCandidate): Conf
   const after = offer.apply();
   const movement = lifecycle.movement!;
   const situation = { model, before, candidate };
-  return verifyInvocations(situation, movement, verifyLifecycle(situation, movement, after));
+  return sealed(verifyInvocations(situation, movement, verifyLifecycle(situation, movement, after)));
 }
 
 /** What an offered movement relies on and changes, or would schedule. */
@@ -194,5 +194,5 @@ export function footprintOf(evaluation: Evaluation, requested: GraphCandidate): 
   const offer = offerOf(evaluation, requested);
   if (!offer) throw new Error(notOffered(requested));
   const { reads, writes, scheduled } = offer.lifecycle;
-  return { reads, writes: new Set([...writes, ...scheduled]) };
+  return { reads: new Set(reads), writes: new Set([...writes, ...scheduled]) };
 }

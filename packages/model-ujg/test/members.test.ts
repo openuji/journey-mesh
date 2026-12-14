@@ -107,23 +107,59 @@ const pageModel = (conditions: readonly string[] = []) => modelWith({
   surface: { personas: new Map([["p", { id: "p", touchpoints: ["tp"] }]]), touchpoints: new Map([["tp", { id: "tp", journeys: ["home", "page"] }]]) }
 });
 
-test("of one movement's arrivals, those qualify whose every member the fixture has a say in is the one it asks for", () => {
+/** The rows, with the items chosen there, that qualify for `members` when the lobby opens onto rows a and b with these items. */
+function choosing(items: Readonly<Record<string, readonly string[]>>, members: Readonly<Record<string, string>>) {
   const listScope = [{ journey: "page" }, { journey: "list", via: "frame" }];
   const cardScope = (row: string) => [listScope[0]!, { ...listScope[1]!, member: { collection: "rows", key: row } }, { journey: "card", via: "row" }];
   const at = (collection: string, scope: ConcreteMember["scope"], keys: readonly string[]) => keys.map((key) => ({ collection, scope, key }));
   const arrivals: readonly ArrivalMembers[] = [
     { entry: "list", scope: listScope, members: at("rows", listScope, ["a", "b"]) },
-    ...["a", "b"].map((row) => ({ entry: "card", scope: cardScope(row), members: at("items", cardScope(row), ["x", "y"]) }))
+    ...Object.entries(items).map(([row, keys]) => ({ entry: "card", scope: cardScope(row), members: at("items", cardScope(row), keys) }))
   ];
   const recognized = (collection: string, scope: ConcreteMember["scope"], locator: string, keys: readonly string[]) =>
     ({ collection, scope, members: keys.map((key) => ({ key, matches: { [locator]: locator === `is-${key}` } })) });
   const model = pageModel();
   const kernel = createKernel(model, { structure: { arrivals }, recognition: [recognized("rows", listScope, "is-b", ["a", "b"]), ...["a", "b"].map((row) => recognized("items", cardScope(row), "is-y", ["x", "y"]))] });
-  const choosing = (members: Readonly<Record<string, string>>) =>
-    qualifyingDestinations(kernel.representation.recognition, kernel.permittedMoves(kernel.open({ entry: "page" })), fixtureMembers(model, "Fixture", members)).map((candidate) => candidate.arrivals!.map(({ key }) => key).join("/"));
-  assert.deepEqual(choosing({ rows: "is-b" }), ["b/x", "b/y"]);
-  assert.deepEqual(choosing({ rows: "is-b", items: "is-y" }), ["b/y"]);
-  assert.deepEqual(choosing({}), []);
+  const lobby = kernel.open({ entry: "page" });
+  return qualifyingDestinations(model, kernel, lobby, kernel.permittedMoves(lobby), fixtureMembers(model, "Fixture", members)).map((candidate) => candidate.arrivals!.map(({ key }) => key).join("/"));
+}
+
+test("of one movement's arrivals, those qualify whose every member the fixture has a say in is the one it asks for", () => {
+  const both = { a: ["x", "y"], b: ["x", "y"] };
+  assert.deepEqual(choosing(both, { rows: "is-b" }), ["b/x", "b/y"]);
+  assert.deepEqual(choosing(both, { rows: "is-b", items: "is-y" }), ["b/y"]);
+  assert.deepEqual(choosing(both, {}), []);
+});
+
+test("the only item of a row counts like a chosen one, although no candidate had to choose it", () => {
+  assert.deepEqual(choosing({ a: ["x"], b: ["y"] }, { items: "is-y" }), ["b"]);
+  assert.deepEqual(choosing({ a: ["x"], b: ["y"] }, { rows: "is-b", items: "is-y" }), ["b"]);
+  assert.deepEqual(choosing({ a: ["y"], b: ["x"] }, { rows: "is-b", items: "is-y" }), []);
+  assert.deepEqual(choosing({ a: ["y"], b: ["x"] }, { rows: "is-b" }), ["b"]);
+  // An item nobody established contradicts nothing; a row known to have none cannot be arrived at.
+  assert.deepEqual(choosing({ a: ["y"] }, { rows: "is-b", items: "is-y" }), ["b"]);
+  assert.deepEqual(choosing({ a: ["y"], b: [] }, { rows: "is-b" }), []);
+});
+
+test("only what a movement enters qualifies it: a member kept elsewhere neither counts for it nor against it", () => {
+  const model = modelWith({ observability: { locators }, graph: graphOf({
+    page: { entries: { page: "frame" }, composites: { frame: ["main", "side"] } },
+    main: { entries: { main: "lobby" }, states: { lobby: {}, row: {} }, transitions: { open: { from: "lobby", to: "row" } } },
+    side: { entries: { side: "tab" }, states: { tab: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} }, tabs: { member: "tab", memberTransitions: {} } } }) });
+  const within = (journey: string) => [{ journey: "page" }, { journey, via: "frame" }];
+  const at = (collection: string, journey: string, key: string) => ({ collection, scope: within(journey), key });
+  const recognized = (collection: string, journey: string, locator: string, keys: readonly string[]) => ({ collection, scope: within(journey), members: keys.map((key) => ({ key, matches: { [locator]: locator === `is-${key}` } })) });
+  const entering = (tab: string, members: Readonly<Record<string, string>>) => {
+    const kernel = createKernel(model, {
+      structure: { arrivals: [{ entry: "side", scope: within("side"), members: [at("tabs", "side", tab)] }], movements: [{ source: { scope: within("main"), vertex: "lobby" }, transition: "open", destinations: [at("rows", "main", "a"), at("rows", "main", "b")] }] },
+      recognition: [recognized("rows", "main", "is-b", ["a", "b"]), recognized("tabs", "side", "is-y", ["x", "y"])]
+    });
+    const opened = kernel.open({ entry: "page" });
+    return qualifyingDestinations(model, kernel, opened, kernel.permittedMoves(opened), fixtureMembers(model, "Fixture", members)).map((candidate) => candidate.targetMember?.key);
+  };
+  assert.deepEqual(entering("x", { rows: "is-b", tabs: "is-y" }), ["b"]);
+  assert.deepEqual(entering("y", { tabs: "is-y" }), []);
 });
 
 test("a resolver only proposes: replay refuses a Scenario that never met its fixture or an intended ObservableCondition", () => {

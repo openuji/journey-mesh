@@ -13,7 +13,6 @@ import { maxDepth, type OpenRef } from "../../../graph/scope.js";
 import type { UjgModel } from "../../../model/model.js";
 import { emptyConditionContext, evaluateEligibility, type ConditionContext, type EligibilityResult } from "../../../modules/condition.js";
 import type { Id } from "../../../modules/core.js";
-import type { Recognition } from "../../../modules/observability.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
 import { stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, type ScenarioAuthority } from "../../authority.js";
@@ -150,7 +149,7 @@ export function walk(
   for (;;) {
     const { configuration } = point;
     const candidates = permitted(point);
-    if (candidates.some((candidate) => candidate.required)) { take(selectRequired(configuration, candidates, judge(configuration, candidates), recognition, requirements)); continue; }
+    if (candidates.some((candidate) => candidate.required)) { take(selectRequired(model, kernel, configuration, candidates, judge(configuration, candidates), requirements)); continue; }
     if (!isCurrent(point)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
     const objectives = currentRequirements(model, recognition, configuration, requirements);
     const pending = objectives.find((item) => !item.satisfied);
@@ -253,11 +252,11 @@ function resolutionState(configuration: Configuration, history: readonly TakenMo
  * An already-triggered exit continuation is taken before any other work; eligibility and ambiguity fail closed. Which of
  * several concrete destinations it enters remains a resolver choice, made by the Step's requirements.
  */
-function selectRequired(configuration: Configuration, required: readonly Candidate[], { eligible }: EligibilityResult<Candidate>, recognition: Recognition, requirements: readonly MemberRequirement[]): Candidate {
+function selectRequired(model: UjgModel, kernel: KernelView, configuration: Configuration, required: readonly Candidate[], { eligible }: EligibilityResult<Candidate>, requirements: readonly MemberRequirement[]): Candidate {
   const journey = journeyOccurrence(configuration, required[0]!.source).journey;
   if (!eligible.length) unsupported(`No eligible required exit continuation at ${journey}: ${required.map((item) => item.edge).join(", ")}`);
   const candidates = eligible.map((item) => item.candidate);
-  const [chosen, ...others] = candidates.length === 1 ? candidates : qualifyingDestinations(recognition, candidates, requirements);
+  const [chosen, ...others] = candidates.length === 1 ? candidates : qualifyingDestinations(model, kernel, configuration, candidates, requirements);
   if (!chosen || others.length) return unsupported(`Unresolved required destination of ${candidates[0]!.edge}: concrete alternatives require further resolution`);
   if (!chosen.resolvable) unsupported(`Required ${chosen.edge} at ${journey} (${chosen.source}) is not supported: ${chosen.reason}`);
   return chosen;

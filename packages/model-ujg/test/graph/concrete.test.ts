@@ -41,6 +41,7 @@ test("concrete member traversal offers distinct endpoints, preserves the Journey
 test("Journey-owned self-transition retains the member while creating a fresh stay", () => {
   const start = open();
   const again = evaluate(graph, start).offered.find((item) => item.edge === "again")!;
+  assert.ok(Object.isFrozen(again.targetMember));
   const moved = perform(evaluate(graph, start), again);
   assert.deepEqual(memberAt(moved, occurrenceIn(moved, "j")), a);
   assert.notEqual(occurrenceIn(moved, "j").vertexOccurrence, occurrenceIn(start, "j").vertexOccurrence);

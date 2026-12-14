@@ -61,12 +61,32 @@ test("one configuration has one evaluation, which answers every question about i
   assert.deepEqual(kernel.candidates(again), candidates);
 });
 
+test("a configuration is closed to writing once it is handed out or evaluated, and so is what its evaluation shares", () => {
+  const opened = kernel.open({ entry: "site" }), moved = kernel.apply(opened, candidateOf(kernel, opened, "open"));
+  // One a resolver puts together itself stays its own until the kernel is asked about it.
+  const own: Configuration = { ...opened, journeys: new Map(opened.journeys), composites: new Map([...opened.composites].map(([id, item]) => [id, { ...item, children: [...item.children] }])) };
+  (own.journeys as Map<string, unknown>).delete("nothing");
+  const candidates = kernel.candidates(own);
+  for (const configuration of [kernel.open({ entry: "site" }), opened, moved, own]) {
+    const [id, stay] = [...configuration.journeys][0]!, [composite] = [...configuration.composites.values()];
+    for (const occurrences of [configuration.journeys, configuration.composites] as unknown as readonly Map<string, unknown>[]) {
+      for (const write of [() => occurrences.set(id, stay), () => occurrences.delete(id), () => occurrences.clear()]) assert.throws(write, /A configuration does not change/);
+    }
+    for (const write of [() => Object.assign(configuration, { next: 1 }), () => Object.assign(stay, { vertex: "away" }), () => (composite!.children as string[]).push("o9")]) assert.throws(write, TypeError);
+  }
+  assert.throws(() => Object.assign(candidates[0]!.from, { vertex: "away" }), TypeError);
+  assert.throws(() => (candidates[0]!.from.scope as unknown[]).pop(), TypeError);
+  (kernel.footprint(own, candidates[0]!).reads as Set<string>).clear();
+  assert.ok(kernel.footprint(own, candidates[0]!).reads.size > 0);
+});
+
 test("a movement is verified every time it is performed, whatever was calculated for it before", () => {
   const opened = kernel.open({ entry: "site" }), open = candidateOf(kernel, opened, "open");
   const moved = kernel.apply(opened, open);
   assert.deepEqual(kernel.apply(opened, open), moved);
   const [body] = [...moved.journeys.values()].filter((item) => item.journey === "body");
-  (moved.journeys as Map<string, unknown>).set(body!.id, { ...body, member: { collection: "rows", key: "a" } });
+  // Only a call past the closed Map can still alter the shared result.
+  Map.prototype.set.call(moved.journeys, body!.id, { ...body, member: { collection: "rows", key: "a" } });
   assert.throws(() => kernel.apply(opened, open), /open: retained stay o\d+ changed its concrete member or scope/);
 });
 

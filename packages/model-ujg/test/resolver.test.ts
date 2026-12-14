@@ -135,8 +135,9 @@ test("replay opens and evaluates for itself: what a resolver makes of its own co
       const watched = { ...input.kernel, open: (open: OpenRef) => { opened.push(input.kernel.open(open)); return opened.at(-1)!; } };
       const proposals = structuredClone(edgePath("path", website, order).resolve({ ...input, kernel: watched }));
       for (const configuration of opened) {
-        for (const candidate of input.kernel.candidates(configuration)) Object.assign(candidate.from, { vertex: "urn:elsewhere" });
-        (configuration.journeys as Map<string, unknown>).clear();
+        assert.throws(() => (configuration.journeys as Map<string, unknown>).clear(), /A configuration does not change/);
+        Map.prototype.clear.call(configuration.journeys);
+        assert.equal(configuration.journeys.size, 0);
       }
       return proposals;
     }

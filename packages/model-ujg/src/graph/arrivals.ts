@@ -28,7 +28,7 @@ function arriveAt(stay: JourneyOccurrence, outcome: Arrival, chosen: readonly Co
   if (!supplied.length) return [{ ...outcome, limit: noMember(stay) }];
   const selected = supplied.filter((member) => chosen.some((item) => sameMember(item, member)));
   return (selected.length ? selected : supplied).map((member) => ({
-    after: withJourney(after, { ...stay, member: keyOf(member) }), arrivals: supplied.length > 1 ? [...arrivals, member] : arrivals
+    after: withJourney(after, { ...stay, member: keyOf(member) }), arrivals: supplied.length > 1 ? Object.freeze([...arrivals, member]) : arrivals
   }));
 }
 

@@ -45,7 +45,20 @@ export type Configuration = Readonly<{
   structure?: ConcreteStructure;
 }>;
 
-export const emptyConfiguration: Configuration = Object.freeze({ journeys: new Map(), composites: new Map(), next: 1 });
+const refused = { value: (): never => { throw new TypeError("A configuration does not change: opening and applying give another one"); } };
+const mapWrites = { set: refused, delete: refused, clear: refused } satisfies Record<Exclude<keyof Map<unknown, unknown> & string, keyof ReadonlyMap<unknown, unknown>>, PropertyDescriptor>;
+const closedMap: object = Object.create(Map.prototype, mapWrites);
+
+/** `configuration` itself, closed to writing: what was evaluated of it, or calculated once for every caller, stays true. */
+export function sealed(configuration: Configuration): Configuration {
+  for (const occurrences of [configuration.journeys, configuration.composites]) {
+    for (const occurrence of occurrences.values()) for (const part of [occurrence, ...Object.values(occurrence)]) Object.freeze(part);
+    Object.freeze(Object.setPrototypeOf(occurrences, closedMap));
+  }
+  return Object.freeze(configuration);
+}
+
+export const emptyConfiguration = sealed({ journeys: new Map(), composites: new Map(), next: 1 });
 
 /** The order in which an identity was allocated. */
 export const allocationOrder = (id: OccurrenceId) => Number(id.slice(1));

@@ -256,6 +256,37 @@ test("a required continuation enters the one member the requirements ask for, an
   for (const wanted of [[], ["b", "c"]]) unsupported(() => entering(...wanted), /Unresolved required destination of next: concrete alternatives require further resolution/);
 });
 
+test("a required continuation is chosen by every member it enters, the only one of a nested collection included", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
+    list: { entries: { list: "intro" }, composites: { intro: ["form"], row: ["card"] }, transitions: { next: { from: "intro", fromExit: "done", to: "row" } } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } },
+    card: { entries: { card: "item" }, states: { item: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} }, items: { member: "item", memberTransitions: {} } } }),
+  observability: { locators: new Map([["wanted", { id: "wanted", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
+  const rows = ["a", "b"].map((key) => ({ collection: "rows", scope, key }));
+  const card = (row: string) => [scope[0]!, { ...scope[1]!, member: { collection: "rows", key: row } }, { journey: "card", via: "row" }];
+  /** Each row has one item; the Step wants item y, and row b only where it `names` the rows too. */
+  const entering = (items: Readonly<Record<string, string>>, ...names: readonly string[]) => {
+    const recognizing = (collection: string, within: typeof scope, wanted: string, keys: readonly string[]) => ({ collection, scope: within, members: keys.map((key) => ({ key, matches: { wanted: key === wanted } })) });
+    const kernel = createKernel(on, {
+      structure: {
+        movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }],
+        arrivals: Object.entries(items).map(([row, key]) => ({ entry: "card", scope: card(row), members: [{ collection: "items", scope: card(row), key }] }))
+      },
+      recognition: [recognizing("rows", scope, "b", ["a", "b"]), ...["a", "b"].map((row) => recognizing("items", card(row), "y", ["x", "y"]))]
+    });
+    const start = kernel.open({ entry: "app" });
+    const requirements = ["items", ...names].map((collection) => ({ id: collection, collection, locators: ["wanted"] }));
+    const { configuration } = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, requirements);
+    return ["list", "card"].map((journey) => occurrenceIn(configuration, journey).member?.key);
+  };
+  assert.deepEqual(entering({ a: "x", b: "y" }), ["b", "y"]);
+  assert.deepEqual(entering({ a: "x", b: "y" }, "rows"), ["b", "y"]);
+  unsupported(() => entering({ a: "y", b: "x" }, "rows"), /Unresolved required destination of next: concrete alternatives require further resolution/);
+});
+
 test("the path to a member is taken whole, through a required continuation whose destinations are only on the way", () => {
   const on = modelWith({ graph: graphOf({
     app: { entries: { app: "frame" }, composites: { frame: ["list"] } },

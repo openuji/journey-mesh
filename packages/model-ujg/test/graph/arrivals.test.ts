@@ -6,7 +6,7 @@ import test from "node:test";
 import type { ArrivalMembers } from "../../src/graph/concrete.js";
 import type { Configuration } from "../../src/graph/configuration.js";
 import { evaluate, perform } from "../../src/graph/kernel.js";
-import type { ConcreteMember, ConcreteScope } from "../../src/graph/position.js";
+import { stayOf, type ConcreteMember, type ConcreteScope } from "../../src/graph/position.js";
 import { openConfiguration } from "../../src/graph/scope.js";
 import { graphOf, occurrenceIn, taking } from "../support/graph.js";
 
@@ -57,6 +57,15 @@ test("an opening arrives at the members selected for it, and at a member nothing
   assert.deepEqual(placed(opened(inventories, row("b"), item("b", "y"))), ["b", "y"]);
   assert.deepEqual(placed(opened(inventories, row("c"))), ["c", "z"]);
   assert.throws(() => opened(inventories, row("c"), item("b", "y")), /Unauthorized arrival member y of items/);
+});
+
+test("what an evaluation shares, the choices of a candidate and the address of a stay, is closed to writing at every depth", () => {
+  const closed = (value: unknown): boolean => typeof value !== "object" || value === null || (Object.isFrozen(value) && Object.values(value).every(closed));
+  const { offered } = evaluate(model, openConfiguration(model, { entry: "lobby" }, { arrivals: inventories }));
+  assert.ok(offered.length === 5 && offered.every(closed));
+  const inRow = opened(inventories, row("b"), item("b", "y")), address = stayOf(inRow, occurrenceIn(inRow, "card"));
+  assert.equal(address.scope[1]!.member!.key, "b");
+  assert.ok(closed(address));
 });
 
 test("an opening that several members or none could satisfy is refused, never opened without its identity", () => {

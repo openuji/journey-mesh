@@ -8,8 +8,8 @@ import { sameKey, scopeOf, type ConcreteMember } from "../graph/position.js";
 import { collectionOf } from "../graph/model.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
-import { memberSatisfaction, qualifyingMembers, type Recognition } from "../modules/observability.js";
-import type { Candidate } from "./kernel.js";
+import { qualifyingMembers, type Recognition } from "../modules/observability.js";
+import type { Candidate, KernelView } from "./kernel.js";
 import { breadthFirst, type SearchLimit, type SearchLimits } from "./search.js";
 
 export type MemberRequirement = Readonly<{ id: Id; collection: Id; locators: readonly Id[] }>;
@@ -46,11 +46,15 @@ export function currentRequirements(model: UjgModel, recognition: Recognition, c
   }).sort((left, right) => ancestry(configuration, left.source.id).length - ancestry(configuration, right.source.id).length);
 }
 
-/** The candidates that enter members the requirements ask for, of one movement with several concrete destinations. */
-export const qualifyingDestinations = (recognition: Recognition, candidates: readonly Candidate[], requirements: readonly MemberRequirement[]): readonly Candidate[] => candidates.filter(({ targetMember, arrivals = [] }) => {
-  const entered = (targetMember ? [targetMember, ...arrivals] : arrivals)
-    .flatMap((member) => requirements.filter(({ collection }) => collection === member.collection).map(({ locators }) => memberSatisfaction(recognition, member, locators)));
-  return entered.length > 0 && entered.every((satisfied) => satisfied === true);
+/**
+ * The candidates, of one movement with several concrete destinations, that enter only members the requirements ask for
+ * wherever they ask for one. Every entered member counts, chosen or not, so they are read off what the move results in.
+ */
+export const qualifyingDestinations = (model: UjgModel, kernel: KernelView, before: Configuration, candidates: readonly Candidate[], requirements: readonly MemberRequirement[]): readonly Candidate[] => candidates.filter((candidate) => {
+  if (!candidate.resolvable) return false;
+  const entered = currentRequirements(model, kernel.representation.recognition, kernel.apply(before, candidate), requirements)
+    .filter(({ source }) => source.member && before.journeys.get(source.id)?.vertexOccurrence !== source.vertexOccurrence);
+  return entered.length > 0 && entered.every((item) => item.satisfied);
 });
 
 /** The moves a resolver allows itself `within` some extent: which it may take at a point, and where one leads. */

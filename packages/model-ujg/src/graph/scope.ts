@@ -3,7 +3,7 @@
 import { unsupported } from "../errors.js";
 import type { Id } from "../modules/core.js";
 import {
-  allocate, containment, emptyConfiguration, journeyOccurrence, nestedIn, withComposite, withJourney,
+  allocate, containment, emptyConfiguration, journeyOccurrence, nestedIn, sealed, withComposite, withJourney,
   type Configuration, type InvocationOrigin, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
 import { openingArrivals } from "./arrivals.js";
@@ -63,7 +63,7 @@ export function openConfiguration(model: GraphModel, { entry, select = {}, membe
   const arrival = new Map(Object.entries(select));
   const start = structure === undefined ? emptyConfiguration : { ...emptyConfiguration, structure: concreteStructure(model, structure) };
   const opened = model.entries.has(entry) ? activateRoot(model, start, entry, arrival).configuration : openRootComposite(model, start, entry, arrival);
-  return openingArrivals(model, start, opened, members);
+  return sealed(openingArrivals(model, start, opened, members));
 }
 
 function openRootComposite(model: GraphModel, start: Configuration, entry: Id, arrival: EntrySelection): Configuration {

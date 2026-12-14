@@ -59,7 +59,7 @@ function localCandidates(model: GraphModel, configuration: Configuration, source
     : [{ ...offered, rule: collection ? "state-collection" : direction ? "adjacent" : "transition" }];
   if (!collectionOf(model, to)) return bases;
   if (collection !== undefined && source.member === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Source member of ${collection} is unknown` }));
-  if (collection === undefined && source.vertex === to) return bases.map((candidate) => ({ ...candidate, ...(source.member ? { targetMember: { ...source.member, scope: from.scope } } : {}) }));
+  if (collection === undefined && source.vertex === to) return bases.map((candidate) => ({ ...candidate, ...(source.member ? { targetMember: Object.freeze({ ...source.member, scope: from.scope }) } : {}) }));
   const destinations = expectedDestinations(configuration.structure, from, edge.id, direction);
   if (destinations === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Concrete destination of ${edge.id}${direction ? ` (${direction})` : ""} is unknown` }));
   return bases.flatMap((candidate) => destinations.map((targetMember) => ({ ...candidate, targetMember })));
