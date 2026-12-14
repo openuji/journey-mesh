@@ -30,7 +30,7 @@ function crossing(edge: ModelTransition, vertex: Id): readonly Crossing[] {
 export function crossingsFrom(model: GraphModel, journey: Id, vertex: Id): readonly Crossing[] {
   const listed = model.journeys.get(journey)!.transitions.flatMap((id) => crossing(model.transitions.get(id)!, vertex));
   const members = [...model.stateCollections.values()].filter((collection) => collection.member === vertex)
-    .flatMap((collection) => collection.memberTransitions.map((id) => ({ edge: model.transitions.get(id)!, to: vertex, collection: collection.id })));
+    .flatMap((collection) => collection.memberTransitions.flatMap((id) => crossing(model.transitions.get(id)!, vertex).map((item) => ({ ...item, collection: collection.id }))));
   return [...listed, ...members];
 }
 

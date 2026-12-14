@@ -127,7 +127,8 @@ test("the departures the binding defers stay refused", () => {
     const [candidate] = offered(configuration, edge);
     assert.equal(candidate!.supported, false, edge);
     assert.match(candidate!.reason!, reason);
-    assert.throws(() => kernel.apply(configuration, candidate!), /is not supported/);
+    if (candidate!.resolvable) assert.ok([...kernel.apply(configuration, candidate!).journeys.values()].some((occurrence) => occurrence.vertex === "urn:s:signed-out"));
+    else assert.throws(() => kernel.apply(configuration, candidate!), /is not supported/);
   }
 });
 

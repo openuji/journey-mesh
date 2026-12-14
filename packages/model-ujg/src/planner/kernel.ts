@@ -1,5 +1,5 @@
 // The kernel of planning: Graph movement, with what guards each candidate and whether this binding can execute it. The
-// Graph decides what is offered, permitted and performed; here only execution support is added to its refusals.
+// Graph decides what is offered, permitted and performed; execution support is reported independently.
 import type { GraphCandidate } from "../graph/candidates.js";
 import type { Configuration, JourneyOccurrence } from "../graph/configuration.js";
 import type { Footprint } from "../graph/footprint.js";
@@ -10,17 +10,19 @@ import type { UjgModel } from "../model/model.js";
 import { guarded, type GuardedCandidate } from "../modules/condition.js";
 import { instructionFor, type MoveInstruction } from "./instructions.js";
 import { executionProblem } from "./support.js";
+import { representationInformation, type RepresentationInput, type Representation } from "../representation.js";
 
 /**
  * A movement the Graph offers in the current configuration. A candidate is structural: it says nothing about whether
  * the movement is eligible at run time, and `supported` says only whether this binding can perform it.
  */
-export type Candidate = Omit<GuardedCandidate, "limit"> & Readonly<{ supported: boolean; reason?: string }>;
+export type Candidate = Omit<GuardedCandidate, "limit"> & Readonly<{ supported: boolean; resolvable: boolean; reason?: string }>;
 
 export type CompletionBlocker = GraphBlocker<Candidate>;
 
 /** The kernel as resolvers see it: Graph discovery and legal movement over configurations. */
 export type KernelView = Readonly<{
+  readonly representation: Representation;
   open(open: OpenRef): Configuration;
   candidates(configuration: Configuration): readonly Candidate[];
   permittedMoves(configuration: Configuration): readonly Candidate[];
@@ -36,29 +38,24 @@ export type SemanticKernel = KernelView & Readonly<{
   instruction(configuration: Configuration, candidate: Candidate): MoveInstruction;
 }>;
 
-export function createKernel(model: UjgModel): SemanticKernel {
+export function createKernel(model: UjgModel, input: RepresentationInput = {}): SemanticKernel {
+  const representation = representationInformation(model, input);
   const problemOf = (configuration: Configuration, candidate: GraphCandidate) => candidate.limit ?? executionProblem(model, configuration, candidate);
   const composed = (configuration: Configuration) => (candidate: GraphCandidate): Candidate => {
-    // Member transitions are offered but not planned yet, so their Conditions are not read either.
-    const { limit: _limit, ...structure } = candidate.rule === "state-collection" ? { ...candidate, conditionSets: [] } : guarded(model.condition, candidate);
+    const { limit: _limit, ...guard } = guarded(model.condition, candidate);
+    const structure = { ...guard, resolvable: candidate.limit === undefined };
     const reason = problemOf(configuration, candidate);
     return Object.freeze(reason === undefined ? { ...structure, supported: true } : { ...structure, supported: false, reason });
-  };
-  /** Support is asked of what the Graph offers, and decides before the precedence of a required movement does. */
-  const denialIn = (state: Evaluation, requested: Candidate): MoveDenial | undefined => {
-    const denial = denialOf(state, requested);
-    if (denial && denial.kind !== "required") return denial;
-    const reason = problemOf(state.configuration, offeredAs(state, requested)!);
-    return reason === undefined ? denial : Object.freeze({ kind: "unsupported", reason });
   };
   /** The evaluated configuration, once it is established that `requested` can be taken there. */
   const permitting = (configuration: Configuration, requested: Candidate): Evaluation => {
     const state = evaluate(model.graph, configuration);
-    const denial = denialIn(state, requested);
+    const denial = denialOf(state, requested);
     return denial ? refuse(requested, denial) : state;
   };
   return Object.freeze({
-    open: (open) => openConfiguration(model.graph, open),
+    representation,
+    open: (open) => openConfiguration(model.graph, open, representation.structure),
     candidates: (configuration) => Object.freeze(evaluate(model.graph, configuration).offered.map(composed(configuration))),
     permittedMoves: (configuration) => Object.freeze(evaluate(model.graph, configuration).permitted.map(composed(configuration))),
     completionBlocker(configuration) {
@@ -67,7 +64,7 @@ export function createKernel(model: UjgModel): SemanticKernel {
     },
     footprint: (configuration, candidate) => footprintOf(model.graph, configuration, candidate),
     observableLeaves,
-    denialFor: (configuration, candidate) => denialIn(evaluate(model.graph, configuration), candidate),
+    denialFor: (configuration, candidate) => denialOf(evaluate(model.graph, configuration), candidate),
     apply: (configuration, candidate) => perform(permitting(configuration, candidate), candidate),
     instruction: (configuration, candidate) => instructionFor(model.graph, configuration, offeredAs(permitting(configuration, candidate), candidate)!)
   } satisfies SemanticKernel);
@@ -76,6 +73,7 @@ export function createKernel(model: UjgModel): SemanticKernel {
 /** Narrows an internal `SemanticKernel` to the resolver-facing `KernelView`. */
 export function asKernelView(kernel: SemanticKernel): KernelView {
   return Object.freeze({
+    representation: kernel.representation,
     open: kernel.open,
     candidates: kernel.candidates,
     permittedMoves: kernel.permittedMoves,

@@ -45,3 +45,7 @@ function view(graph: ResolvedUjgDocumentGraph) {
   validateEdGraph(graph);
   return toEdJourneyMap(buildUjgModel(graph));
 }
+
+export type { RepresentationInput } from "./representation.js";
+export type { ConcreteMember, ConcreteScope, ConcreteStructure } from "./graph/concrete.js";
+export type { Recognition } from "./modules/observability.js";

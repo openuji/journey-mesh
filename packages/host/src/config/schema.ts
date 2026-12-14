@@ -111,13 +111,16 @@ function modelComponent(value: unknown): ModelConfig {
   return { use: model.use, options: model.options, extensions };
 }
 
-/** A resolver by name with string policies by slot; the model validates both. */
+/** A resolver selection with opaque structured options; the selected resolver validates their meaning. */
 function resolverSelection(value: unknown, label: string): ResolverSelection {
   const raw = optionsObject(value, label);
-  known(raw, ["use", "policies"], label);
+  const settings = { use: true, policies: true, options: true } satisfies Record<keyof ResolverSelection, true>;
+  known(raw, Object.keys(settings), label);
   const use = requiredString(raw.use, `${label}.use`);
-  if (raw.policies === undefined) return { use };
-  return { use, policies: record(raw.policies, `${label}.policies`, (policy, slot) => requiredString(policy, `${label}.policies.${slot}`)) };
+  return { use,
+    ...(raw.policies === undefined ? {} : { policies: record(raw.policies, `${label}.policies`, (policy, slot) => requiredString(policy, `${label}.policies.${slot}`)) }),
+    ...(raw.options === undefined ? {} : { options: optionsObject(raw.options, `${label}.options`) })
+  };
 }
 
 function parseChecks(value: unknown, label: string): readonly string[] {

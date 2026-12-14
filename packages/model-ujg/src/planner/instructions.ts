@@ -25,7 +25,11 @@ export const inputContext = (model: GraphModel, configuration: Configuration, { 
 /** An exit continuation runs where its child exited; every other movement runs where it is offered. */
 export function instructionFor(model: GraphModel, configuration: Configuration, candidate: GraphCandidate): MoveInstruction {
   const { edge, source, target, toEntry, child } = candidate;
-  const taken = { transition: edge, from: journeyOccurrence(configuration, source).vertex, to: target! };
+  const taken = { transition: edge, from: journeyOccurrence(configuration, source).vertex, to: target!,
+    ...(candidate.sourceMember || candidate.targetMember || candidate.established !== undefined || candidate.arrivals ? { concrete: {
+      sourceStay: candidate.sourceVertex, source: candidate.sourceMember, destination: candidate.targetMember, selectedEntry: candidate.toEntry, arrivals: candidate.arrivals
+    } } : {})
+  };
   const { id, entry, vertex } = journeyOccurrence(configuration, child ?? source);
   const instruction: Instruction = child === undefined
     ? { kind: "transition", ...taken, ...inputContext(model, configuration, candidate) }

@@ -2,8 +2,10 @@
 // and departs by itself; one closure derives what departing leaves, including invocations the departure cancels.
 // Application and footprints consume it and the binding's restrictions read it; nothing else reconstructs a scope.
 import type { Id } from "../modules/core.js";
+import { sameMember, sameScope, scopeOf, validateMember, type ConcreteMember } from "./concrete.js";
+import { unsupported } from "../errors.js";
 import {
-  containment, invokingSource, journeyOccurrence, nestedIn, withJourney,
+  containment, invokingSource, journeyOccurrence, nestedIn,
   type Configuration, type InvocationOrigin, type JourneyOccurrence, type OccurrenceId
 } from "./configuration.js";
 import { continuationWrites, subtree } from "./footprint.js";
@@ -47,18 +49,16 @@ type Effect = Readonly<{
 
 const keep: Change = (configuration) => configuration;
 
-const invoke = (model: GraphModel, entry: Id, invokedFrom: InvocationOrigin): Change => (configuration) => {
-  const { configuration: activated, occurrence } = activateRoot(model, configuration, entry);
-  return withJourney(activated, { ...journeyOccurrence(activated, occurrence), invokedFrom: Object.freeze(invokedFrom) });
-};
+const invoke = (model: GraphModel, entry: Id, invokedFrom: InvocationOrigin, members: readonly ConcreteMember[] = []): Change =>
+  (configuration) => activateRoot(model, configuration, entry, undefined, members, Object.freeze(invokedFrom)).configuration;
 
 type Primitive<K extends Movement["kind"]> = (situation: Situation, movement: Extract<Movement, { kind: K }>) => Effect;
 
 const primitives: { [K in Movement["kind"]]: Primitive<K> } = {
-  enter: ({ model, before, candidate }, { occurrence, vertex, selection }) => ({
+  enter: ({ model, before, candidate }, { occurrence, vertex, selection, member, arrivals }) => ({
     reads: [candidate.source],
     writes: subtree(before, journeyOccurrence(before, occurrence)),
-    change: (configuration) => replaceVertex(model, configuration, occurrence, { vertex, selection })
+    change: (configuration) => replaceVertex(model, configuration, occurrence, { vertex, selection, member, arrivals })
   }),
   exit({ model, before, candidate }, { occurrence, exit }) {
     const exiting = journeyOccurrence(before, occurrence);
@@ -67,22 +67,22 @@ const primitives: { [K in Movement["kind"]]: Primitive<K> } = {
     if (exiting.invokedFrom) return { ...reached, departs: [exiting], completes: occurrence, change: keep };
     return { ...reached, change: (configuration) => exitJourney(configuration, occurrence, exit) };
   },
-  select({ model, before, candidate }, { occurrence, vertex, entry }) {
+  select({ model, before, candidate }, { occurrence, vertex, entry, member, arrivals }) {
     const target = journeyOccurrence(before, occurrence);
     return {
       reads: [candidate.source, occurrence],
       writes: target.vertex === vertex ? [occurrence] : subtree(before, target),
-      change: (configuration) => selectVertex(model, configuration, occurrence, { vertex, entry })
+      change: (configuration) => selectVertex(model, configuration, occurrence, { vertex, entry, member, arrivals })
     };
   },
-  suspend({ model, before }, { occurrence, edge, entry }) {
+  suspend({ model, before }, { occurrence, edge, entry, arrivals }) {
     const source = journeyOccurrence(before, occurrence).vertexOccurrence;
-    return { reads: [occurrence], writes: [occurrence], ...(entry === undefined ? {} : { change: invoke(model, entry, { edge, source }) }) };
+    return { reads: [occurrence], writes: [occurrence], ...(entry === undefined ? {} : { change: invoke(model, entry, { edge, source }, arrivals) }) };
   },
-  depart: ({ model, before }, { occurrence, entry }) => ({
+  depart: ({ model, before }, { occurrence, entry, arrivals }) => ({
     reads: [occurrence],
     departs: [journeyOccurrence(before, occurrence)],
-    ...(entry === undefined ? {} : { change: (configuration: Configuration) => activateRoot(model, configuration, entry).configuration })
+    ...(entry === undefined ? {} : { change: (configuration: Configuration) => activateRoot(model, configuration, entry, undefined, arrivals).configuration })
   })
 };
 
@@ -140,4 +140,19 @@ export function calculate(situation: Situation, movement: Movement | undefined):
 export function applyLifecycle(before: Configuration, { departed, change }: Lifecycle): Configuration {
   if (!change) throw new Error("Missing executable movement intent");
   return change(departed.reduce((configuration, scope) => scope.leave(configuration), before));
+}
+
+/** Independent concrete postconditions of the ordinary lifecycle; no calculation or recovery state is consulted. */
+export function verifyLifecycle({ model, before, candidate }: Situation, movement: Movement, after: Configuration): Configuration {
+  for (const occurrence of after.journeys.values()) {
+    const previous = before.journeys.get(occurrence.id);
+    if (previous?.vertexOccurrence === occurrence.vertexOccurrence && !sameMember(previous.member, occurrence.member)) unsupported(`${candidate.edge}: retained stay ${occurrence.vertexOccurrence} changed its concrete member`);
+    if (occurrence.member) {
+      validateMember(model, occurrence.member);
+      if (model.stateCollections.get(occurrence.member.collection)!.member !== occurrence.vertex) unsupported(`${candidate.edge}: concrete member belongs to another vertex`);
+      if (!sameScope(occurrence.member.scope, scopeOf(after, occurrence))) unsupported(`${candidate.edge}: concrete member has the wrong containing scope`);
+    }
+  }
+  if (movement.kind === "enter" && !sameMember(after.journeys.get(movement.occurrence)?.member, movement.member)) unsupported(`${candidate.edge}: movement did not enter its authorized concrete member`);
+  return after;
 }

@@ -67,9 +67,9 @@ export type JourneyModelView = Readonly<{ format: string; document: unknown }>;
 
 /**
  * A journey item's resolver: the model's name for the component that proposes its paths, and that component's named
- * policies by slot. The model validates both; the host forwards them unchanged.
+ * policies by slot and structured options. The selected resolver validates them; the host forwards them unchanged.
  */
-export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
+export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>>; options?: Readonly<Record<string, unknown>> }>;
 /** What a journey item asks of compilation besides its source and selection. */
 export type ModelCompileRequest = Readonly<{
   resolver?: ResolverSelection;

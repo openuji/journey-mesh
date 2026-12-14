@@ -82,7 +82,7 @@ export const occurrenceOnce: Progression = (configuration, offered, history, unr
     const only = remaining[0]!;
     const unresolved = unresolvedReasons?.get(candidateKey(only));
     if (unresolved !== undefined) unsupported(`Blocked at ${where(configuration, source)}: ${only.edge}: ${unresolved}`);
-    if (!only.supported) unsupported(`Blocked at ${where(configuration, source)}: ${only.edge}: ${only.reason ?? "unsupported movement"}`);
+    if (!only.resolvable) unsupported(`Blocked at ${where(configuration, source)}: ${only.edge}: ${only.reason ?? "unsupported movement"}`);
     selected.push(only);
   }
   return Object.freeze({ selected, omitted });

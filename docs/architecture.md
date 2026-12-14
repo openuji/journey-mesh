@@ -90,6 +90,9 @@ the boundary contract that reporting reads.
 - **Coverage:** Planned, verified and omitted work stay distinct, and one schedule never stands for all interleavings.
 - **Document edge:** Only the binding's document edge reads UJG documents; every layer beyond it works on the typed model.
 - **Domains:** Each specification domain depends only on the domains its specification depends on.
+- **Representation:** Structural expectations, recognition evidence and entry selections remain independent of authored definitions.
+- **Concrete identity:** Concrete members are scoped identities established only at authorized arrivals and movements.
+- **Execution support:** Structural reachability never establishes executable test-plan success.
 - **Model independence:** The runner executes plans without knowledge of the model that produced them.
 
 ### Records and reporting

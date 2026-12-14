@@ -796,7 +796,8 @@ test("a guarded InvokingTransition is valid ED but unsupported; guarded invocati
   const afterGate = kernel.apply(startCfg, kernel.permittedMoves(startCfg).find((item) => item.edge === "urn:t:enter-share")!);
   const duringDialog = kernel.apply(afterGate, kernel.permittedMoves(afterGate).find((item) => item.edge === "urn:inv:open-share")!);
   const leaveApp = kernel.candidates(duringDialog).find((item) => item.edge === "urn:t:leave-app")!;
-  assert.equal(leaveApp.supported, true);
+  assert.equal(leaveApp.resolvable, true);
+  assert.equal(leaveApp.supported, false);
   assert.equal(kernel.denialFor(duringDialog, leaveApp)?.kind, "constraint");
   const appOcc = [...duringDialog.journeys.values()].find((item) => item.journey === "urn:journey:app")!.id;
   const visitor: SessionKey = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
@@ -813,7 +814,7 @@ test("a guarded InvokingTransition is valid ED but unsupported; guarded invocati
         { open: { entry: "urn:entry:app", session: visitor }, provenance: shareProv },
         { move: candidateRef(kernel.permittedMoves(startCfg).find((item) => item.edge === "urn:t:enter-share")!), session: visitor, provenance: shareProv },
         { move: candidateRef(kernel.permittedMoves(afterGate).find((item) => item.edge === "urn:inv:open-share")!), session: visitor, provenance: shareProv },
-        { move: { rule: "transition", edge: "urn:t:leave-app", source: appOcc }, session: visitor, provenance: shareProv }
+        { move: { rule: "transition", edge: "urn:t:leave-app", source: appOcc, sourceVertex: duringDialog.journeys.get(appOcc)!.vertexOccurrence }, session: visitor, provenance: shareProv }
       ]
     }], kernel, authEscape),
     unsupported(/is proposed while invocation urn:inv:open-share .* is active/)

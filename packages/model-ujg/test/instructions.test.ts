@@ -76,11 +76,12 @@ test("a movement runs in the context that offers it, and a continuation in that 
 });
 
 test("only the identity of a movement is taken from the caller, and one that cannot be performed has no instruction", () => {
-  const misstated = { ...candidateOf(page, "pick"), target: "landing", toEntry: "other", command: "another" };
+  const misstated = { ...candidateOf(page, "pick"), target: "landing", command: "another" };
   assert.deepEqual(kernel.instruction(page, misstated), kernel.instruction(page, candidateOf(page, "pick")));
   assert.throws(() => kernel.instruction(sent, candidateOf(page, "edit")), /edit is not offered by the current configuration/);
   const bare = createKernel(modelWith({ graph }));
-  assert.throws(() => bare.instruction(page, candidateOf(page, "border")), /border is not supported: .* has no applicable TransitionMaterialization/);
+  assert.equal(bare.instruction(page, candidateOf(page, "border")).instruction.kind, "transition");
+  assert.equal(bare.candidates(page).find((item) => item.edge === "border")!.supported, false);
 });
 
 test("an operation leads where its instruction says, whichever construct declares the transition and whatever it declares", () => {

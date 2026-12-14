@@ -6,9 +6,12 @@ import { candidateKey, candidatesAt, compareCandidates, type GraphCandidate } fr
 import { activeJourneys, allocationOrder, type Configuration, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 import { suspensionsOf, verifyInvocations, type Suspension } from "./invocation.js";
-import { applyLifecycle, calculate, type Lifecycle } from "./lifecycle.js";
+import { applyLifecycle, calculate, verifyLifecycle, type Lifecycle } from "./lifecycle.js";
 import type { GraphModel } from "./model.js";
 import { movementOf, unauthorized, type Movement, type Situation } from "./movement.js";
+import { arrivalMembers, scopeOf } from "./concrete.js";
+import { collectionOf } from "./model.js";
+import { assertArrivals } from "./scope.js";
 
 /** Why a configuration cannot cleanly end, open or arrive yet: a pending required movement or an active invocation. */
 export type CompletionBlocker<C = GraphCandidate> =
@@ -60,7 +63,7 @@ export function authorizedLifecycle(situation: Situation, movement: Movement | u
 
 /** A departure enters a fresh root occurrence, or re-enters the root Journey it left. */
 function occupiesDestination(situation: Situation, { movement, departed }: Lifecycle): string | undefined {
-  if (movement?.kind !== "depart") return undefined;
+  if (movement?.kind !== "depart" || movement.entry === undefined) return undefined;
   const destination = situation.model.entries.get(movement.entry!)!.journey;
   const reentered = departed.filter(({ root }) => root.parentScope === undefined).map(({ root }) => root.id);
   const existing = [...situation.before.journeys.values()].find((item) => item.journey === destination && !reentered.includes(item.id));
@@ -129,11 +132,28 @@ function blockerOf(required: GraphCandidate | undefined, suspensions: readonly S
 /** The occurrences that originate movements: the active ones, except at a suspended stay. */
 const originating = (configuration: Configuration, { suspended }: Holds) => activeJourneys(configuration).filter((item) => !suspended.has(item.vertexOccurrence));
 
+/** Expand child collection arrivals by using the same lifecycle that will perform the movement. */
+function arrivingCandidates(situation: Situation): readonly GraphCandidate[] {
+  const { model, before, candidate } = situation;
+  if (candidate.limit || !before.structure?.arrivals?.length) return [candidate];
+  const lifecycle = authorizedLifecycle(situation, movementOf(model, candidate));
+  const after = applyLifecycle(before, lifecycle);
+  const arrivals = [...after.journeys.values()].filter((item) => !item.member && collectionOf(model, item.vertex)
+    && before.journeys.get(item.id)?.vertexOccurrence !== item.vertexOccurrence)
+    .map((item) => ({ item, members: arrivalMembers(before.structure, item.entry, scopeOf(after, item)) }));
+  const absent = arrivals.find(({ members }) => members?.length === 0);
+  if (absent) return [{ ...candidate, limit: `Collection arrival at ${absent.item.entry} has no member` }];
+  const members = arrivals.find(({ members }) => members !== undefined)?.members;
+  if (!members) return [candidate];
+  return members.flatMap((member) => arrivingCandidates({ ...situation, candidate: { ...candidate, arrivals: [...candidate.arrivals ?? [], member] } }));
+}
+
 /** The single authoritative evaluation of a configuration. */
 export function evaluate(model: GraphModel, configuration: Configuration): Evaluation {
   const suspensions = suspensionsOf(configuration);
   const holds = holdsOf(suspensions);
   const offers = originating(configuration, holds).flatMap((source) => candidatesAt(model, configuration, source))
+    .flatMap((candidate) => arrivingCandidates({ model, before: configuration, candidate }))
     .sort(compareCandidates).map((candidate) => assess({ model, before: configuration, candidate }, holds));
   const available = offers.filter(({ held }) => held === undefined).map(({ candidate }) => candidate);
   const required = pendingRequired(available);
@@ -181,7 +201,9 @@ export function perform(evaluation: Evaluation, requested: GraphCandidate): Conf
   if (denial) refuse(requested, denial);
   const { model, configuration: before } = evaluation;
   const { candidate, lifecycle } = offerOf(evaluation, requested)!;
-  return verifyInvocations({ model, before, candidate }, lifecycle.movement!, applyLifecycle(before, lifecycle));
+  const after = applyLifecycle(before, lifecycle);
+  assertArrivals(before, after, candidate.arrivals ?? []);
+  return verifyInvocations({ model, before, candidate }, lifecycle.movement!, verifyLifecycle({ model, before, candidate }, lifecycle.movement!, after));
 }
 
 /**
@@ -191,7 +213,7 @@ export function perform(evaluation: Evaluation, requested: GraphCandidate): Conf
  */
 export function footprintOf(model: GraphModel, configuration: Configuration, requested: GraphCandidate): Footprint {
   const source = originating(configuration, holdsOf(suspensionsOf(configuration))).find((item) => item.id === requested.source);
-  const candidate = source && candidatesAt(model, configuration, source).find(identifiedBy(requested));
+  const candidate = source && candidatesAt(model, configuration, source).flatMap((candidate) => arrivingCandidates({ model, before: configuration, candidate })).find(identifiedBy(requested));
   if (!candidate) throw new Error(notOffered(requested));
   const { reads, writes, scheduled } = authorizedLifecycle({ model, before: configuration, candidate }, movementOf(model, candidate));
   return { reads, writes: new Set([...writes, ...scheduled]) };

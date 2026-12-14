@@ -9,7 +9,7 @@
 // reject a witness the compile fails, and no longer witness is tried. Their validation is not repeated here.
 import { UjgCompileError } from "@journey-mesh/model-ujg";
 import {
-  assignmentFor, entryBindingsOf, entryTransitionsFrom, exitTransitions, type ModelView, type PathProposal, type ResolveInput, type Resolver, type ResolverPolicies
+  assignmentFor, entryAlternatives, entryPositions, positionKey, entryBindingsOf, entryTransitionsFrom, exitTransitions, type ConcretePosition, type ModelView, type PathProposal, type ResolveInput, type Resolver, type ResolverPolicies
 } from "@journey-mesh/model-ujg/extension";
 import { findPath, type PathResult, type SearchLimits, type SessionStart } from "./search.js";
 
@@ -17,7 +17,7 @@ import { findPath, type PathResult, type SearchLimits, type SessionStart } from 
 export const invocationSearchLimits: SearchLimits = Object.freeze({ maxDepth: 256, maxConfigurations: 4096 });
 
 /** The coverage target: an InvokingTransition, returned from by one exit-taking edge of its invoked Journey. */
-type ReturnTarget = Readonly<{ invocation: string; exitEdge: string }>;
+type ReturnTarget = Readonly<{ invocation: string; entry: string; exitEdge: string; position?: ConcretePosition }>;
 
 const name = "invocations";
 /** The one witness strategy, recorded in operation provenance; overrides of it are rejected. */
@@ -54,20 +54,24 @@ function scopeStates(model: ModelView, journey: string): readonly string[] {
 }
 
 /** The returns of an invocation: the Transitions by which the Journey it invokes exits. */
-function exitEdges(model: ModelView, invocation: string): readonly string[] {
-  const toEntry = model.graph.entryTransitions.get(invocation)!.toEntry;
-  if (toEntry === undefined) unsupported(`${invocation} selects its entry by an EntrySelector; it has no invoked Journey whose returns can be listed`);
-  const invoked = model.graph.entries.get(toEntry!)!.journey;
-  const edges = exitTransitions(model.graph, invoked).map((edge) => edge.id).sort();
-  if (!edges.length) unsupported(`${invocation} has no return target: ${invoked} has no Transition to one of its own JourneyExits`);
-  return edges;
+function exitEdges(input: ResolveInput, invocation: string): readonly ReturnTarget[] {
+  const { model, kernel } = input;
+  const edge = model.graph.entryTransitions.get(invocation)!;
+  const targets = entryPositions(model.graph, kernel.representation.structure, edge).flatMap((position) =>
+    entryAlternatives(model.graph, kernel.representation.structure, edge, position).entries.flatMap((entry) => {
+      const invoked = model.graph.entries.get(entry)!.journey;
+      return exitTransitions(model.graph, invoked).map((edge) => ({ invocation, entry, exitEdge: edge.id, ...(position ? { position } : {}) }));
+    }));
+  if (!targets.length) unsupported(`${invocation} has no return target: no permitted destination has a Transition to one of its own JourneyExits`);
+  return targets;
 }
 
-function returnTargets(model: ModelView, journey: string): readonly ReturnTarget[] {
+function returnTargets(input: ResolveInput, journey: string): readonly ReturnTarget[] {
+  const { model } = input;
   const offered = scopeStates(model, journey).flatMap((state) => entryTransitionsFrom(model.graph, state));
   const invocations = new Set(offered.filter((edge) => edge.kind === "invoking").map((edge) => edge.id));
   if (!invocations.size) unsupported(`${journey} offers no InvokingTransition; there is no invocation return to cover`);
-  return [...invocations].sort().flatMap((invocation) => exitEdges(model, invocation).map((exitEdge) => ({ invocation, exitEdge })));
+  return [...invocations].sort().flatMap((invocation) => exitEdges(input, invocation));
 }
 
 function missed(start: SessionStart, target: ReturnTarget, result: Extract<PathResult, { blocked: unknown }>): never {
@@ -79,17 +83,18 @@ function missed(start: SessionStart, target: ReturnTarget, result: Extract<PathR
 }
 
 function proposalFor(input: ResolveInput, start: SessionStart, target: ReturnTarget): PathProposal {
-  const result = findPath(input, start, (step) => step.candidate.edge === target.exitEdge && step.invocationReturn?.edge === target.invocation, invocationSearchLimits);
+  const result = findPath(input, start, (step) => step.candidate.edge === target.exitEdge && step.invocationReturn?.edge === target.invocation && step.before.journeys.get(step.candidate.source)?.entry === target.entry && (target.position === undefined || (step.invocationReturn?.position !== undefined && positionKey(step.invocationReturn.position) === positionKey(target.position))), invocationSearchLimits);
   if ("blocked" in result) return missed(start, target, result);
-  return Object.freeze({ name: `${target.invocation} -> ${target.exitEdge}`, steps: result.found });
+  return Object.freeze({ name: `${target.invocation} -> ${target.exitEdge}${target.position ? ` at ${positionKey(target.position)} via ${target.entry}` : ""}`, steps: result.found });
 }
 
 function resolveInvocations(input: ResolveInput): readonly PathProposal[] {
+  if (input.options && Object.keys(input.options).length) unsupported(`unknown options: ${Object.keys(input.options).join(", ")}`);
   const journey = selectedJourney(input.model, input.selection);
   const entry = boundEntry(input.model, journey);
   const opened = input.kernel.open({ entry });
   const start: SessionStart = { open: { entry }, session: assignmentFor(input.model, opened, [...opened.journeys.keys()], entry) };
-  return Object.freeze(returnTargets(input.model, journey).map((target) => proposalFor(input, start, target)));
+  return Object.freeze(returnTargets(input, journey).map((target) => proposalFor(input, start, target)));
 }
 
 export const focusInvocationsResolver: Resolver = Object.freeze({

@@ -8,6 +8,7 @@ import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../modules/scenario.js";
 import { normalizeConditionAssumptions, type ConditionAssumptions, type NormalizedConditionAssumptions } from "./conditions.js";
+import type { MemberRequirement } from "./members.js";
 import type { Candidate } from "./kernel.js";
 
 /** The selected Scenario, its expanded Steps and its premises, built by the compiler; never derived from proposal names. */
@@ -15,23 +16,15 @@ export type ScenarioAuthority = Readonly<{
   scenario: Id;
   steps: readonly ExperienceStep[];
   assumptions?: NormalizedConditionAssumptions;
+  members?: readonly MemberRequirement[];
 }>;
 
 /** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */
-export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions): ScenarioAuthority {
+export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions, members: readonly MemberRequirement[] = []): ScenarioAuthority {
   const scenario = selectScenario(model, selection);
   const steps = expandScenario(model.scenario, scenario);
-  refuseObservableConditions(model, steps);
   const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
-  return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });
-}
-
-/** Planning does not yet tell members of a StateCollection apart, so a Step that names one by its locators is refused. */
-function refuseObservableConditions(model: UjgModel, steps: readonly ExperienceStep[]): void {
-  for (const { step, effectiveConditions } of steps) {
-    const observable = effectiveConditions.find((id) => model.observability.observableConditions.has(id));
-    if (observable !== undefined) unsupported(`${step}: ObservableCondition ${observable} is not supported by this binding`);
-  }
+  return Object.freeze({ scenario, steps, members, ...(assumptions ? { assumptions } : {}) });
 }
 
 /**
@@ -73,4 +66,14 @@ export function subjectArrivals<S extends Readonly<{ configuration: Configuratio
  * the kernel permits and all at one source, otherwise the permitted work within the Step subject.
  */
 export const stepCandidates = (configuration: Configuration, permitted: readonly Candidate[], subject: OccurrenceId): readonly Candidate[] =>
-  permitted.filter((candidate) => candidate.required || withinScope(configuration, candidate.source, subject));
+  permitted.filter((candidate) => candidate.required || withinSubject(configuration, candidate, subject));
+
+const changesSubjectMember = (candidate: Candidate, subject: OccurrenceId) => candidate.sourceVertex === subject && candidate.targetMember !== undefined
+  && candidate.sourceMember?.collection === candidate.targetMember.collection;
+
+export const withinSubject = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): boolean =>
+  withinScope(configuration, candidate.source, subject) || changesSubjectMember(candidate, subject);
+
+/** Member traversal retains the authored Step subject while entering its next concrete occurrence. */
+export const subjectAfter = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): OccurrenceId =>
+  changesSubjectMember(candidate, subject) ? configuration.journeys.get(candidate.source)!.vertexOccurrence : subject;

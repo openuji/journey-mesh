@@ -199,5 +199,5 @@ test("unsupported relevant work blocks or makes a branch; it is never quiescence
   const help = atBody("urn:e:body-help");
   unsupported(() => walk(moves, help.configuration, help.body), /Unresolved branch at urn:j:body \(o\d+\): urn:t:adjacent, urn:t:retry/);
   const adjacency = createKernel(moves).candidates(help.configuration).filter((item) => item.rule === "adjacent");
-  unsupported(() => occurrenceOnce(help.configuration, adjacency, []), /Blocked at urn:j:body \(o\d+\): urn:t:adjacent: /);
+  assert.equal(occurrenceOnce(help.configuration, adjacency, []).selected[0]!.supported, false);
 });

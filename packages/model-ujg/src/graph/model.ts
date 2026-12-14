@@ -19,6 +19,7 @@ export type ModelEntryTransition = Labeled & Readonly<{
 }>;
 export type ModelStateCollection = Labeled & Readonly<{ member: Id; memberTransitions: Ids }>;
 export type ModelEntryIndex = Labeled & Readonly<{ entries: Ids }>;
+export type ModelEntrySelector = Labeled & Readonly<{ candidateJourneys: Ids }>;
 
 export type GraphModel = Readonly<{
   journeys: Table<ModelJourney>;
@@ -30,8 +31,26 @@ export type GraphModel = Readonly<{
   stateCollections: Table<ModelStateCollection>;
   commands: Table<Labeled>;
   entryIndexes: Table<ModelEntryIndex>;
+  entrySelectors: Table<ModelEntrySelector>;
 }>;
 
 /** The CompositeStates that hold `journey` as a child; a root Journey has none. */
 export const holdersOf = (model: GraphModel, journey: Id): readonly ModelVertex[] =>
   [...model.vertices.values()].filter((vertex) => vertex.kind === "composite" && vertex.subjourneys.includes(journey));
+
+export const collectionOf = (model: GraphModel, vertex: Id): ModelStateCollection | undefined =>
+  [...model.stateCollections.values()].find((collection) => collection.member === vertex);
+
+/** A selected entry obeys the selector's restrictions and the referencing transition's invocation contract. */
+export function permitsEntry(model: GraphModel, edge: ModelEntryTransition, entry: Id): boolean {
+  const destination = model.entries.get(entry);
+  if (!destination) return false;
+  if (edge.toEntry !== undefined) return edge.toEntry === entry;
+  const selector = model.entrySelectors.get(edge.entrySelector!);
+  if (!selector || (selector.candidateJourneys.length && !selector.candidateJourneys.includes(destination.journey))) return false;
+  return edge.kind !== "invoking" || model.journeys.get(destination.journey)!.exits.length > 0;
+}
+
+/** Structurally permitted entry alternatives, without asserting what any interaction selects. */
+export const permittedEntries = (model: GraphModel, edge: ModelEntryTransition): readonly Id[] =>
+  [...model.entries.keys()].filter((entry) => permitsEntry(model, edge, entry)).sort();

@@ -4,6 +4,8 @@
 import { immutableJourneyPlan, type JourneyPlan, type JourneyPlanOperation, type PlanCheck } from "@journey-mesh/execution-model";
 import type { ResolverSelection } from "@journey-mesh/plugin";
 
+import { combineUjgDocumentGraphs } from "./imports.js";
+import type { RepresentationInput } from "./representation.js";
 import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { unsupported } from "./errors.js";
 import { lowerStep } from "./lowering/lower.js";
@@ -15,6 +17,7 @@ import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
 import { asKernelView, createKernel } from "./planner/kernel.js";
 import type { Resolver } from "./planner/resolver.js";
+import { scenarioMemberOptions } from "./planner/resolvers/scenario/options.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
@@ -24,6 +27,10 @@ import { specCommit, specVersion } from "./versions/ed/terms.js";
 export type CompileUjgJourneyPlanOptions = {
   /** What the resolver plans from: a Scenario IRI for the built-in Scenario resolver. */
   journeyId?: string;
+  /** Expected structure, recognition and selector information, supplied without physical discovery. */
+  representation?: RepresentationInput;
+  /** Validated additional document snapshots available to selectors; authored input is never edited. */
+  availableDefinitions?: readonly ResolvedUjgDocumentGraph[];
   documentUrl?: URL | string;
   /**
    * The resolver that proposes the paths, by name, with its named policies. Omitted, the built-in
@@ -44,12 +51,13 @@ export type CompileUjgJourneyPlanOptions = {
 export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
-  const model = buildUjgModel(graph);
-  const kernel = createKernel(model);
+  const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
+  const kernel = createKernel(model, options.representation);
   const { name, resolver, authority } = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
-  const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }) });
+  const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }), ...(options.resolver?.options === undefined ? {} : { options: options.resolver.options }) });
   const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel, authority);
+  if (replayed.executionProblems.length) unsupported(replayed.executionProblems[0]!);
   const names = proposals.map((proposal) => proposal.name);
   const identity = { specVersion, compilerId, proposals: names };
   for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
@@ -74,7 +82,7 @@ function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions):
   const policies = options.resolver?.policies ?? {};
   if (use === "scenario") {
     validateScenarioPolicies(policies);
-    const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions);
+    const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions, scenarioMemberOptions(model, options.resolver?.options));
     return { name: use, resolver: scenarioResolver(policies, authority), authority };
   }
   const available = ["scenario", ...Object.keys(resolvers)];

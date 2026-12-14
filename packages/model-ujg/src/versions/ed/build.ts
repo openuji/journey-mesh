@@ -62,7 +62,8 @@ function buildGraph(graph: EdGraph): GraphModel {
     ),
     stateCollections: records(graph, "StateCollection", (item) => ({ ...labeled(item), member: one(item, "memberState"), memberTransitions: refs(item.memberTransitions) })),
     commands: records(graph, "Command", labeled),
-    entryIndexes: records(graph, "JourneyEntryIndex", (item) => ({ ...labeled(item), entries: refs(item.entries) }))
+    entryIndexes: records(graph, "JourneyEntryIndex", (item) => ({ ...labeled(item), entries: refs(item.entries) })),
+    entrySelectors: records(graph, "EntrySelector", (item) => ({ ...labeled(item), candidateJourneys: refs(item.candidateJourneys) }))
   };
 }
 

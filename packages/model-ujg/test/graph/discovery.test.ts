@@ -56,7 +56,7 @@ test("entry transitions are offered by the current State that declares them, eac
 
 test("what this implementation cannot perform stays offered, with the limit that says why", () => {
   const start = opened(desk, "desk");
-  assert.match(offeredIn(desk, start, "pick").limit!, /^pick at o\d+: OutgoingTransition with EntrySelector is not supported$/);
+  assert.match(offeredIn(desk, start, "pick").limit!, /^EntrySelector any destination is unknown$/);
   const closed = exitJourney(start, occurrenceIn(start, "content").id, "closed");
   assert.equal(offeredIn(desk, closed, "help").limit, "the target sibling content is not active");
   assert.equal(offeredIn(desk, opened(desk, "tools"), "help").limit, "content is not a direct sibling of tools in its CompositeState");
@@ -65,7 +65,7 @@ test("what this implementation cannot perform stays offered, with the limit that
     collections: { rows: { member: "row", memberTransitions: { next: { kind: "adjacent", from: "row", to: "row" } } } }
   });
   const [next] = evaluate(files, opened(files, "files")).offered;
-  assert.deepEqual([next!.rule, next!.edge, next!.target, next!.limit], ["state-collection", "next", "row", "StateCollection rows execution is not implemented"]);
+  assert.deepEqual([next!.rule, next!.edge, next!.target, next!.limit], ["state-collection", "next", "row", "Source member of rows is unknown"]);
 });
 
 test("a suspended stay offers nothing, while the invoked Journey and the siblings around the source do", () => {

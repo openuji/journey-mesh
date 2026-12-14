@@ -36,12 +36,13 @@ const graphNodeOf = (instruction: Instruction) => instruction.kind === "state" ?
 
 export function lowerStep(model: UjgModel, instruction: Instruction, context: LowerContext): JourneyPlanOperation {
   const graphNodeId = graphNodeOf(instruction);
+  if (instruction.kind === "state" && instruction.member) unsupported(`Concrete member ${instruction.member.key} requires member-specific execution information`);
   const entryBinding = entryBindingFor(model, context.entry);
   const base = {
     id: operationId(model.documentId, context.sequence, graphNodeId), sequence: context.sequence,
     actorId: context.actorId, touchpointId: context.touchpointId,
     entry: entryRef(required(model.graph.entries, context.entry, "JourneyEntry")),
-    source: { references: { ...context.references, graphNodeId } },
+    source: { references: { ...context.references, graphNodeId, ...(instruction.kind !== "state" && instruction.concrete ? { concrete: JSON.stringify(instruction.concrete) } : {}) } },
     ...(entryBinding ? { entryBinding } : {})
   };
   if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
@@ -69,7 +70,7 @@ function lowerTransition(model: UjgModel, instruction: Extract<Instruction, { ki
   const declared = declarationOf(model.graph, instruction.transition);
   const { command } = declared;
   const from = required(model.graph.vertices, instruction.from, "State or CompositeState");
-  if (command !== undefined && from.kind !== "state") invalid(`Expected ${from.id} to be State`);
+  if (command !== undefined && from.kind !== "state") unsupported(`${instruction.transition}: a Command-backed Transition leaving a CompositeState is not supported`);
   const materializations = resolveMaterializations(model, instruction.transition, instruction);
   if (command === undefined && !materializations.length) unsupported(`${instruction.transition} has neither a Command nor an applicable TransitionMaterialization`);
   const to = required(model.graph.vertices, instruction.to, "State, CompositeState, or JourneyExit");

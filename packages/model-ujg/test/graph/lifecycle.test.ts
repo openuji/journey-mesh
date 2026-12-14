@@ -189,7 +189,7 @@ test("only a candidate's identity is taken from the caller, and what the configu
   const misinformed: Readonly<Record<string, GraphCandidate>> = {
     "the target occurrence omitted": noTarget,
     "the source named as the target occurrence": { ...help, targetJourney: help.source },
-    "another vertex and entry": { ...help, target: "second", toEntry: "body-second" },
+    "another vertex": { ...help, target: "second" },
     "a limit it does not have": { ...help, limit: "claimed" }
   };
   for (const [name, candidate] of Object.entries(misinformed)) {

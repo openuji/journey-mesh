@@ -160,11 +160,11 @@ test("focus/invocations fails closed outside its coverage contract", async () =>
     delete invocation.toEntry;
     invocation.entrySelector = "urn:sel:share";
     document.nodes.push({ id: "urn:sel:share", type: "EntrySelector", candidateJourneys: ["urn:journey:share"] });
-  })), /urn:inv:share selects its entry by an EntrySelector; it has no invoked Journey whose returns can be listed$/);
+  })), /EntrySelector destination.*structurally possible but unresolved$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:settings-done").to = "urn:state:settings"; })),
-    /urn:inv:settings has no return target: urn:journey:settings has no Transition to one of its own JourneyExits$/);
+    /urn:inv:settings has no return target: no permitted destination has a Transition to one of its own JourneyExits$/);
   await rejects(compile(dialogsWith((_, node) => { delete node("urn:inv:settings").command; })),
-    /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app; blockers: urn:inv:settings at urn:journey:app \/ urn:journey:page \(unsupported: .+\)$/);
+    /urn:inv:settings at o\d+: an InvokingTransition without a Command is not supported$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:open-details").to = "urn:state:page"; })),
     /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app$/);
   await rejects(compile(dialogsWith((document, node) => {

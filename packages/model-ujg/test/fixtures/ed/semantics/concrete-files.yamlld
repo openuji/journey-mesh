@@ -1,0 +1,59 @@
+'@context':
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+id: urn:concrete-files
+type: UJGDocument
+nodes:
+  - id: urn:j:app
+    type: Journey
+    entries: [{id: urn:e:app, type: JourneyEntry, state: urn:s:frame}]
+    states: [{id: urn:s:frame, type: CompositeState, label: Files, subjourneys: [urn:j:files]}]
+  - id: urn:j:files
+    type: Journey
+    entries: [{id: urn:e:files, type: JourneyEntry, state: urn:s:row}]
+    states: [{id: urn:s:row, type: CompositeState, label: File, subjourneys: [urn:j:options]}]
+  - id: urn:collection:files
+    type: StateCollection
+    memberState: urn:s:row
+    memberTransitions: [{id: urn:t:row-border, type: AdjacentTransition, from: urn:s:row, to: urn:s:row}]
+  - id: urn:j:options
+    type: Journey
+    entries: [{id: urn:e:options, type: JourneyEntry, state: urn:s:option}]
+    states:
+      - id: urn:s:option
+        type: State
+        toEntryTransitions: [{id: urn:t:edit, type: InvokingTransition, entrySelector: urn:selector:edit, command: urn:c:edit, condition: urn:condition:rename}]
+  - id: urn:collection:options
+    type: StateCollection
+    memberState: urn:s:option
+    memberTransitions: [{id: urn:t:option-border, type: AdjacentTransition, from: urn:s:option, to: urn:s:option}]
+  - {id: urn:selector:edit, type: EntrySelector, candidateJourneys: [urn:j:edit]}
+  - id: urn:j:edit
+    type: Journey
+    entries:
+      - {id: urn:e:edit-a, type: JourneyEntry, state: urn:s:edit}
+      - {id: urn:e:edit-b, type: JourneyEntry, state: urn:s:edit}
+      - {id: urn:e:edit-c, type: JourneyEntry, state: urn:s:edit}
+    states: [{id: urn:s:edit, type: State}]
+    exits: [{id: urn:x:submitted, type: JourneyExit}, {id: urn:x:cancelled, type: JourneyExit}]
+    transitions:
+      - {id: urn:t:submit, type: Transition, from: urn:s:edit, to: urn:x:submitted, command: urn:c:submit, condition: urn:condition:submit}
+      - {id: urn:t:cancel, type: Transition, from: urn:s:edit, to: urn:x:cancelled, command: urn:c:cancel, condition: urn:condition:cancel}
+  - {id: urn:c:edit, type: Command}
+  - {id: urn:c:submit, type: Command}
+  - {id: urn:c:cancel, type: Command}
+  - {id: urn:condition:submit, type: Condition}
+  - {id: urn:condition:cancel, type: Condition}
+  - {id: urn:condition:outcome, type: ConditionalTransitionSet, conditionTransitions: [urn:t:submit, urn:t:cancel]}
+  - {id: urn:locator:rename, type: AccessibleLocator, role: menuitem}
+  - {id: urn:locator:enabled, type: AccessibleLocator, role: menuitem}
+  - {id: urn:fixture:locator:file-b, type: CustomLocator}
+  - {id: urn:condition:rename, type: ObservableCondition, collection: urn:collection:options, locators: [urn:locator:rename, urn:locator:enabled]}
+  - {id: urn:scenario:rename, type: Scenario}
+  - {id: urn:step:rename, type: Step, scenario: urn:scenario:rename, subject: urn:s:frame, conditions: [urn:condition:rename, urn:condition:submit]}
+  - {id: urn:persona, type: Persona, touchpoints: [urn:touchpoint]}
+  - {id: urn:touchpoint, type: Touchpoint, journeys: [urn:j:app]}

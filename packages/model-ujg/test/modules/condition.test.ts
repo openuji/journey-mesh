@@ -83,3 +83,17 @@ test("eligibility says nothing of permission: what the Graph cannot perform is c
   assert.deepEqual(under([limited, b], { intended: ["is-a"] }), under([a, b], { intended: ["is-a"] }));
   assert.deepEqual([limited, b, offered("never evaluated")].map((item) => eligibilityOf(result, item)), [{ status: "eligible", basis: "intended" }, { status: "excluded", reason: "set one selected a" }, undefined]);
 });
+
+test("expanding one eligible transition into concrete destinations does not create a false Condition-set conflict", () => {
+  const concrete = (key: string) => offered("move", "allowed", ["choice"], { targetMember: { collection: "rows", scope: [{ journey: "j" }], key } });
+  const result = evaluateEligibility([concrete("a"), concrete("b"), offered("other", "otherwise", ["choice"])], { intended: ["allowed"], assumptions: {} });
+  assert.equal(result.eligible.length, 2);
+  assert.equal(result.excluded.length, 1);
+  assert.deepEqual(result.diagnostics, []);
+});
+
+test("recognized falsity is distinct from an explicit assumed-false premise", () => {
+  const result = evaluateEligibility([a], { intended: [], assumptions: {}, evidence: new Map([[a.sourceVertex, { "is-a": false }]]) });
+  assert.equal(result.excluded[0]!.kind, "observed-false");
+  assert.equal(result.excluded[0]!.reason, "guard is-a recognized as false");
+});

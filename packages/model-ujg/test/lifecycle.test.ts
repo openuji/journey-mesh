@@ -49,6 +49,8 @@ const values = (graph: GraphModel, before: Configuration): Record<Field, readonl
   exit: [...graph.vertices.keys()],
   entry: [...graph.entries.keys()],
   edge: [...graph.transitions.keys(), ...graph.entryTransitions.keys()],
+  member: [undefined, { collection: "invalid", scope: [], key: "invalid" }],
+  arrivals: [[], [{ collection: "invalid", scope: [], key: "invalid" }]],
   selection: [new Map(), ...[...graph.entries.keys()].map((entry) => selectionOf(graph, entry))]
 });
 

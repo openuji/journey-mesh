@@ -59,6 +59,7 @@ test("entry transitions know the States that offer them, and how their destinati
     { id: "urn:help", type: "OutgoingTransition", toEntry: "urn:entry" },
     { id: "urn:open", type: "OutgoingTransition", entrySelector: { id: "urn:selector", type: "EntrySelector", candidateJourneys: ["urn:journey"] } }
   ));
+  assert.deepEqual(recordsOf(graph.entrySelectors), [{ id: "urn:selector", candidateJourneys: ["urn:journey"] }]);
   assert.deepEqual(recordsOf(graph.entryTransitions), [
     { id: "urn:help", kind: "outgoing", sources: ["urn:detail", "urn:list"], toEntry: "urn:entry" },
     { id: "urn:open", kind: "outgoing", sources: ["urn:list"], entrySelector: "urn:selector" }

@@ -181,7 +181,7 @@ test("a direction lacking an applicable materialization remains unsupported and 
   assert.equal(backward?.target, "urn:s:a");
   assert.equal(backward?.supported, false);
   assert.match(backward?.reason ?? "", /operability:backward.*no applicable TransitionMaterialization/);
-  assert.throws(() => kernel.apply(atB, backward!), /not supported/);
+  assert.equal(kernel.apply(atB, backward!).journeys.get(backward!.source)!.vertex, "urn:s:a");
 
   // Starting at B under Scenario fails blocked because backward has no materialization.
   await assert.rejects(compileDoc(doc), unsupported(/Blocked at urn:j:flow \(o\d+\): urn:adj:ab:.*operability:backward/));
@@ -199,17 +199,15 @@ test("a direction lacking an applicable materialization remains unsupported and 
   const fwd = kernelFromA.candidates(openedA)[0]!;
   const bwd = kernelFromA.candidates(kernelFromA.apply(openedA, fwd))[0]!;
   assert.equal(bwd.supported, false);
-  assert.throws(
-    () => replay(modelFromA, { name: "reverse-probe" }, [{
+  const reversed = replay(modelFromA, { name: "reverse-probe" }, [{
       name: "try-bwd",
       steps: [
         { open: { entry: "urn:e:root", session: tester } },
         { move: candidateRef(fwd), session: tester },
         { move: candidateRef(bwd), session: tester }
       ]
-    }]),
-    unsupported(/Resolver reverse-probe proposal try-bwd: urn:adj:ab at o\d+ is not a current supported candidate/)
-  );
+    }]);
+  assert.ok(reversed.executionProblems.some((problem) => problem.includes("operability:backward")));
 });
 
 test("malformed and incomplete lowering instructions are rejected", async () => {
@@ -246,7 +244,7 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
     ["invalid adjacency direction", { ...crossing, direction: "sideways" as never }, inapplicable],
     ["no active source State", { ...crossing, direction: "forward", sourceStates: [] }, inapplicable],
     ["a source State without a materialization", { ...crossing, direction: "forward", sourceStates: ["urn:s:other"] }, inapplicable],
-    ["a Command taken at a CompositeState", { ...crossing, transition: "urn:t:comp-cmd" }, invalidDoc(/Expected urn:s:comp to be State/)],
+    ["a Command taken at a CompositeState", { ...crossing, transition: "urn:t:comp-cmd" }, unsupported(/Command-backed Transition leaving a CompositeState is not supported/)],
     ["an undeclared transition", { ...crossing, transition: "urn:t:none" }, invalidDoc(/Expected urn:t:none to be a transition/)]
   ];
   for (const [label, instruction, matcher] of rejectedInstructions) {
@@ -443,7 +441,7 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
   assert.ok(kernel.permittedMoves(returned).some((c) => c.edge === "urn:adj:sibling"));
 });
 
-test("StateCollection member AdjacentTransition remains outside the supported subset (discovery-only)", async () => {
+test("StateCollection member adjacency remains unresolved without concrete source identity", async () => {
   const doc = singleJourneyDoc(["urn:s:item"], [], [
     { id: "urn:col:items", type: "StateCollection", memberState: "urn:s:item", memberTransitions: ["urn:adj:neighbors"] },
     adj("urn:adj:neighbors", "urn:s:item", "urn:s:item"),
@@ -452,7 +450,7 @@ test("StateCollection member AdjacentTransition remains outside the supported su
   const model = await buildDoc(doc);
   const started = activateRoot(model.graph, emptyConfiguration, "urn:e:root").configuration;
   const list = createKernel(model).candidates(started);
-  assert.deepEqual(list.map((c) => [c.rule, c.edge, c.supported]), [["state-collection", "urn:adj:neighbors", false]]);
+  assert.deepEqual(list.map((c) => [c.rule, c.edge, c.supported]), [["state-collection", "urn:adj:neighbors", false], ["state-collection", "urn:adj:neighbors", false]]);
   assert.throws(() => createKernel(model).apply(started, list[0]!), /not supported/);
 });
 

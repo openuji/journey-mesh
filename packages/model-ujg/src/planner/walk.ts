@@ -2,6 +2,7 @@
 // All are derived from configurations, never from raw edges: lowering does not reconstruct scopes.
 import { journeyPath, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../graph/configuration.js";
 import { returnedInvocation, type InvocationReturn } from "../graph/invocation.js";
+import type { ConcreteMember } from "../graph/concrete.js";
 import type { Instruction } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
@@ -38,7 +39,7 @@ export function resolveMove(model: UjgModel, candidate: Candidate, before: Confi
  * A current leaf State expected at a checkpoint. `retained` claims the same stay as at the previous checkpoint, which
  * an observation of presence alone does not establish.
  */
-export type Observation = Readonly<{ occurrence: OccurrenceId; journey: Id; vertex: Id; vertexOccurrence: OccurrenceId; entry: Id; continuity: "entered" | "retained" }>;
+export type Observation = Readonly<{ occurrence: OccurrenceId; journey: Id; vertex: Id; vertexOccurrence: OccurrenceId; entry: Id; member?: ConcreteMember; continuity: "entered" | "retained" }>;
 
 export type Checkpoint = Readonly<{ index: number; observations: readonly Observation[] }>;
 
@@ -53,7 +54,7 @@ export function checkpoint(
     .map((leaf) => ({ leaf, path: journeyPath(configuration, leaf.id) }))
     .sort((left, right) => left.path.localeCompare(right.path))
     .map(({ leaf }): Observation => ({
-      occurrence: leaf.id, journey: leaf.journey, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence, entry: leaf.entry,
+      occurrence: leaf.id, journey: leaf.journey, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence, entry: leaf.entry, ...(leaf.member ? { member: leaf.member } : {}),
       continuity: previous?.journeys.get(leaf.id)?.vertexOccurrence === leaf.vertexOccurrence ? "retained" : "entered"
     }));
   return Object.freeze({ index, observations: Object.freeze(observations) });

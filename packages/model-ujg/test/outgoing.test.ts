@@ -142,13 +142,13 @@ test("leaving an unowned root CompositeState leaves every child, and replay reco
     [`frame: urn:t:menu at urn:journey:header (${header}) left by urn:out:checkout: its scope was left (available)`]);
 });
 
-test("unsupported OutgoingTransitions stay visible, name their edge and occurrence, and are refused by apply; replay is shown for the commandless one", async () => {
+test("OutgoingTransitions distinguish execution gaps from structural refusals in planning and replay", async () => {
   const { model, kernel } = await kernelOf(await extended());
   const start = kernel.open({ entry: "urn:entry:catalog" });
   const frame = kernel.open({ entry: "urn:state:frame" });
   const twoRoots = activateRoot(model.graph, start, "urn:entry:checkout").configuration;
   const cases: ReadonlyArray<readonly [Configuration, string, RegExp]> = [
-    [start, "urn:out:select", /^urn:out:select at o\d+: OutgoingTransition with EntrySelector is not supported$/],
+    [start, "urn:out:select", /^EntrySelector destination.*structurally possible but unresolved$/],
     [start, "urn:out:quiet", /^urn:out:quiet at o\d+: an OutgoingTransition without a Command is not supported$/],
     [start, "urn:out:sale", /^urn:out:sale at o\d+: urn:journey:catalog-pages already has occurrence o\d+; only a fresh root occurrence or re-entry of the departed root Journey is supported$/],
     [frame, "urn:out:sale", /^urn:out:sale at o\d+: urn:journey:catalog-pages already has occurrence o\d+;/],
@@ -159,15 +159,20 @@ test("unsupported OutgoingTransitions stay visible, name their edge and occurren
     const candidate = offered(kernel, configuration, edge);
     assert.equal(candidate.supported, false, edge);
     assert.match(candidate.reason!, reason);
-    assert.equal(kernel.denialFor(configuration, candidate)?.kind, "unsupported", edge);
-    assert.throws(() => kernel.apply(configuration, candidate), { message: new RegExp(`^Candidate ${edge} is not supported: `) });
+    if (candidate.resolvable) {
+      assert.equal(kernel.denialFor(configuration, candidate), undefined);
+      assert.ok(kernel.apply(configuration, candidate));
+    } else {
+      assert.equal(kernel.denialFor(configuration, candidate)?.kind, "unsupported", edge);
+      assert.throws(() => kernel.apply(configuration, candidate), { message: new RegExp(`^Candidate ${edge} is not supported: `) });
+    }
   }
   // In the unowned Frame, catalog-app has no occurrence, so the same edge opens it fresh instead of re-entering it.
   assert.equal(offered(kernel, frame, "urn:out:restart").supported, true);
 
   const quiet = offered(kernel, start, "urn:out:quiet");
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]),
-    unsupported(/Resolver probe proposal quiet: urn:out:quiet at o\d+ is not a current supported candidate/));
+  const replayed = replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]);
+  assert.ok(replayed.executionProblems.some((problem) => problem.includes("without a Command")));
 });
 
 test("a pending required exit continuation takes precedence over an OutgoingTransition", async () => {

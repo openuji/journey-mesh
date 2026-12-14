@@ -27,9 +27,11 @@ export function guarded(model: ConditionModel, candidate: GraphCandidate): Guard
 export type ConditionContext = Readonly<{
   intended: readonly Id[];
   assumptions: Readonly<Record<Id, boolean>>;
+  /** Established domain evidence per offering stay, independent of intended circumstances. */
+  evidence?: ReadonlyMap<OccurrenceId, Readonly<Record<Id, boolean>>>;
 }>;
 
-export type EligibilityBasis = "unguarded" | "intended" | "assumed-true";
+export type EligibilityBasis = "unguarded" | "intended" | "assumed-true" | "observed";
 
 export type EligibleCandidate<C extends GuardedCandidate = GuardedCandidate> = Readonly<{
   candidate: C;
@@ -39,7 +41,7 @@ export type EligibleCandidate<C extends GuardedCandidate = GuardedCandidate> = R
 
 export type ExcludedCandidate<C extends GuardedCandidate = GuardedCandidate> = Readonly<{
   candidate: C;
-  kind: "assumed-false" | "set-alternative";
+  kind: "assumed-false" | "observed-false" | "set-alternative";
   setId?: Id;
   selectedEdge?: Id;
   reason: string;
@@ -78,8 +80,8 @@ export const emptyConditionContext: ConditionContext = snapshot({ intended: [], 
 
 type GuardPolarity =
   | Readonly<{ kind: "unguarded" }>
-  | Readonly<{ kind: "positive"; basis: "intended" | "assumed-true"; intended: boolean }>
-  | Readonly<{ kind: "negative" }>
+  | Readonly<{ kind: "positive"; basis: "intended" | "assumed-true" | "observed"; intended: boolean }>
+  | Readonly<{ kind: "negative"; basis: "assumed-false" | "observed-false" }>
   | Readonly<{ kind: "unknown" }>
   | Readonly<{ kind: "conflict" }>;
 
@@ -90,14 +92,17 @@ type SetStatus =
 
 const setGroupKey = (sourceVertex: OccurrenceId, setId: Id) => `${sourceVertex}\u0000${setId}`;
 
-function polarityOf(candidate: GuardedCandidate, intendedSet: ReadonlySet<Id>, assumptions: Readonly<Record<Id, boolean>>): GuardPolarity {
+function polarityOf(candidate: GuardedCandidate, intendedSet: ReadonlySet<Id>, assumptions: Readonly<Record<Id, boolean>>, evidence?: Readonly<Record<Id, boolean>>): GuardPolarity {
   if (candidate.guard === undefined) return { kind: "unguarded" };
+  const established = evidence?.[candidate.guard];
+  if (established === false) return { kind: "negative", basis: "observed-false" };
+  if (established === true) return { kind: "positive", basis: "observed", intended: false };
   const isIntended = intendedSet.has(candidate.guard);
   const assumed = Object.hasOwn(assumptions, candidate.guard) ? assumptions[candidate.guard] : undefined;
   if (isIntended && assumed === false) return { kind: "conflict" };
   if (isIntended) return { kind: "positive", basis: "intended", intended: true };
   if (assumed === true) return { kind: "positive", basis: "assumed-true", intended: false };
-  if (assumed === false) return { kind: "negative" };
+  if (assumed === false) return { kind: "negative", basis: "assumed-false" };
   return { kind: "unknown" };
 }
 
@@ -122,7 +127,8 @@ function evaluateSetGroup(
   const source = group.members[0]!.source;
   const memberPolarity = (item: GuardedCandidate) => polarities.get(candidateKey(item))!;
   if (group.members.some((item) => memberPolarity(item).kind === "conflict")) return { status: { status: "conflicted" } };
-  const positive = group.members.filter((item) => memberPolarity(item).kind === "positive");
+  const distinct = [...new Map(group.members.map((item) => [item.edge, item])).values()];
+  const positive = distinct.filter((item) => memberPolarity(item).kind === "positive");
   const intended = positive.filter((item) => {
     const polarity = memberPolarity(item);
     return polarity.kind === "positive" && polarity.intended;
@@ -211,7 +217,7 @@ function classifySingle<C extends GuardedCandidate>(
   }
   if (polarity.kind === "negative") {
     out.excluded.push(Object.freeze({
-      candidate, kind: "assumed-false", reason: `guard ${candidate.guard} assumed false`
+      candidate, kind: polarity.basis, reason: `guard ${candidate.guard} ${polarity.basis === "observed-false" ? "recognized as false" : "assumed false"}`
     }));
     return;
   }
@@ -246,7 +252,7 @@ function ambiguousRequired(eligible: readonly EligibleCandidate[]): EligibilityD
   for (const { candidate } of eligible) {
     if (candidate.required) bySource.set(candidate.source, [...bySource.get(candidate.source) ?? [], candidate]);
   }
-  return [...bySource.values()].filter((group) => group.length > 1).map((group) => {
+  return [...bySource.values()].map((group) => [...new Map(group.map((item) => [item.edge, item])).values()]).filter((group) => group.length > 1).map((group) => {
     const edges = group.map((item) => item.edge);
     return Object.freeze({
       kind: "ambiguous-required", source: group[0]!.source, sourceVertex: group[0]!.sourceVertex, edges,
@@ -264,7 +270,7 @@ export function evaluateEligibility<C extends GuardedCandidate>(permitted: reado
   const polarities = new Map<string, GuardPolarity>();
   const offeredGuards = new Set<Id>();
   for (const candidate of permitted) {
-    polarities.set(candidateKey(candidate), polarityOf(candidate, intendedSet, context.assumptions));
+    polarities.set(candidateKey(candidate), polarityOf(candidate, intendedSet, context.assumptions, context.evidence?.get(candidate.sourceVertex)));
     if (candidate.guard !== undefined) offeredGuards.add(candidate.guard);
   }
   const out = {

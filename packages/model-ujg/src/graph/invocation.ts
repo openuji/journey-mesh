@@ -1,3 +1,4 @@
+import { sameMember, positionOf, type ConcretePosition } from "./concrete.js";
 // Invocations: what an active one holds until it completes or is cancelled, how it completes, and the verification that
 // an applied movement gave every active invocation the outcome the Graph declares for it.
 import { unsupported } from "../errors.js";
@@ -37,7 +38,7 @@ export const observableLeaves = (configuration: Configuration): readonly Journey
   currentLeaves(configuration, new Set(suspensionsOf(configuration).map(({ stay }) => stay)));
 
 /** Recorded when a movement exits an invoked Journey and returns to its suspended source stay. */
-export type InvocationReturn = Readonly<{ edge: Id; source: OccurrenceId; exit: Id }>;
+export type InvocationReturn = Readonly<{ edge: Id; source: OccurrenceId; exit: Id; selectedEntry?: Id; position?: ConcretePosition }>;
 
 /**
  * The JourneyExit by which `candidate` completes the invocation of `invoked`: that occurrence takes a declared local
@@ -53,17 +54,23 @@ export function returnedInvocation(model: GraphModel, candidate: GraphCandidate,
   const source = before.journeys.get(candidate.source);
   if (!source?.invokedFrom || after.journeys.has(source.id) || !invokingSource(after, source)) return undefined;
   const exit = completingExit(model, source, candidate);
-  return exit === undefined ? undefined : Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit });
+  const retained = invokingSource(before, source)!;
+  const position = positionOf(before, retained);
+  const concrete = retained.member || position.scope.some((part) => part.member !== undefined);
+  const selector = model.entryTransitions.get(source.invokedFrom.edge)?.entrySelector;
+  return exit === undefined ? undefined : Object.freeze({ edge: source.invokedFrom.edge, source: source.invokedFrom.source, exit,
+    ...(concrete ? { position } : {}), ...(selector ? { selectedEntry: source.entry } : {}) });
 }
 
 const sameRetainedSource = (suspended: JourneyOccurrence, after: JourneyOccurrence | undefined) =>
-  after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active";
+  after?.journey === suspended.journey && after.vertexOccurrence === suspended.vertexOccurrence && after.status === "active" && sameMember(after.member, suspended.member);
 
 /** Whether `after` still holds every CompositeState around `source`, each current in the Journey that owns it. */
 const keepsRetainedScope = (before: Configuration, after: Configuration, source: JourneyOccurrence) =>
   containment(before, source.id).flatMap((item) => item.parentScope ?? []).every((id) => {
     const { composite, parentJourney } = before.composites.get(id)!;
-    return after.composites.get(id)?.composite === composite && (parentJourney === undefined || after.journeys.get(parentJourney)?.vertexOccurrence === id);
+    return after.composites.get(id)?.composite === composite && (parentJourney === undefined || (after.journeys.get(parentJourney)?.vertexOccurrence === id
+      && sameMember(before.journeys.get(parentJourney)?.member, after.journeys.get(parentJourney)?.member)));
   });
 
 const sameInvocation = (invoked: JourneyOccurrence, after: JourneyOccurrence) =>

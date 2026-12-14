@@ -168,20 +168,20 @@ test("a departure that cancels the invocation ends the Step walk by leaving its 
   assert.deepEqual(leaves(walked.configuration), ["urn:s:other"]);
 });
 
-test("unsupported invocation cases fail explicitly as unsupported-feature naming edge and occurrence", () => {
+test("structural invocations expose execution gaps and preserve scope constraints", () => {
   // 1. Commandless InvokingTransition.
   const { configuration: quietStart, pageScope: quietScope } = page({ "urn:j:body": "urn:e:body-commandless" });
   const quiet = createKernel(semantics).candidates(quietStart).find((item) => item.edge === "urn:inv:quiet")!;
   assert.equal(quiet.supported, false);
   assert.match(quiet.reason!, /urn:inv:quiet at o\d+: an InvokingTransition without a Command is not supported/);
-  assert.throws(() => walkWith(semantics, quietStart, quietScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:quiet:.*without a Command/));
+  assert.ok(walkWith(semantics, quietStart, quietScope, defaults).moves.some((move) => move.candidate.edge === "urn:inv:quiet"));
 
   // 2. EntrySelector InvokingTransition.
   const { configuration: selStart, pageScope: selScope } = page({ "urn:j:body": "urn:e:body-selector" });
   const sel = createKernel(semantics).candidates(selStart).find((item) => item.edge === "urn:inv:select")!;
   assert.equal(sel.supported, false);
-  assert.match(sel.reason!, /urn:inv:select at o\d+: InvokingTransition with EntrySelector is not supported/);
-  assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:select:.*EntrySelector/));
+  assert.match(sel.reason!, /EntrySelector destination.*structurally possible but unresolved/);
+  assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/Unresolved branch.*urn:inv:select/));
 
   // 3. Step ending inside an invocation.
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
@@ -196,7 +196,7 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   };
   const { configuration: compStart } = page({ "urn:j:footer": "urn:e:footer-comp" });
   const { after: compOpen } = take(compStart, "urn:inv:share");
-  assert.deepEqual(held(compOpen, "urn:t:leave-page"), [true, "constraint"]);
+  assert.deepEqual(held(compOpen, "urn:t:leave-page"), [false, "constraint"]);
   const replaceBody = createKernel(semantics).candidates(compOpen).find((item) => item.edge === "urn:ct:replace-body")!;
   assert.equal(replaceBody.supported, false);
   assert.match(replaceBody.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
@@ -257,16 +257,16 @@ test("replay accepts sibling movement during an invocation and rejects retained 
   const body = occurrence(started, "urn:j:body")!.id;
   const footer = occurrence(started, "urn:j:footer")!.id;
   const site = occurrence(started, "urn:j:site")!.id;
-  const invokeStep: ProposedStep = { move: { rule: "invocation", edge: "urn:inv:share", source: body }, session: tester };
+  const invokeStep: ProposedStep = { move: { rule: "invocation", edge: "urn:inv:share", source: body, sourceVertex: started.journeys.get(body)!.vertexOccurrence , toEntry: "urn:e:dialog" }, session: tester };
 
   const probe = (steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom", steps }]);
 
   // An available sibling moves during the invocation, which still has to complete before the proposal can end.
-  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:footer-step", source: footer }, session: tester }]),
+  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:footer-step", source: footer, sourceVertex: started.journeys.get(footer)!.vertexOccurrence }, session: tester }]),
     unsupported(/Resolver probe proposal custom: ends while invocation urn:inv:share \(o\d+\) is active in urn:p:tester urn:tp:test$/));
 
   // Attempting to leave the source first via parent Transition is rejected.
-  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:leave-page", source: site }, session: tester }]),
+  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:leave-page", source: site, sourceVertex: started.journeys.get(site)!.vertexOccurrence }, session: tester }]),
     unsupported(/Resolver probe proposal custom: urn:t:leave-page at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/));
 
   // Reopening a session, arriving at a subject, or ending while an invocation is active is rejected.
@@ -288,7 +288,7 @@ test("replay accepts sibling movement during an invocation and rejects retained 
   const openBob = { open: { entry: "urn:e:other", session: bob } } as const;
   const bobOcc = occurrence(createKernel(multiModel).open(openBob.open), "urn:j:other")!.id;
   assert.throws(
-    () => replay(multiModel, { name: "probe" }, [{ name: "custom", steps: [openBob, openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:other-close", source: bobOcc }, session: bob }] }]),
+    () => replay(multiModel, { name: "probe" }, [{ name: "custom", steps: [openBob, openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:other-close", source: bobOcc, sourceVertex: createKernel(multiModel).open(openBob.open).journeys.get(bobOcc)!.vertexOccurrence }, session: bob }] }]),
     unsupported(/Resolver probe proposal custom: urn:t:other-close at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/)
   );
 
@@ -304,7 +304,8 @@ test("a sibling moves while the invocation is active, the retained CompositeStat
 
   const all = createKernel(semantics).candidates(opened);
   const leavePage = all.find((item) => item.edge === "urn:t:leave-page")!;
-  assert.equal(leavePage.supported, true, "retention denies permission, not support");
+  assert.equal(leavePage.resolvable, true, "retention denies structural permission");
+  assert.equal(leavePage.supported, false, "Command-backed CompositeState departure is unsupported");
   assert.deepEqual(createKernel(semantics).permittedMoves(opened).map((item) => item.edge), ["urn:t:footer-step", "urn:t:close"]);
   assert.throws(() => createKernel(semantics).apply(opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
 

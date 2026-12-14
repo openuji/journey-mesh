@@ -49,7 +49,7 @@ function parseExtension(value: unknown): UjgModelExtension {
   });
 }
 
-export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v1", parseExtension);
+export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v2", parseExtension);
 
 export type { CandidateRef, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey } from "./planner/resolver.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
@@ -68,3 +68,11 @@ export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
 export { entryBindingsOf } from "./modules/entry-binding.js";
 export { resolveMove } from "./planner/walk.js";
 export { assignmentFor } from "./surface/assignment.js";
+
+export type { ConcreteMember, ConcreteScope, ConcreteStructure } from "./graph/concrete.js";
+
+export { configurationKey } from "./graph/identity.js";
+export { memberKey } from "./graph/concrete.js";
+export { permittedEntries } from "./graph/model.js";
+export { entryAlternatives, entryPositions, positionKey } from "./graph/concrete.js";
+export type { ConcretePosition } from "./graph/concrete.js";

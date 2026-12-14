@@ -27,13 +27,14 @@ type Unowned = Readonly<{
   /** CompositeStates no Journey owns. */
   composites?: Named<readonly string[]>;
   collections?: Named<Readonly<{ member: string; memberTransitions: Named<Edge> }>>;
+  selectors?: Named<readonly string[]>;
 }>;
 
 const table = <T extends object>(entries: readonly (readonly [string, T])[]) => byId(...entries.map(([id, record]) => ({ id, ...record })));
 const edges = (transitions: Named<Edge>) => Object.entries(transitions).map(([id, edge]) => [id, { kind: "transition" as const, ...edge }] as const);
 const composite = (subjourneys: readonly string[]) => ({ kind: "composite" as const, subjourneys });
 
-export function graphOf(sources: Named<JourneySource>, { composites = {}, collections = {} }: Unowned = {}): GraphModel {
+export function graphOf(sources: Named<JourneySource>, { composites = {}, collections = {}, selectors = {} }: Unowned = {}): GraphModel {
   const journeys = Object.entries(sources);
   const offered = journeys.flatMap(([, { states = {} }]) => Object.entries(states).flatMap(([state, transitions]) => Object.entries(transitions).map(([id, edge]) => ({ id, edge, state }))));
   const vertices: (readonly [string, Omit<ModelVertex, "id">])[] = journeys.flatMap(([journey, { states = {}, composites: own = {}, exits = [] }]) => [
@@ -51,7 +52,8 @@ export function graphOf(sources: Named<JourneySource>, { composites = {}, collec
     entryTransitions: table(offered.map(({ id, edge }) => [id, { ...edge, sources: offered.filter((item) => item.id === id).map((item) => item.state) }] as const)),
     stateCollections: table(Object.entries(collections).map(([id, { member, memberTransitions }]) => [id, { member, memberTransitions: Object.keys(memberTransitions) }])),
     commands: new Map(),
-    entryIndexes: new Map()
+    entryIndexes: new Map(),
+    entrySelectors: table(Object.entries(selectors).map(([id, candidateJourneys]) => [id, { candidateJourneys }]))
   };
 }
 

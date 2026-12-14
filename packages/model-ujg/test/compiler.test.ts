@@ -191,11 +191,11 @@ test("ED compilation walks the Scenario and reports a State it cannot observe as
   await assert.rejects(compileUjgJourneyPlan(edFixture() as unknown as UjgDocument), /unsupported-feature: occurrence o\d+, checkpoint 0: No state ObservationBinding found for surface urn:surface:start/);
 });
 
-test("a valid document whose Step names an ObservableCondition is refused, never planned without its locators", async () => {
+test("an ObservableCondition document still requires a Persona/Touchpoint assignment", async () => {
   const base = "https://example.com/ujg/observability/options#";
   const document = await specDocument("observability-example-14.yamlld") as unknown as UjgDocument;
   await assert.rejects(
     compileUjgJourneyPlan(document, { journeyId: `${base}RenameManagement` }),
-    /^UjgCompileError: unsupported-feature: \S+#RenameStep: ObservableCondition \S+#RenameCondition is not supported by this binding$/
+    /^UjgCompileError: unsupported-feature: No persona\/touchpoint assignment for \S+#FileExperience$/
   );
 });

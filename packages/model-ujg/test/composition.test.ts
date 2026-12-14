@@ -50,10 +50,12 @@ test("a destination composite activates new nested children and drops the old on
   assert.equal(after.composites.get(tabs.parentScope!)!.composite, "urn:state:detail");
 });
 
-test("a commandless, inactive-target or misplaced CompositionTransition is never performed", async () => {
+test("commandless composition remains structural while inactive and misplaced targets are refused", async () => {
   const quietly = offeredByHeader(start).find((item) => item.edge === "urn:ct:open-quietly")!;
   assert.ok(!quietly.supported && /without a Command needs an execution instruction/.test(quietly.reason!));
-  assert.throws(() => choose("urn:ct:open-quietly"), /is not supported: .*without a Command needs an execution instruction/);
+  const structural = choose("urn:ct:open-quietly");
+  assert.equal(occurrence(structural, "urn:journey:body")!.vertex, "urn:state:category");
+  assert.deepEqual(occurrence(structural, "urn:journey:header"), occurrence(start, "urn:journey:header"));
   const exited = exitJourney(start, occurrence(start, "urn:journey:body")!.id, "urn:x:gone");
   const offered = createKernel(model).candidates(exited).filter((item) => item.rule === "composition");
   assert.ok(offered.length === 4 && offered.every((item) => !item.supported && /not active/.test(item.reason!)));

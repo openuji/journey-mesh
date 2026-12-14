@@ -98,6 +98,24 @@ async function loadGraph(rootInput: UjgDocument, rootLocation?: string, cached =
       } catch (error) { throw importFailure(chain, error); }
     }
   }
+  return resolvedGraph(root, documents);
+}
+
+/** Add validated definitions without changing the authored snapshot. Shared merging rejects overlapping definitions. */
+export function combineUjgDocumentGraphs(root: ResolvedUjgDocumentGraph, available: readonly ResolvedUjgDocumentGraph[] = []): ResolvedUjgDocumentGraph {
+  for (const graph of [root, ...available]) assertResolvedGraph(graph);
+  if (!available.length) return root;
+  const documents = new Map<string, ResolvedUjgDocumentGraph["documents"][number]>();
+  for (const graph of [root, ...available]) for (const item of graph.documents) {
+    const id = item.document["@id"];
+    const previous = documents.get(id);
+    if (previous && canonicalNode(previous.document) !== canonicalNode(item.document)) unsupported(`Overlapping documents ${id}`);
+    documents.set(id, item);
+  }
+  return resolvedGraph(root.root, [...documents.values()]);
+}
+
+function resolvedGraph(root: UjgDocument, documents: ResolvedUjgDocumentGraph["documents"]): ResolvedUjgDocumentGraph {
   const nodes = new Map<string, UjgNode>();
   const nodeSources: Record<string, string[]> = {};
   for (const { document } of documents) for (const node of document.nodes ?? []) {

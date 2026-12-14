@@ -173,13 +173,13 @@ test("replay rejects an illegal move or an untaken required continuation, naming
   const session: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
   const proposal = (steps: PathProposal["steps"]): PathProposal[] => [{ name: "custom-path", steps }];
   const open = { open: { entry: "urn:e:app", session } } as const;
-  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:finish", source: "o3" }, session }])),
+  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:finish", source: "o3", sourceVertex: "o4" }, session }])),
     /unsupported-feature: Resolver probe proposal custom-path: urn:t:finish at o3 is not a current supported candidate in urn:p:ann urn:tp:web$/);
-  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:go", source: "o3" }, session }])),
+  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:go", source: "o3", sourceVertex: "o4" }, session }])),
     /Resolver probe proposal custom-path: ends before the required exit continuation urn:t:to-wizard/);
   assert.throws(() => replay(model, { name: "probe" }, proposal([{ open: { entry: "urn:e:app", session: { personaId: "urn:p:bob", touchpointId: "urn:tp:web" } } }])),
     /opens urn:e:app for urn:p:bob urn:tp:web, but it is assigned to urn:p:ann urn:tp:web/);
-  const replayed = replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:go", source: "o3" }, session }, { move: { rule: "exit-continuation", edge: "urn:t:to-wizard", source: "o1", child: "o3" }, session }]));
+  const replayed = replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:go", source: "o3", sourceVertex: "o4" }, session }, { move: { rule: "exit-continuation", edge: "urn:t:to-wizard", source: "o1", sourceVertex: "o2", child: "o3" , toEntry: "urn:e:step-two" }, session }]));
   assert.deepEqual(replayed.instructions.map((item) => item.instruction.kind), ["state", "transition", "control-flow", "state"]);
 });
 

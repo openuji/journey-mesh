@@ -37,6 +37,7 @@ type Boundary = Readonly<{ within: string; only: readonly string[] }>;
 const boundaries: readonly Boundary[] = [
   ...modules.map((domain) => ({ within: pathOf(domain), only: withDependencies(domain).map(pathOf) })),
   ...modules.map((domain) => ({ within: `versions/ed/rules/${domain}.ts`, only: documentEdge })),
+  { within: "representation.ts", only: withDependencies("observability").map(pathOf) },
   { within: "model/", only: modules.map(pathOf) },
   { within: "versions/ed/build.ts", only: [...documentEdge, "versions/ed/rules/", "model/model.ts", ...modules.map(pathOf)] }
 ];
@@ -155,7 +156,7 @@ test("only what states a movement, or says why it cannot be executed, branches o
   const sources = await readSources();
   const ruleBranch = /\brule\s*[!=]==?\s*["'`]|switch\s*\((?:\w+\.)?rule\)/;
   const branching = [...sources].filter(([, text]) => ruleBranch.test(text)).map(([file]) => file);
-  assert.deepEqual(branching, ["graph/movement.ts", "planner/kernel.ts", "planner/support.ts"]);
+  assert.deepEqual(branching, ["graph/movement.ts", "planner/support.ts"]);
 });
 
 test("what a record is associated with is read by its domain, and asked of it everywhere else", async () => {

@@ -2,7 +2,7 @@
 // through the kernel, rejects any move that is not a current, supported candidate, adds the checkpoints and lowers.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import type { OccurrenceId } from "../graph/configuration.js";
+import { candidateKey, type CandidateIdentity } from "../graph/candidates.js";
 import type { OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
@@ -15,7 +15,7 @@ export type ModelView = UjgModel;
 export type SessionKey = Readonly<{ personaId: Id; touchpointId: Id }>;
 
 /** Names a candidate of the session's current configuration. */
-export type CandidateRef = Readonly<Pick<Candidate, "rule" | "edge" | "source"> & { direction?: Candidate["direction"]; child?: OccurrenceId }>;
+export type CandidateRef = CandidateIdentity;
 
 export type ProposedStep =
   /** Independent arrival: activate an entry for the session; its frame entry is opened once. */
@@ -41,6 +41,8 @@ export type ResolveInput = Readonly<{
   kernel: KernelView;
   /** The journey item's `select`, if any. */
   selection?: string;
+  /** Opaque to the host; validated and interpreted by the selected resolver. */
+  options?: Readonly<Record<string, unknown>>;
 }>;
 
 /** Named policies by slot: a selection, or a resolver's effective values with its defaults applied. */
@@ -61,9 +63,12 @@ export interface Resolver {
 export const sessionId = (session: SessionKey) => `${session.personaId} ${session.touchpointId}`;
 
 export const candidateRef = (candidate: Candidate): CandidateRef => ({
-  rule: candidate.rule, edge: candidate.edge, source: candidate.source,
+  rule: candidate.rule, edge: candidate.edge, source: candidate.source, sourceVertex: candidate.sourceVertex,
+  ...(candidate.sourceMember ? { sourceMember: candidate.sourceMember } : {}),
+  ...(candidate.targetMember ? { targetMember: candidate.targetMember } : {}),
+  ...(candidate.toEntry ? { toEntry: candidate.toEntry } : {}),
+  ...(candidate.arrivals ? { arrivals: candidate.arrivals } : {}),
   ...(candidate.direction ? { direction: candidate.direction } : {}), ...(candidate.child ? { child: candidate.child } : {})
 });
 
-export const refersTo = (ref: CandidateRef, candidate: Candidate) =>
-  ref.rule === candidate.rule && ref.edge === candidate.edge && ref.source === candidate.source && ref.direction === candidate.direction && ref.child === candidate.child;
+export const refersTo = (ref: CandidateRef, candidate: Candidate) => candidateKey(ref) === candidateKey(candidate);

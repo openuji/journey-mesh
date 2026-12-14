@@ -76,8 +76,8 @@ test("an extension must implement the model's extension contract: its id first, 
   const extension = (contract: string, created: string) =>
     `export const journeyMeshPlugin = { kind: "model-extension", extensionContract: { id: ${JSON.stringify(contract)} }, parse() {}, create: () => (${created}) };\n`;
   const other = await suite(t, { model: { extensions: [{ id: "other", use: "./other.mjs" }] }, modules: { "other.mjs": extension("other/v1", "{}") } });
-  await assert.rejects(validateSuite(other), /model\.extensions\.other extension contract other\/v1 is incompatible with model extension contract @journey-mesh\/ujg-model-extension\/v1/);
-  const malformed = await suite(t, { model: { extensions: [{ id: "bad", use: "./bad.mjs" }] }, modules: { "bad.mjs": extension("@journey-mesh/ujg-model-extension/v1", "{ policies: {} }") } });
+  await assert.rejects(validateSuite(other), /model\.extensions\.other extension contract other\/v1 is incompatible with model extension contract @journey-mesh\/ujg-model-extension\/v2/);
+  const malformed = await suite(t, { model: { extensions: [{ id: "bad", use: "./bad.mjs" }] }, modules: { "bad.mjs": extension("@journey-mesh/ujg-model-extension/v2", "{ policies: {} }") } });
   await assert.rejects(validateSuite(malformed), /model\.extensions\.bad: A UJG model extension has no policies; it may declare resolvers/);
 });
 
@@ -89,4 +89,11 @@ test("a resolver selection is a name and named policies: no traversal controls, 
   await rejects({ resolver: { use: "test/nope" } }, /Unknown resolver test\/nope; available: scenario, test\/category-form, test\/account-confirmation, test\/account-notifications, test\/account-preferences, test\/open-category/);
   await rejects({ resolver: { use: "test/category-form", policies: { submit: "sometimes" } } }, /category-form has no submit policy sometimes; it supports always, never/);
   await rejects({ resolver: { use: "test/open-category", policies: { submit: "always" } } }, /Resolver test\/open-category has no named policies; it accepts none/);
+});
+
+test("structured resolver options reach the selected resolver independently of named policies", async (t) => {
+  await assert.rejects(validateSuite(await suite(t, { resolver: { use: "scenario", options: { members: { "urn:collection:fixture": "urn:locator:fixture" } } } })),
+    /Resolver scenario members: unknown StateCollection urn:collection:fixture/);
+  await assert.rejects(validateSuite(await suite(t, { resolver: { use: "scenario", options: { payload: { nested: [1, true] } } } })), /Resolver scenario has no option payload/);
+  await assert.rejects(validateSuite(await suite(t, { resolver: { use: "scenario", options: [] } })), /resolver.options must be an object/);
 });

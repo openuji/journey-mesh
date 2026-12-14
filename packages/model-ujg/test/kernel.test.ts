@@ -50,13 +50,14 @@ test("candidates are the Graph's, in its order, each with its guard, its sets an
   assert.deepEqual([[open!.guard, open!.conditionSets], [finish!.guard, finish!.conditionSets], [share!.guard, share!.conditionSets]], [["wanted", ["a", "z"]], [undefined, ["z"]], [undefined, []]]);
 });
 
-test("a movement is supported by its Command, and refused with the reason when it has none", () => {
-  assert.deepEqual(support(kernel.candidates(page)), ["close", "share", "ask", "ask-silently!", "finish", "go", "go-silently!", "help", "help-silently!", "open", "open-silently!"]);
-  const reasons = { "open-silently": /^a movement without a Command/, "help-silently": /^a CompositionTransition without a Command/, "go-silently": /an OutgoingTransition without a Command/, "ask-silently": /an InvokingTransition without a Command/ };
-  for (const [edge, reason] of Object.entries(reasons)) {
+test("execution support is independent of structural permission", () => {
+  assert.deepEqual(support(kernel.candidates(page)), ["close!", "share", "ask", "ask-silently!", "finish", "go", "go-silently!", "help", "help-silently!", "open", "open-silently!"]);
+  const reasons = { "open-silently": [/^a movement without a Command/, "menu"], "help-silently": [/^a CompositionTransition without a Command/, "second"], "go-silently": [/an OutgoingTransition without a Command/, "landing"], "ask-silently": [/an InvokingTransition without a Command/, "question"] } as const;
+  for (const [edge, [reason, target]] of Object.entries(reasons)) {
     const candidate = candidateOf(kernel, page, edge);
     assert.match(candidate.reason!, reason);
-    assert.throws(() => kernel.apply(page, candidate), new Error(`Candidate ${edge} is not supported: ${candidate.reason}`));
+    assert.equal(candidate.resolvable, true);
+    assert.ok([...kernel.apply(page, candidate).journeys.values()].some((occurrence) => occurrence.vertex === target));
   }
 });
 
@@ -96,7 +97,7 @@ test("permission does not depend on support: a movement that would leave a suspe
   }
 });
 
-test("a movement is denied by what holds it first: an active invocation, then support, then a required movement", () => {
+test("structural denial prioritizes active invocations and required movements independently of execution support", () => {
   const { site } = journeys;
   const held = createKernel(modelWith({ graph: graphOf({ ...journeys, site: { ...site!, transitions: { ...site!.transitions, "close-silently": { from: "page", to: "away" } } } }) }));
   assert.equal(held.denialFor(sharing, candidateOf(held, sharing, "close-silently"))!.kind, "constraint");
@@ -104,7 +105,7 @@ test("a movement is denied by what holds it first: an active invocation, then su
   const finished = kernel.apply(page, candidateOf(kernel, page, "finish"));
   assert.equal(kernel.denialFor(finished, candidateOf(kernel, finished, "share"))!.kind, "required");
   const silent = createKernel(modelWith({ graph: graphOf({ ...journeys, body: { ...journeys.body!, states: { home: { share: { kind: "invoking", toEntry: "dialog" } }, second: {} } } }) }));
-  assert.equal(silent.denialFor(finished, candidateOf(silent, finished, "share"))!.kind, "unsupported");
+  assert.equal(silent.denialFor(finished, candidateOf(silent, finished, "share"))!.kind, "required");
   assert.equal(kernel.denialFor(finished, candidateOf(kernel, page, "finish"))!.kind, "not-offered");
 });
 

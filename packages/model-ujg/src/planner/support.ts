@@ -20,9 +20,13 @@ function invocationProblem(model: UjgModel, { edge, source, command }: GraphCand
 /** Why this binding has no execution instruction for a candidate, if it has none. */
 export function executionProblem(model: UjgModel, configuration: Configuration, candidate: GraphCandidate): string | undefined {
   const { rule, edge, source, command } = candidate;
-  if (rule === "adjacent") return missingMaterialization(model, configuration, candidate);
+  if (candidate.established === false) return `EntrySelector destination ${candidate.toEntry} is structurally possible but unresolved`;
+  if (candidate.direction !== undefined) return missingMaterialization(model, configuration, candidate);
   if (rule === "invocation") return invocationProblem(model, candidate);
   if (rule === "exit-continuation") return command === undefined ? undefined : "an exit continuation with a Command is not supported";
+  if (command !== undefined && model.graph.vertices.get(configuration.journeys.get(source)!.vertex)?.kind === "composite") {
+    return `${edge} at ${source}: a Command-backed Transition leaving a CompositeState is not supported`;
+  }
   if (command !== undefined) return undefined;
   if (rule === "entry-transition") return `${edge} at ${source}: an OutgoingTransition without a Command is not supported`;
   return `${rule === "composition" ? "a CompositionTransition" : "a movement"} without a Command needs an execution instruction that does not exist yet`;

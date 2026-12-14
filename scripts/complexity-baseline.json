@@ -21,7 +21,7 @@
     "complexity": 15
   },
   "packages/model-ujg/src/imports.ts#loadGraph": {
-    "complexity": 22
+    "complexity": 17
   },
   "packages/observer-android-accessibility/src/hierarchy.ts#readChildren.<callback:flatMap>": {
     "complexity": 14
