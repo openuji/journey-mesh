@@ -10,7 +10,7 @@
 // strictly as an investigative probe for Case J; it is not part of `resolve()`.
 import { UjgCompileError } from "../../src/errors.js";
 import { candidateKey, candidateRef } from "../../src/graph/candidates.js";
-import { allocationOrder, ancestry, compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../../src/graph/configuration.js";
+import { ancestry, compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../../src/graph/configuration.js";
 import type { Direction } from "../../src/graph/edges.js";
 import { configurationKey } from "../../src/graph/identity.js";
 import { collectionOf, holdersOf } from "../../src/graph/model.js";
@@ -219,15 +219,17 @@ function resolveAction(model: UjgModel, kernel: KernelView, configuration: Confi
 
 function resolveMember(model: UjgModel, kernel: KernelView, configuration: Configuration, subject: OccurrenceId | undefined, context: ConditionContext, requirements: readonly MemberRequirement[], limits: SearchLimits): ResolutionOutcome {
   const inScope = (id: OccurrenceId) => subject === undefined || withinScope(configuration, id, subject);
-  const [unidentified] = [...configuration.journeys.values()]
-    .filter((item) => item.status === "active" && item.member === undefined && inScope(item.id) && collectionOf(model.graph, item.vertex))
-    .sort((left, right) => ancestry(configuration, left.id).length - ancestry(configuration, right.id).length || allocationOrder(left.id) - allocationOrder(right.id));
+  const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements)
+    .find((item) => item.source.status === "active" && inScope(item.source.id) && !item.satisfied);
+  if (!pending) return { kind: "fulfilled", configuration };
+  // Identify only the outermost unidentified stay in `pending`'s `ancestry` (matching `scopeOf` in `graph/position.ts:43-45`).
+  const [unidentified] = ancestry(configuration, pending.source.id)
+    .filter((item) => item.status === "active" && item.member === undefined && collectionOf(model.graph, item.vertex))
+    .reverse();
   if (unidentified) {
     const collection = collectionOf(model.graph, unidentified.vertex)!.id;
     return { kind: "missing", frontier: { kind: "arrival", collection, vertex: unidentified.vertex, scope: scopeOf(configuration, unidentified), entry: unidentified.entry, locators: locatorsOf(model, collection, requirements) } };
   }
-  const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements).find((item) => inScope(item.source.id) && !item.satisfied);
-  if (!pending) return { kind: "fulfilled", configuration };
   if (pending.status === "unknown") {
     const collection = pending.requirements[0]!.collection;
     return { kind: "missing", frontier: { kind: "objective", collection, scope: scopeOf(configuration, pending.source), locators: locatorsOf(model, collection, requirements) } };
@@ -286,6 +288,10 @@ export function runFrom(
   for (;;) {
     const selection: Selection = index < selections.length ? selections[index]! : { kind: "observe" };
     const outcome = resolve(model, configuration, selection, { ...options, ...(subject ? { subject } : {}) });
+    if (outcome.kind === "fulfilled" && index < selections.length) {
+      index++;
+      continue;
+    }
     if (outcome.kind !== "progressed") return { outcome, moves, configuration };
     if (moves.length >= maxMoves) return { outcome: { kind: "invalid", code: "limit-exceeded", reason: `Exceeded ${maxMoves} moves` }, moves, configuration };
     moves.push({ role: outcome.role, candidate: outcome.candidate, ...(outcome.executionProblem ? { executionProblem: outcome.executionProblem } : {}) });

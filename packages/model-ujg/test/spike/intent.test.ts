@@ -390,6 +390,48 @@ test("Case E: rename-files preserves concrete identity, EntrySelector, invocatio
   assert.equal(miss.frontier.collection, "urn:collection:files");
 });
 
+test("regression: already-satisfied `member` selection advances to subsequent selections instead of ending early", () => {
+  const alreadyFocused = withSelection(withMenu(withFiles(), "notes", "Rename"));
+  const auth = scenarioAuthority(renameModel, undefined, undefined, scenarioMemberOptions(renameModel, { members: renameMembers }));
+  const step = auth.steps[0]!;
+  const requirements = stepRequirements(renameModel, step, auth.members);
+  const context = conditionContextFor(step);
+  const selections: readonly Selection[] = [
+    { kind: "action", match: { command: "urn:c:select" } },
+    { kind: "action", match: { command: "urn:c:open-options" } },
+    { kind: "member" },
+    { kind: "action", match: { command: "urn:c:rename" } },
+    { kind: "action", match: { command: "urn:c:submit" } }
+  ];
+
+  // Confirm `resolve()` reports `fulfilled` on the already-satisfied `member` step in isolation.
+  const kOne = instrumentKernel(renameModel, alreadyFocused);
+  const cfg = kOne.kernel.open({ entry: "urn:e:app" });
+  const sub = journeyIn(cfg, "urn:j:app").vertexOccurrence;
+  const s1 = resolve(renameModel, cfg, selections[0]!, { kernel: kOne.view, subject: sub, context, requirements });
+  assert.equal(s1.kind, "progressed");
+  const s2 = resolve(renameModel, s1.after, selections[1]!, { kernel: kOne.view, subject: sub, context, requirements });
+  assert.equal(s2.kind, "progressed");
+  const atRename = resolve(renameModel, s2.after, selections[2]!, { kernel: kOne.view, subject: sub, context, requirements });
+  assert.equal(atRename.kind, "fulfilled");
+
+  // Confirm `runScenarioIntent()` / `runFrom()` advances past `member` and still executes `rename` and `submit`.
+  const ran = runScenarioIntent(renameModel, auth, [selections], { kernel: instrumentKernel(renameModel, alreadyFocused).view });
+  assert.equal(ran.outcome.kind, "fulfilled");
+  const expected = ["urn:t:select", "urn:t:open-options", "urn:t:rename", "urn:t:submit"];
+  assert.deepEqual(ran.moves.map((m) => m.candidate.edge), expected);
+  assert.deepEqual(replay(renameModel, { name: "intent" }, [ran.proposal], instrumentKernel(renameModel, alreadyFocused).kernel, auth).moves.map((m) => m.edge), expected);
+
+  // Also confirm a `member` selection with empty requirements advances to a trailing `action`.
+  const ks = instrumentKernel(scheduleModel);
+  const r = runIntent(scheduleModel, { entry: "urn:e:site", session: tester }, [
+    { kind: "member" },
+    { kind: "action", match: { command: "urn:c:a1" } }
+  ], { kernel: ks.view });
+  assert.equal(r.outcome.kind, "fulfilled");
+  assert.deepEqual(r.moves.map((m) => m.candidate.edge), ["urn:t:a1"]);
+});
+
 test("Case F: intentional repetition succeeds; cyclic unreachable probe terminates as non-progressing", () => {
   const loop = runScheduleIntent("F (loop 3x)", "baseline-blocked", "intentional-action (Command)", { "urn:j:a": "urn:e:a-loop" }, [
     { kind: "action", match: { command: "urn:c:loop" } },

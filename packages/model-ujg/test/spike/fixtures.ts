@@ -13,6 +13,7 @@ import { renameFiles } from "../support/renaming.js";
 
 export { tester };
 export { concreteFiles, fileRepresentation, memberOptions } from "../support/concrete.js";
+export { files as pageFiles, filesMenu, options as pageOptions, page as filesMenuPage } from "../support/files-page.js";
 export { members as renameMembers, model as renameModel, withFiles, withMenu, withSelection } from "../support/renaming.js";
 
 const semantics = new URL("../fixtures/ed/semantics/", import.meta.url);
@@ -340,4 +341,59 @@ export const siblingUnidentifiedArrivalModel = (): Promise<UjgModel> =>
     { id: "urn:collection:items", type: "StateCollection", memberState: "urn:s:item", memberTransitions: [] },
     { id: "urn:c:a1", type: "Command" },
     ...actorNodes("urn:j:app")
+  ));
+
+/** Case I sibling-arrival probe: sibling A enters a collection (hitting `entering`); sibling B starts unidentified (`arrival`). */
+export const siblingArrivalAndEnteringModel = (): Promise<UjgModel> =>
+  modelOf(documentOf(["graph", "observability", "surface"],
+    {
+      id: "urn:j:app", type: "Journey",
+      entries: [{ id: "urn:e:app", type: "JourneyEntry", state: "urn:s:page" }],
+      states: [{ id: "urn:s:page", type: "CompositeState", label: "Page", subjourneys: ["urn:j:a", "urn:j:b"] }]
+    },
+    {
+      id: "urn:j:a", type: "Journey",
+      entries: [{ id: "urn:e:a", type: "JourneyEntry", state: "urn:s:a0" }],
+      states: [{ id: "urn:s:a0", type: "State" }, { id: "urn:s:item-a", type: "State" }],
+      transitions: [{ id: "urn:t:enter-a", type: "Transition", from: "urn:s:a0", to: "urn:s:item-a", command: "urn:c:enter-a" }]
+    },
+    {
+      id: "urn:j:b", type: "Journey",
+      entries: [{ id: "urn:e:b", type: "JourneyEntry", state: "urn:s:item-b" }],
+      states: [{ id: "urn:s:item-b", type: "State" }]
+    },
+    { id: "urn:collection:a", type: "StateCollection", memberState: "urn:s:item-a", memberTransitions: [] },
+    { id: "urn:collection:b", type: "StateCollection", memberState: "urn:s:item-b", memberTransitions: [] },
+    { id: "urn:locator:a-target", type: "CustomLocator" },
+    { id: "urn:c:enter-a", type: "Command" },
+    ...actorNodes("urn:j:app")
+  ));
+
+/** Case I active-invocation probe: an invoked dialog hits an `entering` frontier while its caller stays suspended. */
+export const invokedFrontierModel = (): Promise<UjgModel> =>
+  modelOf(documentOf(["graph", "observability", "surface"],
+    {
+      id: "urn:j:host", type: "Journey",
+      entries: [{ id: "urn:e:host", type: "JourneyEntry", state: "urn:s:home" }],
+      states: [{
+        id: "urn:s:home", type: "State",
+        toEntryTransitions: [{ id: "urn:inv:pick", type: "InvokingTransition", toEntry: "urn:e:picker", command: "urn:c:pick" }]
+      }]
+    },
+    {
+      id: "urn:j:picker", type: "Journey",
+      entries: [{ id: "urn:e:picker", type: "JourneyEntry", state: "urn:s:picker-list" }],
+      states: [{ id: "urn:s:picker-list", type: "State" }, { id: "urn:s:choice", type: "State" }],
+      exits: [{ id: "urn:x:picked", type: "JourneyExit" }],
+      transitions: [
+        { id: "urn:t:choose", type: "Transition", from: "urn:s:picker-list", to: "urn:s:choice", command: "urn:c:choose" },
+        { id: "urn:t:confirm", type: "Transition", from: "urn:s:choice", to: "urn:x:picked", command: "urn:c:confirm" }
+      ]
+    },
+    { id: "urn:collection:choices", type: "StateCollection", memberState: "urn:s:choice", memberTransitions: [] },
+    { id: "urn:locator:choice-one", type: "CustomLocator" },
+    { id: "urn:c:pick", type: "Command" },
+    { id: "urn:c:choose", type: "Command" },
+    { id: "urn:c:confirm", type: "Command" },
+    ...actorNodes("urn:j:host")
   ));
