@@ -76,11 +76,16 @@ export const sourceOf = (item: JourneyItemConfig, configPath: string, env: Envir
 const sourceRefOf = (source: string, configPath: string): string => relative(dirname(configPath), source).split(sep).join("/");
 const prefixOf = (item: JourneyItemConfig): string => `${encodeURIComponent(item.id)}/`;
 
+/** A generated document, and the IDs of the materializations that each of a test's journey items performs. */
+export type PerformedMaterialisation = Readonly<{ document: string; waysOf(journeyItem: string): readonly string[] }>;
+
 /** Plans with the model's own materializations, or with those of a generated document only. */
-export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: string): Promise<CompiledTest> {
+export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: PerformedMaterialisation): Promise<CompiledTest> {
   const views = new Map<string, JourneyModelView>();
   const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
-    const child = await compiler.compile(source, item.select, { ...compileRequest(test.id, item), ...(materialisation === undefined ? {} : { materialisation }) });
+    const child = await compiler.compile(source, item.select, {
+      ...compileRequest(test.id, item), ...(materialisation === undefined ? {} : { materialisation: materialisation.document, ways: materialisation.waysOf(item.id) })
+    });
     const problem = child.operations.length ? planTransitionProblem(child) : undefined;
     if (problem) throw new Error(`Journey ${item.id}: ${problem}`);
     const sourceRef = sourceRefOf(source, configPath);

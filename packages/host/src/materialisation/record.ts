@@ -106,6 +106,13 @@ export const offeringMaterialisation = (inputModes: readonly JourneyInputMode[],
       inputMode.selectInputModality!(offeredIn(prepared.find(({ id }) => id === inputMode.id), inputMode.id, operation), context)
   }));
 
+/** The materializations a journey item performs, in any input mode. */
+export function waysOf(journeyItem: string, { path, inputModes }: Pick<MaterialisationRecord, "path" | "inputModes">): readonly string[] {
+  const operations = new Set(path.find(({ journey }) => journey === journeyItem)?.operations);
+  return [...new Set(inputModes.flatMap((mode) => mode.operations.filter(({ operation }) => operations.has(operation))
+    .flatMap(({ canonical, fallbacks }) => [...(canonical ? [canonical] : []), ...fallbacks])))];
+}
+
 /** The steps of every journey item, as a record names them. */
 export function pathOf(steps: readonly JourneyStep[]): MaterialisationRecord["path"] {
   const path = new Map<string, string[]>();

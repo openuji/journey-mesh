@@ -33,6 +33,18 @@ pnpm e2e:android      # native-recipient-sharing
 pnpm exec journey-mesh manual mesh.yaml --test native-recipient-sharing
 ```
 
+What each test performs comes from the documents in [`generated/`](generated),
+made on a real device or browser and then reviewed and committed. CI only
+checks them and never makes them. After changing the model, the executor
+policies or the pinned device, app or server versions, generate them again
+instead of editing them:
+
+```sh
+pnpm materialise          # browser-sharing
+pnpm materialise:android  # native-recipient-sharing
+pnpm materialise:ios      # ios-recipient-sharing
+```
+
 Settings come from `mesh.yaml`, `deployment/.env.example` and an optional
 `deployment/.env`; shell values win. `HEADLESS=false` shows the browsers.
 `AXE_STRICT=true` and `ANDROID_A11Y_STRICT=true` make accessibility findings

@@ -43,6 +43,11 @@ function readAttributes(element: XmlElement, vocabulary: NativeQueryVocabulary, 
     attributes[attr.name] = attr.value;
   }
   const nativeType = attributes[vocabulary.roleAttribute] ?? "";
+  // WebDriverAgent never reports `selected`; it lists the state among an element's `traits`, e.g. "Button, Selected".
+  if (platform === "ios" && !Object.hasOwn(attributes, "selected") && Object.hasOwn(attributes, "traits")) {
+    attributes.selected = String(attributes.traits.split(/\s*,\s*/).includes("Selected"));
+    element.setAttribute("selected", attributes.selected);
+  }
   for (const attr of sensitiveAttributes(platform, nativeType || element.tagName, attributes)) {
     if (Object.hasOwn(attributes, attr)) { attributes[attr] = ""; element.setAttribute(attr, ""); }
   }

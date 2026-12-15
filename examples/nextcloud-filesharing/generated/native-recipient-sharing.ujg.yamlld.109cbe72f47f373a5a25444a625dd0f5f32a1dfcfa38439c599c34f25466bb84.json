@@ -1,0 +1,732 @@
+{
+  "format": "journey-mesh-materialisation",
+  "version": 1,
+  "test": "native-recipient-sharing",
+  "fingerprints": [
+    {
+      "name": "the order of the journeys",
+      "digest": "da3a978ae5376b0266e5a4abe2a8a35ff6b1d54efed5f447f5746444aaa1c982"
+    },
+    {
+      "name": "the model",
+      "digest": "038a977e339de8c1eda3d4ca6da02d9448bebc9aca9fac19bdcc7ee63f802d45"
+    },
+    {
+      "name": "the source of journey alice-setup",
+      "digest": "34399239e8c4113e7266851622f9d6f05484eb0ba2ae1e361806b522f7f3acb1"
+    },
+    {
+      "name": "the selection of journey alice-setup",
+      "digest": "cfc254730590d65bb05eb1649eef236b0f769f1fe528b237c09c015b7da32b32"
+    },
+    {
+      "name": "the resolver of journey alice-setup",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey alice-setup",
+      "digest": "b355840d2eaadcb301078de9eff747dda872a192b9f833041539db83840f5b3d"
+    },
+    {
+      "name": "the source of journey bob-setup",
+      "digest": "f8e8379557b6dfdd31b0f2a8653f831f0e063852844a12f3e2000339c6aabffc"
+    },
+    {
+      "name": "the selection of journey bob-setup",
+      "digest": "c0e6e76095eab44cd93ad0207cc530146d1c0bd7ddb1458806c04b5ea13cee1d"
+    },
+    {
+      "name": "the resolver of journey bob-setup",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey bob-setup",
+      "digest": "149936dbaf7c949dacae0ed9826238f872e118463d8966458067a2023ecc7fdc"
+    },
+    {
+      "name": "the source of journey alice-offers",
+      "digest": "34e2b35ace3e26f6a09686fcf59b50b27c90a305cd812b7ed113e2ad91ea4c34"
+    },
+    {
+      "name": "the selection of journey alice-offers",
+      "digest": "26057836761902c27eece9f1a428245695f974418a8943be19b0ae3389c01167"
+    },
+    {
+      "name": "the resolver of journey alice-offers",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey alice-offers",
+      "digest": "b355840d2eaadcb301078de9eff747dda872a192b9f833041539db83840f5b3d"
+    },
+    {
+      "name": "the source of journey bob-accepts",
+      "digest": "b66c3b4e8f1cbedc577b682229454288a985cd9cb6843b5175750e5763c6ffcc"
+    },
+    {
+      "name": "the selection of journey bob-accepts",
+      "digest": "be174f207643b7f7cff2770448389e5bc3856b4fc60c5451882e3d7967cc0e65"
+    },
+    {
+      "name": "the resolver of journey bob-accepts",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey bob-accepts",
+      "digest": "149936dbaf7c949dacae0ed9826238f872e118463d8966458067a2023ecc7fdc"
+    },
+    {
+      "name": "the policy of executor web-native",
+      "digest": "37c6173d9a29d09c7a64812387e863f19491e076bf312814d19bcd39216fa5ce"
+    },
+    {
+      "name": "the provider of executor web-native",
+      "digest": "391552c099c101b131feaf24c5795a6a15bc8ec82015424e0d2b4274a369a0bf"
+    },
+    {
+      "name": "the browser of executor web-native",
+      "digest": "cfd80b5473e342f992e6a07170620239acbbc50d7f63dc01852bdd118c377be5"
+    },
+    {
+      "name": "the keyboard of executor web-native",
+      "digest": "cfda045e33aea8a0bd62d391b70130308d71b4c167c68b5a1a2d4b33cdf92d27"
+    },
+    {
+      "name": "the transientUi of executor web-native",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "the contextOptions of executor web-native",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "the client of executor web-native",
+      "digest": "80e1a3858f108bdc175a9b4aced78d9aaba20391837648031e4b4f68070a4448"
+    },
+    {
+      "name": "the policy of executor android",
+      "digest": "6760c78047ca083ba045f002bb3f911910f08949bc6d15cfb0dc2fef9e37e7d9"
+    },
+    {
+      "name": "the provider of executor android",
+      "digest": "29834d09561450d6fd5152c90a8a7178746117169144693b37182a22b53d5219"
+    },
+    {
+      "name": "the package of executor android",
+      "digest": "a79ab2534078962f022a6473da7bb3a909216069ab4743e8e931428129cdb6c6"
+    },
+    {
+      "name": "the activity of executor android",
+      "digest": "f419583a6588f465b4618aa2d702e66f934acab69dbba890255e889db0a0feaf"
+    },
+    {
+      "name": "the client of executor android",
+      "digest": "9d2a6b51bc61881ee1cdc517283425bd4b2c9f362a0bc64432b49f20a89307d3"
+    },
+    {
+      "name": "service android-stack",
+      "digest": "e8a05a2215cf90f562adc79a711c09064f9c1eec381b674716e8d47702e0b799"
+    },
+    {
+      "name": "service android-apk",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "service android",
+      "digest": "2fc7a4bff3595b74844416eba52787d39ee68ecc3feeba5c84605aa6515821ac"
+    },
+    {
+      "name": "service android-install",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "service appium",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "the environment",
+      "digest": "ecc32bd8a5fb59e716ace1e18b51205ff5e1c7e2a743ac1cb4d9fc2b5c29f753"
+    }
+  ],
+  "policies": [
+    {
+      "executor": "web-native",
+      "name": "nextcloud-web",
+      "version": "1",
+      "options": {
+        "base": {
+          "overrides": []
+        },
+        "wrapFromDocument": true,
+        "comboboxActiveFirstOption": true,
+        "entryFocus": {
+          "role": "textbox",
+          "name": "Account name or email"
+        },
+        "afterSelection": {
+          "role": "radio",
+          "name": "Allow editing"
+        },
+        "afterRemovedButton": "document"
+      }
+    },
+    {
+      "executor": "android",
+      "name": "touch-navigation",
+      "version": "1",
+      "options": {}
+    }
+  ],
+  "path": [
+    {
+      "journey": "alice-setup",
+      "operations": [
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:000:alice-login-ready",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:002:alice-username-entered",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:004:alice-password-entered",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:006:alice-authenticated"
+      ]
+    },
+    {
+      "journey": "bob-setup",
+      "operations": [
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:000:android-welcome",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:001:android-opens-server-form",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:002:android-server-form",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:003:android-enters-server",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:004:android-server-entered",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:005:android-connects-server",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:006:android-chrome-welcome",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:007:android-uses-chrome-without-account",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:008:android-web-login-ready",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:009:android-opens-login-form",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:010:android-credentials-ready",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:011:android-enters-username",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:012:android-username-entered",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:013:android-enters-password",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:014:android-password-entered",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:015:android-submits-login",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:016:android-authorization-ready",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:017:android-grants-access",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:018:android-account-connected",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:019:android-closes-browser-login",
+        "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:020:android-authenticated"
+      ]
+    },
+    {
+      "journey": "alice-offers",
+      "operations": [
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:000:alice-files-ready",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:001:alice-opens-file-menu",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:002:alice-share-panel-open",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:003:alice-enters-remote-bob",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:004:alice-remote-recipient-entered",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:005:alice-selects-remote-recipient",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:006:alice-share-permissions-open",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:007:alice-confirms-share",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:008:alice-share-confirmed"
+      ]
+    },
+    {
+      "journey": "bob-accepts",
+      "operations": [
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:000:bob-native-files-ready",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:001:bob-opens-native-notifications",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:002:bob-incoming-share-visible",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:003:bob-accepts-share",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:004:bob-continues-after-share-offer-cleared",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:005:bob-pending-share-offer-cleared",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:006:bob-returns-to-files",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:007:bob-files-navigation-ready",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:008:bob-opens-shares-navigation",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:009:bob-shares-navigation-open",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:010:bob-opens-shares-overview",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:011:bob-shared-report-visible"
+      ]
+    }
+  ],
+  "inputModes": [
+    {
+      "id": "default-web-touch-android",
+      "fingerprints": [
+        {
+          "name": "the modality selector of journey alice-setup in input mode default-web-touch-android",
+          "digest": "1ea75f1b6e9f5ea534abda2f99915db0ac5aaf7801a3e30a855d4954c1f5e646"
+        },
+        {
+          "name": "the modality selector of journey bob-setup in input mode default-web-touch-android",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        },
+        {
+          "name": "the modality selector of journey alice-offers in input mode default-web-touch-android",
+          "digest": "1ea75f1b6e9f5ea534abda2f99915db0ac5aaf7801a3e30a855d4954c1f5e646"
+        },
+        {
+          "name": "the modality selector of journey bob-accepts in input mode default-web-touch-android",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        }
+      ],
+      "operations": [
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+          "canonical": "urn:journey-mesh:materialisation:9b5aa1f2c0da8557",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:fda1a3bbea75ef66",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "textbox \"Password\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:001:android-opens-server-form",
+          "canonical": "urn:journey-mesh:materialisation:08d50bf1bf4de2ce",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:003:android-enters-server",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Server address https://…\"",
+          "actualPosition": "textbox \"Server address https://…\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:005:android-connects-server",
+          "canonical": "urn:journey-mesh:materialisation:ae6ff9c6cf05d130",
+          "fallbacks": [],
+          "expectedStart": "button \"Test server connection\"",
+          "actualPosition": "textbox \"http://10.254.254.1:18084/\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:007:android-uses-chrome-without-account",
+          "canonical": "urn:journey-mesh:materialisation:0e6ced57be93886a",
+          "fallbacks": [],
+          "expectedStart": "button \"Use without an account\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:009:android-opens-login-form",
+          "canonical": "urn:journey-mesh:materialisation:a4fe5ddd4e5ec027",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "android.webkit.WebView \"Nextcloud\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:011:android-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox",
+          "actualPosition": "textbox",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:013:android-enters-password",
+          "fallbacks": [],
+          "expectedStart": "textbox",
+          "actualPosition": "textbox \"bob\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:015:android-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:3aa77b0df8251891",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "textbox \"bob\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:017:android-grants-access",
+          "canonical": "urn:journey-mesh:materialisation:fb5f753487b3b68c",
+          "fallbacks": [],
+          "expectedStart": "button \"Grant access\"",
+          "actualPosition": "android.webkit.WebView \"Nextcloud\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:019:android-closes-browser-login",
+          "canonical": "urn:journey-mesh:materialisation:d349eadce30d5f65",
+          "fallbacks": [],
+          "expectedStart": "button \"Close tab\"",
+          "actualPosition": "android.webkit.WebView \"Nextcloud\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:001:alice-opens-file-menu",
+          "canonical": "urn:journey-mesh:materialisation:102cf9cb0d33297f",
+          "fallbacks": [],
+          "expectedStart": "the start of the document",
+          "actualPosition": "the document, where no object has focus",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:003:alice-enters-remote-bob",
+          "canonical": "urn:journey-mesh:materialisation:4da787c49fd4e475",
+          "fallbacks": [],
+          "expectedStart": "button \"Sharing options\"",
+          "actualPosition": "button \"Sharing options\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:005:alice-selects-remote-recipient",
+          "canonical": "urn:journey-mesh:materialisation:1540626ab4c68b5d",
+          "fallbacks": [],
+          "expectedStart": "option \"B bob on http://10.254.254.1:18084\"",
+          "actualPosition": "option \"B bob on http://10.254.254.1:18084\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:007:alice-confirms-share",
+          "canonical": "urn:journey-mesh:materialisation:9bbc4b845b47f3e1",
+          "fallbacks": [],
+          "expectedStart": "radio \"Allow editing\"",
+          "actualPosition": "radio \"Allow editing\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:001:bob-opens-native-notifications",
+          "canonical": "urn:journey-mesh:materialisation:3a322dff66b8d39a",
+          "fallbacks": [],
+          "expectedStart": "button \"Unread notifications exist\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:003:bob-accepts-share",
+          "canonical": "urn:journey-mesh:materialisation:395a15e4c1f54f80",
+          "fallbacks": [],
+          "expectedStart": "button \"Accept\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:006:bob-returns-to-files",
+          "canonical": "urn:journey-mesh:materialisation:d9c47c4b001aedb8",
+          "fallbacks": [],
+          "expectedStart": "button \"Navigate up\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:008:bob-opens-shares-navigation",
+          "canonical": "urn:journey-mesh:materialisation:478bf21ca8f85588",
+          "fallbacks": [],
+          "expectedStart": "button \"Open sidebar\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:010:bob-opens-shares-overview",
+          "canonical": "urn:journey-mesh:materialisation:7918776d293f4ede",
+          "fallbacks": [],
+          "expectedStart": "androidx.appcompat.widget.LinearLayoutCompat (com.nextcloud.client:id/nav_shared)",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "keyboard-only-web-touch-android",
+      "fingerprints": [
+        {
+          "name": "the modality selector of journey alice-setup in input mode keyboard-only-web-touch-android",
+          "digest": "51de873a02390fb88d2ac67cc810df9f13d1898c19fcfbd1117e229d76a06d0b"
+        },
+        {
+          "name": "the modality selector of journey bob-setup in input mode keyboard-only-web-touch-android",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        },
+        {
+          "name": "the modality selector of journey alice-offers in input mode keyboard-only-web-touch-android",
+          "digest": "51de873a02390fb88d2ac67cc810df9f13d1898c19fcfbd1117e229d76a06d0b"
+        },
+        {
+          "name": "the modality selector of journey bob-accepts in input mode keyboard-only-web-touch-android",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        }
+      ],
+      "operations": [
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+          "canonical": "urn:journey-mesh:materialisation:9b5aa1f2c0da8557",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:9b46177ee96e772f",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "textbox \"Password\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:001:android-opens-server-form",
+          "canonical": "urn:journey-mesh:materialisation:08d50bf1bf4de2ce",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:003:android-enters-server",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Server address https://…\"",
+          "actualPosition": "textbox \"Server address https://…\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:005:android-connects-server",
+          "canonical": "urn:journey-mesh:materialisation:ae6ff9c6cf05d130",
+          "fallbacks": [],
+          "expectedStart": "button \"Test server connection\"",
+          "actualPosition": "textbox \"http://10.254.254.1:18084/\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:007:android-uses-chrome-without-account",
+          "canonical": "urn:journey-mesh:materialisation:0e6ced57be93886a",
+          "fallbacks": [],
+          "expectedStart": "button \"Use without an account\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:009:android-opens-login-form",
+          "canonical": "urn:journey-mesh:materialisation:a4fe5ddd4e5ec027",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "android.webkit.WebView \"Nextcloud\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:011:android-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox",
+          "actualPosition": "textbox",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:013:android-enters-password",
+          "fallbacks": [],
+          "expectedStart": "textbox",
+          "actualPosition": "textbox \"bob\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:015:android-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:3aa77b0df8251891",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "textbox \"bob\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:017:android-grants-access",
+          "canonical": "urn:journey-mesh:materialisation:fb5f753487b3b68c",
+          "fallbacks": [],
+          "expectedStart": "button \"Grant access\"",
+          "actualPosition": "android.webkit.WebView \"Nextcloud\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-android-setup:operation:019:android-closes-browser-login",
+          "canonical": "urn:journey-mesh:materialisation:d349eadce30d5f65",
+          "fallbacks": [],
+          "expectedStart": "button \"Close tab\"",
+          "actualPosition": "android.webkit.WebView \"Nextcloud\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:001:alice-opens-file-menu",
+          "canonical": "urn:journey-mesh:materialisation:1d50827e7b508607",
+          "fallbacks": [],
+          "expectedStart": "the start of the document",
+          "actualPosition": "the document, where no object has focus",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:003:alice-enters-remote-bob",
+          "canonical": "urn:journey-mesh:materialisation:4da787c49fd4e475",
+          "fallbacks": [],
+          "expectedStart": "button \"Sharing options\"",
+          "actualPosition": "button \"Sharing options\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:005:alice-selects-remote-recipient",
+          "canonical": "urn:journey-mesh:materialisation:39b3963c45f7f440",
+          "fallbacks": [],
+          "expectedStart": "option \"B bob on http://10.254.254.1:18084\"",
+          "actualPosition": "option \"B bob on http://10.254.254.1:18084\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:007:alice-confirms-share",
+          "canonical": "urn:journey-mesh:materialisation:85152ba021d879db",
+          "fallbacks": [],
+          "expectedStart": "radio \"Allow editing\"",
+          "actualPosition": "radio \"Allow editing\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:001:bob-opens-native-notifications",
+          "canonical": "urn:journey-mesh:materialisation:3a322dff66b8d39a",
+          "fallbacks": [],
+          "expectedStart": "button \"Unread notifications exist\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:003:bob-accepts-share",
+          "canonical": "urn:journey-mesh:materialisation:395a15e4c1f54f80",
+          "fallbacks": [],
+          "expectedStart": "button \"Accept\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:006:bob-returns-to-files",
+          "canonical": "urn:journey-mesh:materialisation:d9c47c4b001aedb8",
+          "fallbacks": [],
+          "expectedStart": "button \"Navigate up\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:008:bob-opens-shares-navigation",
+          "canonical": "urn:journey-mesh:materialisation:478bf21ca8f85588",
+          "fallbacks": [],
+          "expectedStart": "button \"Open sidebar\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-android:operation:010:bob-opens-shares-overview",
+          "canonical": "urn:journey-mesh:materialisation:7918776d293f4ede",
+          "fallbacks": [],
+          "expectedStart": "androidx.appcompat.widget.LinearLayoutCompat (com.nextcloud.client:id/nav_shared)",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        }
+      ]
+    }
+  ],
+  "representation": {}
+}

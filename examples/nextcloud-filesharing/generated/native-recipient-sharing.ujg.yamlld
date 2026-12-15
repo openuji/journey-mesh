@@ -1,0 +1,407 @@
+"@context":
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
+id: urn:journey-mesh:materialisations:native-recipient-sharing
+type: UJGDocument
+nodes:
+  - id: urn:journey-mesh:materialisation:9b5aa1f2c0da8557:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    stepLocator: urn:locator:login-password
+  - id: urn:journey-mesh:materialisation:9b5aa1f2c0da8557
+    type: TransitionMaterialization
+    label: Password, by typing
+    materializationTransition: urn:transition:alice-enters-password
+    materializationModality: urn:openuji:input-modality:keyboard-text-entry
+    materializationStartLocator: urn:locator:login-account
+    materializationSteps:
+      - urn:journey-mesh:materialisation:9b5aa1f2c0da8557:step:1
+  - id: urn:journey-mesh:materialisation:fda1a3bbea75ef66:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:login-submit
+  - id: urn:journey-mesh:materialisation:fda1a3bbea75ef66:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:fda1a3bbea75ef66:step:1
+  - id: urn:journey-mesh:materialisation:fda1a3bbea75ef66
+    type: TransitionMaterialization
+    label: Log in, by pointer
+    materializationTransition: urn:transition:alice-submits-login
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:fda1a3bbea75ef66:step:1
+      - urn:journey-mesh:materialisation:fda1a3bbea75ef66:step:2
+  - id: urn:journey-mesh:materialisation:08d50bf1bf4de2ce:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-login
+  - id: urn:journey-mesh:materialisation:08d50bf1bf4de2ce
+    type: TransitionMaterialization
+    label: urn:transition:android-opens-server-form, by touch
+    materializationTransition: urn:transition:android-opens-server-form
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:08d50bf1bf4de2ce:step:1
+  - id: urn:journey-mesh:materialisation:ae6ff9c6cf05d130:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-connect
+  - id: urn:journey-mesh:materialisation:ae6ff9c6cf05d130
+    type: TransitionMaterialization
+    label: urn:transition:android-connects-server, by touch
+    materializationTransition: urn:transition:android-connects-server
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:ae6ff9c6cf05d130:step:1
+  - id: urn:journey-mesh:materialisation:0e6ced57be93886a:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-chrome-skip-signin
+  - id: urn:journey-mesh:materialisation:0e6ced57be93886a
+    type: TransitionMaterialization
+    label: urn:transition:android-uses-chrome-without-account, by touch
+    materializationTransition: urn:transition:android-uses-chrome-without-account
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:0e6ced57be93886a:step:1
+  - id: urn:journey-mesh:materialisation:a4fe5ddd4e5ec027:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-web-login
+  - id: urn:journey-mesh:materialisation:a4fe5ddd4e5ec027
+    type: TransitionMaterialization
+    label: urn:transition:android-opens-login-form, by touch
+    materializationTransition: urn:transition:android-opens-login-form
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:a4fe5ddd4e5ec027:step:1
+  - id: urn:journey-mesh:materialisation:3aa77b0df8251891:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-web-login
+  - id: urn:journey-mesh:materialisation:3aa77b0df8251891
+    type: TransitionMaterialization
+    label: urn:transition:android-submits-login, by touch
+    materializationTransition: urn:transition:android-submits-login
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:3aa77b0df8251891:step:1
+  - id: urn:journey-mesh:materialisation:fb5f753487b3b68c:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-grant
+  - id: urn:journey-mesh:materialisation:fb5f753487b3b68c
+    type: TransitionMaterialization
+    label: urn:transition:android-grants-access, by touch
+    materializationTransition: urn:transition:android-grants-access
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:fb5f753487b3b68c:step:1
+  - id: urn:journey-mesh:materialisation:d349eadce30d5f65:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-chrome-close
+  - id: urn:journey-mesh:materialisation:d349eadce30d5f65
+    type: TransitionMaterialization
+    label: urn:transition:android-closes-browser-login, by touch
+    materializationTransition: urn:transition:android-closes-browser-login
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:d349eadce30d5f65:step:1
+  - id: urn:journey-mesh:materialisation:102cf9cb0d33297f:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:file-share-action
+  - id: urn:journey-mesh:materialisation:102cf9cb0d33297f:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:102cf9cb0d33297f:step:1
+  - id: urn:journey-mesh:materialisation:102cf9cb0d33297f
+    type: TransitionMaterialization
+    label: Sharing options, by pointer
+    materializationTransition: urn:transition:alice-opens-file-menu
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:102cf9cb0d33297f:step:1
+      - urn:journey-mesh:materialisation:102cf9cb0d33297f:step:2
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:2
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:1
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:3
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:2
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:4
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:3
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:5
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:4
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:6
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:5
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:7
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:6
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:8
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:7
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:9
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:8
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:10
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:9
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:11
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:10
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:12
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:11
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:13
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:12
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:14
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:13
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475:step:15
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:4da787c49fd4e475:step:14
+    stepLocator: urn:locator:remote-recipient-input
+  - id: urn:journey-mesh:materialisation:4da787c49fd4e475
+    type: TransitionMaterialization
+    label: Enter external recipients, by typing
+    materializationTransition: urn:transition:alice-enters-remote-bob
+    materializationModality: urn:openuji:input-modality:keyboard-text-entry
+    materializationStartLocator: urn:locator:file-share-action
+    materializationSteps:
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:1
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:2
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:3
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:4
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:5
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:6
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:7
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:8
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:9
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:10
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:11
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:12
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:13
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:14
+      - urn:journey-mesh:materialisation:4da787c49fd4e475:step:15
+  - id: urn:journey-mesh:materialisation:1540626ab4c68b5d:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:remote-recipient-entry
+  - id: urn:journey-mesh:materialisation:1540626ab4c68b5d:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:1540626ab4c68b5d:step:1
+  - id: urn:journey-mesh:materialisation:1540626ab4c68b5d
+    type: TransitionMaterialization
+    label: B bob on http://10.254.254.1:18084, by pointer
+    materializationTransition: urn:transition:alice-selects-remote-recipient
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:1540626ab4c68b5d:step:1
+      - urn:journey-mesh:materialisation:1540626ab4c68b5d:step:2
+  - id: urn:journey-mesh:materialisation:9bbc4b845b47f3e1:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:pointAt
+    stepLocator: urn:locator:save-share-button
+  - id: urn:journey-mesh:materialisation:9bbc4b845b47f3e1:step:2
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:9bbc4b845b47f3e1:step:1
+  - id: urn:journey-mesh:materialisation:9bbc4b845b47f3e1
+    type: TransitionMaterialization
+    label: Save share, by pointer
+    materializationTransition: urn:transition:alice-confirms-share
+    materializationModality: ujgobservability:pointer
+    materializationSteps:
+      - urn:journey-mesh:materialisation:9bbc4b845b47f3e1:step:1
+      - urn:journey-mesh:materialisation:9bbc4b845b47f3e1:step:2
+  - id: urn:journey-mesh:materialisation:3a322dff66b8d39a:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-notification-entry
+  - id: urn:journey-mesh:materialisation:3a322dff66b8d39a
+    type: TransitionMaterialization
+    label: Bob opens native notifications, by touch
+    materializationTransition: urn:transition:bob-opens-native-notifications
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:3a322dff66b8d39a:step:1
+  - id: urn:journey-mesh:materialisation:395a15e4c1f54f80:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:bob-accept-share-button
+  - id: urn:journey-mesh:materialisation:395a15e4c1f54f80
+    type: TransitionMaterialization
+    label: Bob accepts the remote share, by touch
+    materializationTransition: urn:transition:bob-accepts-share
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:395a15e4c1f54f80:step:1
+  - id: urn:journey-mesh:materialisation:d9c47c4b001aedb8:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-navigate-up
+  - id: urn:journey-mesh:materialisation:d9c47c4b001aedb8
+    type: TransitionMaterialization
+    label: Bob returns from Notifications, by touch
+    materializationTransition: urn:transition:bob-returns-to-files
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:d9c47c4b001aedb8:step:1
+  - id: urn:journey-mesh:materialisation:478bf21ca8f85588:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:android-open-sidebar
+  - id: urn:journey-mesh:materialisation:478bf21ca8f85588
+    type: TransitionMaterialization
+    label: Bob opens the native sidebar, by touch
+    materializationTransition: urn:transition:bob-opens-shares-navigation
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:478bf21ca8f85588:step:1
+  - id: urn:journey-mesh:materialisation:7918776d293f4ede:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:shares-overview-link
+  - id: urn:journey-mesh:materialisation:7918776d293f4ede
+    type: TransitionMaterialization
+    label: Bob opens the native Shared view, by touch
+    materializationTransition: urn:transition:bob-opens-shares-overview
+    materializationModality: urn:openuji:input:touch-tap
+    materializationSteps:
+      - urn:journey-mesh:materialisation:7918776d293f4ede:step:1
+  - id: urn:journey-mesh:materialisation:9b46177ee96e772f:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+  - id: urn:journey-mesh:materialisation:9b46177ee96e772f:step:2
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:9b46177ee96e772f:step:1
+  - id: urn:journey-mesh:materialisation:9b46177ee96e772f:step:3
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:9b46177ee96e772f:step:2
+    stepLocator: urn:locator:login-submit
+  - id: urn:journey-mesh:materialisation:9b46177ee96e772f:step:4
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:9b46177ee96e772f:step:3
+  - id: urn:journey-mesh:materialisation:9b46177ee96e772f
+    type: TransitionMaterialization
+    label: Log in, by keyboard
+    materializationTransition: urn:transition:alice-submits-login
+    materializationModality: ujgobservability:keyboard
+    materializationStartLocator: urn:locator:login-password
+    materializationSteps:
+      - urn:journey-mesh:materialisation:9b46177ee96e772f:step:1
+      - urn:journey-mesh:materialisation:9b46177ee96e772f:step:2
+      - urn:journey-mesh:materialisation:9b46177ee96e772f:step:3
+      - urn:journey-mesh:materialisation:9b46177ee96e772f:step:4
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:previousStop
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:2
+    type: MoveStep
+    stepMoveKind: ujgoperability:previousStop
+    previousStep: urn:journey-mesh:materialisation:1d50827e7b508607:step:1
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:3
+    type: MoveStep
+    stepMoveKind: ujgoperability:previousStop
+    previousStep: urn:journey-mesh:materialisation:1d50827e7b508607:step:2
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:4
+    type: MoveStep
+    stepMoveKind: ujgoperability:previousStop
+    previousStep: urn:journey-mesh:materialisation:1d50827e7b508607:step:3
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:5
+    type: MoveStep
+    stepMoveKind: ujgoperability:previousStop
+    previousStep: urn:journey-mesh:materialisation:1d50827e7b508607:step:4
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:6
+    type: MoveStep
+    stepMoveKind: ujgoperability:previousStop
+    previousStep: urn:journey-mesh:materialisation:1d50827e7b508607:step:5
+    stepLocator: urn:locator:file-share-action
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607:step:7
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:1d50827e7b508607:step:6
+  - id: urn:journey-mesh:materialisation:1d50827e7b508607
+    type: TransitionMaterialization
+    label: Sharing options, by keyboard
+    materializationTransition: urn:transition:alice-opens-file-menu
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:1
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:2
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:3
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:4
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:5
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:6
+      - urn:journey-mesh:materialisation:1d50827e7b508607:step:7
+  - id: urn:journey-mesh:materialisation:39b3963c45f7f440:step:1
+    type: ActivationStep
+    stepLocator: urn:locator:remote-recipient-entry
+  - id: urn:journey-mesh:materialisation:39b3963c45f7f440
+    type: TransitionMaterialization
+    label: B bob on http://10.254.254.1:18084, by keyboard
+    materializationTransition: urn:transition:alice-selects-remote-recipient
+    materializationModality: ujgobservability:keyboard
+    materializationStartLocator: urn:locator:remote-recipient-entry
+    materializationSteps:
+      - urn:journey-mesh:materialisation:39b3963c45f7f440:step:1
+  - id: urn:journey-mesh:materialisation:85152ba021d879db:step:1
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+  - id: urn:journey-mesh:materialisation:85152ba021d879db:step:2
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:85152ba021d879db:step:1
+  - id: urn:journey-mesh:materialisation:85152ba021d879db:step:3
+    type: MoveStep
+    stepMoveKind: ujgoperability:nextStop
+    previousStep: urn:journey-mesh:materialisation:85152ba021d879db:step:2
+    stepLocator: urn:locator:save-share-button
+  - id: urn:journey-mesh:materialisation:85152ba021d879db:step:4
+    type: ActivationStep
+    previousStep: urn:journey-mesh:materialisation:85152ba021d879db:step:3
+  - id: urn:journey-mesh:locale:undetermined
+    type: Locale
+    localeCode: und
+  - id: urn:journey-mesh:message:de0438d599a955d5
+    type: MessageMeta
+    defaultLocale: urn:journey-mesh:locale:undetermined
+  - id: urn:journey-mesh:message:de0438d599a955d5:value
+    type: Message
+    messageMeta: urn:journey-mesh:message:de0438d599a955d5
+    locale: urn:journey-mesh:locale:undetermined
+    messageValue: Allow editing
+  - id: urn:journey-mesh:feature:30912a107925ef1c
+    type: AccessibleFeature
+    accessibleFeatureName: accessible-name-exact
+    accessibleFeatureValue: "true"
+  - id: urn:journey-mesh:locator:fc6a55c5e1c63e85
+    type: AccessibleLocator
+    role: radio
+    accessibleName: urn:journey-mesh:message:de0438d599a955d5
+    accessibleFeatures:
+      - urn:journey-mesh:feature:30912a107925ef1c
+  - id: urn:journey-mesh:materialisation:85152ba021d879db
+    type: TransitionMaterialization
+    label: Save share, by keyboard
+    materializationTransition: urn:transition:alice-confirms-share
+    materializationModality: ujgobservability:keyboard
+    materializationStartLocator: urn:journey-mesh:locator:fc6a55c5e1c63e85
+    materializationSteps:
+      - urn:journey-mesh:materialisation:85152ba021d879db:step:1
+      - urn:journey-mesh:materialisation:85152ba021d879db:step:2
+      - urn:journey-mesh:materialisation:85152ba021d879db:step:3
+      - urn:journey-mesh:materialisation:85152ba021d879db:step:4

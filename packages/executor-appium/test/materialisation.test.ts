@@ -42,7 +42,9 @@ const iosFilesXml = `<?xml version="1.0" encoding="UTF-8"?>
     <XCUIElementTypeCollectionView type="XCUIElementTypeCollectionView" name="NCCollectionViewCommon" visible="false" enabled="true" hittable="false"/>
     <XCUIElementTypeSecureTextField type="XCUIElementTypeSecureTextField" name="password" label="Password" value="secret-val" placeholderValue="Password" visible="true" enabled="true" hittable="true"/>
     <XCUIElementTypeTabBar type="XCUIElementTypeTabBar" name="Tab Bar" visible="true">
-      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" selected="true" visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" traits="Button, Selected" visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Activity" name="Activity" traits="Button" visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="More" name="More" visible="true" enabled="true" hittable="true"/>
     </XCUIElementTypeTabBar>
     <XCUIElementTypeButton type="XCUIElementTypeButton" label="Notifications" name="notifications" visible="true" enabled="true" hittable="true"/>
   </XCUIElementTypeApplication>
@@ -122,6 +124,10 @@ test("native XML recognition rejects DOCTYPE/ENTITY and CustomLocator extensions
   const secure = ios.nodes.find((node) => node.nativeType === "XCUIElementTypeSecureTextField")!;
   assert.equal(secure.attributes.value, "", "iOS secure text value is redacted");
   assert.equal(secure.attributes.label, "", "iOS secure text label is redacted");
+  // WebDriverAgent has no `selected` attribute; the state comes from `traits`, and stays unknown without them.
+  const selectedOf = (name: string) => ios.nodes.find((node) => node.name === name)!.attributes.selected;
+  assert.deepEqual([selectedOf("Files"), selectedOf("Activity"), selectedOf("More")], ["true", "false", undefined]);
+  assert.equal(matchNativeLocator(ios, iosVocabulary, { id: "selected-tab", role: "button", accessibleName: "Files", features: [{ id: "f", name: "selected", value: "true" }], contexts: [] }).length, 1);
   assert.deepEqual(matchNativeLocator(ios, iosVocabulary, { id: "secret-ios", role: "textbox", accessibleName: "secret-val", features: [], contexts: [] }), []);
   assert.equal(matchNativeObservation(ios, iosVocabulary, [{ id: "b", surfaceId: "s", eventId: "e", requiredInputModalityProfiles: [], locators: [iosFilesTabLocator] }]).length, 1);
 });

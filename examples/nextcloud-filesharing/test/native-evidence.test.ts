@@ -92,7 +92,7 @@ const xml = \`<?xml version="1.0" encoding="UTF-8"?>
       <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" label="report" accessible="true" visible="true"/>
     </XCUIElementTypeCollectionView>
     <XCUIElementTypeTabBar type="XCUIElementTypeTabBar" name="Tab Bar" visible="true">
-      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" selected="true" visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" traits="Button, Selected" visible="true" enabled="true" hittable="true"/>
     </XCUIElementTypeTabBar>
   </XCUIElementTypeApplication>
 </AppiumAUT>\`;

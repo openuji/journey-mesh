@@ -96,6 +96,93 @@ test("an item takes from a document only what is about its own transitions", asy
   assert.deepEqual(performed, await other.model.complete({ source: other.source, movement: theirs!, ways }));
 });
 
+/** A second journey of the same graph, which takes no transition at all. */
+const withIdleJourney = (document: EdFixture): void => {
+  document.nodes.push(
+    { id: "urn:idle-journey", type: "Journey", defaultEntry: "urn:idle-entry", entries: [{ id: "urn:idle-entry", type: "JourneyEntry", state: "urn:idle-composite" }],
+      states: [{ id: "urn:idle-composite", type: "CompositeState", label: "Idle", subjourneys: ["urn:idle-child"] }] },
+    { id: "urn:idle-child", type: "Journey", defaultEntry: "urn:idle-child-entry", entries: [{ id: "urn:idle-child-entry", type: "JourneyEntry", state: "urn:idle" }], states: [{ id: "urn:idle", type: "State" }] },
+    { id: "urn:surface:idle", type: "Surface", graphNode: "urn:idle" },
+    { id: "urn:binding:idle", type: "ObservationBinding", observeSurface: "urn:surface:idle", observationEvent: "urn:presence", expectedMatchCount: 1, locators: ["urn:locator"] },
+    { id: "urn:entry-binding-idle", type: "EntryBinding", entry: "urn:idle-entry", bindingValue: "application.idle" },
+    { id: "urn:scenario-idle", type: "Scenario" },
+    { id: "urn:step-idle", type: "Step", scenario: "urn:scenario-idle", subject: "urn:idle-composite" }
+  );
+  find(document, "urn:touchpoint").journeys = ["urn:journey", "urn:idle-journey"];
+};
+
+test("an item takes only the transitions its journey performs, though its graph knows more", async (t) => {
+  const { model, source, compiler } = await authored(t, withIdleJourney);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  // A way derived for the transition through a modality that this graph does not declare, as when another graph's journey performed it.
+  const elsewhere: DerivedWays = { canonical: { ...byPointer, modalityId: "urn:modality:undeclared" }, fallbacks: [] };
+  const text = await model.write("elsewhere", [{ source, movement: movement!, ways: elsewhere }]);
+  await assert.rejects(compiler.compile(source, "urn:scenario", { materialisation: text }), /Missing UJG node urn:modality:undeclared/);
+  assert.deepEqual(transitionsOf((await compiler.compile(source, "urn:scenario-idle", { materialisation: text })).operations), []);
+});
+
+/** The IDs of the materializations of an operation, as a record names them. */
+const waysIn = (operation: TransitionPlanOperation): string[] =>
+  operation.interaction.kind === "input" ? [...operation.interaction.materializations, ...(operation.interaction.fallbacks ?? [])].map(({ id }) => id) : [];
+
+/** Two Personas whose graphs share the authored transition; only Bob's declares the touch modality. */
+async function twoPersonas(t: TestContext) {
+  const touch = "urn:modality:touch";
+  const alice = await authored(t);
+  const bob = await authored(t, (document) => { document.nodes.push({ id: touch, type: "InputModality" }); });
+  const performing = async (persona: typeof alice, performed: DerivedWays) => {
+    const [movement] = movementsOf(await persona.model.resolvePath(persona.source, "urn:scenario"));
+    const item: MaterialisedMovement = { source: persona.source, movement: movement!, ways: performed };
+    return { item, ids: waysIn(await persona.model.complete(item)) };
+  };
+  return { alice, bob, touch, performing };
+}
+
+test("two Personas perform the same transition through different modalities, and each is planned with its own ways", async (t) => {
+  const { alice, bob, touch, performing } = await twoPersonas(t);
+  const a = await performing(alice, { canonical: byKeyboard(2), fallbacks: [] });
+  const b = await performing(bob, { canonical: { ...byKeyboard(1), label: "Tab, by touch", modalityId: touch }, fallbacks: [] });
+  const text = await alice.model.write("both", [a.item, b.item]);
+  const planned = async (persona: typeof alice, ways?: readonly string[]) =>
+    transitionsOf((await persona.compiler.compile(persona.source, "urn:scenario", { materialisation: text, ...(ways ? { ways } : {}) })).operations);
+  assert.deepEqual((await planned(alice, a.ids)).map(waysIn), [a.ids]);
+  assert.deepEqual((await planned(bob, b.ids)).map(waysIn), [b.ids]);
+  assert.deepEqual(await planned(alice, a.ids), [await alice.model.complete(a.item)]);
+  // A way that is applicable to a journey is validated, never dropped: another Persona's way does not resolve in this graph.
+  await assert.rejects(planned(alice), /Missing UJG node urn:modality:touch/, "every way of the transition, when none is named");
+  await assert.rejects(planned(alice, [...a.ids, ...b.ids]), /Missing UJG node urn:modality:touch/, "a way that is named");
+  // One intended way for each movement context and modality still holds when the Personas are from other graphs.
+  const clash = await performing(bob, { canonical: byKeyboard(1), fallbacks: [] });
+  await assert.rejects(alice.model.write("clash", [a.item, clash.item]), /with different steps/);
+});
+
+test("two Personas share a materialisation where their ways are the same, and a fallback only where it is named", async (t) => {
+  const { alice, bob, performing } = await twoPersonas(t);
+  const a = await performing(alice, { canonical: byKeyboard(2), fallbacks: [byPointer] });
+  const b = await performing(bob, { canonical: byKeyboard(2), fallbacks: [] });
+  const [canonical, fallback] = a.ids;
+  assert.deepEqual(b.ids, [canonical], "the same way is the same materialization");
+  const text = await alice.model.write("shared", [a.item, b.item]);
+  assert.equal((parseUjgDocument(text).nodes ?? []).filter((node) => node.materializationTransition !== undefined).length, 2, "the canonical way is declared once, with Alice's fallback");
+  const planned = async (persona: typeof alice, ways: readonly string[]) =>
+    transitionsOf((await persona.compiler.compile(persona.source, "urn:scenario", { materialisation: text, ways })).operations).map(waysIn);
+  assert.deepEqual(await planned(alice, a.ids), [[canonical, fallback]]);
+  assert.deepEqual(await planned(bob, b.ids), [[canonical]], "Bob's journey does not take Alice's fallback");
+  await assert.rejects(planned(bob, [fallback!]), /a fallback requires a TransitionMaterialization of the same movement context/);
+});
+
+test("a way that is named must be declared by the document and be about a transition that the journey takes", async (t) => {
+  const { model, source, compiler } = await authored(t, withIdleJourney);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  const item: MaterialisedMovement = { source, movement: movement!, ways };
+  const text = await model.write("named", [item]);
+  const [id] = waysIn(await model.complete(item));
+  const compile = (journey: string, named: readonly string[]) => compiler.compile(source, journey, { materialisation: text, ways: named });
+  await assert.rejects(compile("urn:scenario", ["urn:missing"]), /urn:missing is named as performed by this journey, but the document does not declare it/);
+  await assert.rejects(compile("urn:scenario-idle", [id!]), /is about urn:transition, which the journey does not take/);
+  await assert.rejects(compile("urn:scenario", []), /cannot complete without materialisations/, "a journey that is named no way is planned with none");
+});
+
 test("two intended ways that the model cannot tell apart fail and name both places", async (t) => {
   const { model, source, compile } = await authored(t);
   const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));

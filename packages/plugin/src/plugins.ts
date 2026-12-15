@@ -88,6 +88,11 @@ export type ModelCompileRequest = Readonly<{
   segment?: string;
   /** The text of a document that `ModelMaterialisation.write` returned: the only materializations to plan with. */
   materialisation?: string;
+  /**
+   * The IDs of the materializations in that document that this journey item performs, as the document's record names
+   * them for its operations in every input mode. Each is planned with and no other is read; omitted, all are.
+   */
+  ways?: readonly string[];
 }>;
 
 /** How a model takes ways of performing its movements that were derived outside its authored documents. */

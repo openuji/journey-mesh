@@ -1,4 +1,4 @@
-// Writes derived materialisations as a document of their own, and reads the part of one that concerns a document graph.
+// Writes derived materialisations as a document of their own, and reads the part of one that concerns a journey.
 // Every generated IRI is made from the content it names, so the same derivation always gives the same document, and
 // a way derived twice is declared once.
 import { canonicalJson } from "@journey-mesh/core";
@@ -6,7 +6,7 @@ import type { DerivedLocator, DerivedMaterialisation, DerivedStep, DerivedWays, 
 import { digestOf } from "@journey-mesh/plugin/node";
 
 import type { ResolvedUjgDocumentGraph, UjgDocument, UjgJsonDocument, UjgNode } from "../../document.js";
-import { unsupported } from "../../errors.js";
+import { invalid, unsupported } from "../../errors.js";
 import { edGraph, has, refs } from "./graph.js";
 import { contextRoot, type EdModule } from "./terms.js";
 
@@ -28,12 +28,21 @@ export function refuseDeclaredMaterializations({ nodes, nodeSources }: ResolvedU
   if (declared.length) unsupported(`${nodeSources[declared[0]!]!.join(", ")} declares ${declared.join(", ")}; Journey Mesh performs only generated materialisations, so remove authored materialisations from model documents`);
 }
 
-/** The part of a generated document about the transitions of `graph`. */
-export function materialisationsFor(graph: ResolvedUjgDocumentGraph, document: UjgDocument): UjgDocument {
-  const known = new Set(graph.nodes.map((item) => item["@id"]));
+/**
+ * The part of a generated document that one journey item performs. Given the IDs of its ways, those are taken, and each
+ * must be declared and be about a transition the journey takes. Without them, the ways of the transitions the journey
+ * takes are. Another item's way can name a modality that this graph does not declare, so it is never read here.
+ */
+export function materialisationsFor(performed: ReadonlySet<string>, ways: readonly string[] | undefined, document: UjgDocument): UjgDocument {
   const nodes = document.nodes ?? [];
-  const foreign = new Set(nodes.filter((item) => isMaterialization(item) && !known.has(item.materializationTransition as string))
-    .flatMap((item) => [item["@id"], ...refs(item.materializationSteps)]));
+  const declared = new Map(nodes.filter(isMaterialization).map((item) => [item["@id"], item]));
+  const about = (item: UjgNode) => performed.has(item.materializationTransition as string);
+  const taken = ways === undefined ? [...declared.values()].filter(about) : ways.map((id) => {
+    const item = declared.get(id) ?? invalid(`${id} is named as performed by this journey, but the document does not declare it`);
+    return about(item) ? item : invalid(`${id} is named as performed by this journey, but it is about ${item.materializationTransition as string}, which the journey does not take`);
+  });
+  const takenIds = new Set(taken.map((item) => item["@id"]));
+  const foreign = new Set([...declared.values()].filter((item) => !takenIds.has(item["@id"])).flatMap((item) => [item["@id"], ...refs(item.materializationSteps)]));
   return { ...document, nodes: nodes.filter((item) => !foreign.has(item["@id"])) };
 }
 

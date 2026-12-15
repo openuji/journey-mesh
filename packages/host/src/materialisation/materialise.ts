@@ -24,7 +24,7 @@ import { pluginLoader, type ComponentOf, type PluginLoader } from "../plugins/lo
 import { defaultOnCleanupError, ServiceUsage, startServices, unknownDispositionMessage, withServiceWorkspace, type LoadedService } from "../services.js";
 import { selectTests, type RunSuiteOptions } from "../suite.js";
 import { documentPath, inputModeFingerprints, requireOwnTarget, testFingerprints, type Fingerprint } from "./compatibility.js";
-import { newRecord, offeredIn, pathOf, publication, type MaterialisationRecord, type MaterialisedOperation } from "./record.js";
+import { newRecord, offeredIn, pathOf, publication, waysOf, type MaterialisationRecord, type MaterialisedOperation } from "./record.js";
 
 export type MaterialiseOptions = Pick<RunSuiteOptions, "test" | "materialisation" | "env" | "signal" | "onCleanupError">;
 
@@ -216,17 +216,18 @@ async function continueMovement(
 async function generate({ open, fingerprints }: Candidate, prepared: readonly PreparedInputMode[], compiler: ComponentOf<"model">): Promise<Readonly<{ document: string; record: MaterialisationRecord }>> {
   const { test, loaded, model, executors } = open;
   const document = await model.write(test.id, prepared.flatMap(({ movements }) => movements.flatMap(({ source, movement, ways }) => ways ? [{ source, movement, ways }] : [])));
-  const { plan } = await compileTest(test, compiler, loaded.path, loaded.env, document);
   const inputModes = prepared.map(({ id, movements }) => ({
     id, fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, test.inputModes.find((mode) => mode.id === id)!), operations: movements.map(recorded)
   }));
+  const path = pathOf(open.steps);
+  const { plan } = await compileTest(test, compiler, loaded.path, loaded.env, { document, waysOf: (journeyItem) => waysOf(journeyItem, { path, inputModes }) });
   const planned = new Map(plan.operations.map((operation) => [operation.id, operation]));
   for (const [index, { id, movements }] of prepared.entries()) for (const { operation } of movements) {
     if (isDeepStrictEqual(offeredIn(inputModes[index], id, planned.get(operation.id) as TransitionPlanOperation), operation)) continue;
     throw new Error(`The generated document does not perform ${operation.transition.id} as it was prepared in input mode ${id}`);
   }
   const policies = executors.map(({ name, component }) => ({ executor: name, ...component.materialisation!.inputs.policy }));
-  return { document, record: newRecord({ test: test.id, fingerprints, policies, path: pathOf(plan.operations), inputModes }) };
+  return { document, record: newRecord({ test: test.id, fingerprints, policies, path, inputModes }) };
 }
 
 function recorded({ operation: { id, interaction }, expectedStart, actualPosition, result }: PreparedMovement): MaterialisedOperation {

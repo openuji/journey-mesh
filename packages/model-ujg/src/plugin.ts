@@ -98,6 +98,10 @@ function materialisable(graph: ResolvedUjgDocumentGraph): ResolvedUjgDocumentGra
   return graph;
 }
 
+/** The transitions a journey takes with user interaction, which generated ways are for. */
+const transitionsTaken = (graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions): ReadonlySet<string> =>
+  new Set(resolveEdJourneyPath(graph, options).steps.flatMap((step) => step.kind === "required-movement" ? [step.transition.id] : []));
+
 /** Complete a movement with derived ways, or delegate single-modality producer text entry validation to `completeMovement`. */
 function completeMovementItem(graph: ResolvedUjgDocumentGraph, item: MovementCompletion) {
   const effective = "ways" in item
@@ -133,9 +137,10 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
     return {
       compile: async (source, journeyId, request) => {
         const graph = materialisable(await graphFor(source));
-        const { materialisation } = request ?? {};
-        const performed = materialisation === undefined ? graph : extendUjgDocumentGraph(graph, materialisationsFor(graph, parseUjgDocument(materialisation)));
-        return compileEdJourneyPlan(performed, pathOptions(journeyId, request));
+        const { materialisation, ways } = request ?? {};
+        const options = pathOptions(journeyId, request);
+        const performed = materialisation === undefined ? graph : extendUjgDocumentGraph(graph, materialisationsFor(transitionsTaken(graph, options), ways, parseUjgDocument(materialisation)));
+        return compileEdJourneyPlan(performed, options);
       },
       materialisation: {
         version: compilerId,

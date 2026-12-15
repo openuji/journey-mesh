@@ -23,20 +23,23 @@ test("derived materialisations and imported provenance survive host plan composi
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
   const resolved = await compiler.materialisation!.resolvePath(join(directory, "root.json"), "urn:scenario");
   const movement = resolved.steps.find((step) => step.kind === "required-movement")!;
-  const generated = await compiler.materialisation!.write("test", [{
+  const performed = {
     source: join(directory, "root.json"),
     movement,
     ways: {
       canonical: {
         label: "Select tab", modalityId: keyboardInputModalityId,
-        steps: [{ kind: "move", moveKindId: nextStopMoveKindId, locator: { declared: "urn:locator" } }, { kind: "activation" }]
+        steps: [{ kind: "move" as const, moveKindId: nextStopMoveKindId, locator: { declared: "urn:locator" } }, { kind: "activation" as const }]
       },
       fallbacks: []
     }
-  }]);
+  };
+  const generated = await compiler.materialisation!.write("test", [performed]);
+  const { interaction } = await compiler.materialisation!.complete(performed);
+  const ways = interaction.kind === "input" ? interaction.materializations.map(({ id }) => id) : [];
   const compiled = await compileTest({
     id: "test", inputModes: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:scenario", source: "./root.json", operations: { selectTab: "urn:transition" } }]
-  } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {}, generated);
+  } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {}, { document: generated, waysOf: (journeyItem) => journeyItem === "pages" ? ways : [] });
   const operation = compiled.plan.operations.find((item) => item.kind === "transition")!;
   assert.equal(operation.kind, "transition");
   assert.equal(operation.segment, "pages");

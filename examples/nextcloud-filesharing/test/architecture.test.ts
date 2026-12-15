@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { access, readFile, readdir } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { loadUjgDocumentGraph, resolveUjgJourneyPath } from "@journey-mesh/model-ujg";
 import { journeyMeshPlugin as ujgModelPlugin } from "@journey-mesh/model-ujg/plugin";
 import { interpolate, loadSuiteConfig, validateSuite } from "@journey-mesh/host";
 
 const example = new URL("../", import.meta.url);
-const exists = (url: URL) => access(url).then(() => true, () => false);
 
 test("example delegates Nextcloud mechanics and retains only scenario configuration", async () => {
   const config = await readFile(new URL("mesh.yaml", example), "utf8");
@@ -116,15 +115,18 @@ test("native Android and iOS selections require hosts and share overridden URLs 
     NEXTCLOUD_BOB_PASSWORD: "custom-password",
     ANDROID_UDID: "emulator-5554"
   });
+  // Regression workflows never generate documents, so each native test must have a current committed one.
   const checkNativePreflight = async (testId: string, env: Record<string, string | undefined>) => {
-    const generated = new URL(`generated/${testId}.ujg.yamlld`, example);
-    if (await exists(generated)) {
-      assert.deepEqual((await validateSuite(path, { test: testId, env })).tests, [testId]);
-    } else {
-      await assert.rejects(validateSuite(path, { test: testId, env }), new RegExp(`There is no materialisation at .*${testId}\\.ujg\\.yamlld`));
-    }
+    assert.deepEqual((await validateSuite(path, { test: testId, env })).tests, [testId]);
   };
   await checkNativePreflight("native-recipient-sharing", { ...env });
+  // CI binds an already running emulator and Appium server. They must accept the document the managed providers made.
+  await checkNativePreflight("native-recipient-sharing", {
+    ...env,
+    ANDROID_DEVICE_PROVIDER: "@journey-mesh/service-android/external",
+    ANDROID_APPIUM_PROVIDER: "@journey-mesh/executor-appium/external",
+    APPIUM_URL: "http://127.0.0.1:4723/"
+  });
   const stack = interpolate(config.services["android-stack"].options, env, "android-stack") as {
     environment: Record<string, string>;
     services: Record<string, { baseURL: string; username: string; password: string }>;
@@ -165,6 +167,10 @@ test("native Android and iOS selections require hosts and share overridden URLs 
   assert.equal(defaultIosStack.environment.NEXTCLOUD_ALICE_URL, "http://host.docker.internal:18085");
   assert.equal(defaultIosStack.environment.NEXTCLOUD_BOB_URL, "http://host.docker.internal:18086");
   await checkNativePreflight("ios-recipient-sharing", {});
+  await checkNativePreflight("ios-recipient-sharing", {
+    IOS_DEVICE_PROVIDER: "@journey-mesh/service-ios/external",
+    IOS_UDID: "00000000-0000-0000-0000-000000000000"
+  });
   const { env: iosEnv } = await loadSuiteConfig(path, {
     NEXTCLOUD_IOS_STACK_HOST: "192.0.2.50",
     NEXTCLOUD_IOS_ALICE_PORT: "19085",

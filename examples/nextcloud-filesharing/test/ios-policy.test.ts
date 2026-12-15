@@ -6,7 +6,7 @@ import { iosVocabulary } from "@journey-mesh/executor-appium/ios";
 // @ts-expect-error -- plain ESM executor policy plugin loaded directly by Node without emitted declarations.
 import { nextcloudIosNavigation } from "../policies/ios.mjs";
 
-function makeScreen(selectedAttr: string, listCount = 1) {
+function makeScreen(traitsAttr: string, listCount = 1) {
   const lists = Array.from({ length: listCount }, () =>
     `<XCUIElementTypeCollectionView type="XCUIElementTypeCollectionView" name="NCCollectionViewCommon" visible="false" enabled="true" hittable="false"/>`
   ).join("\n    ");
@@ -16,7 +16,7 @@ function makeScreen(selectedAttr: string, listCount = 1) {
     ${lists}
     <XCUIElementTypeButton type="XCUIElementTypeButton" label="Notifications" name="Notifications" visible="true" enabled="true" hittable="true"/>
     <XCUIElementTypeTabBar type="XCUIElementTypeTabBar" name="Tab Bar" visible="true">
-      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files"${selectedAttr} visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files"${traitsAttr} visible="true" enabled="true" hittable="true"/>
     </XCUIElementTypeTabBar>
   </XCUIElementTypeApplication>
 </AppiumAUT>`, iosVocabulary, "ios");
@@ -27,8 +27,8 @@ const byName = (screen: ReturnType<typeof makeScreen>, name: string) => screen.n
 test("nextcloud-ios distinguishes already-selected Files tab refresh from ordinary inactive tab activation, leaving unknown intent unknown", () => {
   assert.throws(() => nextcloudIosNavigation.parse({ gestures: {} }), /gestures|unknown/i);
 
-  // Active Files tab (selected="true") + unique list -> pull-to-refresh swipe-down on NCCollectionViewCommon.
-  const active = makeScreen(' selected="true"', 1);
+  // Active Files tab (WebDriverAgent traits "Button, Selected") + unique list -> pull-to-refresh swipe-down on NCCollectionViewCommon.
+  const active = makeScreen(' traits="Button, Selected"', 1);
   const refresh = nextcloudIosNavigation.canonical({
     platform: "ios", modality: touchInputModalityId, target: byName(active, "Files"), screen: active, supportedMoveKinds: [swipeDownMoveKindId]
   }, {});
@@ -38,8 +38,8 @@ test("nextcloud-ios distinguishes already-selected Files tab refresh from ordina
   assert.equal(refresh.steps[0].moveKindId, swipeDownMoveKindId);
   assert.equal(refresh.steps[0].to.attributes.name, "NCCollectionViewCommon");
 
-  // Inactive Files tab (selected="false") -> ordinary tab activation even when NCCollectionViewCommon is present.
-  const inactive = makeScreen(' selected="false"', 1);
+  // Inactive Files tab (traits "Button") -> ordinary tab activation even when NCCollectionViewCommon is present.
+  const inactive = makeScreen(' traits="Button"', 1);
   const switchTab = nextcloudIosNavigation.canonical({
     platform: "ios", modality: touchInputModalityId, target: byName(inactive, "Files"), screen: inactive, supportedMoveKinds: [swipeDownMoveKindId]
   }, {});
@@ -47,7 +47,7 @@ test("nextcloud-ios distinguishes already-selected Files tab refresh from ordina
   assert.equal(switchTab.steps[0].kind, "activation");
   assert.equal(switchTab.steps[0].on.key, byName(inactive, "Files").key);
 
-  // Absent selected attribute -> refuses to guess between refresh and tab activation.
+  // No traits reported -> refuses to guess between refresh and tab activation.
   const ambiguous = makeScreen("", 1);
   const unknownSelected = nextcloudIosNavigation.canonical({
     platform: "ios", modality: touchInputModalityId, target: byName(ambiguous, "Files"), screen: ambiguous, supportedMoveKinds: [swipeDownMoveKindId]
@@ -57,7 +57,7 @@ test("nextcloud-ios distinguishes already-selected Files tab refresh from ordina
 
   // Active Files tab with 0 or 2 lists -> unknown.
   for (const count of [0, 2]) {
-    const screen = makeScreen(' selected="true"', count);
+    const screen = makeScreen(' traits="Button, Selected"', count);
     const res = nextcloudIosNavigation.canonical({
       platform: "ios", modality: touchInputModalityId, target: byName(screen, "Files"), screen, supportedMoveKinds: [swipeDownMoveKindId]
     }, {});
