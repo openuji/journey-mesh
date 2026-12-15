@@ -221,7 +221,7 @@ test("structural search traverses adjacencies in both directions without requiri
     materializationSteps: [{ id: `${id}:step`, type: "MoveStep", stepMoveKind: direction === "ujgoperability:forward" ? "ujgoperability:nextStop" : "ujgoperability:previousStop" }]
   });
   const doc = {
-    "@context": ["core", "graph", "operability"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
+    "@context": ["core", "graph", "observability", "operability"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
     id: "urn:search:adj",
     type: "UJGDocument",
     nodes: [

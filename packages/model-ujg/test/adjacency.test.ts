@@ -69,7 +69,7 @@ const bothDirections = (edge: string, prefix = edge): Json[] => [
 ];
 
 const graphDoc = (nodes: Json[], extraContexts: readonly string[] = []): JsonDocument => ({
-  "@context": ["core", "graph", "operability", "scenario", ...extraContexts].map(edContext),
+  "@context": ["core", "graph", "observability", "operability", "scenario", ...extraContexts].map(edContext),
   id: "urn:doc:adj",
   type: "UJGDocument",
   nodes
@@ -512,7 +512,7 @@ test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminate
 
 test("pending required exit-continuation defers a supported AdjacentTransition with a required denial", async () => {
   const pendingDoc = await readFixture(movesSemanticsUrl);
-  pendingDoc["@context"].push(edContext("operability"));
+  pendingDoc["@context"].push(edContext("observability"), edContext("operability"));
   (pendingDoc.nodes.find((node) => node.id === "urn:j:header")!.transitions as Json[]).push(adj("urn:adj:header", "urn:s:home", "urn:s:menu"));
   pendingDoc.nodes.push(...bothDirections("urn:adj:header"));
 

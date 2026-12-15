@@ -235,11 +235,11 @@ nodes:
   - id: urn:input-profile:enter
     type: InputModalityProfile
     inputModalities:
-      - observability:keyboard
+      - ujgobservability:keyboard
   - id: urn:input-profile:pointer
     type: InputModalityProfile
     inputModalities:
-      - observability:pointer
+      - ujgobservability:pointer
   - id: urn:observation-event:presence
     type: ObservationEvent
   - id: urn:observation-event:text-entry

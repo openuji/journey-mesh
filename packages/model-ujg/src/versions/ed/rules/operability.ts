@@ -2,13 +2,17 @@
 import type { UjgNode } from "../../../document.js";
 import { invalid } from "../../../errors.js";
 import { has, node, refs, type EdGraph, type EdIndex, type GraphRule, type NodeRule } from "../graph.js";
+import { standardIri } from "../vocabulary.js";
 import { requires } from "./core.js";
 
 const required = ["materializationTransition", "materializationModality", "materializationSteps"];
 const checkRequired = requires({ TransitionMaterialization: required, FallbackTransitionMaterialization: required });
 
 const stepTypes = ["MoveStep", "ActivationStep", "ShortcutStep"];
-const directions = ["operability:forward", "operability:backward"];
+const backwardDirection = standardIri("operability", "backward");
+const directions = [standardIri("operability", "forward"), backwardDirection];
+const pointerModality = standardIri("observability", "pointer");
+const pointAtMoveKind = standardIri("operability", "pointAt");
 
 const checkKinds: NodeRule = (item) => {
   if (stepTypes.filter((type) => has(item, type)).length > 1) invalid(`${item["@id"]}: materialization step types are exclusive`);
@@ -77,7 +81,7 @@ function memberVertices(graph: EdGraph): Set<string> {
 
 function sourceVertices(graph: EdGraph, material: UjgNode, transition: UjgNode): readonly string[] {
   const vertices: string[] = [];
-  const direct = material.materializationDirection === "operability:backward" ? transition.to : transition.from;
+  const direct = material.materializationDirection === backwardDirection ? transition.to : transition.from;
   if (typeof direct === "string") vertices.push(direct);
   if (typeof material.materializationSourceState === "string") vertices.push(material.materializationSourceState);
   else vertices.push(...graph.offering.get(transition["@id"]) ?? []);
@@ -86,7 +90,7 @@ function sourceVertices(graph: EdGraph, material: UjgNode, transition: UjgNode):
 
 function destinationVertices(graph: EdGraph, material: UjgNode, transition: UjgNode): readonly string[] {
   const vertices: string[] = [];
-  const direct = material.materializationDirection === "operability:backward" ? transition.from : transition.to;
+  const direct = material.materializationDirection === backwardDirection ? transition.from : transition.to;
   if (typeof direct === "string") vertices.push(direct);
   if (typeof transition.toEntry === "string") {
     const target = node(graph.index, transition.toEntry).state;
@@ -115,7 +119,7 @@ function checkDirection(material: UjgNode, transition: UjgNode): void {
 function checkSourceState(graph: EdGraph, material: UjgNode, transition: UjgNode): void {
   if (material.materializationSourceState === undefined) return;
   const state = node(graph.index, material.materializationSourceState);
-  const left = material.materializationDirection === "operability:backward" ? transition.to : transition.from;
+  const left = material.materializationDirection === backwardDirection ? transition.to : transition.from;
   const source = left === undefined ? undefined : node(graph.index, left);
   const offers = graph.offering.get(transition["@id"])?.includes(state["@id"]);
   const nested = source !== undefined && has(source, "CompositeState") && nestedStates(graph.index, source).has(state["@id"]);
@@ -132,8 +136,8 @@ function checkSteps(index: EdIndex, material: UjgNode, owners: Map<string, strin
     owners.set(ref, id);
     if (step.previousStep !== undefined && !steps.includes(step.previousStep as string)) invalid(`${id}: predecessor ${step.previousStep as string} is outside the materialization`);
     const kind = step.stepMoveKind === undefined ? undefined : node(index, step.stepMoveKind);
-    if (modality === "observability:pointer" && kind && has(kind, "FocusMoveKind")) invalid(`${id}: pointer materializations cannot use focus moves`);
-    if (kind?.["@id"] === "operability:pointAt" && modality !== "observability:pointer") invalid(`${id}: pointAt requires pointer modality`);
+    if (modality === pointerModality && kind && has(kind, "FocusMoveKind")) invalid(`${id}: pointer materializations cannot use focus moves`);
+    if (kind?.["@id"] === pointAtMoveKind && modality !== pointerModality) invalid(`${id}: pointAt requires pointer modality`);
   }
 }
 

@@ -13,7 +13,7 @@
     },
     {
       "name": "the source of journey alice-setup",
-      "digest": "422782950e9b44be81e57fb174e13fe9fc5c43f6559dcff83b6ff4a0bce93c02"
+      "digest": "34399239e8c4113e7266851622f9d6f05484eb0ba2ae1e361806b522f7f3acb1"
     },
     {
       "name": "the selection of journey alice-setup",
@@ -29,7 +29,7 @@
     },
     {
       "name": "the source of journey bob-setup",
-      "digest": "422782950e9b44be81e57fb174e13fe9fc5c43f6559dcff83b6ff4a0bce93c02"
+      "digest": "34399239e8c4113e7266851622f9d6f05484eb0ba2ae1e361806b522f7f3acb1"
     },
     {
       "name": "the selection of journey bob-setup",
@@ -45,7 +45,7 @@
     },
     {
       "name": "the source of journey alice-offers",
-      "digest": "cfa13792f0b667007ba3ebba2f2e5d7c45a72ad78e535896373137adb578f3dc"
+      "digest": "34e2b35ace3e26f6a09686fcf59b50b27c90a305cd812b7ed113e2ad91ea4c34"
     },
     {
       "name": "the selection of journey alice-offers",
@@ -61,7 +61,7 @@
     },
     {
       "name": "the source of journey bob-accepts",
-      "digest": "cfa13792f0b667007ba3ebba2f2e5d7c45a72ad78e535896373137adb578f3dc"
+      "digest": "34e2b35ace3e26f6a09686fcf59b50b27c90a305cd812b7ed113e2ad91ea4c34"
     },
     {
       "name": "the selection of journey bob-accepts",

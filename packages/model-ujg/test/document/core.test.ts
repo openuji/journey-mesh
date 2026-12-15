@@ -17,6 +17,9 @@ test("a label is one string on any node", async () => {
 });
 
 test("standard individuals cannot be redefined or extended under their reserved names", async () => {
-  await invalid(documentOf(["observability"], { id: "ujgobservability:keyboard", type: "ObservationEvent" }), /observability:keyboard cannot redefine a standard individual/);
-  await invalid(documentOf(["observability"], { id: "observability:gesture", type: "InputModality" }), /Unknown reserved standard individual observability:gesture/);
+  await invalid(documentOf(["observability"], { id: "ujgobservability:keyboard", type: "ObservationEvent" }), /observability#keyboard cannot redefine a standard individual/);
+  await invalid(documentOf(["observability"], { id: "ujgobservability:gesture", type: "InputModality" }), /Unknown reserved standard individual https:\/\/ujg\.specs\.openuji\.org\/ed\/ns\/observability#gesture/);
+  await invalid(documentOf(["observability"], { id: "https://ujg.specs.openuji.org/ed/ns/observability#gesture", type: "InputModality" }), /Unknown reserved standard individual https:\/\/ujg\.specs\.openuji\.org\/ed\/ns\/observability#gesture/);
+  await invalid(documentOf(["observability"], { id: "observability:keyboard", type: "InputModality" }), /observability:keyboard collides with an internal standard identifier/);
+  await invalid(documentOf(["operability"], { id: "operability:nextItem", type: "FocusMoveKind" }), /operability:nextItem collides with an internal standard identifier/);
 });

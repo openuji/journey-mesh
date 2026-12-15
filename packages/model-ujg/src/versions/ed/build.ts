@@ -16,6 +16,7 @@ import type { SurfaceModel } from "../../surface/model.js";
 import { edGraph, has, refs, type EdGraph } from "./graph.js";
 import { orderedSteps as orderedMaterializationSteps } from "./rules/operability.js";
 import { orderedSteps as orderedScenarioSteps } from "./rules/scenario.js";
+import { internalStandardId } from "./vocabulary.js";
 
 /** The reference a valid node of its class always declares under `key`. */
 const one = (item: UjgNode, key: string) => item[key] as Id;
@@ -23,12 +24,13 @@ const text = (item: UjgNode, key: string) => typeof item[key] === "string" ? ite
 const optional = <K extends string, V>(key: K, value: V | undefined) => (value === undefined ? {} : { [key]: value }) as { readonly [P in K]?: V };
 /** A reference a node may declare, under the record's name for it: the term itself unless `term` differs. */
 const reference = <K extends string>(item: UjgNode, name: K, term: string = name) => optional(name, item[term] as Id | undefined);
-const labeled = (item: UjgNode): Labeled => ({ id: item["@id"], ...optional("label", text(item, "label")) });
+const idOf = (item: UjgNode): Id => internalStandardId(item["@id"]);
+const labeled = (item: UjgNode): Labeled => ({ id: idOf(item), ...optional("label", text(item, "label")) });
 const extensions = (item: UjgNode): Extensible => optional("extensions", item.extensions as Extensible["extensions"]);
 
 /** The records of a class, frozen, in the order of the document graph's index: standard individuals first. */
 const records = <T extends Labeled>(graph: EdGraph, type: string, record: (item: UjgNode) => T): Table<T> =>
-  new Map([...graph.index.values()].filter((item) => has(item, type)).map((item) => [item["@id"], Object.freeze(record(item))]));
+  new Map([...graph.index.values()].filter((item) => has(item, type)).map((item) => [idOf(item), Object.freeze(record(item))]));
 const union = <T>(...tables: readonly Table<T>[]): Table<T> => new Map(tables.flatMap((table) => [...table]));
 /** For each node that declares `key`, what it references: a relationship that the domain defining the term owns. */
 const relationship = (graph: EdGraph, key: string): Table<Id> =>
@@ -98,7 +100,7 @@ const buildObservability = (graph: EdGraph): ObservabilityModel => ({
     locators: refs(item.locators), ...reference(item, "instanceResolver", "surfaceInstanceResolver")
   })),
   observationEvents: records(graph, "ObservationEvent", (item) => ({ ...labeled(item), requiredInputModalityProfiles: refs(item.requiredInputModalityProfiles) })),
-  inputModalityProfiles: records(graph, "InputModalityProfile", (item) => ({ ...labeled(item), modalities: refs(item.inputModalities) })),
+  inputModalityProfiles: records(graph, "InputModalityProfile", (item) => ({ ...labeled(item), modalities: refs(item.inputModalities).map(internalStandardId) })),
   inputModalities: records(graph, "InputModality", labeled),
   locators: union<ModelLocator>(
     records(graph, "AccessibleLocator", (item) => ({
@@ -114,16 +116,17 @@ const buildObservability = (graph: EdGraph): ObservabilityModel => ({
 
 function buildOperability(graph: EdGraph): OperabilityModel {
   const step = (kind: ModelMaterializationStep["kind"]) => (item: UjgNode): ModelMaterializationStep => ({
-    ...labeled(item), ...extensions(item), kind, ...reference(item, "previous", "previousStep"), ...reference(item, "locator", "stepLocator"), ...reference(item, "moveKind", "stepMoveKind")
+    ...labeled(item), ...extensions(item), kind, ...reference(item, "previous", "previousStep"), ...reference(item, "locator", "stepLocator"),
+    ...optional("moveKind", item.stepMoveKind === undefined ? undefined : internalStandardId(item.stepMoveKind as Id))
   });
   const materialization = (item: UjgNode): ModelMaterialization => ({
-    ...labeled(item), ...extensions(item), transition: one(item, "materializationTransition"), modality: one(item, "materializationModality"),
+    ...labeled(item), ...extensions(item), transition: one(item, "materializationTransition"), modality: internalStandardId(one(item, "materializationModality")),
     steps: orderedMaterializationSteps(graph.index, item).map((ordered) => ordered["@id"]),
     ...reference(item, "startLocator", "materializationStartLocator"),
     ...reference(item, "sourceLocator", "materializationSourceLocator"),
     ...reference(item, "destinationLocator", "materializationDestinationLocator"),
     ...reference(item, "sourceState", "materializationSourceState"),
-    ...optional("direction", item.materializationDirection as ModelMaterialization["direction"])
+    ...optional("direction", item.materializationDirection === undefined ? undefined : internalStandardId(item.materializationDirection as Id) as ModelMaterialization["direction"])
   });
   return {
     materializations: records(graph, "TransitionMaterialization", materialization),

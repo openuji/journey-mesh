@@ -26,6 +26,7 @@ nodes:
       - urn:journey:scrolled-tour
   - id: urn:touchpoint:moodle
     type: Touchpoint
+    label: Moodle
     journeys:
       - urn:journey:admin-login
       - urn:journey:scrolled-tour
@@ -175,7 +176,7 @@ nodes:
   - id: urn:input-profile:pointer
     type: InputModalityProfile
     inputModalities:
-      - observability:pointer
+      - ujgobservability:pointer
   - id: urn:observation-event:presence
     type: ObservationEvent
     label: Presence

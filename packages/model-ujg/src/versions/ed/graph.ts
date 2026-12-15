@@ -1,7 +1,7 @@
 import { types, type ResolvedUjgDocumentGraph, type UjgNode } from "../../document.js";
 import { invalid } from "../../errors.js";
 import { superclasses } from "./terms.js";
-import { standardNodes } from "./vocabulary.js";
+import { isInternalStandardId, isReservedStandardIri, standardNodes } from "./vocabulary.js";
 
 export type EdIndex = ReadonlyMap<string, UjgNode>;
 /** The nodes that list each node. */
@@ -48,7 +48,8 @@ function indexGraph(graph: ResolvedUjgDocumentGraph): Map<string, UjgNode> {
   for (const item of graph.nodes) {
     const standard = index.get(item["@id"]);
     if (standard && !has(item, standard["@type"] as string)) invalid(`${item["@id"]} cannot redefine a standard individual`);
-    if (/^(observability|operability):/.test(item["@id"]) && !standard) invalid(`Unknown reserved standard individual ${item["@id"]}; use a producer IRI`);
+    if (isReservedStandardIri(item["@id"]) && !standard) invalid(`Unknown reserved standard individual ${item["@id"]}; use a producer IRI`);
+    if (isInternalStandardId(item["@id"])) invalid(`${item["@id"]} collides with an internal standard identifier; use ujg${item["@id"]} or a producer IRI`);
     index.set(item["@id"], item);
   }
   return index;

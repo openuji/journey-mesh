@@ -58,7 +58,7 @@ test("Operability lowering preserves ShortcutStep, startLocator, step extensions
     previous = node["@id"] as string;
   };
   for (const kind of [...focusKinds, ...moveKinds]) {
-    pushStep({ "@id": `urn:step:${kind}`, "@type": "MoveStep", stepMoveKind: `operability:${kind}`, ...(previous ? { previousStep: previous } : {}) });
+    pushStep({ "@id": `urn:step:${kind}`, "@type": "MoveStep", stepMoveKind: `ujgoperability:${kind}`, ...(previous ? { previousStep: previous } : {}) });
   }
   pushStep({ "@id": "urn:step:descriptive", "@type": "MoveStep", previousStep: previous });
   pushStep({ "@id": "urn:step:custom", "@type": "MoveStep", previousStep: previous, stepMoveKind: "urn:move:custom", extensions: { "https://example.org/ext": { custom: true } } });
@@ -67,11 +67,11 @@ test("Operability lowering preserves ShortcutStep, startLocator, step extensions
     { "@id": "urn:move:custom", "@type": "MoveKind", label: "Custom scroll" },
     { "@id": "urn:loc:start", "@type": "AccessibleLocator", role: "main" },
     { "@id": "urn:openuji:input-modality:keyboard-text-entry", "@type": "InputModality", label: "Keyboard text entry" },
-    { "@id": "urn:material:pointer", "@type": "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "observability:pointer", materializationSteps: ["urn:step:point", "urn:step:press"] },
-    { "@id": "urn:step:point", "@type": "MoveStep", stepMoveKind: "operability:pointAt" },
+    { "@id": "urn:material:pointer", "@type": "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:pointer", materializationSteps: ["urn:step:point", "urn:step:press"] },
+    { "@id": "urn:step:point", "@type": "MoveStep", stepMoveKind: "ujgoperability:pointAt" },
     { "@id": "urn:step:press", "@type": "ActivationStep", previousStep: "urn:step:point", stepLocator: "urn:locator" },
     { "@id": "urn:material:text", "@type": "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "urn:openuji:input-modality:keyboard-text-entry", materializationSteps: ["urn:step:focus-field"] },
-    { "@id": "urn:step:focus-field", "@type": "MoveStep", stepMoveKind: "operability:nextStop", stepLocator: "urn:locator" }
+    { "@id": "urn:step:focus-field", "@type": "MoveStep", stepMoveKind: "ujgoperability:nextStop", stepLocator: "urn:locator" }
   );
   const keyboardMaterial = document.nodes.find((node) => node["@id"] === "urn:material")!;
   keyboardMaterial.materializationStartLocator = "urn:loc:start";

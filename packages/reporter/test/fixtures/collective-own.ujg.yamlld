@@ -21,11 +21,11 @@ nodes:
   - id: urn:profile:pointer
     type: InputModalityProfile
     inputModalities:
-      - observability:pointer
+      - ujgobservability:pointer
   - id: urn:profile:keyboard-enter
     type: InputModalityProfile
     inputModalities:
-      - observability:keyboard
+      - ujgobservability:keyboard
   - id: urn:openuji:input-modality:keyboard-text-entry
     type: InputModality
   - id: urn:profile:keyboard-text-entry

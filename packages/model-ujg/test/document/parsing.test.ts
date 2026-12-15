@@ -8,7 +8,7 @@ import test from "node:test";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, parseUjgDocument, UjgCompileError, type UjgDocument } from "../../src/index.js";
 import { readUjgText } from "../../src/text.js";
 import { specCommit } from "../../src/versions/ed/vocabulary.js";
-import { edContext, edFixture } from "../ed-fixtures.js";
+import { edContext, edFixture, minimalFixture } from "../ed-fixtures.js";
 import { fails, fixture, invalid, load, spec, specDocument, unsupportedFeature } from "../support/documents.js";
 
 test("every vendored specification example is a byte copy of its pinned source and validates from its file", async () => {
@@ -45,12 +45,54 @@ test("parsing resolves aliases and relative IRIs, flattens embedded nodes, and i
   assert.deepEqual(parseUjgDocument(JSON.stringify(parsed)), parsed);
 });
 
-test("standard individuals written as compact IRIs keep the ids execution plans use", () => {
+test("normative compact and absolute standard IRIs parse to canonical IRIs, lower to internal execution ids, and remain idempotent", async () => {
   const parsed = parseUjgDocument(JSON.stringify(edFixture()));
   const profile = parsed.nodes!.find((item) => item["@id"] === "urn:profile")!;
   const move = parsed.nodes!.find((item) => item["@id"] === "urn:move")!;
-  assert.deepEqual(profile.inputModalities, ["observability:keyboard"]);
-  assert.equal(move.stepMoveKind, "operability:nextItem");
+  assert.deepEqual(profile.inputModalities, ["https://ujg.specs.openuji.org/ed/ns/observability#keyboard"]);
+  assert.equal(move.stepMoveKind, "https://ujg.specs.openuji.org/ed/ns/operability#nextItem");
+  assert.deepEqual(parseUjgDocument(JSON.stringify(parsed)), parsed);
+
+  const absoluteFixture = fixture((item) => {
+    item.nodes.find((node) => node.id === "urn:profile")!.inputModalities = ["https://ujg.specs.openuji.org/ed/ns/observability#keyboard"];
+    item.nodes.find((node) => node.id === "urn:material")!.materializationModality = "https://ujg.specs.openuji.org/ed/ns/observability#keyboard";
+    item.nodes.find((node) => node.id === "urn:move")!.stepMoveKind = "https://ujg.specs.openuji.org/ed/ns/operability#nextItem";
+  });
+  assert.deepEqual(parseUjgDocument(JSON.stringify(absoluteFixture)), parsed);
+
+  const executable = minimalFixture();
+  const executableAbsolute = structuredClone(executable);
+  executableAbsolute.nodes.find((node) => node["@id"] === "urn:profile")!.inputModalities = ["https://ujg.specs.openuji.org/ed/ns/observability#keyboard"];
+  executableAbsolute.nodes.find((node) => node["@id"] === "urn:material")!.materializationModality = "https://ujg.specs.openuji.org/ed/ns/observability#keyboard";
+  executableAbsolute.nodes.find((node) => node["@id"] === "urn:move")!.stepMoveKind = "https://ujg.specs.openuji.org/ed/ns/operability#nextItem";
+  for (const candidate of [executable, executableAbsolute]) {
+    const plan = await compileUjgJourneyPlan(candidate as UjgDocument, { journeyId: "urn:scenario" });
+    const go = plan.operations.find((op) => op.kind === "transition" && op.transition.id === "urn:transition");
+    assert.equal(go?.kind, "transition");
+    assert.equal(go.interaction.kind, "input");
+    assert.equal(go.interaction.requiredInputModalityProfiles[0]?.modalities[0]?.id, "observability:keyboard");
+    assert.equal(go.interaction.materializations[0]?.modality.id, "observability:keyboard");
+    assert.equal(go.interaction.materializations[0]?.steps[0]?.moveKind?.id, "operability:nextItem");
+  }
+});
+
+test("invalid unprefixed internal identifiers and undeclared ED prefixes never resolve to standard individuals", async () => {
+  await invalid(fixture((item) => {
+    item.nodes.find((node) => node.id === "urn:profile")!.inputModalities = ["observability:keyboard"];
+  }), /Missing UJG node observability:keyboard/);
+  await invalid(fixture((item) => {
+    item.nodes.find((node) => node.id === "urn:material")!.materializationModality = "observability:keyboard";
+  }), /Missing UJG node observability:keyboard/);
+  await invalid(fixture((item) => {
+    item.nodes.find((node) => node.id === "urn:move")!.stepMoveKind = "operability:nextItem";
+  }), /Missing UJG node operability:nextItem/);
+  await invalid(fixture((item) => {
+    item.nodes.find((node) => node.id === "urn:material")!.materializationDirection = "operability:forward";
+  }), /Missing UJG node operability:forward/);
+  await invalid(fixture((item) => {
+    item["@context"] = (item["@context"] as string[]).filter((url) => !url.includes("observability"));
+    item.nodes = [{ id: "urn:ref", type: "State", label: "x" }, { id: "urn:mat", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:move"] }];
+  }), /prefix ujgobservability: requires its ED observability context/);
 });
 
 test("contexts: one inline @base only, aggregate context and supported modules only", async () => {
