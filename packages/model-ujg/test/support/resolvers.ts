@@ -2,7 +2,7 @@
 // edges, configuration may not. Replay still checks every move they propose.
 import type { CompileUjgJourneyPlanOptions } from "../../src/compile.js";
 import {
-  candidateRef, currentRequirements, fixtureMembers, memberPath, type Configuration, type MemberSearch, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type SearchLimits, type SessionKey
+  candidateRef, currentRequirements, fixtureMembers, frontierOf, memberPath, type Configuration, type MemberSearch, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type SearchLimits, type SessionKey
 } from "../../src/extension.js";
 
 export type Opening = OpenRef & Readonly<{ session: SessionKey }>;
@@ -26,7 +26,7 @@ export function edgePath(name: string, open: Opening, edges: readonly string[]):
   return Object.freeze(resolver);
 }
 
-/** Opens `open`, goes to each member its `members` option asks for, and stops there. It knows no Scenario. */
+/** Opens `open`, goes to each member its `members` option asks for, and stops there, or where it lacks the information to go on. It knows no Scenario. */
 export function memberVisitor(open: Opening, limits: SearchLimits = { maxDepth: 64, maxConfigurations: 512 }): Resolver {
   const name = "member-visitor";
   return Object.freeze({
@@ -39,6 +39,8 @@ export function memberVisitor(open: Opening, limits: SearchLimits = { maxDepth: 
       const steps: ProposedStep[] = [{ open }];
       let point = { configuration: kernel.open(open) };
       for (;;) {
+        const missing = frontierOf(model, kernel, point.configuration, requirements);
+        if (missing) return [{ name, steps, frontier: { session: open.session, ...missing } }];
         const pending = currentRequirements(model, kernel.representation.recognition, point.configuration, requirements).find((item) => !item.satisfied);
         if (!pending) return [{ name, steps }];
         for (const move of memberPath(point, pending, search)) {

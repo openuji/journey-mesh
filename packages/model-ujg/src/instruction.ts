@@ -1,5 +1,6 @@
 // Explicit execution instructions: what the planner resolved, for lowering to turn into operations. The planner and
 // lowering do not import each other; both use this vocabulary.
+import { collectionOf, type GraphModel } from "./graph/model.js";
 import type { Id } from "./modules/core.js";
 import type { MaterializationQuery } from "./modules/operability.js";
 import type { ConcretePosition, ScopedStay, ConcreteMember } from "./graph/position.js";
@@ -16,3 +17,7 @@ export type Instruction =
   | Readonly<{ kind: "transition" }> & Taken & MaterializationQuery
   /** An exit continuation, which follows a reached JourneyExit without input. */
   | Readonly<{ kind: "control-flow"; fromExit: Id; toEntry?: Id }> & Taken;
+
+/** A State observation at a collection that no member was identified for: it cannot say where it observes. */
+export const awaitsMember = (graph: GraphModel, instruction: Instruction): boolean =>
+  instruction.kind === "state" && instruction.member === undefined && collectionOf(graph, instruction.vertex) !== undefined;

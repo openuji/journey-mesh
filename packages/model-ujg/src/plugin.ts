@@ -1,7 +1,7 @@
 import { stringify } from "yaml";
 import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
-import { compileEdJourneyPlan, compilerId, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions } from "./compile.js";
+import { compileEdJourneyPlan, compilerId, refuseFrontier, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions } from "./compile.js";
 import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { snapshot, unsupported } from "./errors.js";
 import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
@@ -144,7 +144,10 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
       },
       materialisation: {
         version: compilerId,
-        resolvePath: async (source, journeyId, request) => resolveEdJourneyPath(materialisable(await graphFor(source)), pathOptions(journeyId, request)),
+        resolvePath: async (source, journeyId, request) => {
+          const { history: _history, frontier, ...path } = resolveEdJourneyPath(materialisable(await graphFor(source)), pathOptions(journeyId, request));
+          return frontier ? refuseFrontier(frontier) : path;
+        },
         complete: async (item) => completeMovementItem(materialisable(await graphFor(item.source)), item),
         write: async (testId, items) => stringify(materialisationDocument(testId, await Promise.all(items.map(derived))), { lineWidth: 0 }),
         digest: async (source) => digestOf((await graphFor(source)).nodes)

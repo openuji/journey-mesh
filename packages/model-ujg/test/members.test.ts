@@ -85,7 +85,7 @@ test("the way to a member stays among the members, even where leaving them would
   const rows = ["a", "b", "c", "d"].map((key) => ({ collection: "rows", scope, key }));
   const kernel = createKernel(model, {
     structure: { arrivals: [{ entry: "list", scope, members: [rows[0]!] }], movements: [...borders("row", rows, "border"), { source: { scope, vertex: "search" }, transition: "find", destinations: [rows[3]!] }] },
-    recognition: [{ collection: "rows", scope, members: rows.map(({ key }) => ({ key, matches: { "is-d": key === "d" } })) }]
+    recognition: [{ collection: "rows", scope, complete: true, members: rows.map(({ key }) => ({ key, matches: { "is-d": key === "d" } })) }]
   });
   const [proposal] = memberVisitor({ entry: "list", session }).resolve({ model, kernel, options: { members: { rows: "is-d" } } });
   assert.deepEqual(crossings(proposal!.steps), ["a > b", "b > c", "c > d"]);
@@ -117,7 +117,7 @@ function choosing(items: Readonly<Record<string, readonly string[]>>, members: R
     ...Object.entries(items).map(([row, keys]) => ({ entry: "card", scope: cardScope(row), members: at("items", cardScope(row), keys) }))
   ];
   const recognized = (collection: string, scope: ConcreteMember["scope"], locator: string, keys: readonly string[]) =>
-    ({ collection, scope, members: keys.map((key) => ({ key, matches: { [locator]: locator === `is-${key}` } })) });
+    ({ collection, scope, complete: true, members: keys.map((key) => ({ key, matches: { [locator]: locator === `is-${key}` } })) });
   const model = pageModel();
   const kernel = createKernel(model, { structure: { arrivals }, recognition: [recognized("rows", listScope, "is-b", ["a", "b"]), ...["a", "b"].map((row) => recognized("items", cardScope(row), "is-y", ["x", "y"]))] });
   const lobby = kernel.open({ entry: "page" });
@@ -149,7 +149,7 @@ test("only what a movement enters qualifies it: a member kept elsewhere neither 
   }, { collections: { rows: { member: "row", memberTransitions: {} }, tabs: { member: "tab", memberTransitions: {} } } }) });
   const within = (journey: string) => [{ journey: "page" }, { journey, via: "frame" }];
   const at = (collection: string, journey: string, key: string) => ({ collection, scope: within(journey), key });
-  const recognized = (collection: string, journey: string, locator: string, keys: readonly string[]) => ({ collection, scope: within(journey), members: keys.map((key) => ({ key, matches: { [locator]: locator === `is-${key}` } })) });
+  const recognized = (collection: string, journey: string, locator: string, keys: readonly string[]) => ({ collection, scope: within(journey), complete: true, members: keys.map((key) => ({ key, matches: { [locator]: locator === `is-${key}` } })) });
   const entering = (tab: string, members: Readonly<Record<string, string>>) => {
     const kernel = createKernel(model, {
       structure: { arrivals: [{ entry: "side", scope: within("side"), members: [at("tabs", "side", tab)] }], movements: [{ source: { scope: within("main"), vertex: "lobby" }, transition: "open", destinations: [at("rows", "main", "a"), at("rows", "main", "b")] }] },

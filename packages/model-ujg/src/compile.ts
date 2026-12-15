@@ -13,10 +13,13 @@ import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/entry-binding.js";
 import type { UjgModel } from "./model/model.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
+import { awaitsMember } from "./instruction.js";
+import { describeFrontier } from "./planner/frontier.js";
+import { noContinuation, type Resolved, type ResolutionHistory } from "./planner/history.js";
 import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
 import { asKernelView, createKernel } from "./planner/kernel.js";
-import type { Resolver } from "./planner/resolver.js";
+import type { ConcreteFrontier, Resolver } from "./planner/resolver.js";
 import { scenarioMemberOptions } from "./planner/resolvers/scenario/members.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
@@ -45,7 +48,12 @@ export type CompileUjgJourneyPlanOptions = {
   checkProviders?: Readonly<Record<string, CheckProvider>>;
   /** Optional Scenario-scoped boolean premises supplementing intended Conditions (Scenario resolver only). */
   conditionAssumptions?: ConditionAssumptions;
+  /** The resolution this one continues over more `representation`: it must do the same first, and must progress. */
+  previous?: Resolved;
 };
+
+/** A path, with what the next resolution has to continue: its history, and the frontier it ended at when it is not complete. */
+export type ResolvedEdPath = ResolvedPath & Readonly<{ history: ResolutionHistory; frontier?: ConcreteFrontier }>;
 
 /** Identifies this binding of the pinned editor's draft. */
 export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
@@ -53,16 +61,23 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 /** The path with what the document graph declares for performing its movements. */
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
-  const { steps, ...path } = pathOf(model, options);
+  const { steps, frontier, history: _history, ...path } = pathOf(model, options);
+  if (frontier) refuseFrontier(frontier);
   return immutableJourneyPlan({ ...path, operations: steps.map((step) => step.kind === "required-movement" ? completeMovement(model, step) : step) });
 }
 
-/** The path alone: each movement that takes user interaction is still open. */
-export function resolveEdJourneyPath(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): ResolvedPath {
+/** A plan is complete, and a frontier is where a path is not: only resolving the path reports it, and acquires what it names. */
+export const refuseFrontier = (frontier: ConcreteFrontier): never => unsupported(`The path needs concrete information from the application at ${describeFrontier(frontier)}`);
+
+/**
+ * The path alone: each movement that takes user interaction is still open. It may end at a frontier instead, where
+ * concrete information is missing.
+ */
+export function resolveEdJourneyPath(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): ResolvedEdPath {
   return snapshot(pathOf(buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions)), options));
 }
 
-function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): ResolvedPath {
+function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): ResolvedEdPath {
   const kernel = createKernel(model, options.representation);
   const { name, resolver, authority } = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
@@ -72,13 +87,17 @@ function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): Resolve
   const names = proposals.map((proposal) => proposal.name);
   const identity = { specVersion, compilerId, proposals: names };
   for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
-  const steps = replayed.instructions.map((item, sequence) => stepFor(model, item, sequence));
-  const plannedChecks = collectChecks(model, replayed.moves, checkProviders);
-  const checks = plannedChecks.map((check, sequence) => lowerCheck(model, check, steps, sequence));
+  const { history, frontier } = replayed;
+  const stalled = options.previous && noContinuation(options.previous, { history, frontier });
+  if (stalled) unsupported(stalled);
+  // At a frontier the observations that wait for a member are not lowered, and checks wait for the path that ends.
+  const steps = replayed.instructions.flatMap((item, sequence) => frontier && awaitsMember(model.graph, item.instruction) ? [] : [stepFor(model, item, sequence)]);
+  const checks = frontier ? [] : collectChecks(model, replayed.moves, checkProviders).map((check, sequence) => lowerCheck(model, check, steps, sequence));
   return {
     id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
     source: { model: "ujg", documentId: model.documentId, references: { ...identity, ...replayed.evidence } },
-    steps,
+    steps, history,
+    ...(frontier ? { frontier } : {}),
     ...(checks.length ? { checks } : {})
   };
 }

@@ -51,7 +51,8 @@ function parseExtension(value: unknown): UjgModelExtension {
 
 export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v2", parseExtension);
 
-export type { CandidateRef, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey } from "./planner/resolver.js";
+export type { CandidateRef, ConcreteFrontier, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey } from "./planner/resolver.js";
+export type { Frontier } from "./planner/frontier.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
 export type { Candidate, CompletionBlocker, KernelView } from "./planner/kernel.js";
 export type { Configuration } from "./graph/configuration.js";
@@ -66,6 +67,7 @@ export { journeyPath } from "./graph/configuration.js";
 export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
 export { entryBindingsOf } from "./modules/entry-binding.js";
 export { resolveMove } from "./planner/walk.js";
+export { frontierOf, movementFrontier } from "./planner/frontier.js";
 export { assignmentFor } from "./surface/assignment.js";
 
 export type { ConcreteStructure } from "./graph/concrete.js";

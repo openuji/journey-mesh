@@ -71,6 +71,18 @@ function locatorSatisfaction(evidence: Readonly<Record<Id, boolean>>, locators: 
   return matches.every((match) => match === true) ? true : undefined;
 }
 
-export function qualifyingMembers(recognition: Recognition, collection: Id, scope: ConcreteScope, locators: readonly Id[]): readonly ConcreteMember[] {
-  return recognizedIn(recognition, collection, scope)?.members.filter((member) => locatorSatisfaction(member.matches, locators) === true).map(({ key }) => ({ collection, scope, key })) ?? [];
+/** What recognition makes of the members that satisfy some locators: absence and uniqueness need a complete recognition. */
+export type Qualification = Readonly<{
+  /** `unknown`: nothing was recognized there. `incomplete`: members may be missing, so neither absence nor uniqueness is established. */
+  status: "unknown" | "incomplete" | "complete";
+  members: readonly ConcreteMember[];
+  /** How many members were recognized, qualifying or not. */
+  recognized: number;
+}>;
+
+export function qualifyingMembers(recognition: Recognition, collection: Id, scope: ConcreteScope, locators: readonly Id[]): Qualification {
+  const found = recognizedIn(recognition, collection, scope);
+  if (!found) return { status: "unknown", members: [], recognized: 0 };
+  const members = found.members.filter((member) => locatorSatisfaction(member.matches, locators) === true).map(({ key }) => ({ collection, scope, key }));
+  return { status: found.complete ? "complete" : "incomplete", members, recognized: found.members.length };
 }

@@ -42,7 +42,8 @@ for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
     const returned = result.moves.find((item) => item.invocationReturn);
     assert.equal(returned!.edge, "urn:t:submit");
     assert.equal(returned!.invocationReturn!.sourceCurrent, true);
-    assert.ok(result.executionProblems.some((problem) => problem.includes("requires member-specific execution information")), "structural success carries its execution gap");
+    // Replay refuses nothing of a member: lowering says that it cannot yet execute one (see representation.test.ts).
+    assert.deepEqual(result.executionProblems, []);
     assert.equal(new Set(result.instructions.filter((item) => item.instruction.kind === "state").map((item) => item.instruction.kind === "state" ? item.instruction.vertex : "")).has("urn:s:option"), true);
   });
 }
@@ -90,7 +91,9 @@ test("unresolved fixture selections and unreachable references have meaningful d
   assert.throws(() => scenarioMemberOptions(model, { members: { "urn:collection:files": "urn:missing" } }), /unknown locator/);
   const representation = fileRepresentation();
   const kernel = createKernel(model, { structure: representation.structure });
-  assert.throws(() => scenarioResolver().resolve({ model, kernel, options: memberOptions }), /Unresolved member requirement.*no established qualifying member/);
+  // Nothing recognized is no absence: the resolver reports the recognition it needs, and never a failure.
+  const [proposal] = scenarioResolver().resolve({ model, kernel, options: memberOptions });
+  assert.deepEqual([proposal!.frontier?.kind, proposal!.frontier?.kind === "objective" && proposal!.frontier.collection], ["objective", "urn:collection:files"]);
 });
 
 test("recognized absence reports disagreement while retaining the expected concrete movement", async () => {
@@ -174,7 +177,7 @@ test("a required continuation selects the requested concrete destination before 
       { source: { scope, vertex: "urn:s:row", member: "a" }, transition: "urn:t:next", destinations: members.slice(1) },
       { source: { scope, vertex: "urn:s:row", member: "c" }, transition: "urn:t:next", destinations: [] }
     ]
-  }, recognition: [{ collection: "urn:collection:files", scope, members: members.map(({ key }) => ({ key, matches: { "urn:fixture:locator:file-b": key === "c" } })) }] });
+  }, recognition: [{ collection: "urn:collection:files", scope, complete: true, members: members.map(({ key }) => ({ key, matches: { "urn:fixture:locator:file-b": key === "c" } })) }] });
   assert.deepEqual(result.moves.map((move) => move.edge), ["urn:t:finish", "urn:t:next", "urn:t:finish"]);
   const required = result.instructions.find((item) => item.instruction.kind === "control-flow")!.instruction;
   assert.ok(required.kind === "control-flow");

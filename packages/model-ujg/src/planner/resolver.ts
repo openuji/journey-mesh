@@ -6,6 +6,7 @@ import type { CandidateIdentity } from "../graph/candidates.js";
 import type { OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
+import type { Frontier } from "./frontier.js";
 import type { KernelView } from "./kernel.js";
 
 /** The resolved model, read-only. It grows a narrower shape when a resolver outside this package needs one. */
@@ -13,6 +14,9 @@ export type ModelView = UjgModel;
 
 /** Who performs a path: one configuration is kept per Persona and Touchpoint. */
 export type SessionKey = Readonly<{ personaId: Id; touchpointId: Id }>;
+
+/** What a resolution needs next, and whose session it is in. */
+export type ConcreteFrontier = Readonly<{ session: SessionKey }> & Frontier;
 
 /** Names a candidate of the session's current configuration. */
 export type CandidateRef = CandidateIdentity;
@@ -28,6 +32,11 @@ export type PathProposal = Readonly<{
   /** Stable; recorded in operation provenance. */
   name: string;
   steps: readonly ProposedStep[];
+  /**
+   * Present when the steps end where concrete information is missing, not where the path is complete. It ends the
+   * resolution: whoever acquires the information resolves again, and replay finishes this proposal at the frontier.
+   */
+  frontier?: ConcreteFrontier;
   /**
    * Planned policy evidence by key, such as alternatives the resolver left aside. Replay concatenates the lists under
    * one key over all proposals, in order, so no proposal's evidence replaces another's. A key replay or the compiler

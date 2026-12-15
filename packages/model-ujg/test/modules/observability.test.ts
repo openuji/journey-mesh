@@ -19,7 +19,7 @@ test("ObservableCondition locators are conjunctive and scoped to one identified 
   assert.equal(memberSatisfaction(recognition, { ...member, key: "delete" }, ["name", "enabled"]), false);
   assert.equal(memberSatisfaction(recognition, undefined, ["name"]), undefined);
   assert.equal(memberSatisfaction(recognition, { ...member, scope: [{ journey: "elsewhere" }] }, ["name"]), undefined);
-  assert.deepEqual(qualifyingMembers(recognition, "rows", scope, ["name", "enabled"]), [member]);
+  assert.deepEqual(qualifyingMembers(recognition, "rows", scope, ["name", "enabled"]), { status: "incomplete", members: [member], recognized: 3 });
 });
 
 test("a match needs no complete inventory; known absence, unknown recognition and multiple matches differ", () => {
@@ -27,7 +27,7 @@ test("a match needs no complete inventory; known absence, unknown recognition an
   const complete = [{ ...recognition[0]!, complete: true }];
   assert.equal(memberSatisfaction(complete, { ...member, key: "missing" }, ["name"]), false);
   const ambiguous = [{ ...recognition[0]!, members: [...recognition[0]!.members, { key: "another", matches: { name: true, enabled: true } }] }];
-  assert.equal(qualifyingMembers(ambiguous, "rows", scope, ["name", "enabled"]).length, 2);
+  assert.equal(qualifyingMembers(ambiguous, "rows", scope, ["name", "enabled"]).members.length, 2);
 });
 
 test("recognition validates locators and member scopes and detaches its immutable evidence", () => {

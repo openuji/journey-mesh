@@ -706,19 +706,18 @@ test("extension resolvers receive unchanged ResolveInput, propose structural gua
 // Guarded invocation, returns & focus checks
 // ---------------------------------------------------------------------------
 
-test("a guarded InvokingTransition is valid ED but unsupported; guarded invocation paths preserve lifecycle and focus-restore checks", async () => {
-  // 1. The pinned ED allows `condition` on InvokingTransition: the document is valid UJG, yet this binding does not
-  //    execute a guarded invocation, even under a true premise (unsupported-feature, not invalid-document).
+test("a guarded InvokingTransition is judged by its Condition like any transition; guarded invocation paths preserve lifecycle and focus-restore checks", async () => {
+  // 1. The pinned ED allows `condition` on InvokingTransition: it is eligible under a true premise, excluded under a false one, and unresolved without either.
   const guardedInv = await readExecutable("dialog.yamlld");
   guardedInv["@context"] = [...(guardedInv["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
   guardedInv.nodes.push({ id: "urn:cond:open", type: "Condition" });
   const pageState = (guardedInv.nodes.find((n) => n.id === "urn:journey:page")!.states as Json[])[0]!;
   ((pageState.toEntryTransitions as Json[])[0]!).condition = "urn:cond:open";
   await loadUjgDocumentGraph(guardedInv as unknown as UjgDocument);
-  await assert.rejects(
-    compileDoc(guardedInv, { journeyId: "urn:scenario:share", conditionAssumptions: { conditions: { "urn:cond:open": true } } }),
-    unsupported(/urn:inv:open-share: guarded movement selection needs Condition resolution/)
-  );
+  const invoked = (plan: Awaited<ReturnType<typeof compileDoc>>) => plan.operations.some((operation) => operation.kind === "transition" && operation.transition.id === "urn:inv:open-share");
+  assert.equal(invoked(await compileDoc(guardedInv, { journeyId: "urn:scenario:share", conditionAssumptions: { conditions: { "urn:cond:open": true } } })), true);
+  assert.equal(invoked(await compileDoc(guardedInv, { journeyId: "urn:scenario:share", conditionAssumptions: { conditions: { "urn:cond:open": false } } })), false);
+  await assert.rejects(compileDoc(guardedInv, { journeyId: "urn:scenario:share" }), unsupported(/urn:inv:open-share: unresolved guard urn:cond:open/));
 
   // 2. Guarded branch leading into invocation vs guarded bypass branch, plus guarded exits inside invoked dialog.
   const doc = await readExecutable("dialog.yamlld");

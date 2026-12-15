@@ -53,6 +53,9 @@ test("known boundaries offer no crossing; unknown relationships remain unresolve
   const unknown = candidates.find((item) => item.edge === "next")!;
   assert.match(unknown.limit!, /destination.*unknown/);
   assert.throws(() => perform(evaluate(graph, open()), unknown), /not supported/);
+  // What is unknown is data, in the Graph's terms: the members the destination is among, in the scope of the source.
+  assert.deepEqual(unknown.unknown, { kind: "members", collection: "rows", scope: a.scope });
+  assert.deepEqual(candidates.filter((item) => item.unknown !== undefined).map((item) => item.edge), ["next"], "a movement to known members, or known to lead nowhere, lacks nothing");
 });
 
 test("authorization independently grounds scoped endpoints instead of trusting candidate fields", () => {

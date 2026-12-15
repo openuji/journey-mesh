@@ -101,10 +101,10 @@ test("execution support is independent of structural permission", () => {
   }
 });
 
-test("the other domains decide support where a Command does not: Effects and guards, and never Operability", () => {
+test("the other domains decide support where a Command does not: Effects, but neither guards nor Operability", () => {
   const asking = (declared: Omit<Parameters<typeof modelWith>[0], "graph">) => candidateOf(createKernel(modelWith({ graph, ...declared })), page, "ask").reason;
   assert.match(asking({ effect: { transitionEffects: new Map([["ask", "sent"]]) } })!, /InvokingTransition with Effect is not supported/);
-  assert.match(asking({ condition: { guards: new Map([["ask", "wanted"]]) } })!, /needs Condition resolution/);
+  assert.equal(asking({ condition: { guards: new Map([["ask", "wanted"]]) } }), undefined);
 
   const pages = graphOf({ pages: { entries: { first: "one", last: "two" }, states: { one: {}, two: {} }, transitions: { border: { kind: "adjacent", from: "one", to: "two" } } } });
   const crossing = createKernel(modelWith({ graph: pages }));

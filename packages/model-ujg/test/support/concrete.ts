@@ -21,8 +21,8 @@ export function fileRepresentation(order: readonly string[] = ["a", "b", "c"]): 
   const files = order.map(fileMember);
   const options = order.flatMap((file) => [optionMember(file, "delete"), optionMember(file, "rename")]);
   const recognition: Recognition = [
-    { collection: "urn:collection:files", scope: filesScope, members: files.map(({ key }) => ({ key, matches: { "urn:fixture:locator:file-b": key === "b" } })) },
-    ...order.map((file) => ({ collection: "urn:collection:options", scope: optionsScope(file), members: [
+    { collection: "urn:collection:files", scope: filesScope, complete: true, members: files.map(({ key }) => ({ key, matches: { "urn:fixture:locator:file-b": key === "b" } })) },
+    ...order.map((file) => ({ collection: "urn:collection:options", scope: optionsScope(file), complete: true, members: [
       { key: "delete", matches: { "urn:locator:rename": false, "urn:locator:enabled": true } },
       { key: "rename", matches: { "urn:locator:rename": true, "urn:locator:enabled": true } }
     ] }))

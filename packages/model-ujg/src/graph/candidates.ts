@@ -5,9 +5,17 @@ import { allocationOrder, siblingOf, type Configuration, type JourneyOccurrence,
 import { crossingsFrom, entryTransitionsFrom, type Crossing, type Direction } from "./edges.js";
 import { collectionOf, type GraphModel, type ModelEntryTransition, type ModelTransition } from "./model.js";
 import { entryAlternatives, expectedDestinations } from "./concrete.js";
-import { memberKey, positionKey, stayOf, type ConcreteMember, type ScopedStay } from "./position.js";
+import { memberKey, positionKey, stayOf, type ConcreteMember, type ConcretePosition, type ConcreteScope, type ScopedStay } from "./position.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
+
+/**
+ * The concrete information a limited candidate waits for, as data: the members its destination is chosen among, or the
+ * entry its selector selects. Only the Graph's own vocabulary names it; where it comes from is for others to say.
+ */
+export type Unknown =
+  | Readonly<{ kind: "members"; collection: Id; scope: ConcreteScope }>
+  | Readonly<{ kind: "selection"; selector: Id; source: ConcretePosition }>;
 
 /** A movement the Graph offers in the current configuration. */
 export type GraphCandidate = Readonly<{
@@ -37,6 +45,8 @@ export type GraphCandidate = Readonly<{
   required: boolean;
   /** Why this Graph implementation cannot perform the movement, if it cannot. */
   limit?: string;
+  /** What is missing, when concrete information is all that keeps the movement from being performed or established. */
+  unknown?: Unknown;
 }>;
 
 /** What the offering occurrence and the edge determine by themselves. */
@@ -61,7 +71,10 @@ function localCandidates(model: GraphModel, configuration: Configuration, source
   if (collection !== undefined && source.member === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Source member of ${collection} is unknown` }));
   if (collection === undefined && source.vertex === to) return bases.map((candidate) => ({ ...candidate, ...(source.member ? { targetMember: Object.freeze({ ...source.member, scope: from.scope }) } : {}) }));
   const destinations = expectedDestinations(configuration.structure, from, edge.id, direction);
-  if (destinations === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Concrete destination of ${edge.id}${direction ? ` (${direction})` : ""} is unknown` }));
+  if (destinations === undefined) {
+    const unknown: Unknown = { kind: "members", collection: collectionOf(model, to)!.id, scope: from.scope };
+    return bases.map((candidate) => ({ ...candidate, unknown, limit: `Concrete destination of ${edge.id}${direction ? ` (${direction})` : ""} is unknown` }));
+  }
   return bases.flatMap((candidate) => destinations.map((targetMember) => ({ ...candidate, targetMember })));
 }
 
@@ -81,8 +94,9 @@ function entryCandidates(model: GraphModel, configuration: Configuration, source
   const offered = { ...offering(source, from, edge), rule: navigations[edge.kind] };
   if (edge.toEntry !== undefined) return [{ ...offered, target: model.entries.get(edge.toEntry)!.state }];
   const { entries, established, known } = entryAlternatives(model, configuration.structure, edge, from);
-  if (!entries.length) return [{ ...offered, limit: known ? `EntrySelector ${edge.entrySelector} resolved no entry` : `EntrySelector ${edge.entrySelector} destination is unknown` }];
-  return entries.map((toEntry) => ({ ...offered, toEntry, target: model.entries.get(toEntry)!.state, established }));
+  const unselected = known ? {} : { unknown: { kind: "selection", selector: edge.entrySelector!, source: { scope: from.scope, vertex: from.vertex, ...(from.member === undefined ? {} : { member: from.member }) } } } as const;
+  if (!entries.length) return [{ ...offered, ...unselected, limit: known ? `EntrySelector ${edge.entrySelector} resolved no entry` : `EntrySelector ${edge.entrySelector} destination is unknown` }];
+  return entries.map((toEntry) => ({ ...offered, ...unselected, toEntry, target: model.entries.get(toEntry)!.state, established }));
 }
 
 /** Everything the current vertex of an active occurrence offers. */

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { concreteStructure, entryPositions } from "../../src/graph/concrete.js";
+import { concreteStructure, entryPositions, type ConcreteStructure } from "../../src/graph/concrete.js";
 import { evaluate, perform } from "../../src/graph/kernel.js";
 import { verifyLifecycle } from "../../src/graph/lifecycle.js";
 import { movementOf, unauthorized } from "../../src/graph/movement.js";
@@ -35,6 +35,19 @@ test("a supplied entry resolution selects one permitted destination, known absen
   assert.throws(() => perform(evaluate(graph, absent), none!), /not supported/);
   const ambiguous = openConfiguration(graph, { entry: "start" }, structure(["first", "second"]));
   assert.equal(evaluate(graph, ambiguous).offered.filter((item) => item.edge === "open").every((item) => item.established === false), true);
+});
+
+test("a selection that was not supplied is information the movement lacks; one that was, even empty or ambiguous, lacks nothing", () => {
+  const offered = (supplied?: ConcreteStructure, edge = "open") => evaluate(graph, openConfiguration(graph, { entry: "start" }, supplied)).offered.filter((item) => item.edge === edge);
+  const lacking = { kind: "selection", selector: "select", source };
+  assert.deepEqual(offered().map((item) => item.unknown), [lacking, lacking]);
+  assert.deepEqual(offered(undefined, "invoke").map((item) => item.unknown), [{ ...lacking, selector: "invoke-select" }, { ...lacking, selector: "invoke-select" }], "an invocation's selector is the same");
+  for (const entries of [["second"], [], ["first", "second"]]) {
+    const candidates = offered(structure(entries));
+    assert.ok(candidates.length > 0);
+    assert.equal(candidates.every((item) => item.unknown === undefined), true, `selected [${entries}]`);
+  }
+  assert.deepEqual(offered(structure(["second"])).map((item) => item.established), [true]);
 });
 
 test("selector resolution validates ownership, restrictions and invocation exits, including independently stated movements", () => {

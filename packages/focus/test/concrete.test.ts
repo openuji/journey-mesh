@@ -24,7 +24,9 @@ test("Focus search reaches distinct concrete configurations without authored mat
   assert.ok("found" in result);
   const moved = result.found.filter((step) => "move" in step);
   assert.deepEqual(moved.map((step) => "move" in step ? step.move.targetMember?.key : undefined), ["b", "c"]);
-  assert.ok(replay(model, { name: "focus" }, [{ name: "c", steps: result.found }], kernel).executionProblems.length);
+  // Replay judges the path by the Graph; a member it cannot yet execute is for lowering to refuse (see model-ujg's representation test).
+  const replayed = replay(model, { name: "focus" }, [{ name: "c", steps: result.found }], kernel);
+  assert.deepEqual([replayed.moves.length, replayed.executionProblems], [2, []]);
 });
 
 test("every invocation target is searched from the one configuration the resolver opened", async () => {

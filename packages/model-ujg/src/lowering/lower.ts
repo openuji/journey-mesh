@@ -11,7 +11,7 @@ import type { RequiredMovement, ResolvedStep } from "@journey-mesh/plugin";
 
 import { invalid, unsupported } from "../errors.js";
 import type { GraphModel, ModelTransition } from "../graph/model.js";
-import type { Instruction } from "../instruction.js";
+import { awaitsMember, type Instruction } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import { required, type Id } from "../modules/core.js";
 import { entryRef, graphVertexRef, labeledRef, operationId } from "./refs.js";
@@ -39,6 +39,7 @@ export function lowerStep(model: UjgModel, instruction: Instruction, context: Lo
   if (instruction.kind === "state") {
     const member = instruction.member ?? instruction.scope.find((part) => part.member)?.member?.key;
     if (member !== undefined) unsupported(`Concrete member ${member} requires member-specific execution information`);
+    if (awaitsMember(model.graph, instruction)) unsupported(`Concrete member identity at ${instruction.vertex} is unresolved`);
   }
   const entryBinding = entryBindingFor(model, context.entry);
   const base = {

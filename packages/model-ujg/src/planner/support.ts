@@ -5,7 +5,6 @@ import type { Configuration } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
 
 function invocationProblem(model: UjgModel, { edge, source, command }: GraphCandidate): string | undefined {
-  if (model.condition.guards.has(edge)) return "guarded movement selection needs Condition resolution";
   if (model.effect.transitionEffects.has(edge)) return `${edge} at ${source}: InvokingTransition with Effect is not supported`;
   return command === undefined ? `${edge} at ${source}: an InvokingTransition without a Command is not supported` : undefined;
 }

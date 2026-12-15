@@ -12,14 +12,17 @@ import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, with
 import type { UjgModel } from "../model/model.js";
 import { eligibilityOf, evaluateEligibility, type ConditionContext, type EligibilityBasis, type EligibilityResult } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
+import type { Instruction } from "../instruction.js";
 import { entryBindingsOf } from "../modules/entry-binding.js";
 import type { ExperienceStep } from "../modules/scenario.js";
 import { assignmentFor } from "../surface/assignment.js";
 import type { ReplayedMove } from "./checks.js";
 import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
+import { describeFrontier, frontierOf, movementFrontier, sameFrontier } from "./frontier.js";
+import type { HistoryRecord, ResolutionHistory } from "./history.js";
 import { createKernel, type Candidate, type SemanticKernel } from "./kernel.js";
-import { sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
+import { sessionId, type ConcreteFrontier, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
 import { scenarioProvenanceKeys, stepCandidates, stepProvenance, stepRequirements, subjectAfter, withinSubject, subjectArrivals, type ScenarioAuthority } from "./authority.js";
 import { witnessedRequirements, assertMemberProgress } from "./members.js";
 import { recognizedContext } from "./recognition.js";
@@ -41,6 +44,10 @@ export type Replay = Readonly<{
   moves: readonly ReplayedMove[];
   evidence: JourneySourceReferences;
   executionProblems: readonly string[];
+  /** What each instruction did, kept so that a later resolution can show it continues this one. */
+  history: ResolutionHistory;
+  /** Present when the resolution ended where concrete information is missing: the path is a prefix, not a plan. */
+  frontier?: ConcreteFrontier;
 }>;
 
 /** The most proposals plus proposed steps one replay accepts. It bounds the work returned, not the time to return it. */
@@ -93,6 +100,7 @@ type Replayer = {
   nextSessionInstance: number;
   sessions: Map<string, Session>;
   instructions: ReplayedInstruction[];
+  history: HistoryRecord[];
   moves: MutableReplayedMove[];
   checkpoints: number;
   scopeLeft: string[];
@@ -115,7 +123,7 @@ export function replay(
   if (proposals.length + steps > replayLimit) unsupported(`Resolver ${resolver.name}: ${proposals.length} proposals with ${steps} steps exceed the replay limit of ${replayLimit}`);
   const state: Replayer = {
     model, kernel, resolver: resolver.name, stamp: stampOf(resolver), scenario, nextStepIndex: 0,
-    proposalIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], moves: [],
+    proposalIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], history: [], moves: [],
     checkpoints: 0, scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverified: [], discovered: new Set(), memberWitnesses: new Set(), executionProblems: []
   };
   if (scenario) assertScenarioProposalShape(state, proposals, scenario);
@@ -123,7 +131,9 @@ export function replay(
     state.proposalIndex = index;
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
-    finishProposal(state);
+    if (proposal.frontier && index < proposals.length - 1) reject(state, "a frontier ends the resolution, but another proposal follows it");
+    if (proposal.frontier) assertFrontier(state, proposal.frontier);
+    else finishProposal(state);
   }
   const own = {
     scopeLeft: state.scopeLeft,
@@ -133,7 +143,11 @@ export function replay(
     notReached: notReached(model, state.discovered)
   };
   const moves = Object.freeze(state.moves.map((item) => Object.freeze({ ...item })));
-  return Object.freeze({ instructions: Object.freeze(state.instructions), moves, executionProblems: Object.freeze(state.executionProblems), evidence: { ...resolverEvidence(state, proposals), ...own } });
+  const frontier = proposals.at(-1)?.frontier;
+  return Object.freeze({
+    instructions: Object.freeze(state.instructions), moves, executionProblems: Object.freeze(state.executionProblems), history: Object.freeze(state.history),
+    evidence: { ...resolverEvidence(state, proposals), ...own }, ...(frontier ? { frontier } : {})
+  });
 }
 
 function assertScenarioProposalShape(state: Replayer, proposals: readonly PathProposal[], scenario: ScenarioAuthority): void {
@@ -445,13 +459,18 @@ function prepareScenarioMove(
 ): Readonly<{ active: SessionScenarioState; basis: EligibilityBasis; classification: ScopeClassification }> {
   const active = activeScenarioState(state, session, step.move.edge);
   assertScenarioMoveProvenance(state, step.provenance, active.step);
+  return { active, ...eligibleMove(state, before, candidate, active) };
+}
+
+/** Whether the Step's subject holds the candidate, and the Conditions of its circumstances make it eligible. */
+function eligibleMove(state: Replayer, before: Configuration, candidate: Candidate, active: SessionScenarioState): Readonly<{ basis: EligibilityBasis; classification: ScopeClassification }> {
   if (!candidate.required && !withinSubject(before, candidate, active.subjectOccurrence)) {
     reject(state, `${candidate.edge} at ${candidate.source} is outside the active Scenario subject ${active.step.subject} (${active.subjectOccurrence})`);
   }
   const permitted = state.kernel.permittedMoves(before);
   const eligibility = evaluateEligibility(stepCandidates(before, permitted, active.subjectOccurrence), recognizedContext(state.model, state.kernel.representation.recognition, before, permitted, active.context));
   const basis = scenarioMoveBasis(state, eligibility, candidate);
-  return { active, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
+  return { basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
 }
 
 /** The published provenance of a member crossing or an entry selection. */
@@ -475,6 +494,8 @@ function recordReplayedMove(
     ...baseProvenance, ...(candidate.supported ? {} : { executionProblem: candidate.reason ?? "unsupported movement" }), ...guardProvenance(candidate, basis), ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence
   });
   state.instructions.push({ ...planned, session: session.key, references: { ...references, ...concreteProvenance(candidate) }, ...opening(session, planned.entry) });
+  const { entered, retained, removed, invocationReturn } = resolved;
+  state.history.push({ session: sessionId(session.key), instruction: planned.instruction, occurrence: planned.occurrence, lifecycle: { entered, retained, removed, ...(invocationReturn ? { invocationReturn } : {}) } });
   session.pendingMoves.push(state.moves.length);
   state.moves.push({
     ref: `m${state.moves.length}`, proposalIndex: state.proposalIndex, proposal: state.proposal,
@@ -520,6 +541,28 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   recordReplayedMove(state, session, resolved, baseProvenance, scenarioMove?.basis);
 }
 
+/**
+ * A frontier ends a proposal where concrete information is missing, and replay recomputes it from the session it
+ * names: the information must be missing there, nothing else may be missing before it, and a movement that lacks
+ * information must be one the session is permitted, and a Scenario Step eligible, to take. The proposal is then
+ * unfinished: its observations, Steps and requirements wait for the resolution that continues it.
+ */
+function assertFrontier(state: Replayer, { session: key, ...claimed }: ConcreteFrontier): void {
+  const session = state.sessions.get(sessionId(key));
+  if (!session) return reject(state, `ends at a ${claimed.kind} frontier in ${sessionId(key)}, which was never opened`);
+  const { configuration } = session;
+  const requirements = session.scenario ? stepRequirements(state.model, session.scenario.step, state.scenario?.members) : claimed.kind === "selection" ? [] : [{ id: claimed.collection, collection: claimed.collection, locators: claimed.locators }];
+  const first = frontierOf(state.model, state.kernel, configuration, requirements);
+  if (claimed.kind === "arrival" || claimed.kind === "objective") {
+    if (!sameFrontier(first, claimed)) reject(state, `ends at a ${claimed.kind} frontier of ${describeFrontier(claimed)}, but ${first ? `${first.kind} information of ${describeFrontier(first)} is missing first` : "nothing is missing"}`);
+    return;
+  }
+  if (first) reject(state, `ends at a ${claimed.kind} frontier while ${first.kind} information of ${describeFrontier(first)} is missing first`);
+  const candidate = state.kernel.permittedMoves(configuration).find((item) => sameFrontier(movementFrontier(state.model, requirements, item), claimed));
+  if (!candidate) return reject(state, `ends at a ${claimed.kind} frontier, but no permitted movement of ${sessionId(key)} lacks that information`);
+  if (session.scenario) eligibleMove(state, configuration, candidate, activeScenarioState(state, session, candidate.edge));
+}
+
 function finishProposal(state: Replayer): void {
   assertNothingPending(state, "ends");
   if (state.scenario && state.nextStepIndex !== state.scenario.steps.length) {
@@ -541,15 +584,14 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
     const requirements = stepRequirements(state.model, session.scenario.step, state.scenario?.members);
     for (const id of witnessedRequirements(state.model, state.kernel.representation.recognition, session.configuration, requirements)) { session.scenario.witnessed.add(id); state.memberWitnesses.add(id); }
   }
-  for (const occurrence of session.configuration.journeys.values()) {
-    if (collectionOf(state.model.graph, occurrence.vertex)) state.executionProblems.push(occurrence.member ? `Concrete member ${occurrence.member.key} requires member-specific execution information` : `Concrete member identity at ${occurrence.vertex} is unresolved`);
-  }
   const point = checkpoint(session.configuration, state.checkpoints++, state.kernel.observableLeaves(session.configuration), session.observed);
-  for (const { occurrence, entry, journey: _journey, continuity: _continuity, ...stay } of point.observations) {
+  for (const { occurrence, entry, journey: _journey, continuity, ...stay } of point.observations) {
+    const instruction: Instruction = { kind: "state", ...stay };
     state.instructions.push({
-      instruction: { kind: "state", ...stay }, occurrence, entry, checkpoint: point.index, session: session.key,
+      instruction, occurrence, entry, checkpoint: point.index, session: session.key,
       references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: occurrence, checkpoint: String(point.index) }, ...opening(session, entry)
     });
+    state.history.push({ session: sessionId(session.key), instruction, occurrence, observed: { checkpoint: point.index, continuity } });
   }
   if (point.observations.length) settlePendingMoves(state, session, state.instructions.length - 1);
   session.pendingMoves.length = 0;

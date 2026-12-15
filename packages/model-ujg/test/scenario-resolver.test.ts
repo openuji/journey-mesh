@@ -220,7 +220,7 @@ test("a member objective is reached by the Step's own moves and within its budge
   const resolving = (order: NonNullable<typeof a>[], subject: string, maxMoves?: number) => {
     const kernel = createKernel(on, {
       structure: { movements: borders("row", order, "border"), arrivals: [{ entry: "files", scope, members: [a!] }] },
-      recognition: [{ collection: "rows", scope, members: [a!, b!, c!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
+      recognition: [{ collection: "rows", scope, complete: true, members: [a!, b!, c!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
     });
     const start = kernel.open({ entry: "app" });
     return walkWith(on, start, compositeOccurrences(start, subject)[0]!.id, defaults, maxMoves, kernel, undefined, [{ id: "want-c", collection: "rows", locators: ["is-c"] }]);
@@ -246,7 +246,7 @@ test("a required continuation enters the one member the requirements ask for, an
   const entering = (...wanted: readonly string[]) => {
     const kernel = createKernel(on, {
       structure: { movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }] },
-      recognition: [{ collection: "rows", scope, members: rows.map(({ key }) => ({ key, matches: { wanted: wanted.includes(key) } })) }]
+      recognition: [{ collection: "rows", scope, complete: true, members: rows.map(({ key }) => ({ key, matches: { wanted: wanted.includes(key) } })) }]
     });
     const start = kernel.open({ entry: "app" });
     const { configuration } = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, [{ id: "rows", collection: "rows", locators: ["wanted"] }]);
@@ -269,7 +269,7 @@ test("a required continuation is chosen by every member it enters, the only one 
   const card = (row: string) => [scope[0]!, { ...scope[1]!, member: { collection: "rows", key: row } }, { journey: "card", via: "row" }];
   /** Each row has one item; the Step wants item y, and row b only where it `names` the rows too. */
   const entering = (items: Readonly<Record<string, string>>, ...names: readonly string[]) => {
-    const recognizing = (collection: string, within: typeof scope, wanted: string, keys: readonly string[]) => ({ collection, scope: within, members: keys.map((key) => ({ key, matches: { wanted: key === wanted } })) });
+    const recognizing = (collection: string, within: typeof scope, wanted: string, keys: readonly string[]) => ({ collection, scope: within, complete: true, members: keys.map((key) => ({ key, matches: { wanted: key === wanted } })) });
     const kernel = createKernel(on, {
       structure: {
         movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }],
@@ -299,7 +299,7 @@ test("the path to a member is taken whole, through a required continuation whose
   const leading = (from: string, ...destinations: readonly (typeof a)[]) => ({ source: { scope, vertex: "row", member: from }, transition: "next", destinations: destinations.map((item) => item!) });
   const kernel = createKernel(on, {
     structure: { arrivals: [{ entry: "list", scope, members: [a!] }], movements: [leading("a", b, d), leading("b", c), leading("c"), leading("d")] },
-    recognition: [{ collection: "rows", scope, members: [a!, b!, c!, d!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
+    recognition: [{ collection: "rows", scope, complete: true, members: [a!, b!, c!, d!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
   });
   const start = kernel.open({ entry: "app" });
   const result = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, [{ id: "rows", collection: "rows", locators: ["is-c"] }]);

@@ -182,7 +182,9 @@ test("structural invocations expose execution gaps and preserve scope constraint
   const sel = createKernel(semantics).candidates(selStart).find((item) => item.edge === "urn:inv:select")!;
   assert.equal(sel.supported, false);
   assert.match(sel.reason!, /EntrySelector destination.*structurally possible but unresolved/);
-  assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/Unresolved branch.*urn:inv:select/));
+  // Its alternatives are one movement whose entry nothing has selected: the walk reports the missing selection, never a branch.
+  const selecting = walkWith(semantics, selStart, selScope, defaults);
+  assert.deepEqual([selecting.endpoint, selecting.frontier?.kind, selecting.frontier?.kind === "selection" && selecting.frontier.selector], ["frontier", "selection", "urn:sel:dialog"]);
 
   // 3. Step ending inside an invocation.
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
@@ -226,7 +228,7 @@ test("a nested invocation is performed, directly and from a nested composite; oc
   }
 });
 
-test("guarded and Effect-bearing InvokingTransitions are valid UJG at the pinned ED but stay unsupported for execution", async () => {
+test("an Effect-bearing InvokingTransition is valid UJG at the pinned ED but stays unsupported for execution; a guard is no reason to refuse one", async () => {
   const example = readUjgText(await readFile(new URL("./fixtures/ed/spec/condition-example-07.yamlld", import.meta.url), "utf8")) as Document;
   const invokingAt = async (document: Document) => {
     const model = buildUjgModel(await loadUjgDocumentGraph(structuredClone(document) as UjgDocument));
@@ -234,9 +236,10 @@ test("guarded and Effect-bearing InvokingTransitions are valid UJG at the pinned
     return createKernel(model).candidates(configuration).find((item) => item.edge === "urn:ujg:it:adjust-privacy-settings")!;
   };
 
+  // Its Condition judges its eligibility like any other transition's: what is left to refuse is the missing Command.
   const guarded = await invokingAt(example);
-  assert.equal(guarded.supported, false);
-  assert.equal(guarded.reason, "guarded movement selection needs Condition resolution");
+  assert.ok(guarded.guard !== undefined);
+  assert.match(guarded.reason!, /an InvokingTransition without a Command is not supported$/);
 
   const effectful = structuredClone(example);
   (effectful["@context"] as string[]).push(edContext("effect"));

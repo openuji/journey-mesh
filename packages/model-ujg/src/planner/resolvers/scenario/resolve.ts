@@ -17,6 +17,7 @@ import { expandScenario, selectScenario, type ExperienceStep } from "../../../mo
 import { assignmentFor } from "../../../surface/assignment.js";
 import { stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, type ScenarioAuthority } from "../../authority.js";
 import { conditionContextFor } from "../../conditions.js";
+import { frontierOf, movementFrontier, type Frontier } from "../../frontier.js";
 import { createKernel, type Candidate, type KernelView } from "../../kernel.js";
 import { sessionId, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type ResolverPolicies, type SessionKey } from "../../resolver.js";
 import { incomingCrossings, occurrenceOnce, type Progression, type TakenMove } from "./progression.js";
@@ -44,8 +45,8 @@ const defaultPolicies: Readonly<{ [Slot in keyof WalkPolicies]: keyof (typeof po
 /** Where a walk is, with the current occurrence of its Step subject. */
 type WalkPoint = Readonly<{ configuration: Configuration; subject: OccurrenceId }>;
 
-/** Why the walk of a Step subject stopped: it was left, or it owes nothing more. Neither is joint Graph completion. */
-export type Endpoint = "exit" | "quiescent";
+/** Why the walk of a Step subject stopped: it was left, it owes nothing more, or it lacks concrete information. Neither of the first two is joint Graph completion. */
+export type Endpoint = "exit" | "quiescent" | "frontier";
 
 export type Walk = Readonly<{
   moves: readonly TakenMove[];
@@ -53,6 +54,8 @@ export type Walk = Readonly<{
   endpoint: Endpoint;
   /** Offered work the progression left aside anywhere in the walk, each once; never counted as covered. */
   omitted: readonly string[];
+  /** What the walk lacks, exactly when its endpoint is `frontier`. */
+  frontier?: Frontier;
 }>;
 
 export const defaultMaxMoves = 256;
@@ -101,6 +104,7 @@ function resolveScenario(input: ResolveInput, policies: WalkPolicies, authority?
     const where = step.scenarioPath.join(" > ");
     notSelected.push(...walked.omitted.map((item) => `${where}: ${item}`));
     endpoints.push(`${where}: ${walked.endpoint}`);
+    if (walked.frontier) return Object.freeze({ name: scenario, steps: Object.freeze(steps), frontier: { session: arrival.key, ...walked.frontier }, evidence: { notSelected, endpoints } });
     const previous = sessions.get(sessionId(arrival.key));
     sessions.set(sessionId(arrival.key), { key: arrival.key, configuration: walked.configuration, experienced: new Set([...previous?.experienced ?? [], arrival.subject]) });
   }
@@ -146,20 +150,49 @@ export function walk(
     moves.push(Object.freeze({ candidate, before: point.configuration, required: candidate.required }));
     point = search.take(point, candidate);
   };
+  const stoppedAt = (frontier: Frontier): Walk => Object.freeze({ moves: Object.freeze(moves), configuration: point.configuration, endpoint: "frontier", omitted: Object.freeze([...omitted]), frontier });
   for (;;) {
     const { configuration } = point;
+    const missing = frontierOf(model, kernel, configuration, requirements);
+    if (missing) return stoppedAt(missing);
     const candidates = permitted(point);
-    if (candidates.some((candidate) => candidate.required)) { take(selectRequired(model, kernel, configuration, candidates, judge(configuration, candidates), requirements)); continue; }
+    if (candidates.some((candidate) => candidate.required)) {
+      const required = selectRequired(model, kernel, configuration, candidates, judge(configuration, candidates), requirements);
+      const lacking = movementFrontier(model, requirements, required);
+      if (lacking) return stoppedAt(lacking);
+      take(required);
+      continue;
+    }
     if (!isCurrent(point)) return finishIfComplete(kernel, moves, configuration, "exit", omitted);
     const objectives = currentRequirements(model, recognition, configuration, requirements);
     const pending = objectives.find((item) => !item.satisfied);
     if (pending) { memberPath(point, pending, search).forEach(take); continue; }
-    const offered = retainingMembers(candidates, objectives);
+    const offered = undecided(model, kernel, configuration, retainingMembers(candidates, objectives), requirements);
     const next = optionalMove(configuration, offered, judge(configuration, offered), policies, moves, states, kernel);
     for (const item of next.omitted) omitted.add(item);
     if (!next.candidate) return finishIfComplete(kernel, moves, configuration, "quiescent", omitted);
+    const lacking = movementFrontier(model, requirements, next.candidate);
+    if (lacking) return stoppedAt(lacking);
     take(next.candidate);
   }
+}
+
+/**
+ * The alternatives of one movement that differ only in what is not yet decided: an EntrySelector nothing selected is
+ * one movement whose entry is unknown, and of several concrete destinations only those the requirements ask for remain.
+ */
+function undecided(model: UjgModel, kernel: KernelView, configuration: Configuration, candidates: readonly Candidate[], requirements: readonly MemberRequirement[]): readonly Candidate[] {
+  const movements = new Map<string, Candidate[]>();
+  for (const candidate of candidates) {
+    const movement = `${candidate.from.vertexOccurrence}\u0000${candidate.edge}\u0000${candidate.direction ?? ""}`;
+    movements.set(movement, [...movements.get(movement) ?? [], candidate]);
+  }
+  return [...movements.values()].flatMap((alternatives) => {
+    if (alternatives.length < 2) return alternatives;
+    if (alternatives[0]!.unknown?.kind === "selection") return alternatives.slice(0, 1);
+    const qualifying = qualifyingDestinations(model, kernel, configuration, alternatives, requirements);
+    return qualifying.length ? qualifying : alternatives;
+  });
 }
 
 function finishIfComplete(kernel: KernelView, moves: readonly TakenMove[], configuration: Configuration, endpoint: Endpoint, omitted: ReadonlySet<string>): Walk {
@@ -176,7 +209,7 @@ function validateProgressionSelection(selected: readonly Candidate[], eligibleBy
     const valid = eligibleByKey.get(key);
     if (!valid) unsupported(`Progression policy selected ${item.edge} at ${item.source}, which is not an eligible kernel candidate`);
     if (seen.has(key)) unsupported(`Progression policy selected duplicate candidate ${valid.edge} at ${valid.source}`);
-    if (!valid.resolvable) unsupported(`Progression policy selected unsupported candidate ${valid.edge} at ${valid.source}: ${valid.reason ?? "unsupported movement"}`);
+    if (!valid.resolvable && valid.unknown === undefined) unsupported(`Progression policy selected unsupported candidate ${valid.edge} at ${valid.source}: ${valid.reason ?? "unsupported movement"}`);
     seen.add(key);
     canonical.push(valid);
   }
@@ -258,7 +291,7 @@ function selectRequired(model: UjgModel, kernel: KernelView, configuration: Conf
   const candidates = eligible.map((item) => item.candidate);
   const [chosen, ...others] = candidates.length === 1 ? candidates : qualifyingDestinations(model, kernel, configuration, candidates, requirements);
   if (!chosen || others.length) return unsupported(`Unresolved required destination of ${candidates[0]!.edge}: concrete alternatives require further resolution`);
-  if (!chosen.resolvable) unsupported(`Required ${chosen.edge} at ${journey} (${chosen.source}) is not supported: ${chosen.reason}`);
+  if (!chosen.resolvable && chosen.unknown === undefined) unsupported(`Required ${chosen.edge} at ${journey} (${chosen.source}) is not supported: ${chosen.reason}`);
   return chosen;
 }
 
