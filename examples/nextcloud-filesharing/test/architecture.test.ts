@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { access, readFile, readdir } from "node:fs/promises";
 import test from "node:test";
-import { compileUjgJourneyPlan, loadUjgDocumentGraph } from "@journey-mesh/model-ujg";
+import { loadUjgDocumentGraph, resolveUjgJourneyPath } from "@journey-mesh/model-ujg";
 import { journeyMeshPlugin as ujgModelPlugin } from "@journey-mesh/model-ujg/plugin";
 import { interpolate, loadSuiteConfig, validateSuite } from "@journey-mesh/host";
 
@@ -34,26 +34,25 @@ test("native Android and iOS scenarios enter Files explicitly and model notifica
     ["../ujg/filesharing.android.ujg.yamlld", "nextcloud.android.files"],
     ["../ujg/filesharing.ios.ujg.yamlld", "nextcloud.ios.files"]
   ] as const) {
-    const plan = await compileUjgJourneyPlan(new URL(file, import.meta.url), {
+    const resolved = await resolveUjgJourneyPath(new URL(file, import.meta.url), {
       journeyId: "urn:scenario:bob-remote-share"
     });
     assert.deepEqual(
-      [...new Set(plan.operations.flatMap((operation) => (operation.entryBinding ? [operation.entryBinding.value] : [])))],
+      [...new Set(resolved.steps.flatMap((step) => (step.entryBinding ? [step.entryBinding.value] : [])))],
       [binding]
     );
-    assert.ok(plan.operations.some((operation) => operation.source?.references?.graphNodeId === "urn:transition:bob-opens-native-notifications"));
-    assert.ok(Object.isFrozen(plan.operations));
+    assert.ok(resolved.steps.some((step) => step.source?.references?.graphNodeId === "urn:transition:bob-opens-native-notifications"));
+    assert.ok(Object.isFrozen(resolved.steps));
   }
-  const iosPlan = await compileUjgJourneyPlan(new URL("../ujg/filesharing.ios.ujg.yamlld", import.meta.url), {
+  const iosPath = await resolveUjgJourneyPath(new URL("../ujg/filesharing.ios.ujg.yamlld", import.meta.url), {
     journeyId: "urn:scenario:bob-remote-share"
   });
-  const iosNodes = iosPlan.operations.map((operation) => operation.source?.references?.graphNodeId);
+  const iosNodes = iosPath.steps.map((step) => step.source?.references?.graphNodeId);
   assert.equal(iosNodes.includes("urn:state:bob-shares-navigation-open"), false);
   assert.equal(iosNodes.includes("urn:transition:bob-opens-favorites"), false);
   assert.ok(iosNodes.includes("urn:transition:bob-refreshes-files"));
-  const refresh = iosPlan.operations.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:transition:bob-refreshes-files");
-  assert.ok(refresh?.kind === "transition" && refresh.interaction.kind === "input");
-  assert.deepEqual(refresh.interaction.materializations, [], "authored iOS UJG document declares no materialisations");
+  const refresh = iosPath.steps.find((step) => step.kind === "required-movement" && step.transition.id === "urn:transition:bob-refreshes-files");
+  assert.ok(refresh?.kind === "required-movement", "authored iOS UJG document resolves to an open required-movement with no authored materialisations");
   assert.equal(refresh.observation?.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab", "authored Command ObservationBinding stays on the Files tab");
   const { config } = await loadSuiteConfig(new URL("mesh.yaml", example).pathname, {});
   assert.equal(config.executors.ios?.use, "./policies/ios.mjs");
@@ -259,11 +258,11 @@ test("every journey a mesh runs is drawn on the report's journey map from the St
   const path = new URL("mesh.yaml", example).pathname;
   for (const item of (await loadSuiteConfig(path, {})).config.tests.flatMap((test) => test.journeys)) {
     const graph = await loadUjgDocumentGraph(resolve(dirname(path), item.source));
-    const plan = await compileUjgJourneyPlan(graph, { journeyId: item.select });
+    const resolved = await resolveUjgJourneyPath(graph, { journeyId: item.select });
     const selection = selectJourneyMaps({
       segments: [{ id: item.id, journeyId: item.select, executor: item.executor, view: "map" }],
       views: { map: { format: "journey-map", document: toJourneyMapDocument(graph) } },
-      plan: { ...plan, operations: plan.operations.map((operation) => ({ ...operation, segment: item.id })) }
+      plan: { id: resolved.id, operations: resolved.steps.filter((step) => step.kind === "state").map((operation) => ({ ...operation, segment: item.id })) }
     });
     assert.deepEqual(selection.errors, [], item.id);
     assert.equal(selection.maps.length, 1, `${item.id} is drawn`);
@@ -281,9 +280,9 @@ test("every bundled UJG document contains no authored materialisations and commi
       return types.some((t) => /Materialization/.test(String(t)));
     });
     assert.equal(hasAuthored, false, `${file} must not declare authored materialisations`);
-    const plan = await compileUjgJourneyPlan(graph);
-    assert.ok(plan.operations.length, file);
-    assert.equal(plan.source?.references?.specVersion, "ed");
+    const resolved = await resolveUjgJourneyPath(graph);
+    assert.ok(resolved.steps.length, file);
+    assert.equal(resolved.source?.references?.specVersion, "ed");
   }
   const generatedBrowser = await readFile(new URL("generated/browser-sharing.ujg.yamlld", example), "utf8");
   for (const [file, select] of [

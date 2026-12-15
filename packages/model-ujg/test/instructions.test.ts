@@ -113,7 +113,12 @@ test("a movement is performed by its Command and the materializations that apply
     const operation = completed(projected[name]!);
     return [operation.observation?.surface.id, materializationsOf(operation)];
   };
-  for (const name of ["edit", "send", "pick", "ask", "go"]) assert.deepEqual(performed(name), ["button", []], name);
+  for (const name of ["edit", "send", "pick", "ask", "go"]) {
+    const lowered = lower(projected[name]!);
+    assert.ok(lowered.kind === "required-movement", name);
+    assert.equal(lowered.observation?.surface.id, "button", name);
+    assert.throws(() => completed(projected[name]!), /cannot complete without materialisations/, name);
+  }
   assert.deepEqual([performed("border"), performed("border, back")], [[undefined, ["leave-from-hint"]], [undefined, ["return"]]]);
   // The same crossing, once another child state is current.
   const helped = kernel.apply(page, candidateOf(page, "pick"));

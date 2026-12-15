@@ -19,7 +19,7 @@ import { expandScenario } from "../src/modules/scenario.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
 import { candidateRef, type CheckProvider, type PathProposal, type ProposedStep, type ResolveInput, type Resolver, type SessionKey } from "../src/extension.js";
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type ConditionAssumptions, type UjgDocument } from "../src/index.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type ConditionAssumptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { conditionContextFor, normalizeConditionAssumptions } from "../src/planner/conditions.js";
 import { scopeLeftBy } from "../src/planner/evidence.js";
@@ -40,7 +40,7 @@ const executable = new URL("./fixtures/ed/executable/", import.meta.url);
 const readExecutable = async (name: string) => readUjgText(await readFile(new URL(name, executable), "utf8")) as Document;
 const compile = (name: string, options: CompileUjgJourneyPlanOptions = {}) => compileUjgJourneyPlan(new URL(name, executable), options);
 const compileDoc = (doc: Document, options: CompileUjgJourneyPlanOptions = {}) => compileUjgJourneyPlan(doc as unknown as UjgDocument, options);
-const refs = (op: JourneyPlanOperation) => op.source!.references!;
+const refs = (op: Pick<JourneyPlanOperation, "source">) => op.source!.references!;
 const movesOf = (plan: JourneyPlan) => plan.operations.filter((op) => op.kind !== "state").map((op) => refs(op).graphNodeId);
 const statesOf = (plan: JourneyPlan) => plan.operations.filter((op) => op.kind === "state").map((op) => op.state.id);
 const unsupported = (pattern: RegExp) => (error: unknown) =>
@@ -692,11 +692,11 @@ test("extension resolvers receive unchanged ResolveInput, propose structural gua
     const loginFile = join(dir, "example-05.yamlld");
     await writeFile(loginFile, stringify(loginDoc));
     await assert.rejects(
-      pluginCompiler.compile(loginFile, `${loginBase}account`, { testId: "t1", segment: "ext-item", resolver: { use: "ext/accept" } }),
+      pluginCompiler.materialisation!.resolvePath(loginFile, `${loginBase}account`, { testId: "t1", segment: "ext-item", resolver: { use: "ext/accept" } }),
       unsupported(/Condition assumptions matched journey item ext-item using non-Scenario resolver ext\/accept/)
     );
-    const unaffected = await pluginCompiler.compile(loginFile, `${loginBase}account`, { testId: "t1", segment: "other-item", resolver: { use: "ext/accept" } });
-    assert.deepEqual(movesOf(unaffected), [`${loginBase}accept-credentials`]);
+    const unaffected = await pluginCompiler.materialisation!.resolvePath(loginFile, `${loginBase}account`, { testId: "t1", segment: "other-item", resolver: { use: "ext/accept" } });
+    assert.deepEqual(unaffected.steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), [`${loginBase}accept-credentials`]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -765,7 +765,11 @@ test("a guarded InvokingTransition is valid ED but unsupported; guarded invocati
     { id: "urn:set:gate", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:enter-share", "urn:t:skip-share"] },
     { id: "urn:set:dialog-exit", type: "ConditionalTransitionSet", conditionTransitions: ["urn:t:close", "urn:t:cancel"] },
     { id: "urn:scenario:bypass", type: "Scenario" },
-    { id: "urn:step:bypass", type: "Step", scenario: "urn:scenario:bypass", subject: "urn:state:app", conditions: ["urn:cond:skip-dialog"] }
+    { id: "urn:step:bypass", type: "Step", scenario: "urn:scenario:bypass", subject: "urn:state:app", conditions: ["urn:cond:skip-dialog"] },
+    ...["urn:t:enter-share", "urn:t:skip-share", "urn:t:cancel", "urn:t:leave-app"].flatMap((id) => [
+      { id: `${id}-mat`, type: "TransitionMaterialization", materializationTransition: id, materializationModality: "ujgobservability:keyboard", materializationSteps: [`${id}-mat:a`] },
+      { id: `${id}-mat:a`, type: "ActivationStep", stepLocator: "urn:command:close-locator" }
+    ])
   );
   doc.nodes.find((n) => n.id === "urn:step:share")!.conditions = ["urn:cond:use-dialog", "urn:cond:confirm-close"];
 
@@ -1056,8 +1060,8 @@ test("P1 regression: Scenario replay enforces active subject scope for optional 
   );
 
   // Extension replay retains the wider active frame and accepts the same structural guarded movement.
-  const extPlan = await compileDoc(doc, followEdges(openRef, ["urn:t:outside-move"]));
-  assert.deepEqual(movesOf(extPlan), ["urn:t:outside-move"]);
+  const extPath = await resolveUjgJourneyPath(doc as unknown as UjgDocument, followEdges(openRef, ["urn:t:outside-move"]));
+  assert.deepEqual(extPath.steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:t:outside-move"]);
 });
 
 test("P2 regression: scopeLeftBy distinguishes unevaluated outside-scope candidates from explicitly conflicted candidates", async () => {

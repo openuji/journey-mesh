@@ -272,8 +272,9 @@ test("the Scenario walk leaves through a nested cancellation with nothing unfini
 
 test("replay and lowering perform a nested cancellation with its Effect and source-specific materialization, and no return", async () => {
   const document = await compilable();
-  document["@context"].push(edContext("effect"), edContext("operability"));
+  document["@context"].push(edContext("effect"));
   find(document, "urn:out:signed-out").effect = "urn:effect:signed-out";
+  document.nodes = (document.nodes as unknown as Record<string, unknown>[]).filter((node) => node.id !== "urn:out:signed-out#mat" && node.id !== "urn:out:signed-out#mat:activate") as typeof document.nodes;
   document.nodes.push(
     { id: "urn:effect:signed-out", type: "Effect", label: "Signed out" },
     ...activationFrom("urn:m:confirm", "urn:out:signed-out", "urn:s:confirm", "urn:c:go")

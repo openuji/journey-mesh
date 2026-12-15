@@ -96,7 +96,7 @@ test("model plugin compile and view share one HTTP snapshot", async (t) => {
   const address = server.address(); assert.ok(address && typeof address !== "string");
   const url = `http://127.0.0.1:${address.port}/model`;
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
-  await compiler.compile(url, "urn:scenario");
+  await compiler.materialisation!.resolvePath(url, "urn:scenario");
   const view = await compiler.view!(url);
   assert.equal(view?.format, "journey-map");
   assert.equal(calls, 1);

@@ -6,7 +6,7 @@ import test from "node:test";
 
 import type { TransitionPlanOperation } from "@journey-mesh/execution-model";
 
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
 import { observableLeaves } from "../src/graph/invocation.js";
 import { activateRoot, exitJourney } from "../src/graph/scope.js";
@@ -183,8 +183,11 @@ test("a direction without an applicable materialization is planned, and never pe
   assert.equal(backward?.supported, true);
   assert.equal(kernel.apply(atB, backward!).journeys.get(backward!.source)!.vertex, "urn:s:a");
 
-  // Starting at B under Scenario crosses backward, with nothing declared to perform it.
-  assert.deepEqual(performedWith(await compileDoc(doc), "urn:adj:ab"), [[], []]);
+  // Starting at B under Scenario resolves backward, and refuses compilation because the forward materialization does not apply.
+  const backwardPath = await resolveUjgJourneyPath(withActor(observable(doc), "urn:j:root") as unknown as UjgDocument);
+  assert.deepEqual(backwardPath.steps.map((step) => step.kind), ["state", "required-movement", "state"]);
+  assert.equal(movementOf(backwardPath.steps[1]!).direction, "backward");
+  await assert.rejects(compileDoc(doc), unsupported(/urn:adj:ab: cannot complete without materialisations/));
 
   // Starting at A, Scenario crosses A -> B and leaves out the immediate reverse.
   const fromA = structuredClone(doc);
@@ -238,7 +241,10 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
     assert.deepEqual([lowered.from.id, lowered.from.type, lowered.to.id, lowered.to.type], ["urn:s:comp", "CompositeState", "urn:s:other", "State"]);
     return materializationsOf(completeMovement(model, lowered));
   };
-  assert.deepEqual([["urn:s:c1"], [], ["urn:s:other"]].map(declaredFrom), [["urn:mat:from-c1"], [], []]);
+  assert.deepEqual(declaredFrom(["urn:s:c1"]), ["urn:mat:from-c1"]);
+  for (const empty of [[], ["urn:s:other"]]) {
+    assert.throws(() => declaredFrom(empty), unsupported(/urn:adj:comp-other: cannot complete without materialisations/));
+  }
 });
 
 test("CompositeState entry and departure follow lifecycle semantics, active nested sourceState filtering, and preserve modality ambiguity", async () => {

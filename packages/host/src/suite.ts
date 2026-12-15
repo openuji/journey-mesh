@@ -6,7 +6,7 @@ import { asConfigError } from "./config/errors.js";
 import { JourneyConfigError, loadSuiteConfig, type LoadedSuiteConfig } from "./config/load.js";
 import type { TestConfig } from "./config/schema.js";
 import { compileTest, resolveTest } from "./compile.js";
-import { loadBoundTest, loadSuiteModel, prepareTest, requiredServices, requireExecutorMaterialisation, validateExecutorInputs, type PreparedTest } from "./assemble.js";
+import { bindTestServices, loadBoundTest, loadSuiteModel, prepareTest, requireExecutorMaterialisation, type PreparedTest } from "./assemble.js";
 import { executeSuite, preparedSuite, suiteRecipe, type PreparedSuite } from "./execute.js";
 import { acceptMaterialisationFile, componentFingerprints, documentFingerprints, documentFingerprintsMatch, documentPath, inputModeFingerprints, requireRecordedPath } from "./materialisation/compatibility.js";
 import { readMaterialisation } from "./materialisation/record.js";
@@ -60,9 +60,7 @@ async function prepareMaterialisedTest(
   return prepareTest(test, compiled, {
     loaded, plugins, artifacts: preflightArtifacts,
     async acceptMaterialisation({ fixtures, executors }) {
-      const { services, contracts } = await loadBoundServices(loaded, plugins, requiredServices(test, loaded), undefined, serviceCache);
-      fixtures.validateInputs(contracts);
-      validateExecutorInputs(executors, contracts);
+      const services = await bindTestServices(test, loaded, plugins, fixtures, executors, serviceCache);
       const { record } = await accept(fixtures, executors, services);
       requireRecordedPath(compiled.plan.operations, record, test);
       return record;

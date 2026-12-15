@@ -1,4 +1,4 @@
-import { timeoutMs, type Contract, type ExecutorDependencies, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type JourneyRunMode, type ExecutorObserverPlugin, type TransitionSelection } from "@journey-mesh/plugin";
+import { timeoutMs, type Contract, type ExecutorDependencies, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type JourneyRunMode, type ExecutorObserverPlugin, type MaterialisingExecutor, type TransitionSelection } from "@journey-mesh/plugin";
 import {
   declaredEffectIds, fallbackDecisions, routedExecutor, selectDeclaredDecision,
   type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyStep, type JourneyInputMode
@@ -58,7 +58,7 @@ type PrepareInput = Readonly<{
   acceptMaterialisation?(loaded: Readonly<{ fixtures: PreparedFixtures; executors: readonly ExecutorRecipe[] }>): Promise<MaterialisationRecord>;
 }>;
 type ContextFactory = (steps: readonly JourneyStep[]) => JourneyPluginContext;
-export type RuntimeContextFactory = (steps: readonly JourneyStep[], componentPath: string, source?: string) => JourneyPluginContext;
+type RuntimeContextFactory = (steps: readonly JourneyStep[], componentPath: string, source?: string) => JourneyPluginContext;
 
 export type ExecutorRecipe = Readonly<{
   name: string;
@@ -75,7 +75,7 @@ export const testContextBase = (test: TestConfig, segments: ReadonlyMap<string, 
   ({ configPath: loaded.path, env: loaded.env, testId: test.id, segments, mode });
 
 /** Build a runtime plugin-context factory projecting `operations` and `requirements` from each component's ordered steps. */
-export function createTestRuntimeContext(
+function createTestRuntimeContext(
   common: TestContextBase, testId: string, createStore: (componentPath: string) => JourneyArtifactStore, observations?: RuntimeObservable
 ): RuntimeContextFactory {
   const prefix = `tests/${encodeURIComponent(testId)}`;
@@ -132,7 +132,7 @@ export function fixtureServices(test: TestConfig): readonly string[] {
   return [...new Set([...test.services, ...environmentServices(test)])];
 }
 
-export function requiredServices(test: TestConfig, loaded: LoadedSuiteConfig): readonly string[] {
+function requiredServices(test: TestConfig, loaded: LoadedSuiteConfig): readonly string[] {
   const fromInputs = test.journeys.flatMap((item) => Object.values(loaded.config.executors[item.executor].inputs).map((ref) => ref.service));
   return Object.freeze([...new Set([...fixtureServices(test), ...fromInputs])]);
 }
@@ -187,15 +187,23 @@ async function loadTestComponents(
   return { fixtures, executors, context, contextFor };
 }
 
+/** Load ordered services for a test and validate fixture and executor service inputs against their contracts. */
+export async function bindTestServices(
+  test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, fixtures: PreparedFixtures, executors: readonly ExecutorRecipe[], serviceCache?: Map<string, LoadedService>
+): Promise<readonly LoadedService[]> {
+  const { services, contracts } = await loadBoundServices(loaded, plugins, requiredServices(test, loaded), undefined, serviceCache);
+  fixtures.validateInputs(contracts);
+  validateExecutorInputs(executors, contracts);
+  return services;
+}
+
 /** Load fixtures, executors, and ordered services against an authoritative `TestPath` and validate service inputs. */
 export async function loadBoundTest(
   test: TestConfig, path: TestPath, loaded: LoadedSuiteConfig, plugins: PluginLoader, mode: JourneyRunMode,
   serviceCache?: Map<string, LoadedService>, plan?: JourneyPlan
 ) {
   const { fixtures, executors, context } = await loadTestComponents(test, path, loaded, plugins, mode, preflightArtifacts, plan);
-  const { services, contracts } = await loadBoundServices(loaded, plugins, requiredServices(test, loaded), undefined, serviceCache);
-  fixtures.validateInputs(contracts);
-  validateExecutorInputs(executors, contracts);
+  const services = await bindTestServices(test, loaded, plugins, fixtures, executors, serviceCache);
   return { fixtures, executors, services, context };
 }
 
@@ -316,21 +324,42 @@ async function transitionSelections(plan: JourneyPlan, inputModes: readonly Jour
   return selections;
 }
 
-export function validateExecutorInputs(recipes: readonly ExecutorRecipe[], contracts: ServiceContracts): void {
+function validateExecutorInputs(recipes: readonly ExecutorRecipe[], contracts: ServiceContracts): void {
   for (const { name, component, definition } of recipes) validateInputs(component.plugin, definition.inputs, contracts, `executors.${name}`);
 }
 
-/** What a fresh executor is created with besides its observers. `contextForRole` gives each component its own. */
-export async function executorDependencies(
-  { name, definition, component, client }: ExecutorRecipe, values: ServiceValues, contextForRole: (role: string) => JourneyPluginContext
-): Promise<Pick<ExecutorDependencies, "client" | "inputs">> {
-  const label = `executors.${name}`;
-  return {
-    client: client
-      ? validateCapability(await client.create(contextForRole("client")), client.plugin.clientContract, component.plugin.clientContract!, `${label}.client`)
-      : undefined,
-    inputs: resolveInputs(definition.inputs, values, component.plugin, label)
-  };
+/** Shared executor dependency wiring and role-context layout for both normal execution and materialisation. */
+async function buildExecutorMap<R extends ExecutorRecipe, E>(
+  recipes: readonly R[], values: ServiceValues, contextFor: RuntimeContextFactory,
+  sourceFor: (recipe: R) => string | undefined,
+  create: (recipe: R, dependencies: Pick<ExecutorDependencies, "client" | "inputs">, contextForRole: (role: string) => JourneyPluginContext) => Promise<E>
+): Promise<Map<string, E>> {
+  const executors = new Map<string, E>();
+  for (const [index, recipe] of recipes.entries()) {
+    const label = `executors.${recipe.name}`;
+    const source = sourceFor(recipe);
+    const contextForRole = (role: string) => contextFor(recipe.steps, `executors/${index}/${role}`, source);
+    const dependencies: Pick<ExecutorDependencies, "client" | "inputs"> = {
+      client: recipe.client
+        ? validateCapability(await recipe.client.create(contextForRole("client")), recipe.client.plugin.clientContract, recipe.component.plugin.clientContract!, `${label}.client`)
+        : undefined,
+      inputs: resolveInputs(recipe.definition.inputs, values, recipe.component.plugin, label)
+    };
+    executors.set(recipe.name, await create(recipe, dependencies, contextForRole));
+  }
+  return executors;
+}
+
+/** Construct fresh materialising executors and environment for one test using the same role-context wiring as normal runs. */
+export async function assembleMaterialisingTest(
+  input: Readonly<{ test: TestConfig; steps: readonly JourneyStep[]; executors: readonly ExecutorRecipe[]; fixtures: PreparedFixtures; context: TestContextBase }>,
+  runtime: Pick<RuntimeAssemblyInput, "createStore" | "values" | "usage">
+): Promise<Readonly<{ executors: Map<string, MaterialisingExecutor>; environment?: JourneyEnvironment }>> {
+  const contextFor = createTestRuntimeContext(input.context, input.test.id, runtime.createStore);
+  const executors = await buildExecutorMap(input.executors, runtime.values, contextFor, () => undefined, (recipe, provided, contextForRole) =>
+    recipe.component.materialisation!.create({ ...provided, observers: [] }, contextForRole("executor")));
+  const environment = await input.fixtures.createEnvironment(runtime.values, runtime.usage, () => contextFor(input.steps, "environment"));
+  return { executors, environment };
 }
 
 async function assembleExecutors(
@@ -340,13 +369,8 @@ async function assembleExecutors(
   values: ServiceValues,
   contextFor: RuntimeContextFactory
 ): Promise<{ executor: JourneyExecutor; observers: JourneyObserverComponent[] }> {
-  const executors = new Map<string, JourneyExecutor>();
   const observers: JourneyObserverComponent[] = [];
-  for (const [executorIndex, recipe] of recipes.entries()) {
-    const source = `tests.${testId}.executors.${recipe.name}`;
-    const contextForRole = (role: string) => contextFor(recipe.steps, `executors/${executorIndex}/${role}`, source);
-    const context = contextForRole("executor");
-    const provided = await executorDependencies(recipe, values, contextForRole);
+  const executors = await buildExecutorMap(recipes, values, contextFor, (recipe) => `tests.${testId}.executors.${recipe.name}`, async (recipe, provided, contextForRole) => {
     const components: JourneyObserverComponent[] = [];
     for (const [index, observer] of recipe.observers.entries()) {
       const created = await observer.create(contextForRole(`observers/${index}`));
@@ -359,9 +383,8 @@ async function assembleExecutors(
       components.push(validObserver === created.observer ? created : { observer: validObserver, output: (input) => created.output(input) });
     }
     observers.push(...components);
-    const dependencies = { ...provided, observers: components.map((component) => component.observer) };
-    executors.set(recipe.name, await recipe.component.create(dependencies, context));
-  }
+    return recipe.component.create({ ...provided, observers: components.map((component) => component.observer) }, contextForRole("executor"));
+  });
   const executor = routedExecutor((operation) => executors.get(segmentOf(compiled, operation).executor)!);
   // Defense-in-depth after runtime construction: catches output-dependent or undeclared operation errors before test fixtures or sessions start.
   for (const operation of compiled.plan.operations) executor.describeOperation?.(operation);

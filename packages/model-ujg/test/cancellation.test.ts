@@ -283,16 +283,15 @@ test("invocation integrity verification accepts a cancellation only from the mov
 });
 
 test("replay accepts a cancellation, and lowering performs it with its Effect and source-specific materialization", async () => {
-  const document = withActor(observable(await readFixture(fixture)), "urn:j:account");
-  document["@context"].push(edContext("effect"), edContext("operability"), edContext("entry-binding"));
-  find(document, "urn:out:sign-out").effect = "urn:effect:signed-out";
+  const raw = await readFixture(fixture);
   const material = (id: string, state: string) => activationFrom(id, "urn:out:sign-out", state, "urn:c:sign-out");
+  raw.nodes.push(...material("urn:m:general", "urn:s:general"), ...material("urn:m:status", "urn:s:status"));
+  const document = withActor(observable(raw), "urn:j:account");
+  document["@context"].push(edContext("effect"), edContext("entry-binding"));
+  find(document, "urn:out:sign-out").effect = "urn:effect:signed-out";
   // Both entries are bound: a destination reached by Graph movement is still never opened.
   const binding = (entry: string) => ({ id: `${entry}#binding`, type: "EntryBinding", entry, bindingValue: entry });
-  document.nodes.push(
-    binding("urn:e:signed-in"), binding("urn:e:signed-out"),
-    { id: "urn:effect:signed-out", type: "Effect", label: "Signed out" }, ...material("urn:m:general", "urn:s:general"), ...material("urn:m:status", "urn:s:status")
-  );
+  document.nodes.push(binding("urn:e:signed-in"), binding("urn:e:signed-out"), { id: "urn:effect:signed-out", type: "Effect", label: "Signed out" });
   const compile = (...edges: string[]) => compileUjgJourneyPlan(structuredClone(document) as unknown as UjgDocument,
     followEdges({ entry: "urn:e:signed-in", session: tester }, ["urn:inv:settings", ...edges, "urn:out:sign-out"]));
 

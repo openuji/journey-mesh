@@ -4,7 +4,7 @@ import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { replay } from "../src/planner/replay.js";
@@ -164,6 +164,10 @@ test("arrival errors: a subject reached only by movement, and a subject without 
 test("branch policy: an unresolved branch fails with its Step; a custom resolver chooses one of its alternatives", async () => {
   const document = await read("continuation.yamlld");
   (find(document, "urn:j:wizard").transitions as Json[]).push({ id: "urn:t:skip", type: "Transition", from: "urn:s:step-two", to: "urn:s:done", command: "urn:c:finish" });
+  document.nodes.push(
+    { id: "urn:m:skip", type: "TransitionMaterialization", materializationTransition: "urn:t:skip", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:m:skip:a"] },
+    { id: "urn:m:skip:a", type: "ActivationStep", stepLocator: "urn:c:finish-locator" }
+  );
   await rejects(compileDocument(document), "unsupported-feature", /Unresolved branch at urn:j:wizard \(o\d+\): urn:t:finish, urn:t:skip; a custom resolver can choose/);
   const session = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
   const chosen = await compileDocument(document, followEdges({ entry: "urn:e:app", session }, ["urn:t:go", "urn:t:to-wizard", "urn:t:skip"]));
@@ -209,5 +213,5 @@ test("permuting nodes, subjourneys and Conditions leaves the plan unchanged", as
   }
   const filesharing = exampleDocument("nextcloud-filesharing/ujg/filesharing.ujg.yamlld");
   const document = readUjgText(await readFile(filesharing, "utf8")) as Document;
-  assert.deepEqual(await compileDocument(shuffle(document)), await compileDocument(document));
+  assert.deepEqual(await resolveUjgJourneyPath(shuffle(document) as unknown as UjgDocument), await resolveUjgJourneyPath(document as unknown as UjgDocument));
 });

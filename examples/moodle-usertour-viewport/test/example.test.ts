@@ -1,19 +1,19 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
-import { compileUjgJourneyPlan } from "@journey-mesh/model-ujg";
+import { resolveUjgJourneyPath } from "@journey-mesh/model-ujg";
 import { validateSuite } from "@journey-mesh/host";
 
 const example = new URL("../", import.meta.url);
 const model = new URL("ujg/usertour.ujg.yamlld", example);
 
 test("the tour journey observes the footer step, the orphaned step and the dismissed tour, with pointer activations", async () => {
-  const plan = await compileUjgJourneyPlan(model, { journeyId: "urn:scenario:scrolled-tour" });
-  assert.deepEqual(plan.operations.map((operation) => operation.kind === "state" ? operation.state.id : operation.kind === "transition" ? operation.transition.id : operation.kind), [
+  const path = await resolveUjgJourneyPath(model, { journeyId: "urn:scenario:scrolled-tour" });
+  assert.deepEqual(path.steps.map((step) => step.kind === "state" ? step.state.id : step.kind === "required-movement" ? step.transition.id : step.kind), [
     "urn:state:tour-footer-step", "urn:transition:tour-next", "urn:state:tour-orphaned-step", "urn:transition:tour-end", "urn:state:tour-ended"
   ]);
-  assert.deepEqual([...new Set(plan.operations.flatMap((operation) => operation.entryBinding ? [operation.entryBinding.value] : []))], ["moodle.administration"]);
-  const ended = plan.operations.at(-1)!;
+  assert.deepEqual([...new Set(path.steps.flatMap((step) => step.entryBinding ? [step.entryBinding.value] : []))], ["moodle.administration"]);
+  const ended = path.steps.at(-1)!;
   assert.equal(ended.kind === "state" && ended.target.expectedMatchCount, 0, "the dismissed tour is the orphaned dialog's absence");
 });
 

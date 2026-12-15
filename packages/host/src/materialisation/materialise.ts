@@ -12,7 +12,7 @@ import {
   type JourneyRunError, type JourneySession, type JourneySessionContext, type ResourceDisposition, type TransitionPlanOperation
 } from "@journey-mesh/runner";
 import {
-  createTestRuntimeContext, executorDependencies, loadBoundTest, loadSuiteModel, requireExecutorMaterialisation,
+  assembleMaterialisingTest, loadBoundTest, loadSuiteModel, requireExecutorMaterialisation,
   testTimeoutMs, validateExecutors, type ExecutorRecipe, type PreparedFixtures, type TestContextBase
 } from "../assemble.js";
 import { compileTest, resolveTest, segmentOf, type OpenMovement, type ResolvedTest } from "../compile.js";
@@ -119,7 +119,10 @@ async function materialiseTest(candidate: Candidate, runtime: Runtime): Promise<
   const budget = createFunctionalBudget({ timeoutMs: testTimeoutMs(test, loaded), label: `Materialisation of test ${test.id}`, externalSignal: runtime.signal });
   let resourceDisposition: ResourceDisposition = { kind: "released" };
   try {
-    const { executors, environment } = await assembleTest(candidate.open, runtime);
+    const prefix = testFilesPrefix(test.id);
+    const { executors, environment } = await assembleMaterialisingTest(candidate.open, {
+      ...runtime, createStore: (componentPath) => runtime.workspace.evidenceStore(`${prefix}/${componentPath}`)
+    });
     const prepared: PreparedInputMode[] = [];
     for (const { id } of candidate.open.fixtures.applicable) {
       const settled = await deriveInputMode(candidate.open, id, executors, environment, budget, runtime);
@@ -133,19 +136,6 @@ async function materialiseTest(candidate: Candidate, runtime: Runtime): Promise<
     return { outcome: { kind: "materialised", failures: prepared.flatMap(canonicalFailures), unusedOptions }, resourceDisposition };
   } catch (error) { return { outcome: { kind: "failed", error: errorToJourneyRunError(error) }, resourceDisposition }; }
   finally { budget.stop(); }
-}
-
-/** Fresh materialising executors (never used by normal execution) and the environment, sharing runtime context helpers. */
-async function assembleTest({ test, steps, executors: recipes, fixtures, context }: OpenTest, { workspace, values, usage }: Runtime) {
-  const prefix = testFilesPrefix(test.id);
-  const contextFor = createTestRuntimeContext(context, test.id, (componentPath) => workspace.evidenceStore(`${prefix}/${componentPath}`));
-  const executors = new Map<string, MaterialisingExecutor>();
-  for (const [index, recipe] of recipes.entries()) {
-    const contextForRole = (role: string) => contextFor(recipe.steps, `executors/${index}/${role}`);
-    const dependencies = { ...await executorDependencies(recipe, values, contextForRole), observers: [] };
-    executors.set(recipe.name, await recipe.component.materialisation!.create(dependencies, contextForRole("executor")));
-  }
-  return { executors, environment: await fixtures.createEnvironment(values, usage, () => contextFor(steps, "environment")) };
 }
 
 function deriveInputMode(

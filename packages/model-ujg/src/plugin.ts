@@ -1,5 +1,4 @@
 import { stringify } from "yaml";
-import { keyboardTextEntryInputModalityId } from "@journey-mesh/execution-model";
 import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
 import { compileEdJourneyPlan, compilerId, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions } from "./compile.js";
@@ -99,22 +98,12 @@ function materialisable(graph: ResolvedUjgDocumentGraph): ResolvedUjgDocumentGra
   return graph;
 }
 
-/** Complete a movement with derived ways, or exclusively for single-modality producer text entry with an observation. */
+/** Complete a movement with derived ways, or delegate single-modality producer text entry validation to `completeMovement`. */
 function completeMovementItem(graph: ResolvedUjgDocumentGraph, item: MovementCompletion) {
-  if ("ways" in item) {
-    const document = parseEdDocument(materialisationDocument("movement", [{ graph, movement: item.movement, ways: item.ways }]));
-    return snapshot(completeMovement(buildUjgModel(extendUjgDocumentGraph(graph, document)), item.movement));
-  }
-  if (item.producerModalityId !== keyboardTextEntryInputModalityId) {
-    unsupported(`${item.movement.transition.id}: cannot complete without derived materialisations for modality ${item.producerModalityId}`);
-  }
-  const allowsTextEntry = item.movement.requiredInputModalityProfiles.some((entry) =>
-    entry.modalities.length === 1 && entry.modalities[0]!.id === keyboardTextEntryInputModalityId
-  );
-  if (!allowsTextEntry || !item.movement.observation) {
-    unsupported(`${item.movement.transition.id}: producer text entry without derived materialisations requires a single-modality ${keyboardTextEntryInputModalityId} InputModalityProfile and an observable target`);
-  }
-  return snapshot(completeMovement(buildUjgModel(graph), item.movement));
+  const effective = "ways" in item
+    ? extendUjgDocumentGraph(graph, parseEdDocument(materialisationDocument("movement", [{ graph, movement: item.movement, ways: item.ways }])))
+    : graph;
+  return snapshot(completeMovement(buildUjgModel(effective), item.movement, "ways" in item ? undefined : item.producerModalityId));
 }
 
 export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, UjgModelExtension>({

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { compileUjgJourneyPlan, toJourneyMapDocument, type UjgDocument } from "../src/index.js";
+import { compileUjgJourneyPlan, resolveUjgJourneyPath, toJourneyMapDocument, type UjgDocument } from "../src/index.js";
 import { Registry } from "../../../vendor/journey-path/src/data/parser.js";
 import { edContext, edFixture } from "./ed-fixtures.js";
 import { specDocument } from "./support/documents.js";
@@ -75,16 +75,17 @@ test("command surfaces supply activation without changing the UJG transition or 
     { "@id": "urn:effect", "@type": "Effect" },
     { "@id": "urn:transition", "@type": "Transition", from: "urn:state", to: "urn:done", command: "urn:command", effect: "urn:effect" }
   );
-  const plan = await compileUjgJourneyPlan(input);
-  assert.deepEqual(plan.operations.map((operation) => operation.kind), ["state", "transition", "state"]);
-  const transition = plan.operations[1];
-  assert.equal(transition.kind, "transition");
-  if (transition.kind !== "transition") throw new Error("Expected transition");
-  assert.equal(transition.observation?.surface.id, "urn:command-surface");
-  assert.equal(transition.observation?.event.id, "urn:invoke");
-  assert.deepEqual(transition.interaction, { kind: "input", requiredInputModalityProfiles: [], materializations: [] }, "a Command always takes user interaction");
-  assert.equal(transition.transition.id, "urn:transition");
-  assert.deepEqual(transition.effects.map((effect) => effect.id), ["urn:effect"]);
+  const resolved = await resolveUjgJourneyPath(input);
+  assert.deepEqual(resolved.steps.map((step) => step.kind), ["state", "required-movement", "state"]);
+  const movement = resolved.steps[1];
+  assert.equal(movement?.kind, "required-movement");
+  if (movement?.kind !== "required-movement") throw new Error("Expected required-movement");
+  assert.equal(movement.observation?.surface.id, "urn:command-surface");
+  assert.equal(movement.observation?.event.id, "urn:invoke");
+  assert.deepEqual(movement.requiredInputModalityProfiles, [], "a Command always requires user interaction");
+  assert.equal(movement.transition.id, "urn:transition");
+  assert.deepEqual(movement.effects.map((effect) => effect.id), ["urn:effect"]);
+  await assert.rejects(compileUjgJourneyPlan(input), /cannot complete without materialisations/);
 });
 
 test("a declared TransitionMaterialization lowers to interaction kind input even when its ObservationEvent has no required InputModalityProfiles", async () => {
@@ -158,8 +159,9 @@ test("an AdjacentTransition always takes user interaction, and a commandless Tra
 
   const withoutMaterialization = structuredClone(withAdjacent);
   withoutMaterialization.nodes = withoutMaterialization.nodes.filter((node) => node["@id"] !== "urn:mat:forward" && node["@id"] !== "urn:step:move");
-  const [, undeclared] = (await compileUjgJourneyPlan(withoutMaterialization)).operations;
-  assert.deepEqual(undeclared?.kind === "transition" && undeclared.interaction, { kind: "input", requiredInputModalityProfiles: [], materializations: [] });
+  const [, undeclared] = (await resolveUjgJourneyPath(withoutMaterialization)).steps;
+  assert.equal(undeclared?.kind, "required-movement");
+  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization), /cannot complete without materialisations/);
 });
 
 test("the journey map is projected from the executed JSON-LD: nested journeys, surfaces, phases and steps", async () => {

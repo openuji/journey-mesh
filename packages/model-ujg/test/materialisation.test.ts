@@ -40,11 +40,13 @@ const ways: DerivedWays = { canonical: byKeyboard(2), fallbacks: [byPointer] };
 test("a path is what the plan performs, with its movements still open", async (t) => {
   const { model, source, compile } = await authored(t);
   const { steps, ...path } = await model.resolvePath(source, "urn:scenario");
-  const { operations, ...plan } = await compile();
+  await assert.rejects(compile(), /cannot complete without materialisations/, "compileEdJourneyPlan cannot bypass the no-materialisation rule");
+  const [movement] = movementsOf({ steps, ...path });
+  const text = await model.write("open", [{ source, movement: movement!, ways }]);
+  const { operations, ...plan } = await compile(text);
   assert.deepEqual(path, plan);
   assert.deepEqual(steps.map((step) => step.kind), ["state", "required-movement", "state"]);
   assert.deepEqual(steps.map((step) => step.id), operations.map((op) => op.id));
-  const [movement] = movementsOf({ steps, ...path });
   assert.deepEqual([movement!.sourceStates, movement!.direction, movement!.destination], [["urn:start"], undefined, undefined]);
   assert.deepEqual(movement!.requiredInputModalityProfiles.map(({ id }) => id), ["urn:profile"]);
   assert.equal("interaction" in movement!, false, "RequiredMovement never embeds an executable interaction");
@@ -130,12 +132,13 @@ test("a way derived where one of several States offers an entry transition names
   assert.deepEqual(await offeredBy("urn:start"), [undefined, undefined]);
 });
 
-test("complete without DerivedWays is restricted to explicitly supported single-modality producer text entry with an observation", async (t) => {
-  const { model, source } = await authored(t);
+test("complete and compileEdJourneyPlan enforce the same no-materialisation rule for producer text entry", async (t) => {
+  const { model, source, compile } = await authored(t);
   const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
-  // Non-empty keyboard InputModalityProfile is NOT an interaction implementation.
+  // Non-empty keyboard InputModalityProfile is NOT an interaction implementation in either complete or compile.
   await assert.rejects(model.complete({ source, movement: movement!, producerModalityId: keyboardInputModalityId }), /cannot complete without derived materialisations/);
-  await assert.rejects(model.complete({ source, movement: movement!, producerModalityId: keyboardTextEntryInputModalityId }), /requires a single-modality .* InputModalityProfile/);
+  await assert.rejects(model.complete({ source, movement: movement!, producerModalityId: keyboardTextEntryInputModalityId }), /single-modality .* InputModalityProfile/);
+  await assert.rejects(compile(), /cannot complete without materialisations/);
 
   const textProfile = [{ id: "p-text", modalities: [{ id: keyboardTextEntryInputModalityId }] }];
   const withTextProfile = { ...movement!, requiredInputModalityProfiles: textProfile };
@@ -143,11 +146,29 @@ test("complete without DerivedWays is restricted to explicitly supported single-
   assert.equal(completed.kind, "transition");
   assert.deepEqual(completed.interaction.kind === "input" ? completed.interaction.materializations : null, []);
 
-  // Multi-modality profile containing text entry, or missing observation, is rejected.
+  // Direct compileEdJourneyPlan allows no-materialisation completion ONLY for single-modality producer text entry with an observation.
+  const textEntryDoc = await authored(t, (document) => {
+    document.nodes.push({ id: keyboardTextEntryInputModalityId, type: "InputModality" });
+    find(document, "urn:profile").inputModalities = [keyboardTextEntryInputModalityId];
+  });
+  const compiledText = await textEntryDoc.compile();
+  assert.deepEqual(transitionsOf(compiledText.operations)[0]!.interaction, {
+    kind: "input",
+    requiredInputModalityProfiles: [{ id: "urn:profile", modalities: [{ id: keyboardTextEntryInputModalityId }] }],
+    materializations: []
+  });
+
+  // Multi-modality profile containing text entry, or missing observation, is rejected by both complete and compile.
   const multiProfile = [{ id: "p-multi", modalities: [{ id: keyboardTextEntryInputModalityId }, { id: keyboardInputModalityId }] }];
   await assert.rejects(model.complete({ source, movement: { ...movement!, requiredInputModalityProfiles: multiProfile }, producerModalityId: keyboardTextEntryInputModalityId }), /single-modality/);
   const { observation: _obs, ...unobserved } = withTextProfile;
   await assert.rejects(model.complete({ source, movement: unobserved, producerModalityId: keyboardTextEntryInputModalityId }), /observable target/);
+
+  const multiDoc = await authored(t, (document) => {
+    document.nodes.push({ id: keyboardTextEntryInputModalityId, type: "InputModality" });
+    find(document, "urn:profile").inputModalities = [keyboardTextEntryInputModalityId, "ujgobservability:keyboard"];
+  });
+  await assert.rejects(multiDoc.compile(), /cannot complete without materialisations/);
 });
 
 test("the digest of a source covers what it says, and not how it is written down", async (t) => {

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
 import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
@@ -46,7 +46,10 @@ const transitions = (operations: readonly JourneyPlanOperation[]) =>
 async function replayedMoves(source: URL | UjgDocument, options: CompileUjgJourneyPlanOptions = {}): Promise<readonly ResolvedPathMove[]> {
   const moves: ResolvedPathMove[] = [];
   const capture: CheckProvider = { checks(path) { moves.push(...path.moves); return []; } };
-  await compile(source, { ...options, checks: ["capture"], checkProviders: { capture } });
+  await resolveUjgJourneyPath(source, {
+    resolver: { use: "focus/invocations" }, resolvers: { "focus/invocations": focusInvocationsResolver }, journeyId: "urn:journey:app",
+    ...options, checks: ["capture"], checkProviders: { capture }
+  });
   return moves;
 }
 

@@ -1,10 +1,11 @@
 // Turns one resolved instruction into an execution operation. Lowering chooses nothing: the instruction says which
 // State to observe or which transition to perform, and lowering only looks up what the plan needs to do it.
-import type {
-  ControlFlowPlanOperation,
-  JourneySourceReferences,
-  StatePlanOperation,
-  TransitionPlanOperation
+import {
+  keyboardTextEntryInputModalityId,
+  type ControlFlowPlanOperation,
+  type JourneySourceReferences,
+  type StatePlanOperation,
+  type TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 import type { RequiredMovement, ResolvedStep } from "@journey-mesh/plugin";
 
@@ -91,12 +92,32 @@ function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind
   };
 }
 
-/** The operation with what the model declares for performing the movement as it is taken: nothing, where it declares nothing. */
-export function completeMovement(model: UjgModel, movement: RequiredMovement): TransitionPlanOperation {
+/** Producer text entry without derived steps requires a single-modality InputModalityProfile and an observable target. */
+function supportsProducerTextEntry(movement: RequiredMovement): boolean {
+  return movement.observation !== undefined
+    && movement.requiredInputModalityProfiles.some((entry) =>
+      entry.modalities.length === 1 && entry.modalities[0]!.id === keyboardTextEntryInputModalityId
+    );
+}
+
+/**
+ * Complete a resolved movement with the model's materialisations. Completing without materialisations is allowed
+ * exclusively for explicitly supported single-modality producer text entry with an observable target.
+ */
+export function completeMovement(model: UjgModel, movement: RequiredMovement, producerModalityId?: string): TransitionPlanOperation {
   const { kind: _kind, requiredInputModalityProfiles, direction, sourceStates, destination: _destination, ...operation } = movement;
+  const resolved = resolveMaterializations(model, operation.transition.id, { direction, sourceStates });
+  if (!resolved.materializations.length) {
+    if (producerModalityId !== undefined && producerModalityId !== keyboardTextEntryInputModalityId) {
+      unsupported(`${operation.transition.id}: cannot complete without derived materialisations for modality ${producerModalityId}`);
+    }
+    if (!supportsProducerTextEntry(movement)) {
+      unsupported(`${operation.transition.id}: cannot complete without materialisations unless a single-modality ${keyboardTextEntryInputModalityId} InputModalityProfile and an observable target are declared`);
+    }
+  }
   return {
     ...operation, kind: "transition",
-    interaction: { kind: "input", requiredInputModalityProfiles, ...resolveMaterializations(model, operation.transition.id, { direction, sourceStates }) }
+    interaction: { kind: "input", requiredInputModalityProfiles, ...resolved }
   };
 }
 

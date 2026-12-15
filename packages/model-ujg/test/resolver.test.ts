@@ -29,7 +29,7 @@ const message = (pattern: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && pattern.test(error.message.replace(/^unsupported-feature: /, ""));
 const rejects = (promise: Promise<unknown>, pattern: RegExp) => assert.rejects(promise, message(pattern));
 const throws = (run: () => unknown, pattern: RegExp) => assert.throws(run, message(pattern));
-const refs = (operation: JourneyPlanOperation) => operation.source!.references!;
+const refs = (operation: Pick<JourneyPlanOperation, "source">) => operation.source!.references!;
 const movements = (plan: JourneyPlan) => plan.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId);
 const checkpoints = (plan: JourneyPlan) => [...new Set(plan.operations.map((operation) => refs(operation).checkpoint).filter((point) => point !== undefined))];
 const statesAt = (plan: JourneyPlan, point: unknown) => plan.operations.filter((operation) => operation.kind === "state" && refs(operation).checkpoint === point).map((operation) => refs(operation).graphNodeId);
@@ -231,11 +231,11 @@ test("a model extension's resolvers are selected as <extension id>/<name>; its c
   doc.nodes = doc.nodes.filter((node) => !["TransitionMaterialization", "FallbackTransitionMaterialization", "MoveStep", "ActivationStep", "ShortcutStep"].includes(String(node.type)));
   const source = join(dir, "website.yamlld");
   await writeFile(source, stringify(doc));
-  const plan = await compiler.compile(source, "urn:scenario:website", { resolver: { use: "test/path" } });
-  assert.deepEqual(movements(plan), ["urn:ct:open-category", "urn:t:submit"]);
-  assert.ok(plan.operations.every((operation) => refs(operation).resolver === "test/path"));
-  assert.deepEqual(movements(await compiler.compile(source, "urn:scenario:website")), ["urn:ct:open-category", "urn:t:submit"]);
-  await rejects(compiler.compile(source, "urn:scenario:website", { resolver: { use: "path" } }), /^Unknown resolver path; available: scenario, test\/path$/);
+  const resolved = await compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "test/path" } });
+  assert.deepEqual(resolved.steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
+  assert.ok(resolved.steps.every((step) => refs(step).resolver === "test/path"));
+  assert.deepEqual((await compiler.materialisation!.resolvePath(source, "urn:scenario:website")).steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
+  await rejects(compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "path" } }), /^Unknown resolver path; available: scenario, test\/path$/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { "a/b": path } }), /^Error: Resolver name "a\/b" must be nonempty and contain no "\/"$/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { "": path } }), /Resolver name "" must be nonempty/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { x: { name: "x" } } }), /Resolver x must have a name and a resolve function/);

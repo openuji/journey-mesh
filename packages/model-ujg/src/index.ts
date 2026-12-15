@@ -1,4 +1,4 @@
-import { compileEdJourneyPlan, type CompileUjgJourneyPlanOptions } from "./compile.js";
+import { compileEdJourneyPlan, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions } from "./compile.js";
 import type { UjgDocument, UjgInput, ResolvedUjgDocumentGraph } from "./document.js";
 import { unsupported } from "./errors.js";
 import { documentLocation, readDocument, loadUjgDocumentGraph, assertResolvedGraph } from "./imports.js";
@@ -27,6 +27,10 @@ export async function loadUjgDocument(input: URL | string): Promise<UjgDocument>
 
 export async function compileUjgJourneyPlan(input: UjgInput, options: CompileUjgJourneyPlanOptions = {}) {
   return compileEdJourneyPlan(await loadUjgDocumentGraph(input, options), options);
+}
+
+export async function resolveUjgJourneyPath(input: UjgInput, options: CompileUjgJourneyPlanOptions = {}) {
+  return resolveEdJourneyPath(await loadUjgDocumentGraph(input, options), options);
 }
 
 /** Project the same validated import snapshot that supplies compilation. */

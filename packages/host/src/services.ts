@@ -149,10 +149,6 @@ function validateServiceInputs(plugin: ServicePlugin, key: string, definition: S
   validateInputs(plugin, definition.inputs, Object.fromEntries(before.map((entry) => [entry.key, entry.plugin.outputs ?? {}])), `services.${key}`);
 }
 
-/** What the services promise to whatever is bound to them. */
-export const outputContracts = (services: readonly LoadedService[]): ServiceContracts =>
-  Object.fromEntries(services.map(({ key, component }) => [key, component.plugin.outputs ?? {}]));
-
 /** Default warning handler for workspace/service cleanup errors. */
 export const defaultOnCleanupError = (error: unknown): void => console.warn(errorToJourneyRunError(error).message);
 
@@ -187,29 +183,19 @@ export function withServiceWorkspace<T>(
 export async function loadBoundServices(
   loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[], mode?: "manual", cache?: Map<string, LoadedService>
 ): Promise<Readonly<{ services: LoadedService[]; contracts: ServiceContracts }>> {
-  const services = await loadServices(loaded, plugins, orderServices(loaded.config.services, keys), mode, cache);
-  return { services, contracts: outputContracts(services) };
-}
-
-export async function loadServices(
-  loaded: LoadedSuiteConfig,
-  plugins: PluginLoader,
-  keys: readonly string[],
-  mode?: "manual",
-  cache?: Map<string, LoadedService>
-): Promise<LoadedService[]> {
-  const result: LoadedService[] = [];
-  for (const key of keys) {
+  const services: LoadedService[] = [];
+  for (const key of orderServices(loaded.config.services, keys)) {
     const cached = cache?.get(key);
-    if (cached) { result.push(cached); continue; }
+    if (cached) { services.push(cached); continue; }
     const definition = loaded.config.services[key];
     const component = await plugins.loadService(definition, `services.${key}`, serviceContext(loaded, key, preflightArtifacts, undefined, mode), Object.keys(definition.inputs));
-    validateServiceInputs(component.plugin, key, definition, result.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
+    validateServiceInputs(component.plugin, key, definition, services.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
     const entry = Object.freeze({ key, definition, component });
     cache?.set(key, entry);
-    result.push(entry);
+    services.push(entry);
   }
-  return result;
+  const contracts: ServiceContracts = Object.fromEntries(services.map(({ key, component }) => [key, component.plugin.outputs ?? {}]));
+  return { services, contracts };
 }
 
 /** A suite's `target` names a source-identity output of a service the suite starts. */
