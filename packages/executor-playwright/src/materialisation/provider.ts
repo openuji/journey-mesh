@@ -1,7 +1,7 @@
 import type { Locator, Page } from "playwright";
 import { keyboardInputModalityId, keyboardTextEntryInputModalityId, pointerInputModalityId, type MemberRecognition, type ResolvedAccessibleLocator, type ResolvedObservationBinding, type SelectionRecognition } from "@journey-mesh/execution-model";
 import {
-  MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type FoundWay, type MaterialisationFailure, type MaterialisationProvider,
+  MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type DerivedStep, type FoundWay, type MaterialisationFailure, type MaterialisationProvider,
   type MovementModalities, type RecognizedMember, type RecognizedMembers, type RecognizedSelection, type RequiredMovement, type Unrecognized
 } from "@journey-mesh/plugin";
 import type { EntryTarget } from "@journey-mesh/runner";
@@ -79,7 +79,7 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
     const intent = this.intended(reading, modality, start);
     if ("unknown" in intent) throw failure("unknown-intent", movement, `the intended way is not known: ${intent.unknown}`);
     const canonical = await this.materialisation(reading, modality, intent.steps, "at" in start && start.at === "object" ? start.object : undefined);
-    visit.last = { movement, target, before: structure };
+    visit.last = { movement, target, before: structure, ...(intent.steps.some(({ kind }) => kind === "shortcut") ? { shortcut: true } : {}) };
     return {
       ...(canonical ? { ways: { canonical, fallbacks: await this.fallbacks(reading, modalities.fallbacks) } } : {}),
       expectedStart: "unknown" in start ? `unknown: ${start.unknown}` : start.at === "document" ? "the start of the document" : describeObject(start.object),
@@ -157,7 +157,7 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
   /** From where the canonical way of the movement before was meant to end, whatever was observed since. */
   private expectedStart({ last }: PageVisit, structure: RecognizedStructure): ExpectedStart | Unknown {
     const { policy, options } = this.configured;
-    const end: CanonicalEnd = last ? { kind: "movement", target: last.target, before: last.before } : { kind: "entry" };
+    const end: CanonicalEnd = last ? { kind: "movement", target: last.target, before: last.before, ...(last.shortcut ? { shortcut: true } : {}) } : { kind: "entry" };
     const start = policy.startAfter(end, structure, options);
     return last && "unknown" in start ? { unknown: `where the user is after ${nameOf(last.movement)} is not known, because ${start.unknown}` } : start;
   }
@@ -196,13 +196,20 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
       if (step.kind === "move" && modalityId !== pointerInputModalityId && !Object.hasOwn(live.keyboard.moves, step.moveKindId)) {
         throw failure("unsupported-interaction", movement, `the keyboard of this executor has no key for ${step.moveKindId}`);
       }
-      const at = step.kind === "move" ? step.to : step.on;
-      const locator = at ? { locator: await locatorOf(at) } : {};
-      derived.push(step.kind === "move" ? { kind: "move", moveKindId: step.moveKindId, ...locator } : { kind: "activation", ...locator });
+      derived.push(await derivedStep(step, locatorOf));
     }
     const start = from && modalityId !== pointerInputModalityId ? { start: await locatorOf(from) } : {};
-    return { label: `${target.name || target.role}, ${byModality[modalityId]}`, modalityId, ...start, steps: derived };
+    const how = steps.some(({ kind }) => kind === "shortcut") ? "by shortcut" : byModality[modalityId];
+    return { label: `${target.name || target.role}, ${how}`, modalityId, ...start, steps: derived };
   }
+}
+
+/** The step of a way that an intended step is, naming the objects it acts at. */
+async function derivedStep(step: IntendedStep, locatorOf: (object: RecognizedObject) => Promise<DerivedLocator>): Promise<DerivedStep> {
+  if (step.kind === "shortcut") return { kind: "shortcut", locator: await locatorOf(step.on) };
+  const at = step.kind === "move" ? step.to : step.on;
+  const locator = at ? { locator: await locatorOf(at) } : {};
+  return step.kind === "move" ? { kind: "move", moveKindId: step.moveKindId, ...locator } : { kind: "activation", ...locator };
 }
 
 /** The members of a collection that a page shows, with the page they were read in. */
@@ -211,7 +218,7 @@ type MemberReading = Readonly<{ structure: RecognizedStructure; targets: readonl
 /** What one page has shown in this session, and the movement that led to what it shows now. */
 class PageVisit {
   readonly recognition: PlaywrightRecognition;
-  last?: Readonly<{ movement: RequiredMovement; target: RecognizedObject; before: RecognizedStructure }>;
+  last?: Readonly<{ movement: RequiredMovement; target: RecognizedObject; before: RecognizedStructure; shortcut?: true }>;
   private readonly openers = new Map<string, readonly RecognizedObject[]>();
   /** The authored locators of the objects that movements act on, by object. */
   private readonly authored = new Map<string, Readonly<{ segment?: string; locator: ResolvedAccessibleLocator }>>();

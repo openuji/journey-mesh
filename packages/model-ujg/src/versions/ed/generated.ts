@@ -2,12 +2,13 @@
 // Every generated IRI is made from the content it names, so the same derivation always gives the same document, and
 // a way derived twice is declared once.
 import { canonicalJson } from "@journey-mesh/core";
-import type { ResolvedAccessibleLocator } from "@journey-mesh/execution-model";
+import type { ResolvedAccessibleLocator, ResolvedEndpoint } from "@journey-mesh/execution-model";
 import type { DerivedLocator, DerivedMaterialisation, DerivedStep, DerivedWays, RequiredMovement } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
 
 import type { ResolvedUjgDocumentGraph, UjgDocument, UjgJsonDocument, UjgNode } from "../../document.js";
 import { invalid, unsupported } from "../../errors.js";
+import { scopedLocatorExtension, scopedLocatorIri, type ScopedLocator } from "../../modules/observability.js";
 import { edGraph, has, refs } from "./graph.js";
 import { contextRoot, type EdModule } from "./terms.js";
 
@@ -83,10 +84,31 @@ function movementContext(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGra
   };
 }
 
-/** The locator of a member that a movement lies at or in: the model's own where it declares it, else the one its page was read as. */
-function endpointFor(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, { id, role, accessibleName, features }: ResolvedAccessibleLocator): string {
-  if (edGraph(graph).index.has(id)) return id;
-  return locatorFor(nodes, { role: role ?? invalid(`${id} is read from a page, so it has a role`), ...(accessibleName === undefined ? {} : { accessibleName }), features: Object.fromEntries(features.map(({ name, value }) => [name, value])) }, id);
+/**
+ * The locator of a member that a movement lies at or in, inside the members around it. Each is the model's own where it
+ * declares it, else the one its page was read as. Inside others, it is a locator of its own, named by where it is: the
+ * same member in another member is another end, whose ways are not the ones of this.
+ */
+function endpointFor(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, { locator, within }: ResolvedEndpoint): string {
+  const { index } = edGraph(graph);
+  const locate = (item: ResolvedAccessibleLocator) => index.has(item.id) ? item.id : locatorFor(nodes, readAs(item), item.id);
+  if (!within.length) return locate(locator);
+  const around = within.map(locate);
+  const id = scopedLocatorIri({ within: around, locator: locator.id });
+  const accessible = (iri: string) => !index.has(iri) || has(index.get(iri)!, "AccessibleLocator");
+  if (![...around, locator.id].every(accessible)) {
+    return add(nodes, { id, type: "CustomLocator", extensions: { [scopedLocatorExtension]: { within: around, locator: locate(locator) } satisfies ScopedLocator } });
+  }
+  // A locator of the model is declared again with the members around it as contexts; one read from a page is declared so.
+  const own = index.get(locator.id);
+  if (!own) return locatorFor(nodes, readAs(locator), id, around);
+  const { "@id": _id, "@type": _type, ...constraints } = own;
+  return add(nodes, { ...constraints, id, type: "AccessibleLocator", contextLocators: [...around, ...refs(constraints.contextLocators)] });
+}
+
+/** What a page showed of an object that no locator of the model declares. */
+function readAs({ id, role, accessibleName, features }: ResolvedAccessibleLocator): DerivedLocator {
+  return { role: role ?? invalid(`${id} is read from a page, so it has a role`), ...(accessibleName === undefined ? {} : { accessibleName }), features: Object.fromEntries(features.map(({ name, value }) => [name, value])) };
 }
 
 function declare(
@@ -105,9 +127,11 @@ function declare(
   return { id, slot: canonicalJson([context, modalityId, startId ?? null]) };
 }
 
+const stepTypes = { move: "MoveStep", activation: "ActivationStep", shortcut: "ShortcutStep" } as const satisfies Record<DerivedStep["kind"], string>;
+
 function stepNode(nodes: Map<string, Json>, step: DerivedStep, id: string, previous: string | undefined): Json {
   return {
-    id, type: step.kind === "move" ? "MoveStep" : "ActivationStep",
+    id, type: stepTypes[step.kind],
     ...(step.kind === "move" ? { stepMoveKind: documentIri(step.moveKindId) } : {}),
     ...(previous ? { previousStep: previous } : {}),
     ...(step.locator ? { stepLocator: locatorFor(nodes, step.locator) } : {})
@@ -119,8 +143,8 @@ function add(nodes: Map<string, Json>, node: Json & { id?: unknown }): string {
   return node.id as string;
 }
 
-/** The IRI of a locator, which is declared here unless the authored model declares it. */
-function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator, id = iri("locator", locator)): string {
+/** The IRI of a locator, which is declared here unless the authored model declares it, inside the locators `within` where it has them. */
+function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator, id = iri("locator", locator), within: readonly string[] = []): string {
   if ("declared" in locator) return locator.declared;
   const { role, accessibleName, features } = locator;
   let name: string | undefined;
@@ -135,6 +159,7 @@ function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator, id = iri(
   return add(nodes, {
     id, type: "AccessibleLocator", role,
     ...(name ? { accessibleName: name } : {}),
-    ...(accessibleFeatures.length ? { accessibleFeatures } : {})
+    ...(accessibleFeatures.length ? { accessibleFeatures } : {}),
+    ...(within.length ? { contextLocators: within } : {})
   });
 }

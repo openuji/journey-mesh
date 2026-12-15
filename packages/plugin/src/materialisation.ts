@@ -33,7 +33,9 @@ export type DerivedLocator =
 
 export type DerivedStep =
   | Readonly<{ kind: "move"; moveKindId: string; locator?: DerivedLocator }>
-  | Readonly<{ kind: "activation"; locator?: DerivedLocator }>;
+  | Readonly<{ kind: "activation"; locator?: DerivedLocator }>
+  /** The shortcut that the object `locator` finds exposes. */
+  | Readonly<{ kind: "shortcut"; locator: DerivedLocator }>;
 
 /** One derived way of taking a movement. */
 export type DerivedMaterialisation = Readonly<{

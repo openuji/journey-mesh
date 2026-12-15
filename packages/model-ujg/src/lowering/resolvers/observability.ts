@@ -7,7 +7,7 @@ import { invalid, unsupported } from "../../errors.js";
 import type { UjgModel } from "../../model/model.js";
 import { required, type Id, type Labeled } from "../../modules/core.js";
 import { resolveMessage } from "../../modules/l10n.js";
-import type { ModelObservationBinding } from "../../modules/observability.js";
+import { scopedLocatorExtension, type ModelObservationBinding, type ScopedLocator } from "../../modules/observability.js";
 import { surfacesByNode, type ModelSurface } from "../../surface/model.js";
 import { labeledRef } from "../refs.js";
 
@@ -62,6 +62,8 @@ export function resolveAccessibleLocator(model: UjgModel, locatorId: Id, seen: r
   const locator = required(model.observability.locators, locatorId, "AccessibleLocator");
   if (locator.kind === "custom") {
     if (!locator.extensions) unsupported(`CustomLocator ${locatorId} must declare extensions`);
+    const scoped = locator.extensions[scopedLocatorExtension] as ScopedLocator | undefined;
+    if (scoped) return resolveScopedLocator(model, locatorId, locator.label, scoped, seen);
     return { id: locatorId, label: locator.label, extensions: locator.extensions as Record<string, unknown>, features: [], contexts: [] };
   }
   if (locator.relations.length) unsupported(`AccessibleLocator ${locatorId}: relation lowering is not implemented`);
@@ -71,6 +73,13 @@ export function resolveAccessibleLocator(model: UjgModel, locatorId: Id, seen: r
     features: locator.features.map((id) => resolveAccessibleFeature(model, id)),
     contexts: locator.contexts.map((id) => resolveAccessibleLocator(model, id, [...seen, locatorId]))
   };
+}
+
+/** A locator inside the members around it: the locator it names, with those members as the outermost of its contexts. */
+function resolveScopedLocator(model: UjgModel, id: Id, label: string | undefined, { within, locator }: ScopedLocator, seen: readonly Id[]): ResolvedAccessibleLocator {
+  if (!Array.isArray(within) || typeof locator !== "string" || within.some((item) => typeof item !== "string")) invalid(`${id} must scope a locator by the locators of the members around it`);
+  const inner = resolveAccessibleLocator(model, locator, [...seen, id]);
+  return { ...inner, id, ...(label === undefined ? {} : { label }), contexts: [...within.map((outer) => resolveAccessibleLocator(model, outer, [...seen, id])), ...inner.contexts] };
 }
 
 function resolveSurfaceInstanceResolver(model: UjgModel, resolverId: Id): ResolvedSurfaceInstanceResolver {

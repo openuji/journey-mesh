@@ -33,6 +33,18 @@ export type MemberLocator =
   | Readonly<{ declared: Id }>
   | Readonly<{ role: string; accessibleName?: string; features: Readonly<Record<string, string>> }>;
 
+/**
+ * A locator inside the members around it, as a CustomLocator of the binding's own declares it where `contextLocators`
+ * cannot: they range over AccessibleLocators only. `within` holds the IRIs of the locators of the members around the
+ * one that `locator` names, outermost first. Executors never see it: it resolves to that locator, with those contexts.
+ */
+export type ScopedLocator = Readonly<{ within: Ids; locator: Id }>;
+export const scopedLocatorExtension = "urn:openuji:journey-mesh:scope";
+
+/** The IRI of a locator in the place it is found: the same member inside another member is another locator, and inside none it is the locator itself. */
+export const scopedLocatorIri = ({ within, locator }: ScopedLocator): Id =>
+  within.length ? `urn:journey-mesh:scope:${[...within, locator].map(encodeURIComponent).join(":")}` : locator;
+
 /** Evaluated locator matches within each recognized member; missing entries remain unknown. `locator` finds the member, for what executes inside it. */
 export type RecognizedCollection = Readonly<{
   collection: Id;

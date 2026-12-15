@@ -21,7 +21,7 @@ import { resolveTransitionEffects } from "./resolvers/effect.js";
 import { entryBindingFor } from "./resolvers/entry-binding.js";
 import { resolveCommandObservation, resolveStateObservation } from "./resolvers/observability.js";
 import { resolveMaterializations } from "./resolvers/operability.js";
-import { endpointOf, memberOf, scopeBindings, scopeTarget, scopingOf, type Scoping } from "./resolvers/scope.js";
+import { endpointIri, endpointOf, memberOf, scopeBindings, scopeTarget, scopingOf, type Scoping } from "./resolvers/scope.js";
 
 export type LowerContext = Readonly<{
   sequence: number;
@@ -132,7 +132,9 @@ function supportsProducerTextEntry(movement: RequiredMovement): boolean {
  */
 export function completeMovement(model: UjgModel, movement: RequiredMovement, producerModalityId?: string): TransitionPlanOperation {
   const { kind: _kind, requiredInputModalityProfiles, direction, sourceStates, destination: _destination, sourceLocator, destinationLocator, ...operation } = movement;
-  const resolved = resolveMaterializations(model, operation.transition.id, { direction, sourceStates, sourceLocator: sourceLocator?.id, destinationLocator: destinationLocator?.id });
+  const resolved = resolveMaterializations(model, operation.transition.id, {
+    direction, sourceStates, sourceLocator: sourceLocator && endpointIri(sourceLocator), destinationLocator: destinationLocator && endpointIri(destinationLocator)
+  });
   if (!resolved.materializations.length) {
     if (producerModalityId !== undefined && producerModalityId !== keyboardTextEntryInputModalityId) {
       unsupported(`${operation.transition.id}: cannot complete without derived materialisations for modality ${producerModalityId}`);

@@ -145,10 +145,10 @@ const readPage = ({ registry, targets, position, vocabulary }: ReadingRequest): 
 
     describe(element: Element): RecognizedObject {
       const role = dom.roleOf(element);
-      const popup = element.getAttribute("aria-haspopup");
+      const popup = element.getAttribute("aria-haspopup"), shortcuts = dom.ids(element, "aria-keyshortcuts");
       return {
         key: dom.keyOf(element), role, name: dom.nameOf(element, role), focus: dom.focusOf(element, role),
-        ...(popup && popup !== "false" ? { opens: popup === "true" ? "menu" : popup } : {})
+        ...(popup && popup !== "false" ? { opens: popup === "true" ? "menu" : popup } : {}), ...(shortcuts.length ? { shortcuts } : {})
       };
     },
     unreadReason(element: Element): string | undefined {
@@ -258,7 +258,7 @@ export class PlaywrightRecognition {
   }
 }
 
-const objectOf = ({ key, role, name, focus, opens }: RecognizedObject): RecognizedObject => ({ key, role, name, focus, ...(opens ? { opens } : {}) });
+const objectOf = ({ key, role, name, focus, opens, shortcuts }: RecognizedObject): RecognizedObject => ({ key, role, name, focus, ...(opens ? { opens } : {}), ...(shortcuts ? { shortcuts } : {}) });
 
 /** The surfaces and stops that the objects of a page form. */
 export function structureOf({ document, objects }: Pick<PageReading, "document" | "objects">, openersOf: OpenersOf): RecognizedStructure {

@@ -1,10 +1,10 @@
 import {
-  nextItemMoveKindId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, previousItemMoveKindId, previousStopMoveKindId
+  keyboardInputModalityId, nextItemMoveKindId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, previousItemMoveKindId, previousStopMoveKindId
 } from "@journey-mesh/execution-model";
 import { knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
 import { compositeWidgetRoles } from "../../widgets.js";
 import type {
-  CanonicalEnd, ExpectedStart, InteractionPolicy, RecognizedMovement, RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface,
+  CanonicalEnd, CanonicalIntent, ExpectedStart, InteractionPolicy, RecognizedMovement, RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface,
   RecognizedWidget, Unknown
 } from "../policy.js";
 import { activeSurface, containersAround, describeObject, endOf, findObject, objectsOf, openContainers, stepsTo, widgetsOf } from "../structure.js";
@@ -25,27 +25,38 @@ export type ContainerOverride = Readonly<{
   initialFocus?: ObjectRef;
 }>;
 
-export type AccessibleNavigationOptions = Readonly<{ overrides: readonly ContainerOverride[] }>;
+export type AccessibleNavigationOptions = Readonly<{
+  overrides: readonly ContainerOverride[];
+  /**
+   * The objects whose Commands a keyboard user is meant to invoke by the shortcut that the object exposes, and not by
+   * moving to it: an object that exposes a shortcut is not thereby meant to be taken by it, and one named here that
+   * exposes none leaves the intent unknown.
+   */
+  shortcuts: readonly ObjectRef[];
+}>;
+const optionNames = Object.keys({ overrides: true, shortcuts: true } satisfies Record<keyof AccessibleNavigationOptions, true>);
 
 const unknown = (reason: string): Unknown => ({ unknown: reason });
 
 export const accessibleNavigation: InteractionPolicy<AccessibleNavigationOptions> = {
   name: "accessible-navigation",
-  version: "1",
+  version: "2",
   parse(options) {
-    knownOptions(options, ["overrides"]);
-    const entries = options.overrides ?? [];
-    if (!Array.isArray(entries)) throw new Error("overrides must be a list");
-    const overrides = entries.map((entry, index) => parseOverride(entry, `overrides[${index}]`));
+    knownOptions(options, optionNames);
+    const overrides = parseList(options.overrides, "overrides").map((entry, index) => parseOverride(entry, `overrides[${index}]`));
     const repeated = overrides.find(({ container }, index) => overrides.findIndex((other) => isNamed(container)(other.container)) !== index);
     if (repeated) throw new Error(`overrides name ${describeObject(repeated.container)} more than once`);
-    return { overrides };
+    const shortcuts = parseList(options.shortcuts, "shortcuts").map((entry, index) => parseRef(entry, `shortcuts[${index}]`));
+    const twice = shortcuts.find((ref, index) => shortcuts.findIndex(isNamed(ref)) !== index);
+    if (twice) throw new Error(`shortcuts name ${describeObject(twice)} more than once`);
+    return { overrides, shortcuts };
   },
 
   canonical(movement, options) {
     const { target, structure, modality } = movement;
     const surface = activeSurface(structure);
     if (!findObject(surface, target.key)) return unknown(`${describeObject(target)} is not on ${describeSurface(surface)}, where the user is`);
+    if (modality === keyboardInputModalityId && movement.command && options.shortcuts.some(isNamed(target))) return shortcutOf(target);
     const moves = modality === pointerInputModalityId ? { kinds: [pointAtMoveKindId] } : focusMoves(movement, surface, options);
     return "unknown" in moves ? moves : { steps: stepsTo(target, moves.kinds, endOf(movement)) };
   },
@@ -57,13 +68,24 @@ export const accessibleNavigation: InteractionPolicy<AccessibleNavigationOptions
     const popup = widgetsOf(surface).find((widget) => !before.has(widget.container.key) && isPopupOf(widget, end.target));
     if (popup) return initialFocus(popup, options);
     const acted = findObject(surface, end.target.key);
+    if (acted && end.shortcut) return unknown(`${describeObject(acted)} was taken by its shortcut, which leaves the user where they were, and that is not known after it`);
     return acted ? { at: "object", object: acted } : opener(end, structure);
   },
 
-  unusedOptions({ overrides }, structures) {
-    const containers = structures.flatMap(({ surfaces }) => surfaces.flatMap((surface) => [surface, ...widgetsOf(surface)])).map(({ container }) => container);
-    return overrides.filter(({ container }) => !containers.some(isNamed(container))).map(({ container }) => `No ${describeObject(container)} was recognized, so its override applied to nothing`);
+  unusedOptions({ overrides, shortcuts }, structures) {
+    const surfaces = structures.flatMap((structure) => structure.surfaces);
+    const containers = surfaces.flatMap((surface) => [surface, ...widgetsOf(surface)]).map(({ container }) => container);
+    const objects = surfaces.flatMap(({ stops }) => stops.flatMap(objectsOf));
+    return [
+      ...overrides.filter(({ container }) => !containers.some(isNamed(container))).map(({ container }) => `No ${describeObject(container)} was recognized, so its override applied to nothing`),
+      ...shortcuts.filter((ref) => !objects.some(isNamed(ref))).map((ref) => `No ${describeObject(ref)} was recognized, so its shortcut applied to nothing`)
+    ];
   }
+};
+
+const parseList = (value: unknown, label: string): readonly unknown[] => {
+  if (value !== undefined && !Array.isArray(value)) throw new Error(`${label} must be a list`);
+  return value ?? [];
 };
 
 function parseOverride(value: unknown, label: string): ContainerOverride {
@@ -90,6 +112,12 @@ const isNamed = (ref: ObjectRef) => ({ role, name }: ObjectRef): boolean => role
 const overrideOf = (container: RecognizedObject, { overrides }: AccessibleNavigationOptions) => overrides.find((override) => isNamed(override.container)(container));
 const describeSurface = ({ container }: RecognizedSurface): string => container.role === "document" ? "the document" : `the open ${describeObject(container)}`;
 const entryItem = ({ items, current }: RecognizedWidget): RecognizedObject | undefined => items.find(({ key }) => key === current) ?? items[0];
+
+/** The shortcut that the object exposes, performed where the user is. */
+function shortcutOf(target: RecognizedObject): CanonicalIntent | Unknown {
+  if (!target.shortcuts?.length) return unknown(`${describeObject(target)} is configured to be taken by its shortcut, and it exposes none`);
+  return { steps: [{ kind: "shortcut", on: target }] };
+}
 
 type Moves = Readonly<{ kinds: readonly string[] }>;
 const repeat = (kind: string, count: number): string[] => Array.from({ length: count }, () => kind);

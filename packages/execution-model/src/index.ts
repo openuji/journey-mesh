@@ -34,6 +34,9 @@ export type ResolvedAccessibleLocator = LabeledRef & {
   contexts: readonly ResolvedAccessibleLocator[];
 };
 
+/** The locator of the member that an end of a movement lies at or in, and the locators of the members around that one, outermost first. */
+export type ResolvedEndpoint = Readonly<{ locator: ResolvedAccessibleLocator; within: readonly ResolvedAccessibleLocator[] }>;
+
 export type ResolvedInputModality = LabeledRef;
 
 export const keyboardInputModalityId = "observability:keyboard" as const;
@@ -279,8 +282,8 @@ export type RequiredMovement = Omit<TransitionPlanOperation, "kind" | "interacti
   /** How the State it leads to is observed, when it leads to one. */
   destination?: ResolvedStateObservationTarget;
   /** The collection member at or around each end of the movement, as the page shows it. An end that lies in no member has none. */
-  sourceLocator?: ResolvedAccessibleLocator;
-  destinationLocator?: ResolvedAccessibleLocator;
+  sourceLocator?: ResolvedEndpoint;
+  destinationLocator?: ResolvedEndpoint;
 }>;
 
 /** One step of a resolved path before interaction requirements are completed into executable operations. */

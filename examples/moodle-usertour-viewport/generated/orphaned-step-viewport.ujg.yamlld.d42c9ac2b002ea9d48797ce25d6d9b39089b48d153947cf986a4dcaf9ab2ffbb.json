@@ -1,6 +1,6 @@
 {
   "format": "journey-mesh-materialisation",
-  "version": 1,
+  "version": 2,
   "test": "orphaned-step-viewport",
   "fingerprints": [
     {
@@ -45,7 +45,7 @@
     },
     {
       "name": "the policy of executor web",
-      "digest": "b828f5e43b475498ce2a54d19df7088e435446aebe61d567ff9e48a0c8070bc9"
+      "digest": "372541d6ef0d6e335fe6dfa2a2e1b8c6b948a1c56b4c2d9b1e0855b5c83fc81b"
     },
     {
       "name": "the provider of executor web",
@@ -92,9 +92,10 @@
     {
       "executor": "web",
       "name": "accessible-navigation",
-      "version": "1",
+      "version": "2",
       "options": {
-        "overrides": []
+        "overrides": [],
+        "shortcuts": []
       }
     }
   ],
@@ -188,6 +189,5 @@
         }
       ]
     }
-  ],
-  "representation": {}
+  ]
 }

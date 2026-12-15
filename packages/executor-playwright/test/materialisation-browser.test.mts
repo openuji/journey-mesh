@@ -151,6 +151,14 @@ test("the names are those that locators match exactly", async () => {
   });
 });
 
+test("the shortcuts an object advertises are read from aria-keyshortcuts", async () => {
+  await withPage(`<button>Plain</button><button aria-keyshortcuts="Escape">Cancel</button><button aria-keyshortcuts=" Control+S   Alt+S ">Save</button>`, async (page) => {
+    const { surfaces: [surface] } = await recognize(page);
+    const objects = surface!.stops.map((stop) => { assert.ok(stop.kind === "object"); return stop.object; });
+    assert.deepEqual(objects.map(({ name, shortcuts }) => [name, shortcuts]), [["Plain", undefined], ["Cancel", ["Escape"]], ["Save", ["Control+S", "Alt+S"]]]);
+  });
+});
+
 test("an object keeps its key for as long as its element and its document live", async () => {
   await withPage(`<button id="target">One</button>`, async (page) => {
     const recognition = new PlaywrightRecognition(page);

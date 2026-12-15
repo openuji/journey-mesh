@@ -14,7 +14,7 @@ const own: InteractionPolicy<{ reverse: boolean }> = {
 };
 
 test("without a selection the provider uses its default policy, with the defaults spelled out", async () => {
-  assert.deepEqual((await inputsOf({})).policy, { name: "accessible-navigation", version: "1", options: { overrides: [] } });
+  assert.deepEqual((await inputsOf({})).policy, { name: "accessible-navigation", version: "2", options: { overrides: [], shortcuts: [] } });
 });
 
 test("a project adds policies of its own and selects one by name", async () => {

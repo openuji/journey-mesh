@@ -1,12 +1,12 @@
 // Where an observation lies. The members around a stay, and the one it is at, were recognized on the page, so an
 // observation is made inside them and at it, never anywhere else that the same locators would match.
-import type { ResolvedAccessibleLocator, ResolvedObservationBinding, ResolvedStateObservationTarget } from "@journey-mesh/execution-model";
+import type { ResolvedAccessibleLocator, ResolvedEndpoint, ResolvedObservationBinding, ResolvedStateObservationTarget } from "@journey-mesh/execution-model";
 
 import { collectionOf, type GraphModel } from "../../graph/model.js";
 import type { ConcreteMember, ConcreteScope } from "../../instruction.js";
 import type { Id } from "../../modules/core.js";
 import type { UjgModel } from "../../model/model.js";
-import { locatedAround, type LocatedMember, type Recognition } from "../../modules/observability.js";
+import { locatedAround, scopedLocatorIri, type LocatedMember, type Recognition } from "../../modules/observability.js";
 import { resolveAccessibleLocator } from "./observability.js";
 
 /** The locators of the members around an observation, outermost first, and of the member it is at. */
@@ -33,8 +33,14 @@ export function scopingOf(model: UjgModel, recognition: Recognition, scope: Conc
   return { enclosing: enclosing.map((item) => locatorOf(model, item)), ...(own ? { own: locatorOf(model, own) } : {}) };
 }
 
-/** The representation a stay reaches: the member it is at, or else the innermost one around it. */
-export const endpointOf = ({ enclosing, own }: Scoping): ResolvedAccessibleLocator | undefined => own ?? enclosing.at(-1);
+/** The member a stay lies at, or else in the innermost one around it, and the members around that one. */
+export function endpointOf({ enclosing, own }: Scoping): ResolvedEndpoint | undefined {
+  const locator = own ?? enclosing.at(-1);
+  return locator && { locator, within: own ? enclosing : enclosing.slice(0, -1) };
+}
+
+/** The IRI that names an end of a movement in a document: the member's locator in the place it was found. */
+export const endpointIri = ({ locator, within }: ResolvedEndpoint): string => scopedLocatorIri({ within: within.map(({ id }) => id), locator: locator.id });
 
 /** A locator inside the members around it. */
 export const within = (locator: ResolvedAccessibleLocator, enclosing: readonly ResolvedAccessibleLocator[]): ResolvedAccessibleLocator =>

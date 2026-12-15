@@ -19,6 +19,8 @@ export type RecognizedObject = Readonly<{
   focus: "stop" | "programmatic" | "missing" | "none";
   /** The role of the popup the object says it opens. */
   opens?: string;
+  /** The shortcuts the object says it is taken with, as the page lists them. Whether one is meant to be used is for the policy to say. */
+  shortcuts?: readonly string[];
 }>;
 
 /** A composite widget of a known pattern. Its items are in document order. */
@@ -78,15 +80,17 @@ export type RecognizedMovement = Readonly<{
 
 export type IntendedStep =
   | Readonly<{ kind: "move"; moveKindId: string; to?: RecognizedObject }>
-  | Readonly<{ kind: "activation"; on?: RecognizedObject }>;
+  | Readonly<{ kind: "activation"; on?: RecognizedObject }>
+  /** The shortcut that the object exposes, performed without reaching the object. */
+  | Readonly<{ kind: "shortcut"; on: RecognizedObject }>;
 
 /** The intended steps. Empty only for text entry into the field the user is expected to be at. */
 export type CanonicalIntent = Readonly<{ steps: readonly IntendedStep[] }>;
 
-/** Where the intended way of going on ends: a loaded entry, or the object a movement acts on. */
+/** Where the intended way of going on ends: a loaded entry, or the object a movement acts on. A shortcut acts on it without the user going there. */
 export type CanonicalEnd =
   | Readonly<{ kind: "entry" }>
-  | Readonly<{ kind: "movement"; target: RecognizedObject; before: RecognizedStructure }>;
+  | Readonly<{ kind: "movement"; target: RecognizedObject; before: RecognizedStructure; shortcut?: true }>;
 
 export type InteractionPolicy<O = unknown> = Readonly<{
   name: string;

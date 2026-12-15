@@ -34,7 +34,7 @@ function steps(value: RecognizedStructure, target: string, { start, modality = k
   if ("unknown" in intent) return `? ${intent.unknown}`;
   return intent.steps.map((step) => {
     const at = step.kind === "move" ? step.to : step.on;
-    return `${step.kind === "move" ? step.moveKindId.replace("operability:", "") : "activation"}${at ? `(${at.name})` : ""}`;
+    return `${step.kind === "move" ? step.moveKindId.replace("operability:", "") : step.kind}${at ? `(${at.name})` : ""}`;
   }).join(" ");
 }
 
@@ -44,7 +44,7 @@ function after(end: CanonicalEnd, value: RecognizedStructure, options = defaults
   if ("unknown" in start) return `? ${start.unknown}`;
   return start.at === "document" ? "document" : start.object.key;
 }
-const movement = (before: RecognizedStructure, target: string): CanonicalEnd => ({ kind: "movement", target: named(before, target), before });
+const movement = (before: RecognizedStructure, target: string, shortcut?: true): CanonicalEnd => ({ kind: "movement", target: named(before, target), before, ...(shortcut ? { shortcut } : {}) });
 
 const form = structure(page([stop(object("link", "Skip")), stop(button("Off", { focus: "missing" })), stop(object("textbox", "User")), stop(button("Hidden", { focus: "programmatic" })), stop(button("Save"))]));
 
@@ -187,7 +187,7 @@ test("when a surface closes the user is back at the nearest opener that is still
 });
 
 test("options are checked, and an override that applied to nothing is reported", () => {
-  assert.deepEqual(policy.parse({}), { overrides: [] });
+  assert.deepEqual(policy.parse({}), { overrides: [], shortcuts: [] });
   const container = { role: "menu", name: "Actions" };
   for (const [options, expected] of [
     [{ wrap: true }, /Unknown option wrap/],
@@ -196,8 +196,47 @@ test("options are checked, and an override that applied to nothing is reported",
     [{ overrides: [{ container, movement: "keys" }] }, /overrides\[0\]\.movement must be items or stops/],
     [{ overrides: [{ container: { role: "dialog", name: "Share" }, movement: "stops" }] }, /movement applies to a widget \(tablist, menu, .*not to a dialog/],
     [{ overrides: [{ container: { role: "menu" }, movement: "stops" }] }, /overrides\[0\]\.container\.name must be the accessible name/],
-    [{ overrides: [{ container, movement: "stops" }, { container, initialFocus: { role: "menuitem", name: "Copy" } }] }, /overrides name menu "Actions" more than once/]
+    [{ overrides: [{ container, movement: "stops" }, { container, initialFocus: { role: "menuitem", name: "Copy" } }] }, /overrides name menu "Actions" more than once/],
+    [{ shortcuts: {} }, /shortcuts must be a list/],
+    [{ shortcuts: [{ role: "button" }] }, /shortcuts\[0\]\.name must be the accessible name/],
+    [{ shortcuts: [{ role: "button", name: "Cancel" }, { role: "button", name: "Cancel" }] }, /shortcuts name button "Cancel" more than once/]
   ] as const) assert.throws(() => policy.parse(options), expected);
   const options = policy.parse({ overrides: [{ container, movement: "stops" }, { container: { role: "dialog", name: "Share" }, initialFocus: { role: "button", name: "Send" } }] });
   assert.deepEqual(policy.unusedOptions?.(options, [menuClosed, menuOpen]), ['No dialog "Share" was recognized, so its override applied to nothing']);
+});
+
+const closing = (name = "Cancel") => button(name, { shortcuts: ["Escape"] });
+const confirm = (extra: Partial<RecognizedObject> = {}) => structure(page([stop(button("More"))]), modal("Rename file", [stop(object("textbox", "Name")), stop(button("Save")), stop(closing()), stop(button("Help", extra))], { openers: [button("More")] }));
+const cancels = policy.parse({ shortcuts: [{ role: "button", name: "Cancel" }] });
+
+test("a shortcut is performed only where the configuration names the object, and not because the object exposes one", () => {
+  const dialogue = confirm();
+  assert.equal(steps(dialogue, "Cancel", { start: "Name" }), "nextStop nextStop(Cancel) activation", "exposed, and not named");
+  assert.equal(steps(dialogue, "Cancel", { start: "Name", options: cancels }), "shortcut(Cancel)", "named, so performed where the user is, with no moves to it");
+  assert.equal(steps(dialogue, "Cancel", { start: { unknown: "not known" }, options: cancels }), "shortcut(Cancel)", "wherever the user is");
+  assert.equal(steps(dialogue, "Cancel", { start: "Name", options: policy.parse({ shortcuts: [{ role: "button", name: "Save" }] }) }), "nextStop nextStop(Cancel) activation", "another object is named");
+  assert.equal(steps(confirm(), "Help", { start: "Name", options: policy.parse({ shortcuts: [{ role: "button", name: "Help" }] }) }), '? button "Help" is configured to be taken by its shortcut, and it exposes none', "named, and exposing none");
+});
+
+test("a shortcut is a keyboard way of invoking a Command, and a pointer, text entry and a move between items do not take it", () => {
+  const dialogue = confirm();
+  assert.equal(steps(dialogue, "Cancel", { options: cancels, modality: pointer }), "pointAt(Cancel) activation");
+  assert.equal(steps(dialogue, "Cancel", { start: "Name", options: cancels, modality: textEntry }), "nextStop nextStop(Cancel)");
+  assert.equal(steps(dialogue, "Cancel", { start: "Name", options: cancels, command: false }), "nextStop nextStop(Cancel) activation", "a movement that invokes no Command acts at no object");
+});
+
+test("after a shortcut the user is where they were, which is not known unless what held the object closed", () => {
+  const dialogue = confirm();
+  assert.equal(after(movement(dialogue, "Cancel", true), dialogue), '? button "Cancel" was taken by its shortcut, which leaves the user where they were, and that is not known after it');
+  assert.equal(after(movement(dialogue, "Cancel", true), structure(page([stop(button("More"))]))), "More", "the dialog closed, so the user is back at what opened it");
+  assert.equal(after(movement(dialogue, "Cancel"), dialogue), "Cancel", "taken by moving to it, the user is at it");
+});
+
+test("a shortcut that no object was recognized for is reported", () => {
+  const options = policy.parse({ shortcuts: [{ role: "button", name: "Cancel" }, { role: "button", name: "Discard" }] });
+  assert.deepEqual(policy.unusedOptions?.(options, [confirm()]), ['No button "Discard" was recognized, so its shortcut applied to nothing']);
+});
+
+test("the policy changes whenever the same structure and options give other steps", () => {
+  assert.equal(policy.version, "2");
 });

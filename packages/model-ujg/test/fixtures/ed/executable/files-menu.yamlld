@@ -68,6 +68,8 @@ nodes:
   - {id: urn:condition:rename, type: ObservableCondition, collection: urn:collection:options, locators: [urn:locator:rename]}
   - {id: urn:scenario:rename, type: Scenario}
   - {id: urn:step:rename, type: Step, scenario: urn:scenario:rename, subject: urn:s:frame, conditions: [urn:condition:rename, urn:condition:submit]}
+  - {id: urn:scenario:cancel, type: Scenario}
+  - {id: urn:step:cancel, type: Step, scenario: urn:scenario:cancel, subject: urn:s:frame, conditions: [urn:condition:rename, urn:condition:cancel]}
   - {id: urn:persona, type: Persona, touchpoints: [urn:touchpoint]}
   - {id: urn:touchpoint, type: Touchpoint, journeys: [urn:j:app]}
   - {id: urn:e:app:binding, type: EntryBinding, entry: urn:e:app, bindingValue: start}
@@ -79,6 +81,7 @@ nodes:
   - {id: urn:observation-event:presence, type: ObservationEvent}
   - {id: urn:observation-event:activate, type: ObservationEvent}
   - {id: urn:locator:notes-file, type: CustomLocator, extensions: {'urn:openuji:playwright:css': {selector: '[data-file-id="notes"]'}}}
+  - {id: urn:locator:report-file, type: CustomLocator, extensions: {'urn:openuji:playwright:css': {selector: '[data-file-id="report"]'}}}
   - {id: urn:locator:rename, type: AccessibleLocator, role: menuitem, accessibleName: urn:name:rename}
   - {id: urn:locator:list, type: AccessibleLocator, role: list}
   - {id: urn:locator:row, type: AccessibleLocator, role: listitem}

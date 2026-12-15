@@ -10,11 +10,14 @@ export const exact = { "accessible-name-exact": "true" };
 const named = (role: string, accessibleName: string, matches: Readonly<Record<string, boolean>> = {}): RecognizedMember => ({ locator: { role, accessibleName, features: exact }, matches });
 const rename = "urn:locator:rename";
 
-/** The files the page lists, `notes` being the one the fixture's persistent identity names. */
-export const files = (names: readonly string[] = ["report", "notes"]): RecognizedMembers => ({
-  members: names.map((name): RecognizedMember => name === "notes"
-    ? { locator: { declared: "urn:locator:notes-file" }, matches: { "urn:locator:notes-file": true } }
-    : named("listitem", name, { "urn:locator:notes-file": false })),
+/** The persistent identity that the fixture declares for a file. */
+export const fixtureLocator = (file: string): string => `urn:locator:${file}-file`;
+
+/** The files the page lists, `chosen` being the one whose fixture identity the resolution asked to recognize. */
+export const files = (names: readonly string[] = ["report", "notes"], chosen = "notes"): RecognizedMembers => ({
+  members: names.map((name): RecognizedMember => name === chosen
+    ? { locator: { declared: fixtureLocator(name) }, matches: { [fixtureLocator(name)]: true } }
+    : named("listitem", name, { [fixtureLocator(chosen)]: false })),
   complete: true
 });
 
@@ -23,7 +26,9 @@ export const options = (names: readonly string[] = ["Open", "Share", "Rename", "
   members: names.map((name) => named("menuitem", name, { [rename]: name === "Rename" })), complete: true, arrival
 });
 
-export const request: ModelCompileRequest = { resolver: { use: "scenario", options: { members: { "urn:collection:files": "urn:locator:notes-file" } } } };
+/** The request for the Scenario to rename the file whose fixture identity is asked for. */
+export const requestFor = (file: string): ModelCompileRequest => ({ resolver: { use: "scenario", options: { members: { "urn:collection:files": fixtureLocator(file) } } } });
+export const request = requestFor("notes");
 /** The model as a suite configures it: the options of a suite's `model` are what its plugin is created with. */
 export const compiler = async (options: Record<string, unknown> = { readingOrder: ["urn:t:option-border"] }): Promise<JourneyModelCompiler> =>
   journeyMeshPlugin.create(await journeyMeshPlugin.parse(options, {} as never), {} as never, { extensions: {} });

@@ -113,7 +113,7 @@ test("a path generated from a broken menu fails on it, and passes unchanged once
 
   const bytes = await document();
   const { inputModes: [mode], policies } = await record();
-  assert.deepEqual(policies, [{ executor: "web", name: "accessible-navigation", version: "1", options: { overrides: [] } }]);
+  assert.deepEqual(policies, [{ executor: "web", name: "accessible-navigation", version: "2", options: { overrides: [], shortcuts: [] } }]);
   assert.deepEqual(mode!.operations.map(({ expectedStart, actualPosition, result }) => [expectedStart, actualPosition, result.kind]), [
     ["the start of the document", "the document, where no object has focus", "performed"],
     ['menuitem "Open"', 'menuitem "Open"', "failed"],

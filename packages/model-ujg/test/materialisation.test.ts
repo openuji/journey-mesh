@@ -204,7 +204,7 @@ test("the members that a movement lies at and in are declared as its ends, and t
   const nameless: ResolvedAccessibleLocator = { id: "urn:journey-mesh:member:list", role: "list", features: [{ id: "name=NCCollectionViewCommon", label: "name", name: "name", value: "NCCollectionViewCommon" }], contexts: [] };
   const declared: ResolvedAccessibleLocator = { id: "urn:locator", features: [], contexts: [] };
   const between = (sourceLocator: ResolvedAccessibleLocator, destinationLocator: ResolvedAccessibleLocator): MaterialisedMovement =>
-    ({ source, movement: { ...movement!, sourceLocator, destinationLocator }, ways: { canonical: { ...byPointer, steps: [{ kind: "activation", locator: tab }] }, fallbacks: [byKeyboard(1)] } });
+    ({ source, movement: { ...movement!, sourceLocator: { locator: sourceLocator, within: [] }, destinationLocator: { locator: destinationLocator, within: [] } }, ways: { canonical: { ...byPointer, steps: [{ kind: "activation", locator: tab }] }, fallbacks: [byKeyboard(1)] } });
   const item = between(nameless, declared);
   const [completed] = transitionsOf([await model.complete(item)]);
   assert.ok(completed!.interaction.kind === "input");
