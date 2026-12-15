@@ -3,13 +3,27 @@
  * derives how a user is meant to take each of its movements, and the model writes that as a document of its own.
  */
 import type {
-  JourneyPlanSource, MovementModalities, PlanCheck, RequiredMovement, ResolvedPathStep
+  EntryTarget, JourneyPlanSource, MemberRecognition, MovementModalities, PlanCheck, RequiredMovement, ResolvedPathStep
 } from "@journey-mesh/execution-model";
-export type { MovementModalities, RequiredMovement, ResolvedPathStep };
+export type { MemberRecognition, MovementModalities, RequiredMovement, ResolvedPathStep };
 export type ResolvedStep = ResolvedPathStep;
 
-/** The path of a journey item, before anything says how its movements are performed. */
-export type ResolvedPath = Readonly<{ id: string; source?: JourneyPlanSource; steps: readonly ResolvedPathStep[]; checks?: readonly PlanCheck[] }>;
+/**
+ * Where a path stops for lack of concrete information, and what to read there. The page named by `target` is opened as a
+ * step would, `recognition` is what its executor is asked to recognize, and `identity` is the model's own name for the
+ * gap, which only it reads: it is given back with what was recognized.
+ */
+export type PathFrontier = Readonly<{ target: EntryTarget; recognition: MemberRecognition; identity: unknown }>;
+
+/**
+ * The path of a journey item, before anything says how its movements are performed. A path with a `frontier` is a prefix:
+ * what follows depends on information that only the page can give. `history` is opaque to the host and is given back to
+ * the model with the next resolution, which has to continue this one.
+ */
+export type ResolvedPath = Readonly<{
+  id: string; source?: JourneyPlanSource; steps: readonly ResolvedPathStep[]; checks?: readonly PlanCheck[];
+  history?: unknown; frontier?: PathFrontier;
+}>;
 
 /** A locator the model already declares, or the features of one it does not. */
 export type DerivedLocator =
@@ -72,6 +86,26 @@ export type DerivedMovement = Readonly<{
 /** What a bounded search for another way gave, or why it gave none. */
 export type FoundWay = Readonly<{ found: DerivedMaterialisation }> | Readonly<{ none: string }>;
 
+/** One member of a collection as the page shows it: how it is found among the others, and which qualifiers it matches. */
+export type RecognizedMember = Readonly<{ locator: DerivedLocator; matches: Readonly<Record<string, boolean>> }>;
+
+/**
+ * The members of one collection in the order the page shows them. `complete` says that no other member exists in it.
+ * `arrival` is asked for with `MemberRecognition.arrival`: the member a user is meant to start at, and the one that
+ * holds focus, as indices into `members`. They are two different things, and neither is derived from the other.
+ */
+export type RecognizedMembers = Readonly<{
+  members: readonly RecognizedMember[];
+  complete: boolean;
+  arrival?: Readonly<{ intended: number; focused?: number }>;
+}>;
+
+/** Why nothing was recognized. Never absence: a page that could not be read says nothing of its members. */
+export type Unrecognized = Readonly<{ unrecognized: string }>;
+
+/** What the model made of a recognition: the representation to resolve with from now on, and what disagrees with what was intended. */
+export type Integrated = Readonly<{ representation: unknown; mismatch?: string }>;
+
 /** Derives how movements are taken on the page of the executor session it was created with. */
 export type MaterialisationProvider = Readonly<{
   /** The modalities it can take `movement` through. Which of them are used is for the input mode to choose. */
@@ -80,6 +114,8 @@ export type MaterialisationProvider = Readonly<{
   derive(movement: RequiredMovement, modalities: MovementModalities): Promise<DerivedMovement>;
   /** After the derived ways of `movement` failed: explore for one through `modalityId`, from where the user is and back to there. */
   search(movement: RequiredMovement, modalityId: string): Promise<FoundWay>;
+  /** Reads the page `target` opens and sends no input: the members `recognition` asks for. Never taken for absence unless `complete`. */
+  recognize(target: EntryTarget, recognition: MemberRecognition): Promise<RecognizedMembers | Unrecognized>;
   /** Settings that applied to nothing in the sessions so far. Tests share an executor, so this is reported and never fails. */
   unusedOptions(): readonly string[];
 }>;

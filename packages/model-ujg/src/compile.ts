@@ -1,14 +1,17 @@
 // The editor's-draft compiler: build the model, let the selected resolver propose paths, replay them through the
 // kernel with checkpoints and openings, run selected check providers, then lower instructions and checks. The Scenario
 // resolver is built in and the default; others and check providers come from model extensions or the caller.
-import { immutableJourneyPlan, type JourneyPlan, type PlanCheck } from "@journey-mesh/execution-model";
-import type { ResolvedPath, ResolvedStep, ResolverSelection } from "@journey-mesh/plugin";
+import { immutableJourneyPlan, type EntryTarget, type JourneyPlan, type JourneySourceReferences, type PlanCheck } from "@journey-mesh/execution-model";
+import type { PathFrontier, ResolvedPath, ResolvedStep, ResolverSelection } from "@journey-mesh/plugin";
+import { digestOf } from "@journey-mesh/plugin/node";
 
 import { combineUjgDocumentGraphs } from "./imports.js";
-import type { RepresentationInput } from "./representation.js";
+import { representationInformation, type RepresentationInput } from "./representation.js";
+import type { Recognition } from "./modules/observability.js";
 import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { snapshot, unsupported } from "./errors.js";
-import { completeMovement, lowerStep } from "./lowering/lower.js";
+import { completeMovement, entryTargetOf, lowerStep, type LowerContext } from "./lowering/lower.js";
+import { lowerRecognition } from "./lowering/recognition.js";
 import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/entry-binding.js";
 import type { UjgModel } from "./model/model.js";
@@ -19,7 +22,7 @@ import { noContinuation, type Resolved, type ResolutionHistory } from "./planner
 import { replay, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
 import { asKernelView, createKernel } from "./planner/kernel.js";
-import type { ConcreteFrontier, Resolver } from "./planner/resolver.js";
+import { sessionId, type ConcreteFrontier, type Resolver } from "./planner/resolver.js";
 import { scenarioMemberOptions } from "./planner/resolvers/scenario/members.js";
 import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
@@ -52,8 +55,14 @@ export type CompileUjgJourneyPlanOptions = {
   previous?: Resolved;
 };
 
-/** A path, with what the next resolution has to continue: its history, and the frontier it ended at when it is not complete. */
-export type ResolvedEdPath = ResolvedPath & Readonly<{ history: ResolutionHistory; frontier?: ConcreteFrontier }>;
+/**
+ * A path, with what the next resolution has to continue: its history, and the frontier it ended at when it is not
+ * complete. `stoppedAt` is the last thing its session did, which is where a page is read for what the frontier lacks.
+ */
+export type ResolvedEdPath = Omit<ResolvedPath, "history" | "frontier"> & Readonly<{ history: ResolutionHistory; frontier?: ConcreteFrontier; stoppedAt?: EntryTarget }>;
+
+/** A path whose frontier is also, where an executor can be asked for it, what that executor is asked. */
+export type AcquiringEdPath = ResolvedEdPath & Readonly<{ acquisition?: PathFrontier }>;
 
 /** Identifies this binding of the pinned editor's draft. */
 export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
@@ -61,7 +70,7 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 /** The path with what the document graph declares for performing its movements. */
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
-  const { steps, frontier, history: _history, ...path } = pathOf(model, options);
+  const { steps, frontier, history: _history, stoppedAt: _stoppedAt, ...path } = pathOf(model, options);
   if (frontier) refuseFrontier(frontier);
   return immutableJourneyPlan({ ...path, operations: steps.map((step) => step.kind === "required-movement" ? completeMovement(model, step) : step) });
 }
@@ -77,6 +86,19 @@ export function resolveEdJourneyPath(graph: ResolvedUjgDocumentGraph, options: C
   return snapshot(pathOf(buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions)), options));
 }
 
+/**
+ * The path alone, and where a frontier is one that a page can answer, what an executor is asked to recognize there. A
+ * member that nothing can observe is refused here, and not when the path is only resolved.
+ */
+export function resolveEdAcquisition(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): AcquiringEdPath {
+  const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
+  const path = pathOf(model, options);
+  const { frontier, stoppedAt } = path;
+  if (!frontier || frontier.kind === "selection" || !stoppedAt) return snapshot(path);
+  const { recognition } = representationInformation(model, options.representation);
+  return snapshot({ ...path, acquisition: { target: stoppedAt, identity: frontier, recognition: lowerRecognition(model, { ...frontier, arrival: frontier.kind === "arrival" }, recognition) } });
+}
+
 function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): ResolvedEdPath {
   const kernel = createKernel(model, options.representation);
   const { name, resolver, authority } = selectResolver(model, options);
@@ -85,21 +107,45 @@ function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): Resolve
   const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel, authority);
   if (replayed.executionProblems.length) unsupported(replayed.executionProblems[0]!);
   const names = proposals.map((proposal) => proposal.name);
-  const identity = { specVersion, compilerId, proposals: names };
-  for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
   const { history, frontier } = replayed;
-  const stalled = options.previous && noContinuation(options.previous, { history, frontier });
-  if (stalled) unsupported(stalled);
+  requireContinuation(options.previous, { history, frontier });
+  const identity = identityOf(name, names, replayed.evidence, options, history);
+  const { recognition } = kernel.representation;
   // At a frontier the observations that wait for a member are not lowered, and checks wait for the path that ends.
-  const steps = replayed.instructions.flatMap((item, sequence) => frontier && awaitsMember(model.graph, item.instruction) ? [] : [stepFor(model, item, sequence)]);
+  const steps = replayed.instructions.flatMap((item, sequence) => frontier && awaitsMember(model.graph, item.instruction) ? [] : [stepFor(model, item, sequence, recognition)]);
   const checks = frontier ? [] : collectChecks(model, replayed.moves, checkProviders).map((check, sequence) => lowerCheck(model, check, steps, sequence));
+  const stoppedAt = frontier && stoppedAtOf(model, replayed.instructions, frontier, recognition);
   return {
     id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
     source: { model: "ujg", documentId: model.documentId, references: { ...identity, ...replayed.evidence } },
     steps, history,
     ...(frontier ? { frontier } : {}),
+    ...(stoppedAt ? { stoppedAt } : {}),
     ...(checks.length ? { checks } : {})
   };
+}
+
+/** What a resolution continues has to be what it was, extended. */
+function requireContinuation(previous: Resolved | undefined, now: Resolved): void {
+  const stalled = previous && noContinuation(previous, now);
+  if (stalled) unsupported(stalled);
+}
+
+/**
+ * What identifies this resolution, which no resolver's evidence may claim. Given what a page showed, the digest of what
+ * was resolved is part of it: a plan compiled later from the same information has to do the same.
+ */
+function identityOf(resolver: string, proposals: readonly string[], evidence: JourneySourceReferences, options: CompileUjgJourneyPlanOptions, history: ResolutionHistory): JourneySourceReferences {
+  const identity = { specVersion, compilerId, proposals, ...(options.representation === undefined ? {} : { resolution: digestOf(history) }) };
+  for (const key of Object.keys(identity)) if (Object.hasOwn(evidence, key)) unsupported(`Resolver ${resolver}: evidence ${key} is the compiler's own, not a resolver's`);
+  return identity;
+}
+
+/** The last thing the session of a frontier did, which may be an observation that waits for the information, and so is not a step. */
+function stoppedAtOf(model: UjgModel, instructions: readonly ReplayedInstruction[], { session }: ConcreteFrontier, recognition: Recognition): EntryTarget | undefined {
+  const sequence = instructions.reduce((last, item, index) => sessionId(item.session) === sessionId(session) ? index : last, -1);
+  const item = instructions[sequence];
+  return item && placed(model, item, entryTargetOf(model, item.instruction, contextOf(item, sequence, recognition)));
 }
 
 type SelectedResolver = Readonly<{ name: string; resolver: Resolver; authority?: ScenarioAuthority }>;
@@ -167,15 +213,16 @@ function lowerCheck(model: UjgModel, check: PlannedCheck, steps: readonly Resolv
   };
 }
 
-function stepFor(model: UjgModel, item: ReplayedInstruction, sequence: number): ResolvedStep {
-  const step = lowerStep(model, item.instruction, {
-    sequence, actorId: item.session.personaId, touchpointId: item.session.touchpointId, entry: item.entry, references: item.references, where: whereOf(item)
-  });
-  return placed(model, item, step);
+const contextOf = (item: ReplayedInstruction, sequence: number, recognition: Recognition): LowerContext => ({
+  sequence, actorId: item.session.personaId, touchpointId: item.session.touchpointId, entry: item.entry, references: item.references, where: whereOf(item), recognition
+});
+
+function stepFor(model: UjgModel, item: ReplayedInstruction, sequence: number, recognition: Recognition): ResolvedStep {
+  return placed(model, item, lowerStep(model, item.instruction, contextOf(item, sequence, recognition)));
 }
 
 /** A step with the entry it opens and where its Graph node is declared. */
-function placed<T extends ResolvedStep>(model: UjgModel, item: ReplayedInstruction, operation: T): T {
+function placed<T extends EntryTarget>(model: UjgModel, item: ReplayedInstruction, operation: T): T {
   const graphNodeId = operation.source!.references!.graphNodeId as string;
   return {
     ...operation, opensEntry: item.opensEntry,

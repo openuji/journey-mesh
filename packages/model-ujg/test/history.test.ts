@@ -125,6 +125,6 @@ test("a path continues the one before it, or it is refused before anything is lo
   assert.throws(() => resolveEdJourneyPath(graph, { ...asked, representation: {}, previous }), /^.*No progress at urn:collection:files in urn:j:app \/ urn:j:files$/);
   const forged = { history: complete.history, frontier: previous.frontier };
   assert.throws(() => resolveEdJourneyPath(graph, { ...asked, representation: {}, previous: forged }), /^.*Resolution history diverged at instruction 1, urn:s:list$/);
-  // Told where the members are, it continues, as far as lowering can follow it: a member is not yet executable.
-  assert.throws(() => resolveEdJourneyPath(graph, { ...asked, representation: { structure: fileRepresentation().structure }, previous }), /member-specific execution information/);
+  // Told where the members are, it is no longer stalled: it goes on, as far as lowering can follow it, and this document has no Surface.
+  assert.throws(() => resolveEdJourneyPath(graph, { ...asked, representation: { structure: fileRepresentation().structure }, previous }), /Expected one Surface for urn:s:/);
 });

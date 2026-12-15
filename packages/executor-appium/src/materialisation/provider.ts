@@ -3,7 +3,7 @@
 import { keyboardTextEntryInputModalityId, touchInputModalityId } from "@journey-mesh/execution-model";
 import {
   MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type DerivedStep,
-  type FoundWay, type MaterialisationFailure, type MaterialisationProvider, type MovementModalities, type RequiredMovement
+  type FoundWay, type MaterialisationFailure, type MaterialisationProvider, type MovementModalities, type RequiredMovement, type Unrecognized
 } from "@journey-mesh/plugin";
 import type { EntryTarget } from "@journey-mesh/runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeJourneyClient } from "../appium-platform.js";
@@ -89,6 +89,11 @@ export class AppiumMaterialisationProvider implements MaterialisationProvider {
 
   async search(_movement: RequiredMovement, modalityId: string): Promise<FoundWay> {
     return { none: `${this.platform.label} does not explore alternative native paths through ${modalityId}` };
+  }
+
+  /** A native screen is not asked for the members of a collection: a path that needs them cannot be prepared on it. */
+  async recognize(): Promise<Unrecognized> {
+    return { unrecognized: `${this.platform.label} recognizes no members of a collection, so a path that needs them cannot be prepared` };
   }
 
   unusedOptions(): readonly string[] {

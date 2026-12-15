@@ -1,8 +1,8 @@
 import type { Page } from "playwright";
-import { keyboardInputModalityId, keyboardTextEntryInputModalityId, pointerInputModalityId, type ResolvedAccessibleLocator, type ResolvedObservationBinding } from "@journey-mesh/execution-model";
+import { keyboardInputModalityId, keyboardTextEntryInputModalityId, pointerInputModalityId, type MemberRecognition, type ResolvedAccessibleLocator, type ResolvedObservationBinding } from "@journey-mesh/execution-model";
 import {
   MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type FoundWay, type MaterialisationFailure, type MaterialisationProvider,
-  type MovementModalities, type RequiredMovement
+  type MovementModalities, type RecognizedMember, type RecognizedMembers, type RequiredMovement, type Unrecognized
 } from "@journey-mesh/plugin";
 import type { EntryTarget } from "@journey-mesh/runner";
 import { PlaywrightFocus } from "../focus.js";
@@ -96,15 +96,44 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
     return found ? { found } : { none: `the user is at ${describeObject(target)} already` };
   }
 
+  /**
+   * The members of one collection as the page shows them, each by a locator that finds it alone among the members
+   * around it, in the order the page shows them. Nothing is sent. Where a user is meant to arrive is the policy's, and
+   * where focus is, is what was observed: they are reported side by side, and the second never stands for the first.
+   */
+  async recognize(target: EntryTarget, recognition: MemberRecognition): Promise<RecognizedMembers | Unrecognized> {
+    const { collection } = recognition;
+    const { live, transientUi, visit } = await this.pageOf(target);
+    const reading = await visit.readMembers(recognition, live, transientUi);
+    if (!reading) return { unrecognized: `no member of ${collection} is on the page` };
+    const { structure, targets, position, complete } = reading;
+    this.structures.push(structure);
+    const qualified = await visit.qualifiedBy(recognition);
+    const members = await Promise.all(targets.map((object) => visit.memberOf(object, recognition, qualified)));
+    if (!recognition.arrival) return { members, complete };
+    const start = this.expectedStart(visit, structure);
+    if ("unknown" in start) throw new MaterialisationError({ kind: "unknown-intent", message: `where a user arrives at ${collection} is not known: ${start.unknown}` });
+    const intended = start.at === "object" ? targets.findIndex(({ key }) => key === start.object.key) : -1;
+    if (intended < 0) throw new MaterialisationError({ kind: "unknown-intent", message: `a user is not meant to arrive at a member of ${collection}, but at ${start.at === "object" ? describeObject(start.object) : "the start of the document"}` });
+    const focused = targets.findIndex(({ key }) => key === position?.key);
+    return { members, complete, arrival: { intended, ...(focused < 0 ? {} : { focused }) } };
+  }
+
   unusedOptions(): readonly string[] {
     const { policy, options } = this.configured;
     return policy.unusedOptions?.(options, this.structures) ?? [];
   }
 
-  private async read(movement: RequiredMovement): Promise<Reading> {
-    const { transientUi, ...live } = await this.pages.pageFor(movement);
+  /** The page a step is at, with what has been shown of it in this session. */
+  private async pageOf(step: EntryTarget) {
+    const { transientUi, ...live } = await this.pages.pageFor(step);
     let visit = this.visits.get(live.page);
     if (!visit) { visit = new PageVisit(live.page); this.visits.set(live.page, visit); }
+    return { live, transientUi, visit };
+  }
+
+  private async read(movement: RequiredMovement): Promise<Reading> {
+    const { live, transientUi, visit } = await this.pageOf(movement);
     return { movement, live, visit, ...await visit.recognize(movement, live, transientUi) };
   }
 
@@ -159,6 +188,9 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
   }
 }
 
+/** The members of a collection that a page shows, with the page they were read in. */
+type MemberReading = Readonly<{ structure: RecognizedStructure; targets: readonly RecognizedObject[]; position?: RecognizedObject; complete: boolean }>;
+
 /** What one page has shown in this session, and the movement that led to what it shows now. */
 class PageVisit {
   readonly recognition: PlaywrightRecognition;
@@ -186,14 +218,50 @@ class PageVisit {
     return { structure, target, ...(position ? { position } : {}) };
   }
 
+  /** The members a model asks for that the page shows, in the order it shows them, with what is known of how complete they are. */
+  async readMembers({ members }: MemberRecognition, { timeoutMs, signal }: PlaywrightLivePage, transientUi?: PlaywrightTransientUi): Promise<MemberReading | undefined> {
+    const locator = (await toPlaywrightObservationLocator(this.page, members)).filter({ visible: true });
+    const settled = { timeoutMs, signal };
+    const shown = await locator.first().waitFor({ state: "visible", timeout: timeoutMs }).then(() => true, () => false);
+    if (!shown) return undefined;
+    await awaitTransientUiGone(this.page, transientUi, "The page is read", settled);
+    await new PlaywrightFocus(this.page).settled({ quietMs, ...settled });
+    const { structure, targets, position } = await this.recognition.recognize(locator, (container) => this.openersOf(container));
+    // Whatever a member is in, a page may be showing only some of it: a part that cannot be read, or one that is still loading.
+    const unread = new Set(structure.surfaces.flatMap(({ stops }) => stops.flatMap((stop) => stop.kind === "opaque" ? stop.contents.map(({ key }) => key) : [])));
+    const loading = await locator.evaluateAll((elements) => elements.some((element) => element.closest('[aria-busy="true"]') !== null));
+    return { structure, targets, ...(position ? { position } : {}), complete: !loading && !targets.some(({ key }) => unread.has(key)) };
+  }
+
+  /** The keys of the objects that each qualifier matches, within the members around the collection. */
+  async qualifiedBy({ qualifiers }: MemberRecognition): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+    const found = await Promise.all(qualifiers.map(async (qualifier) => [qualifier.id, new Set((await this.recognition.keysOf(await toPlaywrightLocator(this.page, qualifier))).filter((key) => key !== undefined))] as const));
+    return new Map(found);
+  }
+
+  /** A member by the locator the model declares for it when that matches it alone, or else by its role and whole name. */
+  async memberOf(object: RecognizedObject, { collection, within }: MemberRecognition, qualified: ReadonlyMap<string, ReadonlySet<string>>): Promise<RecognizedMember> {
+    const matches = Object.fromEntries([...qualified].map(([id, keys]) => [id, keys.has(object.key)]));
+    const declared = [...qualified].find(([, keys]) => keys.size === 1 && keys.has(object.key));
+    if (declared) return { locator: { declared: declared[0] }, matches };
+    const named = await this.byRoleAndName(object, within);
+    if (!named) throw new MaterialisationError({ kind: "recognition", message: `a member of ${collection} cannot be told from the others: ${describeObject(object)} is named by no locator of the model, and its role and name do not identify it alone` });
+    return { locator: named, matches };
+  }
+
   /** A locator that matches this object alone: the authored one of its journey item, or its role and whole name. */
   async locatorFor(object: RecognizedObject, { segment }: RequiredMovement): Promise<DerivedLocator | undefined> {
     const authored = this.authored.get(object.key);
     if (authored && authored.segment === segment && await this.identifies(authored.locator, object)) return { declared: authored.locator.id };
+    return this.byRoleAndName(object);
+  }
+
+  /** The role and whole name of an object as a locator, when that matches it alone within `contexts`. */
+  private async byRoleAndName(object: RecognizedObject, contexts: readonly ResolvedAccessibleLocator[] = []): Promise<DerivedLocator | undefined> {
     const { role, name: accessibleName } = object;
     if (!accessibleName || !isPlaywrightRole(role)) return undefined;
     const features = { [exactNameFeature]: "true" };
-    const locator = { id: describeObject(object), role, accessibleName, contexts: [], features: Object.entries(features).map(([name, value]) => ({ id: name, name, value })) };
+    const locator = { id: describeObject(object), role, accessibleName, contexts, features: Object.entries(features).map(([name, value]) => ({ id: name, name, value })) };
     return await this.identifies(locator, object) ? { role, accessibleName, features } : undefined;
   }
 

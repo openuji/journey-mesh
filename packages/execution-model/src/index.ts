@@ -291,6 +291,22 @@ export type JourneyPlanOperation =
   | TransitionPlanOperation
   | ControlFlowPlanOperation;
 
+/**
+ * What a model asks an executor to recognize where a path lacks concrete information: the members of one collection, as
+ * the page shows them within the members that enclose them. The executor reports what it finds and decides nothing.
+ */
+export type MemberRecognition = Readonly<{
+  collection: string;
+  /** The members that enclose the collection, outermost first, which what is found inside it is found within. */
+  within: readonly ResolvedAccessibleLocator[];
+  /** How a member is found: the observation bindings of its State, scoped by the enclosing members. */
+  members: readonly ResolvedObservationBinding[];
+  /** The locators each member is matched against, within the same enclosing members. */
+  qualifiers: readonly ResolvedAccessibleLocator[];
+  /** Whether the arrival is asked for too: the member the user is meant to start at, and the one holding focus. */
+  arrival: boolean;
+}>;
+
 /** Either an executable plan operation or an unresolved interaction requirement on an ordered path. */
 export type JourneyStep = JourneyPlanOperation | RequiredMovement;
 

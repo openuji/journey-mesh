@@ -3,7 +3,9 @@
 import { collectionOf, type GraphModel } from "./graph/model.js";
 import type { Id } from "./modules/core.js";
 import type { MaterializationQuery } from "./modules/operability.js";
-import type { ConcretePosition, ScopedStay, ConcreteMember } from "./graph/position.js";
+import type { ConcretePosition, ScopedStay, ConcreteMember, ConcreteScope } from "./graph/position.js";
+
+export type { ConcreteMember, ConcreteScope };
 
 /** A transition as it was taken: the vertex it leaves and the vertex it enters, whatever its declaration says. */
 type Taken = Readonly<{

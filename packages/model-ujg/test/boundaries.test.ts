@@ -161,7 +161,7 @@ test("extension and resolver contracts never expose Scenario expansion or Condit
 test("what a resolution lacks and what it did are the planner's: only the planner and its callers name them, and they import nothing that acquires or executes", async () => {
   const sources = await readSources();
   const owned = ["planner/frontier.ts", "planner/history.ts"];
-  const callers = (file: string) => file.startsWith("planner/") || ["compile.ts", "plugin.ts", "extension.ts"].includes(file);
+  const callers = (file: string) => file.startsWith("planner/") || ["compile.ts", "plugin.ts", "extension.ts", "acquisition.ts"].includes(file);
   for (const file of sources.keys()) if (!callers(file)) for (const target of importsOf(sources, file)) assert.ok(!owned.includes(target), `${file} imports ${target}`);
   for (const file of owned) {
     for (const target of importsOf(sources, file)) {
@@ -170,6 +170,14 @@ test("what a resolution lacks and what it did are the planner's: only the planne
   }
   // The Graph states what is unknown as data of its own vocabulary; it never learns what answers it.
   for (const file of sources.keys()) if (file.startsWith("graph/")) assert.ok(!importsOf(sources, file).some((target) => target.startsWith("planner/") || target === "representation.ts"), file);
+});
+
+test("what integrates a recognition is the binding's alone: nothing that plans, lowers or states the Graph reaches it", async () => {
+  const sources = await readSources();
+  for (const file of sources.keys()) {
+    if (under(file, ["graph/", "planner/", "lowering/", "modules/", "surface/", "model/", "projections/", "representation.ts"])) assert.ok(![...reach(sources, file).keys()].includes("acquisition.ts"), file);
+  }
+  assert.deepEqual([...sources].filter(([, text]) => /from "\.\/acquisition\.js"/.test(text)).map(([file]) => file), ["plugin.ts"]);
 });
 
 test("only what states a movement, or says why it cannot be executed, branches on the rule of a candidate", async () => {

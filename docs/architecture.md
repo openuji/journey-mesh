@@ -95,6 +95,7 @@ the boundary contract that reporting reads.
 - **Domains:** Each specification domain depends only on the domains its specification depends on.
 - **Representation:** Structural expectations, recognition evidence and entry selections remain independent of authored definitions.
 - **Concrete identity:** Concrete members are scoped identities established only at authorized arrivals and movements.
+- **Acquisition:** Concrete information is acquired only at a frontier that resolution reports, and normal execution never acquires it.
 - **Execution support:** Structural reachability never establishes executable test-plan success.
 - **Model independence:** The runner executes plans without knowledge of the model that produced them.
 

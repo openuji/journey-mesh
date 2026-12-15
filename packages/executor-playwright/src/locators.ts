@@ -28,11 +28,11 @@ export async function toPlaywrightLocator<L extends ComposableLocator<L>>(
   root: LocatorQuery<L>,
   locator: ResolvedAccessibleLocator
 ): Promise<L> {
-  if (locator.extensions) return root.locator(customCssSelector(locator));
   const scopedRoot = await locator.contexts.reduce(
     async (currentRoot, contextLocator) => toPlaywrightLocator(await currentRoot, contextLocator),
     Promise.resolve(root)
   );
+  if (locator.extensions) return scopedRoot.locator(customCssSelector(locator));
   const roleLocator = getRoleLocator(scopedRoot, locator);
   return locator.features
     .filter((feature) => !(roleOptionFeatureNames as readonly string[]).includes(feature.name))

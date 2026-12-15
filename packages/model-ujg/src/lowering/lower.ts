@@ -3,6 +3,7 @@
 import {
   keyboardTextEntryInputModalityId,
   type ControlFlowPlanOperation,
+  type EntryTarget,
   type JourneySourceReferences,
   type StatePlanOperation,
   type TransitionPlanOperation
@@ -10,15 +11,17 @@ import {
 import type { RequiredMovement, ResolvedStep } from "@journey-mesh/plugin";
 
 import { invalid, unsupported } from "../errors.js";
-import type { GraphModel, ModelTransition } from "../graph/model.js";
-import { awaitsMember, type Instruction } from "../instruction.js";
+import { collectionOf, type GraphModel, type ModelTransition } from "../graph/model.js";
+import { awaitsMember, type ConcreteMember, type ConcreteScope, type Instruction } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import { required, type Id } from "../modules/core.js";
+import type { Recognition } from "../modules/observability.js";
 import { entryRef, graphVertexRef, labeledRef, operationId } from "./refs.js";
 import { resolveTransitionEffects } from "./resolvers/effect.js";
 import { entryBindingFor } from "./resolvers/entry-binding.js";
 import { resolveCommandObservation, resolveStateObservation } from "./resolvers/observability.js";
 import { resolveMaterializations } from "./resolvers/operability.js";
+import { scopeBindings, scopeTarget, scopingOf, type Scoping } from "./resolvers/scope.js";
 
 export type LowerContext = Readonly<{
   sequence: number;
@@ -30,47 +33,66 @@ export type LowerContext = Readonly<{
   references: JourneySourceReferences;
   /** Where the operation sits in a walk (Step, occurrence, checkpoint), named when a required observation is missing. */
   where?: string;
+  /** What was recognized on the page: how the members that an operation lies in or at are found. Without it, none is. */
+  recognition?: Recognition;
 }>;
 
 const graphNodeOf = (instruction: Instruction) => instruction.kind === "state" ? instruction.vertex : instruction.transition;
 
-export function lowerStep(model: UjgModel, instruction: Instruction, context: LowerContext): ResolvedStep {
+/** What every step of an instruction has: where it is, who performs it, in which entry. Nothing of what it observes or does. */
+export function entryTargetOf(model: UjgModel, instruction: Instruction, context: LowerContext): EntryTarget {
+  return { ...stepBase(model, instruction, context), kind: instruction.kind };
+}
+
+function stepBase(model: UjgModel, instruction: Instruction, context: LowerContext) {
   const graphNodeId = graphNodeOf(instruction);
-  if (instruction.kind === "state") {
-    const member = instruction.member ?? instruction.scope.find((part) => part.member)?.member?.key;
-    if (member !== undefined) unsupported(`Concrete member ${member} requires member-specific execution information`);
-    if (awaitsMember(model.graph, instruction)) unsupported(`Concrete member identity at ${instruction.vertex} is unresolved`);
-  }
   const entryBinding = entryBindingFor(model, context.entry);
-  const base = {
+  return {
     id: operationId(model.documentId, context.sequence, graphNodeId), sequence: context.sequence,
     actorId: context.actorId, touchpointId: context.touchpointId,
     entry: entryRef(required(model.graph.entries, context.entry, "JourneyEntry")),
     source: { references: { ...context.references, graphNodeId } },
     ...(entryBinding ? { entryBinding } : {})
   };
-  if (instruction.kind === "state") return lowerState(model, instruction.vertex, base, context.where);
-  if (instruction.kind === "transition") return lowerMovement(model, instruction, base, context.where);
+}
+
+export function lowerStep(model: UjgModel, instruction: Instruction, context: LowerContext): ResolvedStep {
+  if (instruction.kind === "state" && awaitsMember(model.graph, instruction)) unsupported(`Concrete member identity at ${instruction.vertex} is unresolved`);
+  const base = stepBase(model, instruction, context);
+  if (instruction.kind === "state") return lowerState(model, instruction, base, context);
+  if (instruction.kind === "transition") return lowerMovement(model, instruction, base, context);
   return lowerControlFlow(model, instruction, base);
 }
 
 type Base = Omit<StatePlanOperation, "kind" | "state" | "surface" | "target">;
 
-function lowerState(model: UjgModel, vertex: Id, base: Base, where: string | undefined): StatePlanOperation {
-  const state = required(model.graph.vertices, vertex, "State");
-  if (state.kind !== "state") invalid(`Expected ${vertex} to be State`);
-  return { ...base, kind: "state", state: labeledRef(state), ...resolveStateObservation(model, state, where) };
+/** The address of the member a position is at, if it is at one. */
+function memberOf(model: GraphModel, { vertex, scope, member }: Readonly<{ vertex: Id; scope: ConcreteScope; member?: string }>): ConcreteMember | undefined {
+  return member === undefined ? undefined : { collection: collectionOf(model, vertex)!.id, scope, key: member };
+}
+
+function lowerState(model: UjgModel, instruction: Extract<Instruction, { kind: "state" }>, base: Base, { where, recognition = [] }: LowerContext): StatePlanOperation {
+  const state = required(model.graph.vertices, instruction.vertex, "State");
+  if (state.kind !== "state") invalid(`Expected ${instruction.vertex} to be State`);
+  const { surface, target } = resolveStateObservation(model, state, where);
+  return { ...base, kind: "state", state: labeledRef(state), surface, target: scopeTarget(target, scopingOf(model, recognition, instruction.scope, memberOf(model.graph, instruction))) };
 }
 
 /** What an operation takes from the declaration of a transition; the instruction says where it leads. */
 const declarationOf = (model: GraphModel, transition: Id): Pick<ModelTransition, "id" | "label" | "command"> =>
   model.transitions.get(transition) ?? required(model.entryTransitions, transition, "a transition");
 
+/** A Command is invoked on the object of the member the movement leaves, or else of the one it enters, inside the members around that. */
+function commandScoping(model: UjgModel, { from, to }: Extract<Instruction, { kind: "transition" }>, recognition: Recognition): Scoping {
+  const at = from.member === undefined && to.member !== undefined ? to : from;
+  return scopingOf(model, recognition, at.scope, memberOf(model.graph, at));
+}
+
 /**
  * A movement that takes user interaction, because a Command is invoked or because it crosses to an adjacent State. How
  * it is performed stays open: a missing declaration never means that no input is needed.
  */
-function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind: "transition" }>, base: Base, where: string | undefined): RequiredMovement {
+function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind: "transition" }>, base: Base, { where, recognition = [] }: LowerContext): RequiredMovement {
   const { direction, sourceStates } = instruction;
   const declared = declarationOf(model.graph, instruction.transition);
   const { command } = declared;
@@ -78,7 +100,8 @@ function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind
   if (command !== undefined && from.kind !== "state") unsupported(`${instruction.transition}: a Command-backed Transition leaving a CompositeState is not supported`);
   if (command === undefined && direction === undefined) unsupported(`${instruction.transition} has no Command, and is not crossed as an AdjacentTransition`);
   const to = required(model.graph.vertices, instruction.to.vertex, "State, CompositeState, or JourneyExit");
-  const observation = command === undefined ? undefined : resolveCommandObservation(model, command);
+  const found = command === undefined ? undefined : resolveCommandObservation(model, command);
+  const observation = found && { ...found, bindings: scopeBindings(found.bindings, commandScoping(model, instruction, recognition)) };
   const effect = model.effect.transitionEffects.get(instruction.transition);
   const requiredInputModalityProfiles = observation?.bindings.flatMap((binding) => binding.requiredInputModalityProfiles) ?? [];
   return {
@@ -89,7 +112,7 @@ function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind
     ...(observation ? { observation } : {}),
     sourceStates,
     ...(direction ? { direction } : {}),
-    ...(observation || to.kind !== "state" ? {} : { destination: resolveStateObservation(model, to, where).target })
+    ...(observation || to.kind !== "state" ? {} : { destination: scopeTarget(resolveStateObservation(model, to, where).target, scopingOf(model, recognition, instruction.to.scope, memberOf(model.graph, instruction.to))) })
   };
 }
 

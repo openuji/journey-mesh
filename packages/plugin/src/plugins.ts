@@ -2,7 +2,7 @@ import type { JourneyObserverOutput } from "@journey-mesh/core";
 import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, JourneyStep, RequiredMovement, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
-import type { MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, MovementCompletion, ResolvedPath } from "./materialisation.js";
+import type { Integrated, MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, MovementCompletion, PathFrontier, RecognizedMembers, ResolvedPath } from "./materialisation.js";
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
 
 /** The mode the host is preparing or running in. */
@@ -93,14 +93,27 @@ export type ModelCompileRequest = Readonly<{
    * them for its operations in every input mode. Each is planned with and no other is read; omitted, all are.
    */
   ways?: readonly string[];
+  /**
+   * What the model was given of the application's concrete members, as `ModelMaterialisation.integrate` returned it. The
+   * model resolves and plans with it and never reads an application.
+   */
+  representation?: unknown;
 }>;
 
 /** How a model takes ways of performing its movements that were derived outside its authored documents. */
 export type ModelMaterialisation = Readonly<{
   /** Changes whenever the same document can give another path. */
   version: string;
-  /** What `compile` plans, with each movement that takes user interaction still open. */
-  resolvePath(source: string, selection: string, request?: ModelCompileRequest): Promise<ResolvedPath>;
+  /**
+   * What `compile` plans, with each movement that takes user interaction still open. Where concrete information is
+   * missing it stops at a frontier. `previous` is the `history` of the path before it, which this one has to continue.
+   */
+  resolvePath(source: string, selection: string, request?: ModelCompileRequest, previous?: unknown): Promise<ResolvedPath>;
+  /**
+   * `representation` with what was recognized at `frontier`. It adds and never redefines: what disagrees with what the
+   * representation holds already is refused, so that nothing depends on it.
+   */
+  integrate(source: string, frontier: PathFrontier, recognized: RecognizedMembers, representation: unknown): Promise<Integrated>;
   /** The operation of the plan that `compile` returns for a document with these ways, or for producer text entry needing no steps. */
   complete(materialised: MovementCompletion): Promise<TransitionPlanOperation>;
   /** One document with every way derived for a test. Fails when two intended ways differ but the model cannot tell them apart. */

@@ -226,7 +226,8 @@ export class PlaywrightRecognition {
       this.focus.withFocusedHandle("object", (position) => this.page.evaluate(readPage, { registry, targets, position, vocabulary })));
     return {
       structure: structureOf(reading, openersOf),
-      targets: reading.targets.map((key) => objectOf(reading.objects.find((object) => object.key === key)!)),
+      // An element that a page leaves out of what a user can reach is not an object of it.
+      targets: reading.targets.flatMap((key) => { const found = reading.objects.find((object) => object.key === key); return found ? [objectOf(found)] : []; }),
       ...(reading.position ? { position: reading.position } : {})
     };
   }

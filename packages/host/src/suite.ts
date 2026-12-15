@@ -8,7 +8,7 @@ import type { TestConfig } from "./config/schema.js";
 import { compileTest, resolveTest } from "./compile.js";
 import { bindTestServices, loadBoundTest, loadSuiteModel, prepareTest, requireExecutorMaterialisation, type PreparedTest } from "./assemble.js";
 import { executeSuite, preparedSuite, suiteRecipe, type PreparedSuite } from "./execute.js";
-import { acceptMaterialisationFile, componentFingerprints, documentFingerprints, documentFingerprintsMatch, documentPath, inputModeFingerprints, requireRecordedPath } from "./materialisation/compatibility.js";
+import { acceptMaterialisationFile, componentFingerprints, documentFingerprints, documentFingerprintsMatch, documentPath, inputModeFingerprints, requireRecordedPath, requireRecordedResolution } from "./materialisation/compatibility.js";
 import { readMaterialisation, waysOf } from "./materialisation/record.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader, type PluginLoader } from "./plugins/loader.js";
@@ -56,13 +56,18 @@ async function prepareMaterialisedTest(
     await accept(bound.fixtures, bound.executors, bound.services);
     throw new Error(`The materialisation ${path} is outdated; run journey-mesh materialise --test ${test.id}`);
   }
-  const compiled = await compileTest(test, compiler, loaded.path, loaded.env, { document: file.document, waysOf: (journeyItem) => waysOf(journeyItem, file.record!) });
+  // What the model was given of the application's members is the record's own: nothing here reads an application.
+  const recorded = file.record!;
+  const compiled = await compileTest(test, compiler, loaded.path, loaded.env, {
+    document: file.document, waysOf: (journeyItem) => waysOf(journeyItem, recorded), representationOf: (journeyItem) => recorded.path.find(({ journey }) => journey === journeyItem)?.representation
+  });
   return prepareTest(test, compiled, {
     loaded, plugins, artifacts: preflightArtifacts,
     async acceptMaterialisation({ fixtures, executors }) {
       const services = await bindTestServices(test, loaded, plugins, fixtures, executors, serviceCache);
       const { record } = await accept(fixtures, executors, services);
       requireRecordedPath(compiled.plan.operations, record, test);
+      requireRecordedResolution(compiled.segments, record, test);
       return record;
     }
   });

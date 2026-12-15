@@ -1,5 +1,6 @@
 // Plugins around a materialisation that need no browser. Every component appends what it does to the file `events`.
 import { appendFile, readFile } from "node:fs/promises";
+import { MaterialisationError } from "@journey-mesh/plugin";
 
 const log = (context, line) => appendFile(context.resolvePath("events"), `${line}\n`);
 /** `structure` stands for the settings that decide what users meet; a component without it declares nothing. */
@@ -37,7 +38,7 @@ const wayThrough = (modalityId, name) => ({
   label: `${name} ${modalityId.split(":").at(-1)}`, modalityId,
   steps: [...(modalityId.endsWith("pointer") ? [{ kind: "move", moveKindId: "operability:pointAt", locator: { role: "button", accessibleName: "Open", features: {} } }] : []), { kind: "activation" }]
 });
-const providerOf = (settings, context) => ({
+const providerOf = (settings, context, asked = new Map()) => ({
   modalitiesFor: () => ["observability:keyboard", "observability:pointer"],
   async derive({ transition: { label } }, { canonical, fallbacks }) {
     if (label === settings.unknown) throw new Error(`nothing is known about ${label}`);
@@ -51,7 +52,17 @@ const providerOf = (settings, context) => ({
     }
     return { none: "this fixture searches nothing" };
   },
-  unusedOptions: () => settings.policy?.unused ?? []
+  unusedOptions: () => settings.policy?.unused ?? [],
+  /** What the page shows of a collection: `settings.members` by collection, an array answering the calls in turn, the last one for the rest. */
+  async recognize(_target, { collection }) {
+    const calls = (asked.get(collection) ?? 0) + 1;
+    asked.set(collection, calls);
+    await log(context, `recognize ${collection}`);
+    const answer = settings.members?.[collection];
+    const given = Array.isArray(answer) ? answer[Math.min(calls, answer.length) - 1] : answer;
+    if (given?.refused) throw new MaterialisationError({ kind: given.refused.kind, message: given.refused.message });
+    return given ?? { unrecognized: `the fixture page shows no ${collection}` };
+  }
 });
 
 const common = { observationContract: { id: "fixture" }, parse: (options) => options, create: executorOf };

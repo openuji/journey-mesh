@@ -25,6 +25,7 @@ export { serviceLifecycle } from "./runtime-observations.js";
 export type { ObservationPublisher, RuntimeObservation, RuntimeObservationSource, RuntimeObserver, ServiceLifecycleObservation } from "./runtime-observations.js";
 export { MaterialisationError } from "./materialisation.js";
 export type {
-  DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
-  MaterialisedMovement, MovementCompletion, MovementModalities, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep
+  DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, Integrated, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
+  MaterialisedMovement, MemberRecognition, MovementCompletion, MovementModalities, PathFrontier, RecognizedMember, RecognizedMembers, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep,
+  Unrecognized
 } from "./materialisation.js";

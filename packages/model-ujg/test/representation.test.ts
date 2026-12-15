@@ -47,5 +47,5 @@ test("validated definitions and fixture locators become available without modify
 
 test("structural concrete resolution never masquerades as an executable test plan", async () => {
   await assert.rejects(compileUjgJourneyPlan(concreteFiles, { representation: fileRepresentation(), resolver: { use: "scenario", options: memberOptions } }),
-    (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && /member-specific execution information/.test(error.message));
+    (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && /Expected one Surface for urn:s:/.test(error.message));
 });

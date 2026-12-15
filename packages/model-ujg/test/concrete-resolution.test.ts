@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { lowerStep } from "../src/lowering/lower.js";
 import type { ModelStep } from "../src/modules/scenario.js";
 import type { UjgModel } from "../src/model/model.js";
 import type { RepresentationInput } from "../src/representation.js";
@@ -193,7 +192,6 @@ test("the edit form, its observation and its exit all retain the scope of the Re
   assert.ok(edit?.kind === "transition" && form?.kind === "state" && submit?.kind === "transition");
   assert.deepEqual(form.scope.flatMap((part) => part.member?.key ?? []), ["b", "rename"]);
   assert.equal(form.member, undefined);
-  assert.throws(() => lowerStep(model, form, { sequence: 0, actorId: "urn:persona", touchpointId: "urn:touchpoint", entry: "urn:e:edit-b", references: {} }), /member-specific execution information/);
   assert.deepEqual(edit.to.scope, form.scope);
   assert.deepEqual(submit.from.scope, form.scope);
   assert.equal(submit.from.vertexOccurrence, form.vertexOccurrence);

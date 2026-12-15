@@ -1,7 +1,7 @@
 import { immutableSnapshot } from "@journey-mesh/core";
 import { dirname, relative, resolve, sep } from "node:path";
-import { entryOpeningProblem, immutableJourneyPlan, stepCheckProblem, type JourneyPlanSource, type JourneySourceReferences, type PlanCheck } from "@journey-mesh/execution-model";
-import type { JourneyModelCompiler, JourneyModelView, ModelCompileRequest, RequiredMovement, ResolvedPathStep } from "@journey-mesh/plugin";
+import { entryOpeningProblem, immutableJourneyPlan, stepCheckProblem, type EntryTarget, type JourneyPlanSource, type JourneySourceReferences, type PlanCheck } from "@journey-mesh/execution-model";
+import type { JourneyModelCompiler, JourneyModelView, ModelCompileRequest, PathFrontier, RequiredMovement, ResolvedPathStep } from "@journey-mesh/plugin";
 import { planTransitionProblem, type JourneyPlan, type JourneyPlanOperation, type JourneyStep } from "@journey-mesh/runner";
 import { interpolate, type Environment } from "./config/load.js";
 import type { JourneyItemConfig, TestConfig } from "./config/schema.js";
@@ -29,8 +29,11 @@ export type CompiledTest = Readonly<{
 }>;
 /** A movement of a test whose way is still open, and the document of its journey item. */
 export type OpenMovement = Readonly<{ source: string; movement: RequiredMovement }>;
-/** A test's resolved semantic path before materialisations are bound. Never carries a `JourneyPlan`. */
-export type ResolvedTest = TestPath<ResolvedPathStep> & Readonly<{ movements: ReadonlyMap<string, OpenMovement> }>;
+/**
+ * A test's resolved semantic path before materialisations are bound. Never carries a `JourneyPlan`. A journey item that
+ * stops where concrete information is missing is a prefix of its path, and is named by `incomplete`.
+ */
+export type ResolvedTest = TestPath<ResolvedPathStep> & Readonly<{ movements: ReadonlyMap<string, OpenMovement>; incomplete: readonly string[] }>;
 
 /** Project a compiled test as a `TestPath` without copying its plan. */
 export const testPathOf = ({ plan, segments }: CompiledTest): TestPath<JourneyPlanOperation> =>
@@ -54,12 +57,17 @@ export function aliasedOperation(segments: ReadonlyMap<string, Segment>, referen
   return aliases && Object.hasOwn(aliases, alias) ? aliases[alias] : undefined;
 }
 
-function compileRequest(testId: string, item: JourneyItemConfig): ModelCompileRequest {
+/** What a journey item asks of its model, with what the model was given of the application's concrete members, if it was. */
+export function compileRequest(testId: string, item: JourneyItemConfig, representation?: unknown): ModelCompileRequest {
   const hasChecks = (item.checks?.length ?? 0) > 0;
-  return { testId, segment: item.id, ...(item.resolver ? { resolver: item.resolver } : {}), ...(hasChecks ? { checks: item.checks } : {}) };
+  return {
+    testId, segment: item.id, ...(item.resolver ? { resolver: item.resolver } : {}), ...(hasChecks ? { checks: item.checks } : {}),
+    ...(representation === undefined ? {} : { representation })
+  };
 }
 
-type ChildPath<S extends JourneyStep> = Readonly<{ id: string; source?: JourneyPlanSource; steps: readonly S[]; checks?: readonly PlanCheck[] }>;
+/** `incomplete`: the path stops at a frontier, so that it is only a prefix of what the item performs. */
+type ChildPath<S extends JourneyStep> = Readonly<{ id: string; source?: JourneyPlanSource; steps: readonly S[]; checks?: readonly PlanCheck[]; incomplete?: boolean }>;
 
 function appendPrefixedChecks<S extends JourneyStep>(checks: PlanCheck[], child: ChildPath<S>, itemId: string, prefix: string): void {
   const problem = child.steps.map(entryOpeningProblem).find(Boolean) ?? stepCheckProblem(child.steps, child.checks);
@@ -76,15 +84,19 @@ export const sourceOf = (item: JourneyItemConfig, configPath: string, env: Envir
 const sourceRefOf = (source: string, configPath: string): string => relative(dirname(configPath), source).split(sep).join("/");
 const prefixOf = (item: JourneyItemConfig): string => `${encodeURIComponent(item.id)}/`;
 
-/** A generated document, and the IDs of the materializations that each of a test's journey items performs. */
-export type PerformedMaterialisation = Readonly<{ document: string; waysOf(journeyItem: string): readonly string[] }>;
+/**
+ * A generated document, the IDs of the materializations that each of a test's journey items performs, and what the model
+ * was given of the application's concrete members for each of them, if anything.
+ */
+export type PerformedMaterialisation = Readonly<{ document: string; waysOf(journeyItem: string): readonly string[]; representationOf?(journeyItem: string): unknown }>;
 
 /** Plans with the model's own materializations, or with those of a generated document only. */
 export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: PerformedMaterialisation): Promise<CompiledTest> {
   const views = new Map<string, JourneyModelView>();
   const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
     const child = await compiler.compile(source, item.select, {
-      ...compileRequest(test.id, item), ...(materialisation === undefined ? {} : { materialisation: materialisation.document, ways: materialisation.waysOf(item.id) })
+      ...compileRequest(test.id, item, materialisation?.representationOf?.(item.id)),
+      ...(materialisation === undefined ? {} : { materialisation: materialisation.document, ways: materialisation.waysOf(item.id) })
     });
     const problem = child.operations.length ? planTransitionProblem(child) : undefined;
     if (problem) throw new Error(`Journey ${item.id}: ${problem}`);
@@ -96,20 +108,28 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
   return Object.freeze({ plan, segments: composed.segments, views: immutableMap(views) });
 }
 
-/** Resolve a test's ordered semantic path, preserving sequence, segment, provenance, aliases and checks. */
-export async function resolveTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment): Promise<ResolvedTest> {
+/**
+ * Resolve a test's ordered semantic path, preserving sequence, segment, provenance, aliases and checks. Each item is
+ * resolved with what the model was given of its application's members in `representations`, if anything.
+ */
+export async function resolveTest(
+  test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, representations: ReadonlyMap<string, unknown> = new Map()
+): Promise<ResolvedTest> {
   const { materialisation } = compiler;
   if (!materialisation) throw new Error("The model plugin cannot plan with a materialisation");
   const sources = new Map<string, string>();
+  const incomplete: string[] = [];
   const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
     sources.set(item.id, source);
-    return materialisation.resolvePath(source, item.select, compileRequest(test.id, item));
+    const { frontier, history: _history, ...path } = await materialisation.resolvePath(source, item.select, compileRequest(test.id, item, representations.get(item.id)));
+    if (frontier) incomplete.push(item.id);
+    return { ...path, ...(frontier ? { incomplete: true } : {}) };
   });
   const steps = immutableSnapshot(composed.steps);
   const checks = composed.checks ? immutableSnapshot(composed.checks) : undefined;
   const movements = new Map<string, OpenMovement>();
   for (const step of steps) if (step.kind === "required-movement") movements.set(step.id, Object.freeze({ source: sources.get(step.segment!)!, movement: step }));
-  return Object.freeze({ id: composed.id, steps, segments: composed.segments, ...(checks ? { checks } : {}), movements });
+  return Object.freeze({ id: composed.id, steps, segments: composed.segments, ...(checks ? { checks } : {}), movements, incomplete });
 }
 
 /**
@@ -129,28 +149,44 @@ async function composeJourneys<S extends JourneyStep>(
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = sourceRefOf(source, configPath);
     const child = await stepsOf(source, item);
-    if (!child.steps.length) throw new Error(`Journey ${item.id} has no executable operations`);
+    if (!child.steps.length && !child.incomplete) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = prefixOf(item);
     appendPrefixedChecks(checks, child, item.id, prefix);
-    const aliases = Object.fromEntries(Object.entries(item.operations).map(([name, selector]) => {
+    // An operation that a path only reaches past its frontier is named when it is known.
+    const aliases = child.incomplete ? {} : Object.fromEntries(Object.entries(item.operations).map(([name, selector]) => {
       const matched = compiler.resolveOperation({ id: child.id, operations: child.steps }, selector);
       if (!child.steps.includes(matched)) throw new Error("Model selector returned an operation outside its plan");
       return [name, prefix + matched.id];
     }));
     const references = child.source?.references;
     segments.set(item.id, Object.freeze({ id: item.id, executor: item.executor, journeyId: item.select, source: sourceRef, aliases, ...(references ? { references } : {}) }));
-    for (const step of child.steps) {
-      steps.push({
-        ...step, id: prefix + step.id, sequence: steps.length, segment: item.id,
-        source: { references: {
-          ...step.source?.references,
-          originalOperationId: step.id, documentId: !child.source?.documentId || child.source.documentId === source ? sourceRef : child.source.documentId, source: sourceRef, journeyId: item.select
-        } }
-      });
-    }
+    steps.push(...composedSteps(item, source, configPath, child, steps.length));
   }
   return { id: test.id, steps, segments: immutableMap(segments), ...(checks.length ? { checks } : {}) };
 }
+
+/**
+ * What a journey item's resolved path is as part of the test: its operations prefixed by the item, in the test's sequence
+ * from `offset`, with the provenance of the item's document. The same for a path that stops at a frontier.
+ */
+export function composedSteps<S extends EntryTarget>(item: JourneyItemConfig, source: string, configPath: string, child: Readonly<{ source?: JourneyPlanSource; steps: readonly S[] }>, offset: number): S[] {
+  return child.steps.map((step, index) => composed(item, source, configPath, child, step, offset + index));
+}
+
+function composed<S extends EntryTarget>(item: JourneyItemConfig, source: string, configPath: string, child: Readonly<{ source?: JourneyPlanSource }>, step: S, sequence: number): S {
+  const sourceRef = sourceRefOf(source, configPath);
+  return {
+    ...step, id: prefixOf(item) + step.id, sequence, segment: item.id,
+    source: { references: {
+      ...step.source?.references,
+      originalOperationId: step.id, documentId: !child.source?.documentId || child.source.documentId === source ? sourceRef : child.source.documentId, source: sourceRef, journeyId: item.select
+    } }
+  };
+}
+
+/** Where a frontier is read, as the test's own operation: the target a path stopped at, in the item and the test's sequence. */
+export const composedFrontier = (item: JourneyItemConfig, source: string, configPath: string, child: Readonly<{ source?: JourneyPlanSource }>, { target, ...frontier }: PathFrontier, offset: number): PathFrontier =>
+  ({ ...frontier, target: composed(item, source, configPath, child, target, offset + target.sequence) });
 
 /** Expose a read-only facade, not a frozen Map whose .set() still mutates it. */
 function immutableMap<K, V>(source: ReadonlyMap<K, V>): ReadonlyMap<K, V> {

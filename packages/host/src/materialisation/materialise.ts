@@ -15,16 +15,16 @@ import {
   assembleMaterialisingTest, loadBoundTest, loadSuiteModel, requireExecutorMaterialisation,
   testTimeoutMs, validateExecutors, type ExecutorRecipe, type PreparedFixtures, type TestContextBase
 } from "../assemble.js";
-import { compileTest, resolveTest, segmentOf, type OpenMovement, type ResolvedTest } from "../compile.js";
+import { compileRequest, compileTest, composedFrontier, composedSteps, resolveTest, segmentOf, sourceOf, type OpenMovement, type ResolvedTest } from "../compile.js";
 import { asConfigError, JourneyConfigError } from "../config/errors.js";
 import { loadSuiteConfig, type LoadedSuiteConfig } from "../config/load.js";
-import type { TestConfig } from "../config/schema.js";
+import type { JourneyItemConfig, TestConfig } from "../config/schema.js";
 import type { ServiceValues } from "../inputs.js";
 import { pluginLoader, type ComponentOf, type PluginLoader } from "../plugins/loader.js";
 import { defaultOnCleanupError, ServiceUsage, startServices, unknownDispositionMessage, withServiceWorkspace, type LoadedService } from "../services.js";
 import { selectTests, type RunSuiteOptions } from "../suite.js";
 import { documentPath, inputModeFingerprints, requireOwnTarget, testFingerprints, type Fingerprint } from "./compatibility.js";
-import { newRecord, offeredIn, pathOf, publication, waysOf, type MaterialisationRecord, type MaterialisedOperation } from "./record.js";
+import { newRecord, offeredIn, pathOf, publication, waysOf, type ArrivalMismatch, type MaterialisationRecord, type MaterialisedOperation, type RecordedPath } from "./record.js";
 
 export type MaterialiseOptions = Pick<RunSuiteOptions, "test" | "materialisation" | "env" | "signal" | "onCleanupError">;
 
@@ -55,11 +55,11 @@ export async function openTest(
 type Candidate = Readonly<{ open: OpenTest; path: string; fingerprints: readonly Fingerprint[] }>;
 type Runtime = Readonly<{ compiler: ComponentOf<"model">; workspace: RunWorkspace; usage: ServiceUsage; values: ServiceValues; signal?: AbortSignal; onCleanupError(error: unknown): void }>;
 type PreparedMovement = OpenMovement & Pick<MaterialisedOperation, "expectedStart" | "actualPosition" | "result"> & Readonly<{ operation: TransitionPlanOperation; ways?: DerivedWays }>;
-type PreparedInputMode = Readonly<{ id: string; movements: readonly PreparedMovement[] }>;
+/** What one input mode prepared: its movements, and what the page showed of each journey item's members to the model. */
+type PreparedInputMode = Readonly<{ id: string; movements: readonly PreparedMovement[]; representations: ReadonlyMap<string, unknown>; mismatches: readonly ArrivalMismatch[] }>;
 type DecidedOperation = Readonly<{ operation: TransitionPlanOperation; decision: InputModalityDecision }>;
 type DerivationInput = Readonly<{
-  steps: readonly ResolvedPathStep[]; movements: ReadonlyMap<string, OpenMovement>; model: ModelMaterialisation;
-  context: JourneySessionContext; providerOf(step: EntryTarget): MaterialisationProvider;
+  open: OpenTest; context: JourneySessionContext; providerOf(step: EntryTarget): MaterialisationProvider;
 }>;
 
 /**
@@ -128,7 +128,7 @@ async function materialiseTest(candidate: Candidate, runtime: Runtime): Promise<
       const settled = await deriveInputMode(candidate.open, id, executors, environment, budget, runtime);
       resourceDisposition = settled.resourceDisposition;
       if (settled.outcome.kind === "failed") return { outcome: settled.outcome, resourceDisposition };
-      prepared.push({ id, movements: settled.value!.movements });
+      prepared.push({ id, ...settled.value! });
     }
     const { document, record } = await generate(candidate, prepared, runtime.compiler);
     for (const write of publication(candidate.path, document, record)) await write();
@@ -149,26 +149,82 @@ function deriveInputMode(
     context, environment, withoutBudget, cleanupTimeoutMs: open.loaded.config.cleanupTimeoutMs, onLateCompensationError: ({ error }) => onCleanupError(error)
   }, async (session) => ({
     outcome: { kind: "passed" as const },
-    movements: await derivePath({ steps: open.steps, movements: open.movements, model: open.model, context, providerOf: (step) => executorOf(step).provider }, session)
+    ...await derivePath({ open, context, providerOf: (step) => executorOf(step).provider }, session)
   }));
 }
 
-async function derivePath(input: DerivationInput, session: JourneySession): Promise<readonly PreparedMovement[]> {
-  const prepared: PreparedMovement[] = [];
-  for (const step of input.steps) {
-    await session.during(`operation ${step.id}`, async () => {
-      input.context.signal?.throwIfAborted();
-      await session.open(step);
-      if (step.kind === "required-movement") prepared.push(await prepareMovement(input, session, input.movements.get(step.id)!));
-      else await session.run(step).catch((error: unknown) => { throw afterMovement(prepared.at(-1), error); });
-    });
+/** What the input mode did of one journey item: what it resolved with, and where focus was not where a user is meant to be. */
+type DerivedItem = Readonly<{ representation: unknown; mismatches: readonly ArrivalMismatch[]; length: number }>;
+
+/** Every journey item in turn, each as far as its path goes, and the movements prepared on the way. */
+async function derivePath(input: DerivationInput, session: JourneySession): Promise<Pick<PreparedInputMode, "movements" | "representations" | "mismatches">> {
+  const movements: PreparedMovement[] = [];
+  const representations = new Map<string, unknown>();
+  const mismatches: ArrivalMismatch[] = [];
+  let offset = 0;
+  for (const item of input.open.test.journeys) {
+    const derived = await deriveItem(input, session, item, offset, movements);
+    if (derived.representation !== undefined) representations.set(item.id, derived.representation);
+    mismatches.push(...derived.mismatches);
+    offset += derived.length;
   }
-  return prepared;
+  return { movements, representations, mismatches };
+}
+
+/**
+ * One journey item. It performs the steps of its path that were not performed yet and, where the path stops for
+ * concrete information, reads it from the page and resolves again. The steps already performed are the same ones the
+ * next resolution begins with, and are never performed twice: what the model keeps of what it resolved is its own.
+ */
+async function deriveItem(input: DerivationInput, session: JourneySession, item: JourneyItemConfig, offset: number, movements: PreparedMovement[]): Promise<DerivedItem> {
+  const { open, context } = input;
+  const { test, loaded, model } = open;
+  const source = sourceOf(item, loaded.path, loaded.env);
+  const performed: ResolvedPathStep[] = [];
+  const opened = new Set<string>();
+  const mismatches: ArrivalMismatch[] = [];
+  /** An entry is opened once, wherever the session is asked to be at it again. */
+  const reach = async (target: EntryTarget) => {
+    context.signal?.throwIfAborted();
+    if (!opened.has(target.id)) await session.open(target);
+    opened.add(target.id);
+  };
+  const perform = (step: ResolvedPathStep) => session.during(`operation ${step.id}`, async () => {
+    await reach(step);
+    if (step.kind === "required-movement") movements.push(await prepareMovement(input, session, { source, movement: step }));
+    else await session.run(step).catch((error: unknown) => { throw afterMovement(movements.at(-1), error); });
+    performed.push(step);
+  });
+  let representation: unknown, history: unknown;
+  for (;;) {
+    const path = await model.resolvePath(source, item.select, compileRequest(test.id, item, representation), history);
+    const steps = composedSteps(item, source, loaded.path, path, offset);
+    requireContinuation(item, performed, steps);
+    for (const step of steps.slice(performed.length)) await perform(step);
+    if (!path.frontier) return { representation, mismatches, length: steps.length };
+    const frontier = composedFrontier(item, source, loaded.path, path, path.frontier, offset);
+    const { target } = frontier;
+    const recognized = await session.during(`recognition for ${target.id}`, async () => {
+      await reach(target);
+      return input.providerOf(target).recognize(target, frontier.recognition);
+    });
+    if ("unrecognized" in recognized) throw new MaterialisationError({ kind: "recognition", message: `Journey ${item.id}: ${recognized.unrecognized}` });
+    const integrated = await model.integrate(source, frontier, recognized, representation);
+    if (integrated.mismatch) mismatches.push({ journey: item.id, message: integrated.mismatch });
+    representation = integrated.representation;
+    history = path.history;
+  }
+}
+
+/** The path resolved with more information begins with what was performed, step for step; whatever else it does comes after. */
+function requireContinuation(item: JourneyItemConfig, performed: readonly ResolvedPathStep[], steps: readonly ResolvedPathStep[]): void {
+  const diverged = performed.findIndex((step, index) => !isDeepStrictEqual(step, steps[index]));
+  if (diverged >= 0) throw new Error(`Journey ${item.id}: resolving it again with what the page showed does not continue what was performed, which diverges at ${performed[diverged]!.id}`);
 }
 
 async function prepareMovement(input: DerivationInput, session: JourneySession, open: OpenMovement): Promise<PreparedMovement> {
   const { movement } = open;
-  const { model, context, providerOf } = input;
+  const { open: { model }, context, providerOf } = input;
   const { inputMode } = context;
   const provider = providerOf(movement);
   const offered = provider.modalitiesFor(movement);
@@ -212,22 +268,47 @@ async function continueMovement(
   return { operation: second.operation, ways: withFound, continuedWith: continued.materializationId };
 }
 
+/**
+ * What every input mode was shown of each journey item's members, which has to be the same: the path and the document
+ * are one for all of them, and nothing is merged to make them so.
+ */
+function agreedRepresentations(prepared: readonly PreparedInputMode[]): ReadonlyMap<string, unknown> {
+  const [first, ...others] = prepared;
+  for (const other of others) {
+    for (const item of new Set([...first!.representations.keys(), ...other.representations.keys()])) {
+      if (isDeepStrictEqual(first!.representations.get(item), other.representations.get(item))) continue;
+      throw new MaterialisationError({ kind: "recognition", message: `Journey ${item}: input modes ${first!.id} and ${other.id} recognized its members differently, so one path cannot be prepared for both` });
+    }
+  }
+  return first!.representations;
+}
+
 /** The document and its record. The plan compiled from the document must hold exactly what was performed. */
 async function generate({ open, fingerprints }: Candidate, prepared: readonly PreparedInputMode[], compiler: ComponentOf<"model">): Promise<Readonly<{ document: string; record: MaterialisationRecord }>> {
   const { test, loaded, model, executors } = open;
+  const representations = agreedRepresentations(prepared);
+  const resolved = await resolveTest(test, compiler, loaded.path, loaded.env, representations);
+  if (resolved.incomplete.length) throw new Error(`Journey ${resolved.incomplete[0]} still lacks concrete information once everything the page showed was given to the model`);
   const document = await model.write(test.id, prepared.flatMap(({ movements }) => movements.flatMap(({ source, movement, ways }) => ways ? [{ source, movement, ways }] : [])));
-  const inputModes = prepared.map(({ id, movements }) => ({
-    id, fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, test.inputModes.find((mode) => mode.id === id)!), operations: movements.map(recorded)
+  const inputModes = prepared.map(({ id, movements, mismatches }) => ({
+    id, fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, test.inputModes.find((mode) => mode.id === id)!), operations: movements.map(recorded),
+    ...(mismatches.length ? { mismatches } : {})
   }));
-  const path = pathOf(open.steps);
-  const { plan } = await compileTest(test, compiler, loaded.path, loaded.env, { document, waysOf: (journeyItem) => waysOf(journeyItem, { path, inputModes }) });
+  const path = pathOf(resolved.steps);
+  const { plan, segments } = await compileTest(test, compiler, loaded.path, loaded.env, {
+    document, waysOf: (journeyItem) => waysOf(journeyItem, { path, inputModes }), representationOf: (journeyItem) => representations.get(journeyItem)
+  });
   const planned = new Map(plan.operations.map((operation) => [operation.id, operation]));
   for (const [index, { id, movements }] of prepared.entries()) for (const { operation } of movements) {
     if (isDeepStrictEqual(offeredIn(inputModes[index], id, planned.get(operation.id) as TransitionPlanOperation), operation)) continue;
     throw new Error(`The generated document does not perform ${operation.transition.id} as it was prepared in input mode ${id}`);
   }
   const policies = executors.map(({ name, component }) => ({ executor: name, ...component.materialisation!.inputs.policy }));
-  return { document, record: newRecord({ test: test.id, fingerprints, policies, path, inputModes }) };
+  const recordedPath = path.map((entry): RecordedPath => {
+    const representation = representations.get(entry.journey);
+    return representation === undefined ? entry : { ...entry, representation, resolution: segments.get(entry.journey)!.references!.resolution as string };
+  });
+  return { document, record: newRecord({ test: test.id, fingerprints, policies, path: recordedPath, inputModes }) };
 }
 
 function recorded({ operation: { id, interaction }, expectedStart, actualPosition, result }: PreparedMovement): MaterialisedOperation {

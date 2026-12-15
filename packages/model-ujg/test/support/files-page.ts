@@ -1,0 +1,48 @@
+// A page the members of `files-menu.yamlld` are recognized on, and the loop a binding runs over it: resolve, recognize
+// what the frontier asks for, integrate, resolve again. Nothing here knows a browser or a host.
+import type { JourneyModelCompiler, ModelCompileRequest, PathFrontier, RecognizedMember, RecognizedMembers, ResolvedPath } from "@journey-mesh/plugin";
+import { journeyMeshPlugin } from "../../src/plugin.js";
+
+export const filesMenu = new URL("../fixtures/ed/executable/files-menu.yamlld", import.meta.url).pathname;
+export const scenario = "urn:scenario:rename";
+export const exact = { "accessible-name-exact": "true" };
+
+const named = (role: string, accessibleName: string, matches: Readonly<Record<string, boolean>> = {}): RecognizedMember => ({ locator: { role, accessibleName, features: exact }, matches });
+const rename = "urn:locator:rename";
+
+/** The files the page lists, `notes` being the one the fixture's persistent identity names. */
+export const files = (names: readonly string[] = ["report", "notes"]): RecognizedMembers => ({
+  members: names.map((name): RecognizedMember => name === "notes"
+    ? { locator: { declared: "urn:locator:notes-file" }, matches: { "urn:locator:notes-file": true } }
+    : named("listitem", name, { "urn:locator:notes-file": false })),
+  complete: true
+});
+
+/** The options of a file's menu, the first of which holds focus when it opens. */
+export const options = (names: readonly string[] = ["Open", "Share", "Rename", "Delete"], arrival: RecognizedMembers["arrival"] = { intended: 0, focused: 0 }): RecognizedMembers => ({
+  members: names.map((name) => named("menuitem", name, { [rename]: name === "Rename" })), complete: true, arrival
+});
+
+export const request: ModelCompileRequest = { resolver: { use: "scenario", options: { members: { "urn:collection:files": "urn:locator:notes-file" } } } };
+export const compiler = async (): Promise<JourneyModelCompiler> => journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
+
+export type Iteration = Readonly<{ path: ResolvedPath; representation: unknown }>;
+
+/** What a page answers, by collection: the members it shows, or what it cannot say. */
+export type Page = Readonly<Record<string, RecognizedMembers>>;
+export const page: Page = { "urn:collection:files": files(), "urn:collection:options": options() };
+
+/** Resolves until nothing is missing, as the host does, and returns every resolution and the representation it was made with. */
+export async function acquire(answers: Page = page, asked: ModelCompileRequest = request, stages: { representation?: unknown; recognized?: (frontier: PathFrontier) => RecognizedMembers } = {}): Promise<readonly Iteration[]> {
+  const { materialisation } = await compiler();
+  const iterations: Iteration[] = [];
+  let { representation } = stages, previous: unknown;
+  for (;;) {
+    const path = await materialisation!.resolvePath(filesMenu, scenario, { ...asked, ...(representation === undefined ? {} : { representation }) }, previous);
+    iterations.push({ path, representation });
+    if (!path.frontier) return iterations;
+    const recognized = stages.recognized?.(path.frontier) ?? answers[path.frontier.recognition.collection]!;
+    ({ representation } = await materialisation!.integrate(filesMenu, path.frontier, recognized, representation));
+    previous = path.history;
+  }
+}

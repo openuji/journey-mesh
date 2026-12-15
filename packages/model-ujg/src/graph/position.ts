@@ -33,6 +33,13 @@ export function memberScope(member: ConcreteMember): ConcreteScope {
   return [...member.scope.slice(0, -1), scopePart(part.journey, part.via, member)];
 }
 
+/**
+ * The members whose nested Journeys a scope lies in, outermost first, each as the address of the member itself. Only the
+ * parts from `since` on count: what lies before an invoked Journey is not what it lies in.
+ */
+export const enclosingMembers = (scope: ConcreteScope, since = 0): readonly ConcreteMember[] =>
+  scope.flatMap(({ member }, index) => member && index >= since ? [{ ...member, scope: scope.slice(0, index + 1).map((part, at) => at === index ? scopePart(part.journey, part.via) : part) }] : []);
+
 export function scopeOf(configuration: Configuration, occurrence: JourneyOccurrence): ConcreteScope {
   return Object.freeze([...ancestry(configuration, occurrence.id)].reverse().map((item) => scopePart(item.journey,
     item.invokedFrom?.edge ?? configuration.composites.get(item.parentScope ?? "")?.composite,

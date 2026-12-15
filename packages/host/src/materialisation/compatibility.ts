@@ -7,7 +7,7 @@ import type { ModelMaterialisation } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
 import type { JourneyStep } from "@journey-mesh/runner";
 import type { ExecutorRecipe, PreparedFixtures } from "../assemble.js";
-import { sourceOf } from "../compile.js";
+import { sourceOf, type Segment } from "../compile.js";
 import { interpolate, type LoadedSuiteConfig } from "../config/load.js";
 import type { InputModeConfig, TestConfig } from "../config/schema.js";
 import type { LoadedEnvironment, LoadedPlugin, LoadedServicePlugin } from "../plugins/loader.js";
@@ -133,5 +133,14 @@ export function acceptMaterialisationFile(
 
 /** Verify the accepted document performs the exact ordered path it was generated for. */
 export function requireRecordedPath(steps: readonly JourneyStep[], { path }: MaterialisationRecord, test: TestConfig): void {
-  if (!isDeepStrictEqual(pathOf(steps), path)) throw new Error(`The materialisation was generated for another path; ${remedy(test)}`);
+  if (!isDeepStrictEqual(pathOf(steps), path.map(({ journey, operations }) => ({ journey, operations })))) throw new Error(`The materialisation was generated for another path; ${remedy(test)}`);
+}
+
+/** Verify that the model, given what was recorded of the application's members, resolves each journey item to what it did. */
+export function requireRecordedResolution(segments: ReadonlyMap<string, Segment>, { path }: MaterialisationRecord, test: TestConfig): void {
+  for (const { journey, resolution } of path) {
+    if (resolution !== undefined && segments.get(journey)?.references?.resolution !== resolution) {
+      throw new Error(`The materialisation was generated for another resolution of journey ${journey}; ${remedy(test)}`);
+    }
+  }
 }
