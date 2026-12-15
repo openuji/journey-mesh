@@ -1,26 +1,29 @@
 import { randomUUID } from "node:crypto";
-import { tmpdir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
-import type { JourneyPluginContext, MaterialisingExecutor } from "@journey-mesh/plugin";
-import { serviceFilesPrefix, testFilesPrefix } from "@journey-mesh/run-record";
-import { withEvidenceWorkspace, type RunWorkspace } from "@journey-mesh/run-record/node";
 import {
-  createFunctionalBudget, errorToJourneyRunError, routedExecutor, withJourneySession, withResourceScope,
-  type FunctionalBudget, type JourneyEnvironment, type JourneyPlanOperation, type JourneyRunError, type ResourceDisposition, type TransitionPlanOperation
+  MaterialisationError, type DerivedWays, type MaterialisationFailure, type MaterialisationProvider,
+  type MaterialisingExecutor, type ModelMaterialisation, type MovementModalities, type RequiredMovement, type ResolvedPathStep
+} from "@journey-mesh/plugin";
+import { serviceFilesPrefix, testFilesPrefix } from "@journey-mesh/run-record";
+import type { RunWorkspace } from "@journey-mesh/run-record/node";
+import {
+  createFunctionalBudget, declaredMovementModalities, errorToJourneyRunError, routedExecutor, selectDeclaredDecision, withJourneySession,
+  type EntryTarget, type FunctionalBudget, type InputModalityDecision, type JourneyEnvironment,
+  type JourneyRunError, type JourneySession, type JourneySessionContext, type ResourceDisposition, type TransitionPlanOperation
 } from "@journey-mesh/runner";
-import { executorDependencies, loadSuiteModel, testTimeoutMs } from "../assemble.js";
-import { compileTest, segmentOf } from "../compile.js";
+import {
+  createTestRuntimeContext, executorDependencies, loadBoundTest, loadSuiteModel, requireExecutorMaterialisation,
+  testTimeoutMs, validateExecutors, type ExecutorRecipe, type PreparedFixtures, type TestContextBase
+} from "../assemble.js";
+import { compileTest, resolveTest, segmentOf, type OpenMovement, type ResolvedTest } from "../compile.js";
 import { asConfigError, JourneyConfigError } from "../config/errors.js";
 import { loadSuiteConfig, type LoadedSuiteConfig } from "../config/load.js";
+import type { TestConfig } from "../config/schema.js";
 import type { ServiceValues } from "../inputs.js";
-import { pluginContext } from "../plugins/context.js";
-import { pluginLoader, type ComponentOf } from "../plugins/loader.js";
-import { scopeErrors, ServiceUsage, startServices, type LoadedService } from "../services.js";
+import { pluginLoader, type ComponentOf, type PluginLoader } from "../plugins/loader.js";
+import { defaultOnCleanupError, ServiceUsage, startServices, unknownDispositionMessage, withServiceWorkspace, type LoadedService } from "../services.js";
 import { selectTests, type RunSuiteOptions } from "../suite.js";
-import { documentPath, requireOwnTarget } from "./accept.js";
-import { derivePath, type PreparedMovement } from "./derive.js";
-import { inputModeFingerprints, testFingerprints, type Fingerprint } from "./fingerprints.js";
-import { openTest, type OpenTest } from "./open-test.js";
+import { documentPath, inputModeFingerprints, requireOwnTarget, testFingerprints, type Fingerprint } from "./compatibility.js";
 import { newRecord, offeredIn, pathOf, publication, type MaterialisationRecord, type MaterialisedOperation } from "./record.js";
 
 export type MaterialiseOptions = Pick<RunSuiteOptions, "test" | "materialisation" | "env" | "signal" | "onCleanupError">;
@@ -33,10 +36,31 @@ export type MaterialisedTest = Readonly<{ id: string; path: string }> & (
 );
 export type MaterialisedSuite = Readonly<{ tests: readonly MaterialisedTest[]; /** What went wrong outside the tests. */ errors: readonly JourneyRunError[] }>;
 
-/** A test that passed preflight. */
+/** A test loaded and validated against its resolved semantic path for `journey-mesh materialise`. */
+export type OpenTest = ResolvedTest & Readonly<{
+  test: TestConfig; loaded: LoadedSuiteConfig; model: ModelMaterialisation;
+  fixtures: PreparedFixtures; executors: readonly ExecutorRecipe[]; services: readonly LoadedService[]; context: TestContextBase;
+}>;
+
+/** Load a test against its resolved path (no `CompiledTest` or `JourneyPlan`) for materialisation. */
+export async function openTest(
+  test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: ComponentOf<"model">, serviceCache?: Map<string, LoadedService>
+): Promise<OpenTest> {
+  await requireExecutorMaterialisation(test, loaded, plugins);
+  const resolved = await resolveTest(test, compiler, loaded.path, loaded.env);
+  const bound = await loadBoundTest(test, resolved, loaded, plugins, "materialise", serviceCache);
+  return Object.freeze({ ...resolved, ...bound, executors: validateExecutors(bound.executors, resolved, []), test, loaded, model: compiler.materialisation! });
+}
+
 type Candidate = Readonly<{ open: OpenTest; path: string; fingerprints: readonly Fingerprint[] }>;
-type Prepared = Readonly<{ loaded: LoadedSuiteConfig; compiler: ComponentOf<"model">; candidates: readonly Candidate[] }>;
 type Runtime = Readonly<{ compiler: ComponentOf<"model">; workspace: RunWorkspace; usage: ServiceUsage; values: ServiceValues; signal?: AbortSignal; onCleanupError(error: unknown): void }>;
+type PreparedMovement = OpenMovement & Pick<MaterialisedOperation, "expectedStart" | "actualPosition" | "result"> & Readonly<{ operation: TransitionPlanOperation; ways?: DerivedWays }>;
+type PreparedInputMode = Readonly<{ id: string; movements: readonly PreparedMovement[] }>;
+type DecidedOperation = Readonly<{ operation: TransitionPlanOperation; decision: InputModalityDecision }>;
+type DerivationInput = Readonly<{
+  steps: readonly ResolvedPathStep[]; movements: ReadonlyMap<string, OpenMovement>; model: ModelMaterialisation;
+  context: JourneySessionContext; providerOf(step: EntryTarget): MaterialisationProvider;
+}>;
 
 /**
  * Generate the document of each selected test that has a `materialisation` path. Every test passes preflight before a
@@ -44,32 +68,25 @@ type Runtime = Readonly<{ compiler: ComponentOf<"model">; workspace: RunWorkspac
  */
 export async function materialiseSuite(path: string, options: MaterialiseOptions = {}): Promise<MaterialisedSuite> {
   const { loaded, compiler, candidates } = await prepareMaterialisation(path, options);
-  const { signal, onCleanupError = (error: unknown) => console.warn(errorToJourneyRunError(error).message) } = options;
-  const { cleanupTimeoutMs } = loaded.config;
-  // Every test lists its services with their dependencies first.
+  const { signal, onCleanupError = defaultOnCleanupError } = options;
   const services = [...new Map(candidates.flatMap(({ open }) => open.services.map((service) => [service.key, service]))).values()];
-  return withEvidenceWorkspace(tmpdir(), async (_directory, workspace) => {
-    const tests = new Map<string, MaterialisedTest>();
-    const settlement = await withResourceScope({ signal, cleanupTimeoutMs, onLateCompensationError: ({ error }) => onCleanupError(error) }, async (scope) => {
-      const usage = new ServiceUsage(loaded.config.services);
-      const values = await startServices(scope, services, { loaded, signal, usage, store: (key) => workspace.evidenceStore(serviceFilesPrefix(key)) });
-      for (const candidate of candidates) {
-        signal?.throwIfAborted();
-        const { id } = candidate.open.test;
-        const { outcome, resourceDisposition } = await materialiseTest(candidate, { compiler, workspace, usage, values, signal, onCleanupError });
-        tests.set(id, { id, path: candidate.path, ...outcome });
-        if (resourceDisposition.kind === "unknown") throw new Error(`Stopped after test ${id}: resource disposal is unknown; shared resources cannot be reused`);
-      }
-    });
-    const errors = scopeErrors(settlement);
-    return Object.freeze({
-      errors,
-      tests: candidates.map(({ open: { test: { id } }, path }) => tests.get(id) ?? { id, path, kind: "failed" as const, error: errors[0]! })
-    });
-  }, { sealTimeoutMs: cleanupTimeoutMs, onCleanupError });
+  const tests = new Map<string, MaterialisedTest>();
+  return withServiceWorkspace(loaded, { signal, onCleanupError, onLateCompensationError: ({ error }) => onCleanupError(error) }, async (workspace, scope, usage) => {
+    const values = await startServices(scope, services, { loaded, signal, usage, store: (key) => workspace.evidenceStore(serviceFilesPrefix(key)) });
+    for (const candidate of candidates) {
+      signal?.throwIfAborted();
+      const { id } = candidate.open.test;
+      const { outcome, resourceDisposition } = await materialiseTest(candidate, { compiler, workspace, usage, values, signal, onCleanupError });
+      tests.set(id, { id, path: candidate.path, ...outcome });
+      if (resourceDisposition.kind === "unknown") throw new Error(unknownDispositionMessage("", id));
+    }
+  }, (errors) => Object.freeze({
+    errors,
+    tests: candidates.map(({ open: { test: { id } }, path: target }) => tests.get(id) ?? { id, path: target, kind: "failed" as const, error: errors[0]! })
+  }));
 }
 
-async function prepareMaterialisation(configPath: string, options: MaterialiseOptions): Promise<Prepared> {
+async function prepareMaterialisation(configPath: string, options: MaterialiseOptions) {
   const loaded = await loadSuiteConfig(configPath, options.env);
   const selected = selectTests(loaded, options).filter((test) => test.materialisation !== undefined);
   if (!selected.length) throw new JourneyConfigError(options.test === undefined ? "No test names a materialisation to generate" : `Test ${options.test} names no materialisation to generate`, { testId: options.test });
@@ -94,10 +111,10 @@ async function prepareMaterialisation(configPath: string, options: MaterialiseOp
   } catch (error) { throw asConfigError(error, { testId, testIds }); }
 }
 
-type TestOutcome = Readonly<{ kind: "materialised"; failures: readonly CanonicalFailure[]; unusedOptions: readonly string[] }> | Readonly<{ kind: "failed"; error: JourneyRunError }>;
-type PreparedInputMode = Readonly<{ id: string; movements: readonly PreparedMovement[] }>;
-
-async function materialiseTest(candidate: Candidate, runtime: Runtime): Promise<Readonly<{ outcome: TestOutcome; resourceDisposition: ResourceDisposition }>> {
+async function materialiseTest(candidate: Candidate, runtime: Runtime): Promise<Readonly<{
+  outcome: Readonly<{ kind: "materialised"; failures: readonly CanonicalFailure[]; unusedOptions: readonly string[] }> | Readonly<{ kind: "failed"; error: JourneyRunError }>;
+  resourceDisposition: ResourceDisposition;
+}>> {
   const { test, loaded } = candidate.open;
   const budget = createFunctionalBudget({ timeoutMs: testTimeoutMs(test, loaded), label: `Materialisation of test ${test.id}`, externalSignal: runtime.signal });
   let resourceDisposition: ResourceDisposition = { kind: "released" };
@@ -118,36 +135,94 @@ async function materialiseTest(candidate: Candidate, runtime: Runtime): Promise<
   finally { budget.stop(); }
 }
 
-/** Fresh executors with their providers, and the environment, as a test run has them. */
-async function assembleTest({ test, compiled, executors: recipes, fixtures, context }: OpenTest, { workspace, values, usage }: Runtime) {
-  const contextFor = (operations: readonly JourneyPlanOperation[], componentPath: string): JourneyPluginContext => pluginContext({
-    ...context, operations, artifacts: workspace.evidenceStore(`${testFilesPrefix(test.id)}/${componentPath}`), componentId: `tests/${encodeURIComponent(test.id)}/${componentPath}`
-  });
+/** Fresh materialising executors (never used by normal execution) and the environment, sharing runtime context helpers. */
+async function assembleTest({ test, steps, executors: recipes, fixtures, context }: OpenTest, { workspace, values, usage }: Runtime) {
+  const prefix = testFilesPrefix(test.id);
+  const contextFor = createTestRuntimeContext(context, test.id, (componentPath) => workspace.evidenceStore(`${prefix}/${componentPath}`));
   const executors = new Map<string, MaterialisingExecutor>();
   for (const [index, recipe] of recipes.entries()) {
-    const contextForRole = (role: string) => contextFor(recipe.operations, `executors/${index}/${role}`);
+    const contextForRole = (role: string) => contextFor(recipe.steps, `executors/${index}/${role}`);
     const dependencies = { ...await executorDependencies(recipe, values, contextForRole), observers: [] };
     executors.set(recipe.name, await recipe.component.materialisation!.create(dependencies, contextForRole("executor")));
   }
-  return { executors, environment: await fixtures.createEnvironment(values, usage, () => contextFor(compiled.plan.operations, "environment")) };
+  return { executors, environment: await fixtures.createEnvironment(values, usage, () => contextFor(steps, "environment")) };
 }
 
 function deriveInputMode(
-  { compiled, movements, model, fixtures, loaded }: OpenTest, inputModeId: string, executors: ReadonlyMap<string, MaterialisingExecutor>, environment: JourneyEnvironment | undefined,
+  open: OpenTest, inputModeId: string, executors: ReadonlyMap<string, MaterialisingExecutor>, environment: JourneyEnvironment | undefined,
   { signal, withoutBudget }: FunctionalBudget, { onCleanupError }: Runtime
 ) {
-  const executorOf = (operation: JourneyPlanOperation) => executors.get(segmentOf(compiled, operation).executor)!;
-  const context = { runId: randomUUID(), executionId: inputModeId, inputMode: fixtures.applicable.find(({ id }) => id === inputModeId)!, signal };
+  const executorOf = (step: EntryTarget) => executors.get(segmentOf(open, step).executor)!;
+  const context: JourneySessionContext = { runId: randomUUID(), executionId: inputModeId, inputMode: open.fixtures.applicable.find(({ id }) => id === inputModeId)!, signal };
   return withJourneySession({
-    executor: routedExecutor((operation) => executorOf(operation).executor, [...executors.values()].map(({ executor }) => executor)),
-    context, environment, withoutBudget, cleanupTimeoutMs: loaded.config.cleanupTimeoutMs, onLateCompensationError: ({ error }) => onCleanupError(error)
+    executor: routedExecutor((step) => executorOf(step).executor, [...executors.values()].map(({ executor }) => executor)),
+    context, environment, withoutBudget, cleanupTimeoutMs: open.loaded.config.cleanupTimeoutMs, onLateCompensationError: ({ error }) => onCleanupError(error)
   }, async (session) => ({
     outcome: { kind: "passed" as const },
-    movements: await derivePath({ operations: compiled.plan.operations, movements, model, context, providerOf: (operation) => executorOf(operation).provider }, session)
+    movements: await derivePath({ steps: open.steps, movements: open.movements, model: open.model, context, providerOf: (step) => executorOf(step).provider }, session)
   }));
 }
 
-/** The document and its record. The plan made from the document must hold exactly what was performed. */
+async function derivePath(input: DerivationInput, session: JourneySession): Promise<readonly PreparedMovement[]> {
+  const prepared: PreparedMovement[] = [];
+  for (const step of input.steps) {
+    await session.during(`operation ${step.id}`, async () => {
+      input.context.signal?.throwIfAborted();
+      await session.open(step);
+      if (step.kind === "required-movement") prepared.push(await prepareMovement(input, session, input.movements.get(step.id)!));
+      else await session.run(step).catch((error: unknown) => { throw afterMovement(prepared.at(-1), error); });
+    });
+  }
+  return prepared;
+}
+
+async function prepareMovement(input: DerivationInput, session: JourneySession, open: OpenMovement): Promise<PreparedMovement> {
+  const { movement } = open;
+  const { model, context, providerOf } = input;
+  const { inputMode } = context;
+  const provider = providerOf(movement);
+  const offered = provider.modalitiesFor(movement);
+  if (!inputMode.selectModalities) throw new Error(`Input mode ${inputMode.id} cannot select modalities for materialisation of transition ${movement.transition.id}`);
+  const modalities = declaredMovementModalities(movement, await inputMode.selectModalities(movement, offered, context), offered, inputMode.id);
+  const { canonical } = modalities;
+  const { ways, ...position } = await provider.derive(movement, { canonical, fallbacks: modalities.fallbacks.filter((id) => id !== canonical) });
+  // Every movement crosses `model.complete` before entering `JourneySession.run`, including producer text entry without ways.
+  const complete = async (payload: Readonly<{ ways: DerivedWays }> | Readonly<{ producerModalityId: string }>): Promise<DecidedOperation> => {
+    const operation = await model.complete({ ...open, ...payload });
+    return { operation, decision: (await selectDeclaredDecision(operation, context))! };
+  };
+  const first = await complete(ways ? { ways } : { producerModalityId: canonical });
+  const failure = await session.run(first.operation, { ...first.decision, fallbacks: first.decision.fallbacks ?? [] }).then(() => undefined, (error: unknown) => ({ error }));
+  if (!failure) return { ...open, ...position, operation: first.operation, ...(ways ? { ways } : {}), result: { kind: "performed" } };
+  const { message } = errorToJourneyRunError(failure.error);
+  const unreachable = (reason: string) => failed(movement, "unreachable-destination", `the intended way failed (${message}), and no other led on: ${reason}`, failure.error);
+  if (!ways) throw unreachable("it takes no steps, so no other way can be declared for it");
+  const { operation, ways: used, continuedWith } = await continueMovement(session, open, provider, modalities, ways, first, failure.error, (derived) => complete({ ways: derived }), unreachable);
+  return { ...open, ...position, operation, ways: used, result: { kind: "failed", message, continuedWith } };
+}
+
+async function continueMovement(
+  session: JourneySession, open: OpenMovement, provider: MaterialisationProvider, modalities: MovementModalities, ways: DerivedWays,
+  first: DecidedOperation, failure: unknown, completed: (derived: DerivedWays) => Promise<DecidedOperation>, unreachable: (reason: string) => MaterialisationError
+): Promise<Readonly<{ operation: TransitionPlanOperation; ways: DerivedWays; continuedWith: string }>> {
+  const prepared = await session.continueWith(first.operation, first.decision, failure);
+  if (prepared.kind === "continued") return { operation: first.operation, ways, continuedWith: prepared.materializationId };
+  const { canonical } = modalities;
+  if (prepared.kind === "refused" || !modalities.fallbacks.includes(canonical)) throw unreachable(prepared.reason);
+  const authorized = await session.authorizeContinuation(prepared.failure);
+  if (authorized.kind === "refused") throw unreachable(`${prepared.reason}; ${authorized.reason}`);
+  const searched = await provider.search(open.movement, canonical);
+  if ("none" in searched) throw unreachable(`${prepared.reason}; ${searched.none}`);
+  const withFound = { ...ways, fallbacks: [...ways.fallbacks, searched.found] };
+  const second = await completed(withFound);
+  const tried = new Set(first.decision.fallbacks?.map(({ id }) => id));
+  const untried = second.decision.fallbacks?.filter(({ id }) => !tried.has(id)) ?? [];
+  const continued = await session.continueWith(second.operation, { ...second.decision, fallbacks: untried }, prepared.failure);
+  if (continued.kind !== "continued") throw unreachable(`${prepared.reason}; ${continued.reason}`);
+  return { operation: second.operation, ways: withFound, continuedWith: continued.materializationId };
+}
+
+/** The document and its record. The plan compiled from the document must hold exactly what was performed. */
 async function generate({ open, fingerprints }: Candidate, prepared: readonly PreparedInputMode[], compiler: ComponentOf<"model">): Promise<Readonly<{ document: string; record: MaterialisationRecord }>> {
   const { test, loaded, model, executors } = open;
   const document = await model.write(test.id, prepared.flatMap(({ movements }) => movements.flatMap(({ source, movement, ways }) => ways ? [{ source, movement, ways }] : [])));
@@ -166,10 +241,15 @@ async function generate({ open, fingerprints }: Candidate, prepared: readonly Pr
 
 function recorded({ operation: { id, interaction }, expectedStart, actualPosition, result }: PreparedMovement): MaterialisedOperation {
   const { materializations = [], fallbacks = [] } = interaction.kind === "input" ? interaction : {};
-  return {
-    operation: id, ...(materializations[0] ? { canonical: materializations[0].id } : {}), fallbacks: fallbacks.map((fallback) => fallback.id), expectedStart, actualPosition, result
-  };
+  return { operation: id, ...(materializations[0] ? { canonical: materializations[0].id } : {}), fallbacks: fallbacks.map((fallback) => fallback.id), expectedStart, actualPosition, result };
 }
 
 const canonicalFailures = ({ id, movements }: PreparedInputMode): readonly CanonicalFailure[] => movements.flatMap(({ operation: { transition }, result }) =>
   result.kind === "failed" ? [{ inputMode: id, transition: transition.label ?? transition.id, message: result.message, continuedWith: result.continuedWith }] : []);
+
+const afterMovement = (last: PreparedMovement | undefined, error: unknown): unknown => last
+  ? failed(last.operation, "unreachable-destination", `it was performed, but what follows was not observed: ${errorToJourneyRunError(error).message}`, error)
+  : error;
+
+const failed = ({ transition }: Pick<RequiredMovement | TransitionPlanOperation, "transition">, kind: MaterialisationFailure["kind"], message: string, cause: unknown): MaterialisationError =>
+  new MaterialisationError({ kind, message: `${transition.label ? `${transition.label} (${transition.id})` : transition.id}: ${message}` }, { cause });

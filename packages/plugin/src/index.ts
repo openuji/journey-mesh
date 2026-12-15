@@ -10,7 +10,7 @@ export type {
   PluginOfKind, ModalitySelectorPlugin, ResolverSelection, ServicePlugin, RuntimeObserverPlugin, TransitionSelection
 } from "./plugins.js";
 export {
-  contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineModelExtensionPlugin, defineExecutorObserverPlugin,
+  contextSteps, contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineModelExtensionPlugin, defineExecutorObserverPlugin,
   defineModalitySelectorPlugin, defineServicePlugin, defineRuntimeObserverPlugin
 } from "./plugins.js";
 export { serviceBinding } from "./service-binding.js";
@@ -23,8 +23,8 @@ export { sourceCheckoutContract, sourceIdentityContract, sourceIdentity } from "
 export type { SourceIdentity, SourceCheckout } from "./services.js";
 export { serviceLifecycle } from "./runtime-observations.js";
 export type { ObservationPublisher, RuntimeObservation, RuntimeObservationSource, RuntimeObserver, ServiceLifecycleObservation } from "./runtime-observations.js";
-export { MaterialisationError, operationOf } from "./materialisation.js";
+export { MaterialisationError } from "./materialisation.js";
 export type {
   DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
-  MaterialisedMovement, MovementModalities, RequiredMovement, ResolvedPath, ResolvedStep
+  MaterialisedMovement, MovementCompletion, MovementModalities, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep
 } from "./materialisation.js";

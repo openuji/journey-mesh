@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  contextSteps,
   requireEffectCoverage,
   type Contract,
   type ExecutorDependencies,
@@ -107,7 +108,7 @@ const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
   model: (value) => isObject(value) && fn(value, "compile") && fn(value, "resolveOperation") && optFn(value, "view"),
   // What an extension holds is the model's contract; the contract's parse checks it.
   "model-extension": (value) => value !== undefined && value !== null,
-  executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation") && optFn(value, "validateTransitionDecision"),
+  executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation") && optFn(value, "validateTransitionDecision") && optFn(value, "establishesStart"),
   client: (value) => isObject(value),
   "executor-observer": (value) => isObject(value) && isObject((value as { observer?: unknown }).observer) && fn(value, "output"),
   "runtime-observer": (value) => isObject(value) && fn(value, "start") && fn(value, "close"),
@@ -196,7 +197,7 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
     try {
       const parsed = await plugin.parse(immutableSnapshot(options), configContext(context), Object.freeze({ names: Object.freeze([...inputNames]) }));
       const settings = parsed === undefined ? undefined : immutableSnapshot(parsed);
-      if (plugin.kind === "environment") requireEffectCoverage(context.operations, plugin.verifiedEffects?.(settings) ?? []);
+      if (plugin.kind === "environment") requireEffectCoverage(contextSteps(context), plugin.verifiedEffects?.(settings) ?? []);
       return settings;
     }
     catch (error) { throw new Error(`${label}: ${error instanceof Error ? error.message : "invalid options"}`); }

@@ -1,18 +1,25 @@
 import { immutableSnapshot } from "@journey-mesh/core";
 import { dirname, relative, resolve, sep } from "node:path";
-import { entryOpeningProblem, immutableJourneyPlan, planCheckProblem, type JourneySourceReferences, type PlanCheck } from "@journey-mesh/execution-model";
-import { operationOf, type JourneyModelCompiler, type JourneyModelView, type ModelCompileRequest, type RequiredMovement } from "@journey-mesh/plugin";
-import { planTransitionProblem, type JourneyPlan, type JourneyPlanOperation } from "@journey-mesh/runner";
+import { entryOpeningProblem, immutableJourneyPlan, stepCheckProblem, type JourneyPlanSource, type JourneySourceReferences, type PlanCheck } from "@journey-mesh/execution-model";
+import type { JourneyModelCompiler, JourneyModelView, ModelCompileRequest, RequiredMovement, ResolvedPathStep } from "@journey-mesh/plugin";
+import { planTransitionProblem, type JourneyPlan, type JourneyPlanOperation, type JourneyStep } from "@journey-mesh/runner";
 import { interpolate, type Environment } from "./config/load.js";
 import type { JourneyItemConfig, TestConfig } from "./config/schema.js";
 
-/** One configured journey item inside a test plan, and the executor that executes it. */
+/** One configured journey item inside a test path, and the executor that executes it. */
 export type Segment = Readonly<{
   id: string; executor: string; journeyId: string; source: string;
-  /** The item's configured operation names, mapped to plan operation IDs. */
+  /** The item's configured operation names, mapped to prefixed step IDs. */
   aliases: Readonly<Record<string, string>>;
   /** The model's plan-level provenance for this item, such as a resolver's evidence. */
   references?: JourneySourceReferences;
+}>;
+/** One authoritative ordered path of a test (either compiled operations or resolved steps before materialisation). */
+export type TestPath<S extends JourneyStep = JourneyStep> = Readonly<{
+  id: string;
+  steps: readonly S[];
+  segments: ReadonlyMap<string, Segment>;
+  checks?: readonly PlanCheck[];
 }>;
 export type CompiledTest = Readonly<{
   plan: JourneyPlan;
@@ -20,16 +27,24 @@ export type CompiledTest = Readonly<{
   /** Model document snapshots by segment source, recorded with the run. */
   views: ReadonlyMap<string, JourneyModelView>;
 }>;
+/** A movement of a test whose way is still open, and the document of its journey item. */
+export type OpenMovement = Readonly<{ source: string; movement: RequiredMovement }>;
+/** A test's resolved semantic path before materialisations are bound. Never carries a `JourneyPlan`. */
+export type ResolvedTest = TestPath<ResolvedPathStep> & Readonly<{ movements: ReadonlyMap<string, OpenMovement> }>;
 
-/** The segment of a compiled operation. Every operation of a compiled test has one. */
-export function segmentOf(compiled: CompiledTest, operation: JourneyPlanOperation): Segment {
-  const segment = operation.segment === undefined ? undefined : compiled.segments.get(operation.segment);
-  if (!segment) throw new Error(`Operation ${operation.id} belongs to no configured journey`);
+/** Project a compiled test as a `TestPath` without copying its plan. */
+export const testPathOf = ({ plan, segments }: CompiledTest): TestPath<JourneyPlanOperation> =>
+  Object.freeze({ id: plan.id, steps: plan.operations, segments, ...(plan.checks ? { checks: plan.checks } : {}) });
+
+/** The segment of a step. Every step of a composed test has one. */
+export function segmentOf(path: Pick<TestPath, "segments">, step: Pick<JourneyStep, "id" | "segment">): Segment {
+  const segment = step.segment === undefined ? undefined : path.segments.get(step.segment);
+  if (!segment) throw new Error(`Operation ${step.id} belongs to no configured journey`);
   return segment;
 }
 
 /**
- * The plan operation ID that an operation reference `<journey item>.<alias>` names, if it names one. Journey item IDs
+ * The step ID that an operation reference `<journey item>.<alias>` names, if it names one. Journey item IDs
  * contain no `.`, so the first one separates the item from its alias.
  */
 export function aliasedOperation(segments: ReadonlyMap<string, Segment>, reference: string): string | undefined {
@@ -41,24 +56,16 @@ export function aliasedOperation(segments: ReadonlyMap<string, Segment>, referen
 
 function compileRequest(testId: string, item: JourneyItemConfig): ModelCompileRequest {
   const hasChecks = (item.checks?.length ?? 0) > 0;
-  return {
-    testId,
-    segment: item.id,
-    ...(item.resolver ? { resolver: item.resolver } : {}),
-    ...(hasChecks ? { checks: item.checks } : {})
-  };
+  return { testId, segment: item.id, ...(item.resolver ? { resolver: item.resolver } : {}), ...(hasChecks ? { checks: item.checks } : {}) };
 }
 
-function appendPrefixedChecks(checks: PlanCheck[], child: JourneyPlan, itemId: string, prefix: string): void {
-  const problem = child.operations.map(entryOpeningProblem).find(Boolean) ?? planCheckProblem(child);
+type ChildPath<S extends JourneyStep> = Readonly<{ id: string; source?: JourneyPlanSource; steps: readonly S[]; checks?: readonly PlanCheck[] }>;
+
+function appendPrefixedChecks<S extends JourneyStep>(checks: PlanCheck[], child: ChildPath<S>, itemId: string, prefix: string): void {
+  const problem = child.steps.map(entryOpeningProblem).find(Boolean) ?? stepCheckProblem(child.steps, child.checks);
   if (problem) throw new Error(`Journey ${itemId}: ${problem}`);
   for (const check of child.checks ?? []) {
-    checks.push({
-      ...check,
-      id: prefix + check.id,
-      at: prefix + check.at,
-      ...(check.target === undefined ? {} : { target: prefix + check.target })
-    });
+    checks.push({ ...check, id: prefix + check.id, at: prefix + check.at, ...(check.target === undefined ? {} : { target: prefix + check.target }) });
   }
 }
 
@@ -72,79 +79,72 @@ const prefixOf = (item: JourneyItemConfig): string => `${encodeURIComponent(item
 /** Plans with the model's own materializations, or with those of a generated document only. */
 export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: string): Promise<CompiledTest> {
   const views = new Map<string, JourneyModelView>();
-  const compiled = await composeTest(test, compiler, configPath, env, async (source, item) => {
+  const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
     const child = await compiler.compile(source, item.select, { ...compileRequest(test.id, item), ...(materialisation === undefined ? {} : { materialisation }) });
     const problem = child.operations.length ? planTransitionProblem(child) : undefined;
     if (problem) throw new Error(`Journey ${item.id}: ${problem}`);
     const sourceRef = sourceRefOf(source, configPath);
     if (!views.has(sourceRef)) { const view = await compiler.view?.(source); if (view) views.set(sourceRef, view); }
-    return child;
+    return { id: child.id, source: child.source, steps: child.operations, checks: child.checks };
   });
-  return Object.freeze({ ...compiled, views: immutableMap(views) });
+  const plan = immutableJourneyPlan<JourneyPlan>({ id: test.id, operations: composed.steps, ...(composed.checks ? { checks: composed.checks } : {}) });
+  return Object.freeze({ plan, segments: composed.segments, views: immutableMap(views) });
 }
 
-/** A movement of a test whose way is still open, and the document of its journey item. */
-export type OpenMovement = Readonly<{ source: string; movement: RequiredMovement }>;
-/** A test before anything says how its movements are performed. `compiled` holds their operations as they are known so far. */
-export type ResolvedTest = Readonly<{ compiled: CompiledTest; movements: ReadonlyMap<string, OpenMovement> }>;
-
+/** Resolve a test's ordered semantic path, preserving sequence, segment, provenance, aliases and checks. */
 export async function resolveTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment): Promise<ResolvedTest> {
   const { materialisation } = compiler;
   if (!materialisation) throw new Error("The model plugin cannot plan with a materialisation");
-  const open = new Map<string, OpenMovement>();
-  const base = await composeTest(test, compiler, configPath, env, async (source, item) => {
-    const { steps, ...path } = await materialisation.resolvePath(source, item.select, compileRequest(test.id, item));
-    for (const movement of steps) if (movement.kind === "required-movement") open.set(prefixOf(item) + movement.operation.id, { source, movement });
-    return { ...path, operations: steps.map(operationOf) };
+  const sources = new Map<string, string>();
+  const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
+    sources.set(item.id, source);
+    return materialisation.resolvePath(source, item.select, compileRequest(test.id, item));
   });
-  const compiled: CompiledTest = Object.freeze({ ...base, views: immutableMap(new Map()) });
-  // A movement carries its operation as the test names it.
-  const movements = new Map(compiled.plan.operations.flatMap((operation) => {
-    const found = open.get(operation.id);
-    return found ? [[operation.id, { ...found, movement: { ...found.movement, operation: operation as RequiredMovement["operation"] } }]] : [];
-  }));
-  return Object.freeze({ compiled, movements });
+  const steps = immutableSnapshot(composed.steps);
+  const checks = composed.checks ? immutableSnapshot(composed.checks) : undefined;
+  const movements = new Map<string, OpenMovement>();
+  for (const step of steps) if (step.kind === "required-movement") movements.set(step.id, Object.freeze({ source: sources.get(step.segment!)!, movement: step }));
+  return Object.freeze({ id: composed.id, steps, segments: composed.segments, ...(checks ? { checks } : {}), movements });
 }
 
 /**
- * Plan each journey item and concatenate them into one sequential plan, identified by the test. Operation IDs are
- * prefixed with the item so repeated model operations stay distinct; `segment` records the item. The plan has no
- * model source of its own: each item's aliases and model provenance stay with its segment.
+ * Compose each journey item sequentially, prefixing step IDs and checks with the item ID so repeated model steps
+ * stay distinct. Preserves sequence, segment identity, provenance, aliases and check associations for both compiled
+ * plans and unresolved paths.
  */
-async function composeTest(
+async function composeJourneys<S extends JourneyStep>(
   test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment,
-  planOf: (source: string, item: JourneyItemConfig) => Promise<JourneyPlan>
-): Promise<Omit<CompiledTest, "views">> {
-  const operations: JourneyPlanOperation[] = [];
+  stepsOf: (source: string, item: JourneyItemConfig) => Promise<ChildPath<S>>
+): Promise<TestPath<S>> {
+  const steps: S[] = [];
   const checks: PlanCheck[] = [];
   const segments = new Map<string, Segment>();
   for (const item of test.journeys) {
     const source = sourceOf(item, configPath, env);
     // Provenance stays relative to the configuration, so run records carry no local paths.
     const sourceRef = sourceRefOf(source, configPath);
-    const child = await planOf(source, item);
-    if (!child.operations.length) throw new Error(`Journey ${item.id} has no executable operations`);
+    const child = await stepsOf(source, item);
+    if (!child.steps.length) throw new Error(`Journey ${item.id} has no executable operations`);
     const prefix = prefixOf(item);
     appendPrefixedChecks(checks, child, item.id, prefix);
     const aliases = Object.fromEntries(Object.entries(item.operations).map(([name, selector]) => {
-      const operation = compiler.resolveOperation(child, selector);
-      if (!child.operations.includes(operation)) throw new Error("Model selector returned an operation outside its plan");
-      return [name, prefix + operation.id];
+      const matched = compiler.resolveOperation({ id: child.id, operations: child.steps }, selector);
+      if (!child.steps.includes(matched)) throw new Error("Model selector returned an operation outside its plan");
+      return [name, prefix + matched.id];
     }));
     const references = child.source?.references;
     segments.set(item.id, Object.freeze({ id: item.id, executor: item.executor, journeyId: item.select, source: sourceRef, aliases, ...(references ? { references } : {}) }));
-    for (const operation of child.operations) {
-      operations.push({
-        ...operation, id: prefix + operation.id, sequence: operations.length, segment: item.id,
+    for (const step of child.steps) {
+      steps.push({
+        ...step, id: prefix + step.id, sequence: steps.length, segment: item.id,
         source: { references: {
-          ...operation.source?.references,
-          originalOperationId: operation.id, documentId: !child.source?.documentId || child.source.documentId === source ? sourceRef : child.source.documentId, source: sourceRef, journeyId: item.select
+          ...step.source?.references,
+          originalOperationId: step.id, documentId: !child.source?.documentId || child.source.documentId === source ? sourceRef : child.source.documentId, source: sourceRef, journeyId: item.select
         } }
       });
     }
   }
-  const plan = immutableJourneyPlan<JourneyPlan>({ id: test.id, operations, ...(checks.length ? { checks } : {}) });
-  return Object.freeze({ plan, segments: immutableMap(segments) });
+  return { id: test.id, steps, segments: immutableMap(segments), ...(checks.length ? { checks } : {}) };
 }
 
 /** Expose a read-only facade, not a frozen Map whose .set() still mutates it. */

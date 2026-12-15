@@ -192,4 +192,23 @@ test("movements from or to a StateCollection member or nested state require matc
   await invalid(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }), /materializationSourceLocator is required/);
   await invalid(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }, {}, { listedByList: true }), /materializationSourceLocator is required/);
   await load(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }, { materializationSourceState: "urn:list" }, { listedByList: true }));
+
+  // Omitted source/destination locators compare equal only to omitted locators for AdjacentTransition fallback correspondence.
+  const adjBase = collectionDoc({ type: "AdjacentTransition", from: "urn:list", to: "urn:row" }, { materializationDirection: "ujgoperability:forward" });
+  const adjDoc = (extra: Json[]) => ({
+    ...adjBase,
+    nodes: [...adjBase.nodes.filter((n) => n.id !== "urn:rows"), ...extra]
+  });
+  await load(adjDoc([
+    { id: "urn:fb", type: "FallbackTransitionMaterialization", materializationTransition: "urn:move", materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:pointer", materializationStartLocator: "urn:a", materializationSteps: ["urn:fb:s"] },
+    { id: "urn:fb:s", type: "ActivationStep" }
+  ]));
+  await invalid(adjDoc([
+    { id: "urn:fb", type: "FallbackTransitionMaterialization", materializationTransition: "urn:move", materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:pointer", materializationSourceLocator: "urn:a", materializationSteps: ["urn:fb:s"] },
+    { id: "urn:fb:s", type: "ActivationStep" }
+  ]), /a fallback requires a TransitionMaterialization of the same movement context/);
+  await invalid(adjDoc([
+    { id: "urn:fb", type: "FallbackTransitionMaterialization", materializationTransition: "urn:move", materializationDirection: "ujgoperability:backward", materializationModality: "ujgobservability:pointer", materializationSteps: ["urn:fb:s"] },
+    { id: "urn:fb:s", type: "ActivationStep" }
+  ]), /a fallback requires a TransitionMaterialization of the same movement context/);
 });

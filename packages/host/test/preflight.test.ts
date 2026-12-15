@@ -9,8 +9,8 @@ import { loadSuiteModel } from "../src/assemble.js";
 import { loadSuiteConfig } from "../src/config/load.js";
 import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { suiteRecipe } from "../src/execute.js";
-import { inputModeFingerprints, testFingerprints } from "../src/materialisation/fingerprints.js";
-import { openTest } from "../src/materialisation/open-test.js";
+import { inputModeFingerprints, testFingerprints } from "../src/materialisation/compatibility.js";
+import { openTest } from "../src/materialisation/materialise.js";
 import { newRecord, pathOf, publication } from "../src/materialisation/record.js";
 import { pluginLoader } from "../src/plugins/loader.js";
 
@@ -300,8 +300,11 @@ export const journeyMeshPlugin = {
       async compile() { return { id: "selector-plan", operations: [op] }; },
       materialisation: {
         version: "selector-model/1",
-        async resolvePath() { return { id: "selector-plan", steps: [{ kind: "required-movement", operation: op, sourceStates: [vertex.id] }] }; },
-        async complete({ movement }) { return movement.operation; },
+        async resolvePath() {
+          const { interaction, ...rest } = op;
+          return { id: "selector-plan", steps: [{ ...rest, kind: "required-movement", requiredInputModalityProfiles: interaction.requiredInputModalityProfiles, sourceStates: [vertex.id] }] };
+        },
+        async complete() { return op; },
         async write() { return "{}"; },
         async digest() { return "fixed-digest"; }
       }
@@ -346,7 +349,7 @@ export const journeyMeshPlugin = {
     test: "task",
     fingerprints: await testFingerprints(open),
     policies: open.executors.map(({ name, component }) => ({ executor: name, ...component.materialisation!.inputs.policy })),
-    path: pathOf(open.compiled.plan.operations),
+    path: pathOf(open.steps),
     inputModes: [{
       id: "default",
       fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, open.test.inputModes[0]!),

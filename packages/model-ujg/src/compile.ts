@@ -1,8 +1,8 @@
 // The editor's-draft compiler: build the model, let the selected resolver propose paths, replay them through the
 // kernel with checkpoints and openings, run selected check providers, then lower instructions and checks. The Scenario
 // resolver is built in and the default; others and check providers come from model extensions or the caller.
-import { immutableJourneyPlan, type JourneyPlan, type JourneyPlanOperation, type PlanCheck } from "@journey-mesh/execution-model";
-import { operationOf, type ResolvedPath, type ResolvedStep, type ResolverSelection } from "@journey-mesh/plugin";
+import { immutableJourneyPlan, type JourneyPlan, type PlanCheck } from "@journey-mesh/execution-model";
+import type { ResolvedPath, ResolvedStep, ResolverSelection } from "@journey-mesh/plugin";
 
 import { combineUjgDocumentGraphs } from "./imports.js";
 import type { RepresentationInput } from "./representation.js";
@@ -73,9 +73,8 @@ function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): Resolve
   const identity = { specVersion, compilerId, proposals: names };
   for (const key of Object.keys(identity)) if (Object.hasOwn(replayed.evidence, key)) unsupported(`Resolver ${name}: evidence ${key} is the compiler's own, not a resolver's`);
   const steps = replayed.instructions.map((item, sequence) => stepFor(model, item, sequence));
-  const operations = steps.map(operationOf);
   const plannedChecks = collectChecks(model, replayed.moves, checkProviders);
-  const checks = plannedChecks.map((check, sequence) => lowerCheck(model, check, operations, sequence));
+  const checks = plannedChecks.map((check, sequence) => lowerCheck(model, check, steps, sequence));
   return {
     id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
     source: { model: "ujg", documentId: model.documentId, references: { ...identity, ...replayed.evidence } },
@@ -129,12 +128,12 @@ function selectCheckProviders(options: CompileUjgJourneyPlanOptions): readonly R
   });
 }
 
-function lowerCheck(model: UjgModel, check: PlannedCheck, operations: readonly JourneyPlanOperation[], sequence: number): PlanCheck {
+function lowerCheck(model: UjgModel, check: PlannedCheck, steps: readonly ResolvedStep[], sequence: number): PlanCheck {
   return {
     id: checkId(model.documentId, sequence, check.kind),
     kind: check.kind,
-    at: operations[check.atInstruction]!.id,
-    ...(check.targetInstruction === undefined ? {} : { target: operations[check.targetInstruction]!.id }),
+    at: steps[check.atInstruction]!.id,
+    ...(check.targetInstruction === undefined ? {} : { target: steps[check.targetInstruction]!.id }),
     ...(check.label === undefined ? {} : { label: check.label }),
     source: {
       references: {
@@ -153,11 +152,11 @@ function stepFor(model: UjgModel, item: ReplayedInstruction, sequence: number): 
   const step = lowerStep(model, item.instruction, {
     sequence, actorId: item.session.personaId, touchpointId: item.session.touchpointId, entry: item.entry, references: item.references, where: whereOf(item)
   });
-  return step.kind === "required-movement" ? { ...step, operation: placed(model, item, step.operation) } : placed(model, item, step);
+  return placed(model, item, step);
 }
 
-/** An operation with the entry it opens and where its Graph node is declared. */
-function placed<T extends JourneyPlanOperation>(model: UjgModel, item: ReplayedInstruction, operation: T): T {
+/** A step with the entry it opens and where its Graph node is declared. */
+function placed<T extends ResolvedStep>(model: UjgModel, item: ReplayedInstruction, operation: T): T {
   const graphNodeId = operation.source!.references!.graphNodeId as string;
   return {
     ...operation, opensEntry: item.opensEntry,

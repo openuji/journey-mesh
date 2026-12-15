@@ -16,12 +16,13 @@ import { keyboardTextEntryInputModalityId } from "@journey-mesh/execution-model"
 import type { MaterialisingExecutor } from "@journey-mesh/plugin";
 import {
   executionDescriptor,
+  type EntryTarget,
   type InputModalityDecision,
   type JourneyExecutor,
   type JourneyExecutorSession,
   type JourneyExecutorSessionInput,
   type JourneySessionContext,
-  type JourneyPlanOperation,
+  type RequiredMovement,
   type ResourceOwner,
   type StatePlanOperation,
   type TransitionPlanOperation
@@ -38,6 +39,7 @@ import { assertPlaywrightLocator, toPlaywrightObservationLocator, validatePlaywr
 import { PlaywrightMaterialisationProvider, type ConfiguredPolicy, type PlaywrightPages } from "./materialisation/provider.js";
 import {
   PlaywrightStepPerformer,
+  playwrightEstablishesStart,
   playwrightPerformsModality,
   validatePlaywrightMaterialization,
   validatePlaywrightMaterializations,
@@ -100,7 +102,7 @@ const defaultAssertionTimeoutMs = 30_000;
 
 export { playwrightExecutorName };
 
-export function playwrightSessionKey(operation: JourneyPlanOperation): string {
+export function playwrightSessionKey(operation: EntryTarget): string {
   return JSON.stringify([operation.actorId, operation.touchpointId]);
 }
 
@@ -138,6 +140,9 @@ function createPlaywrightExecutor(options: PlaywrightExecutorOptions) {
     validateTransitionDecision(operation, decision) {
       validatePlaywrightTransitionDecision(operation, decision, keyboard);
     },
+    establishesStart(_operation, materialization) {
+      return playwrightEstablishesStart(materialization);
+    },
     createSession(input) {
       return new PlaywrightExecutorSession(input, configured);
     }
@@ -166,6 +171,15 @@ function validatePlaywrightTransition(operation: TransitionPlanOperation, keyboa
   validatePlaywrightMaterializations(operation, keyboard);
 }
 
+/** Validate an unresolved interaction requirement before materialisation (no open-plan bypass). */
+export function validatePlaywrightRequirement(movement: RequiredMovement): void {
+  if (movement.observation) { validatePlaywrightBindings(movement.observation.bindings); return; }
+  if (movement.destination) validatePlaywrightBindings(movement.destination.bindings);
+  const textEntryOnly = movement.requiredInputModalityProfiles.length > 0
+    && movement.requiredInputModalityProfiles.every((item) => item.modalities.every((m) => m.id === keyboardTextEntryInputModalityId));
+  if (textEntryOnly) throw new Error(`Transition ${movement.transition.id}: text entry requires an observable target`);
+}
+
 /**
  * Single authoritative capability check for performing `operation` under `decision`.
  * Reused by preflight (`validateOperations`), runtime runner validation (`validateTransitionDecision`),
@@ -181,6 +195,7 @@ function validatePlaywrightTransitionDecision(
   if (!playwrightPerformsModality(modalityId)) throw new Error(`Playwright executor does not support input modality ${modalityId}`);
   const textEntry = modalityId === keyboardTextEntryInputModalityId;
   if (textEntry && !operation.observation) throw new Error(`Transition ${operation.transition.id}: text entry requires an observable target`);
+  for (const fallback of decision.fallbacks ?? []) validatePlaywrightMaterialization(fallback, keyboard);
   if (decision.materialization) { validatePlaywrightMaterialization(decision.materialization, keyboard); return; }
   if (!textEntry) {
     throw new Error(`Transition ${operation.transition.id}: Playwright performs ${modalityId} only through a declared TransitionMaterialization, and the input mode selected none`);
@@ -257,7 +272,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
     this.context.signal?.throwIfAborted();
   }
 
-  async openEntry(operation: JourneyPlanOperation): Promise<void> {
+  async openEntry(operation: EntryTarget): Promise<void> {
     this.requireStarted();
     const target = this.options.client.resolveEntry(operation);
     const page = await this.openPageFor(operation);
@@ -329,8 +344,9 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
       record: (command: Parameters<PlaywrightCommandRecorder>[0], work: Parameters<PlaywrightCommandRecorder>[1]) =>
         this.recordCommand({ operation, decision, page, observationLocator: locator, attempt }, command, work)
     });
-    if (materialization) await performer.perform(materialization);
-    if (textEntry) await performer.typeAtFocus(locator!, text!, `Transition ${operation.transition.id}`, materialization?.id);
+    const typeText = () => performer.typeAtFocus(locator!, text!, `Transition ${operation.transition.id}`, materialization?.id);
+    if (materialization) await performer.perform(materialization, textEntry ? typeText : undefined);
+    else if (textEntry) await typeText();
     this.activations.finishTransition(operation.id);
     this.context.signal?.throwIfAborted();
   }
@@ -410,14 +426,14 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   }
 
   /** The page an operation is performed on, with what it is performed by. */
-  async pageFor(operation: JourneyPlanOperation) {
+  async pageFor(operation: EntryTarget) {
     return {
       page: await this.openPageFor(operation), keyboard: this.keyboard, transientUi: this.options.transientUi,
       timeoutMs: this.assertionTimeoutMs, signal: this.context.signal
     };
   }
 
-  private async openPageFor(operation: JourneyPlanOperation): Promise<Page> {
+  private async openPageFor(operation: EntryTarget): Promise<Page> {
     const browser = this.requireStarted();
     const key = playwrightSessionKey(operation);
     const existing = this.pages.get(key);
@@ -428,7 +444,7 @@ class PlaywrightExecutorSession implements JourneyExecutorSession {
   }
 
   /** The scope disposes the page, then its context (which writes the HAR), then the browser. */
-  private async openPage(browser: Browser, operation: JourneyPlanOperation, key: string): Promise<Page> {
+  private async openPage(browser: Browser, operation: EntryTarget, key: string): Promise<Page> {
     const owner = `${operation.actorId} on ${operation.touchpointId}`;
     const context = await this.resources.acquire(
       `Playwright context for ${owner}`,

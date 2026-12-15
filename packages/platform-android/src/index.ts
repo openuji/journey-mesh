@@ -1,5 +1,5 @@
 import type {
-  JourneyPlanOperation,
+  EntryTarget,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 
@@ -35,7 +35,7 @@ export type AndroidEntryTarget = AndroidApplicationEntryTarget | AndroidDeepLink
 export type AndroidJourneyClient = Readonly<{
   name: string;
   version?: string;
-  resolveEntry(operation: JourneyPlanOperation): AndroidEntryTarget;
+  resolveEntry(operation: EntryTarget): AndroidEntryTarget;
   resolveTransitionValue(operation: TransitionPlanOperation): string | undefined;
 }>;
 

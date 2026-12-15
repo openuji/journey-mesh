@@ -1,5 +1,5 @@
-// Pure native recognition, interaction policy derivation, Appium materialisation provider, prepared execution,
-// canonical failure and conservative native continuation safety — all independently runnable without a native device.
+// Pure native recognition (via xmldom + xpath + nativeQueryCompiler), pure policy evaluation, Appium provider,
+// observed focus, establishesStart capability checks, and conservative native continuation safety.
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -9,8 +9,9 @@ import {
 import { MaterialisationError, type RequiredMovement } from "@journey-mesh/plugin";
 import { runJourney, withJourneySession, type JourneyPlan } from "@journey-mesh/runner";
 import {
-  androidVocabulary, appiumExecutor, appiumMaterialisingExecutor, matchNativeLocator, matchNativeObservation,
-  parseNativeScreen, synthesizeNativeLocator, touchNavigationPolicy, touchTapInputModalityId, type NativeInteractionPolicy
+  androidVocabulary, appiumExecutor, appiumLocatorQuery, appiumMaterialisingExecutor, describeNativeNode,
+  matchNativeLocator, matchNativeObservation, parseNativeScreen, synthesizeNativeLocator, touchNavigationPolicy,
+  touchTapInputModalityId, validateAppiumOperation, type NativeInteractionPolicy
 } from "../src/index.js";
 import { appiumIosExecutor, appiumIosMaterialisingExecutor, iosVocabulary } from "../src/ios.js";
 import { appiumAndroidExecutorPlugin } from "../src/plugin.js";
@@ -20,10 +21,16 @@ import { NativeSession, state } from "./native-harness.js";
 const androidXml = `<?xml version="1.0" encoding="UTF-8"?>
 <hierarchy rotation="0">
   <android.widget.FrameLayout class="android.widget.FrameLayout" displayed="true">
-    <android.widget.EditText class="android.widget.EditText" resource-id="com.nextcloud.client:id/password" text="top-secret" password="true" displayed="true" enabled="true" clickable="true"/>
-    <android.widget.LinearLayout class="android.view.ViewGroup" resource-id="com.nextcloud.client:id/notification_buttons" displayed="true">
-      <android.widget.Button class="android.widget.Button" resource-id="com.nextcloud.client:id/accept_button" text="Accept" displayed="true" enabled="true" clickable="true"/>
+    <android.widget.EditText class="android.widget.EditText" resource-id="com.nextcloud.client:id/password" text="top-secret" password="true" displayed="true" enabled="true" clickable="true" focused="true"/>
+    <android.widget.LinearLayout class="android.view.ViewGroup" resource-id="com.nextcloud.client:id/outer" displayed="true">
+      <android.widget.LinearLayout class="android.view.ViewGroup" resource-id="com.nextcloud.client:id/notification_buttons" displayed="true">
+        <android.widget.Button class="android.widget.Button" resource-id="com.nextcloud.client:id/accept_button" text="Accept" displayed="true" enabled="true" clickable="true"/>
+      </android.widget.LinearLayout>
     </android.widget.LinearLayout>
+    <android.widget.LinearLayout class="android.view.ViewGroup" resource-id="com.nextcloud.client:id/notification_buttons" displayed="true">
+      <android.widget.Button class="android.widget.Button" resource-id="com.nextcloud.client:id/wrong_scope" text="Accept" displayed="true" enabled="true" clickable="true"/>
+    </android.widget.LinearLayout>
+    <android.widget.Button class="android.widget.Button" text="Hidden" displayed="false" clickable="true"/>
     <android.widget.Button class="android.widget.Button" text="Duplicate" displayed="true" clickable="true"/>
     <android.widget.Button class="android.widget.Button" text="Duplicate" displayed="true" clickable="true"/>
   </android.widget.FrameLayout>
@@ -33,9 +40,9 @@ const iosFilesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <AppiumAUT>
   <XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Nextcloud" visible="true">
     <XCUIElementTypeCollectionView type="XCUIElementTypeCollectionView" name="NCCollectionViewCommon" visible="false" enabled="true" hittable="false"/>
-    <XCUIElementTypeSecureTextField type="XCUIElementTypeSecureTextField" name="password" label="Password" value="secret-val" visible="true" enabled="true" hittable="true"/>
+    <XCUIElementTypeSecureTextField type="XCUIElementTypeSecureTextField" name="password" label="Password" value="secret-val" placeholderValue="Password" visible="true" enabled="true" hittable="true"/>
     <XCUIElementTypeTabBar type="XCUIElementTypeTabBar" name="Tab Bar" visible="true">
-      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" selected="true" visible="true" enabled="true" hittable="true"/>
     </XCUIElementTypeTabBar>
     <XCUIElementTypeButton type="XCUIElementTypeButton" label="Notifications" name="notifications" visible="true" enabled="true" hittable="true"/>
   </XCUIElementTypeApplication>
@@ -53,150 +60,135 @@ const androidAcceptLocator: ResolvedAccessibleLocator = {
 function movementOf(id: string, locators: readonly ResolvedAccessibleLocator[], modalityIds: readonly string[], label = id): RequiredMovement {
   const profiles = modalityIds.map((modality, i) => ({ id: `p:${i}`, modalities: [{ id: modality }] }));
   return {
-    kind: "required-movement",
-    sourceStates: ["urn:state:from"],
-    operation: {
-      id: `op:${id}`, sequence: 1, kind: "transition", actorId: "bob", touchpointId: "touchpoint",
-      entry: { id: "entry", stateId: "urn:state:from" },
-      transition: { id, label, from: "urn:state:from", to: "urn:state:to" },
-      from: { id: "urn:state:from", type: "State" }, to: { id: "urn:state:to", type: "State" },
-      effects: [],
-      interaction: { kind: "input", requiredInputModalityProfiles: profiles, materializations: [] },
-      ...(locators.length ? {
-        observation: {
-          surface: { id: "urn:surface:cmd" }, event: { id: "urn:event:act" },
-          bindings: [{ id: "urn:obs:cmd", surfaceId: "urn:surface:cmd", eventId: "urn:event:act", requiredInputModalityProfiles: profiles, locators }]
-        }
-      } : {})
-    }
+    id: `op:${id}`, sequence: 1, kind: "required-movement", actorId: "bob", touchpointId: "touchpoint",
+    entry: { id: "entry", stateId: "urn:state:from" },
+    transition: { id, label, from: "urn:state:from", to: "urn:state:to" },
+    from: { id: "urn:state:from", type: "State" }, to: { id: "urn:state:to", type: "State" },
+    effects: [], requiredInputModalityProfiles: profiles, sourceStates: ["urn:state:from"],
+    ...(locators.length ? {
+      observation: {
+        surface: { id: "urn:surface:cmd" }, event: { id: "urn:event:act" },
+        bindings: [{ id: "urn:obs:cmd", surfaceId: "urn:surface:cmd", eventId: "urn:event:act", requiredInputModalityProfiles: profiles, locators }]
+      }
+    } : {})
   };
 }
 
-test("native XML recognition matches locators with ancestor contexts, synthesizes unique locators and redacts password fields", () => {
+const refreshListPolicy: NativeInteractionPolicy<Readonly<Record<string, never>>> = {
+  name: "refresh-list", version: "1",
+  parse: () => ({}),
+  canonical({ modality, target, screen }) {
+    if (modality === touchInputModalityId && target.name === "Files") {
+      const list = screen.nodes.find((n) => n.roles.includes("list") && n.attributes.name === "NCCollectionViewCommon");
+      if (list) return { steps: [{ kind: "move", moveKindId: swipeDownMoveKindId, to: list }], expectedStart: describeNativeNode(list) };
+    }
+    return touchNavigationPolicy.canonical({ platform: screen.platform, modality, target, screen, supportedMoveKinds: [] }, {});
+  }
+};
+
+test("native XML recognition rejects DOCTYPE/ENTITY and CustomLocator extensions, matches nested contexts, visibility, ambiguity and redacts before XPath", () => {
+  assert.throws(() => parseNativeScreen(`<!DOCTYPE x><hierarchy/>`, androidVocabulary, "android"), /DOCTYPE or ENTITY/);
+  assert.throws(() => parseNativeScreen(`<!ENTITY e "x"><hierarchy/>`, androidVocabulary, "android"), /DOCTYPE or ENTITY/);
+  assert.throws(() => parseNativeScreen(`<hierarchy><unclosed>`, androidVocabulary, "android"), /Invalid native accessibility XML/);
+  assert.throws(() => appiumLocatorQuery({ id: "custom", extensions: { css: "#x" }, features: [], contexts: [] }), /CustomLocator extensions/);
+
   const android = parseNativeScreen(androidXml, androidVocabulary, "android");
   const password = android.nodes.find((node) => node.attributes["resource-id"] === "com.nextcloud.client:id/password")!;
   assert.equal(password.attributes.text, "", "Android password text is redacted");
-  const accept = matchNativeLocator(android, androidVocabulary, androidAcceptLocator);
-  assert.equal(accept.length, 1);
-  assert.deepEqual(synthesizeNativeLocator(android, androidVocabulary, accept[0]!), { role: "button", features: { "resource-id": "com.nextcloud.client:id/accept_button" } });
+  assert.equal(password.focused, true);
+  assert.deepEqual(matchNativeLocator(android, androidVocabulary, { id: "secret", role: "textbox", accessibleName: "top-secret", features: [], contexts: [] }), [], "XPath cannot match redacted password text");
+
+  // Nested contextLocators equivalence with query-compiler: outer -> notification_buttons matches accept_button, not wrong_scope.
+  const nestedAccept: ResolvedAccessibleLocator = {
+    id: "nested", role: "button", accessibleName: "Accept", features: [],
+    contexts: [
+      { id: "outer", role: "android.view.ViewGroup", features: [{ id: "f1", name: "resource-id", value: "com.nextcloud.client:id/outer" }], contexts: [] },
+      { id: "inner", role: "android.view.ViewGroup", features: [{ id: "f2", name: "resource-id", value: "com.nextcloud.client:id/notification_buttons" }], contexts: [] }
+    ]
+  };
+  assert.deepEqual(matchNativeLocator(android, androidVocabulary, nestedAccept).map((n) => n.attributes["resource-id"]), ["com.nextcloud.client:id/accept_button"]);
+
+  // Visibility & booleanFeatures validation via nativeQueryCompiler.
+  const hidden: ResolvedAccessibleLocator = { id: "h", role: "button", accessibleName: "Hidden", features: [], contexts: [] };
+  assert.equal(matchNativeLocator(android, androidVocabulary, hidden).length, 0);
+  assert.equal(matchNativeLocator(android, androidVocabulary, hidden, { requireVisible: false }).length, 1);
+  assert.throws(() => matchNativeLocator(android, androidVocabulary, { id: "bad", role: "button", features: [{ id: "f", name: "enabled", value: "maybe" }], contexts: [] }), /boolean value for enabled/);
+
   const dup = android.nodes.find((node) => node.name === "Duplicate")!;
+  assert.equal(matchNativeLocator(android, androidVocabulary, { id: "d", role: "button", accessibleName: "Duplicate", features: [], contexts: [] }).length, 2);
   assert.equal(synthesizeNativeLocator(android, androidVocabulary, dup), undefined, "ambiguous nodes never synthesize a locator");
 
   const ios = parseNativeScreen(iosFilesXml, iosVocabulary, "ios");
   const secure = ios.nodes.find((node) => node.nativeType === "XCUIElementTypeSecureTextField")!;
   assert.equal(secure.attributes.value, "", "iOS secure text value is redacted");
+  assert.equal(secure.attributes.label, "", "iOS secure text label is redacted");
+  assert.deepEqual(matchNativeLocator(ios, iosVocabulary, { id: "secret-ios", role: "textbox", accessibleName: "secret-val", features: [], contexts: [] }), []);
   assert.equal(matchNativeObservation(ios, iosVocabulary, [{ id: "b", surfaceId: "s", eventId: "e", requiredInputModalityProfiles: [], locators: [iosFilesTabLocator] }]).length, 1);
 });
 
-test("touch-navigation derives native activations, iOS pull-to-refresh on a list while observing a tab, text entry no-steps, and reports unused options", () => {
-  const ios = parseNativeScreen(iosFilesXml, iosVocabulary, "ios");
-  const options = touchNavigationPolicy.parseOptions({
-    gestures: {
-      "urn:transition:bob-refreshes-files": { moveKind: swipeDownMoveKindId, target: { role: "list", features: { name: "NCCollectionViewCommon" } } },
-      "urn:transition:never-seen": { moveKind: swipeDownMoveKindId, target: { role: "list", features: { name: "Other" } } }
-    }
-  });
-  const used = new Set<string>();
-  const refresh = touchNavigationPolicy.derive({
-    platform: "ios", vocabulary: iosVocabulary, screen: ios,
-    movement: movementOf("urn:transition:bob-refreshes-files", [iosFilesTabLocator], [touchInputModalityId], "Refresh files"),
-    modalities: { canonical: touchInputModalityId, fallbacks: [touchTapInputModalityId] },
-    supportedModalities: [touchInputModalityId, touchTapInputModalityId, keyboardTextEntryInputModalityId],
-    supportedMoveKinds: [swipeDownMoveKindId]
-  }, options, used);
-  assert.equal(refresh.kind, "ways");
-  assert.deepEqual(refresh.ways.canonical.steps, [{ kind: "move", moveKindId: swipeDownMoveKindId, locator: { role: "list", features: { name: "NCCollectionViewCommon" } } }]);
-  assert.equal(refresh.ways.fallbacks.length, 1, "permitted cross-modality fallback targets observed Command with start locator");
-  assert.deepEqual(refresh.ways.fallbacks[0]!.start, { declared: "urn:locator:ios-files-tab" });
-  assert.deepEqual(touchNavigationPolicy.unusedOptions!(options, used), ["touch-navigation gesture override for urn:transition:never-seen matched no movement"]);
+test("touch-navigation is pure with no gestures option; provider resolves locators, observed actualPosition and separate fallbacks", async () => {
+  assert.throws(() => touchNavigationPolicy.parse({ gestures: {} }), /gestures|unknown|option/i);
 
-  const android = parseNativeScreen(androidXml, androidVocabulary, "android");
-  const tap = touchNavigationPolicy.derive({
-    platform: "android", vocabulary: androidVocabulary, screen: android,
-    movement: movementOf("urn:transition:accept", [androidAcceptLocator], [touchTapInputModalityId], "Accept"),
-    modalities: { canonical: touchTapInputModalityId, fallbacks: [] },
-    supportedModalities: [touchTapInputModalityId, touchInputModalityId, keyboardTextEntryInputModalityId],
-    supportedMoveKinds: []
-  }, touchNavigationPolicy.parseOptions({}), new Set());
-  assert.equal(tap.kind, "ways");
-  assert.deepEqual(tap.ways.canonical.steps, [{ kind: "activation", locator: { declared: "urn:locator:android-accept" } }]);
+  const client = Object.freeze({ name: "native", resolveEntry: () => ({ kind: "application" as const }), resolveTransitionValue: () => undefined });
+  const androidSession = new NativeSession();
+  androidSession.source = async () => androidXml;
+  const androidMat = appiumMaterialisingExecutor({
+    client, application: { apk: "/a.apk", package: "p", activity: "a" },
+    devices: { touchpoint: { udid: "em-1" } }, sessionFactory: async () => androidSession, assertionTimeoutMs: 0
+  }, { policy: touchNavigationPolicy, options: touchNavigationPolicy.parse({}) });
 
-  const textEntry = touchNavigationPolicy.derive({
-    platform: "android", vocabulary: androidVocabulary, screen: android,
-    movement: movementOf("urn:transition:password", [{ id: "urn:loc:pw", role: "textbox", features: [{ id: "f", name: "resource-id", value: "com.nextcloud.client:id/password" }], contexts: [] }], [keyboardTextEntryInputModalityId]),
-    modalities: { canonical: keyboardTextEntryInputModalityId, fallbacks: [] },
-    supportedModalities: [touchTapInputModalityId, touchInputModalityId, keyboardTextEntryInputModalityId],
-    supportedMoveKinds: []
-  }, touchNavigationPolicy.parseOptions({}), new Set());
-  assert.equal(textEntry.kind, "no-steps");
-});
+  await withJourneySession({ executor: androidMat.executor, context: { runId: "r", executionId: "e", inputMode: { id: "tap" } } }, async (live) => {
+    const accept = movementOf("urn:transition:accept", [androidAcceptLocator], [touchTapInputModalityId], "Accept");
+    await live.open(accept);
+    const derived = await androidMat.provider.derive(accept, { canonical: touchTapInputModalityId, fallbacks: [] });
+    assert.deepEqual(derived.ways?.canonical.steps, [{ kind: "activation", locator: { declared: "urn:locator:android-accept" } }]);
+    assert.equal(derived.expectedStart, 'button "Accept"');
+    assert.match(derived.actualPosition, /password/, "actualPosition comes from observed focused node, not expectedStart");
 
-test("touch-navigation rejects unsupported modalities, unsupported move kinds, missing/ambiguous targets and unknown intent", () => {
-  const android = parseNativeScreen(androidXml, androidVocabulary, "android");
-  const baseInput = {
-    platform: "android" as const, vocabulary: androidVocabulary, screen: android,
-    supportedModalities: [touchTapInputModalityId, touchInputModalityId, keyboardTextEntryInputModalityId],
-    supportedMoveKinds: [] as readonly string[]
-  };
-  const empty = touchNavigationPolicy.parseOptions({});
+    const text = movementOf("urn:transition:password", [{ id: "urn:loc:pw", role: "textbox", features: [{ id: "f", name: "resource-id", value: "com.nextcloud.client:id/password" }], contexts: [] }], [keyboardTextEntryInputModalityId]);
+    const textDerived = await androidMat.provider.derive(text, { canonical: keyboardTextEntryInputModalityId, fallbacks: [] });
+    assert.equal(textDerived.ways, undefined);
 
-  const expectFailure = (kind: MaterialisationError["failure"]["kind"], fn: () => unknown) =>
-    assert.throws(fn, (err: unknown) => err instanceof MaterialisationError && err.failure.kind === kind);
-
-  expectFailure("unsupported-interaction", () => touchNavigationPolicy.derive({
-    ...baseInput, movement: movementOf("t", [androidAcceptLocator], [keyboardInputModalityId]),
-    modalities: { canonical: keyboardInputModalityId, fallbacks: [] }
-  }, empty, new Set()));
-
-  expectFailure("unsupported-interaction", () => touchNavigationPolicy.derive({
-    ...baseInput, movement: movementOf("urn:t:swipe", [androidAcceptLocator], [touchInputModalityId]),
-    modalities: { canonical: touchInputModalityId, fallbacks: [] }
-  }, touchNavigationPolicy.parseOptions({ gestures: { "urn:t:swipe": { moveKind: swipeDownMoveKindId, target: { role: "button", accessibleName: "Accept" } } } }), new Set()));
-
-  expectFailure("unknown-intent", () => touchNavigationPolicy.derive({
-    ...baseInput, movement: movementOf("t", [], [touchTapInputModalityId]),
-    modalities: { canonical: touchTapInputModalityId, fallbacks: [] }
-  }, empty, new Set()));
-
-  expectFailure("recognition", () => touchNavigationPolicy.derive({
-    ...baseInput, movement: movementOf("t", [{ id: "missing", role: "button", accessibleName: "Absent", features: [], contexts: [] }], [touchTapInputModalityId]),
-    modalities: { canonical: touchTapInputModalityId, fallbacks: [] }
-  }, empty, new Set()));
-
-  expectFailure("unresolved-structure", () => touchNavigationPolicy.derive({
-    ...baseInput, movement: movementOf("t", [{ id: "dup", role: "button", accessibleName: "Duplicate", features: [], contexts: [] }], [touchTapInputModalityId]),
-    modalities: { canonical: touchTapInputModalityId, fallbacks: [] }
-  }, empty, new Set()));
-});
-
-test("Appium provider derives from live session XML and plugins support custom application-specific policies", async () => {
-  const session = new NativeSession();
-  session.source = async () => iosFilesXml;
-  const client = Object.freeze({ name: "ios", resolveEntry: () => ({ kind: "application" as const }), resolveTransitionValue: () => undefined });
-  const policy = { policy: touchNavigationPolicy, options: touchNavigationPolicy.parseOptions({ gestures: { "urn:transition:bob-refreshes-files": { moveKind: swipeDownMoveKindId, target: { role: "list", features: { name: "NCCollectionViewCommon" } } } } }) };
-  const { executor, provider } = appiumIosMaterialisingExecutor({
-    client, application: { app: "/Nextcloud.app", bundleId: "it.twsweb.Nextcloud" },
-    devices: { touchpoint: { udid: "sim-1" } }, sessionFactory: async () => session, assertionTimeoutMs: 0
-  }, policy);
-  const movement = movementOf("urn:transition:bob-refreshes-files", [iosFilesTabLocator], [touchInputModalityId], "Refresh files");
-  assert.deepEqual(provider.modalitiesFor(movement), [touchInputModalityId, touchTapInputModalityId, keyboardTextEntryInputModalityId]);
-  await withJourneySession({ executor, context: { runId: "r", executionId: "e", inputMode: { id: "touch" } } }, async (live) => {
-    await live.open(movement.operation);
-    const derived = await provider.derive(movement, { canonical: touchInputModalityId, fallbacks: [] });
-    assert.equal(derived.ways?.canonical.steps[0]?.kind, "move");
-    assert.deepEqual(await provider.search(movement, touchInputModalityId), { none: "Appium iOS does not explore alternative native paths through urn:openuji:input:touch" });
+    const expectFailure = (kind: MaterialisationError["failure"]["kind"], promise: Promise<unknown>) =>
+      assert.rejects(promise, (err: unknown) => err instanceof MaterialisationError && err.failure.kind === kind);
+    await expectFailure("unsupported-interaction", androidMat.provider.derive(accept, { canonical: keyboardInputModalityId, fallbacks: [] }));
+    await expectFailure("unknown-intent", androidMat.provider.derive(movementOf("t", [], [touchTapInputModalityId]), { canonical: touchTapInputModalityId, fallbacks: [] }));
+    await expectFailure("recognition", androidMat.provider.derive(movementOf("t", [{ id: "m", role: "button", accessibleName: "Absent", features: [], contexts: [] }], [touchTapInputModalityId]), { canonical: touchTapInputModalityId, fallbacks: [] }));
+    await expectFailure("unresolved-structure", androidMat.provider.derive(movementOf("t", [{ id: "d", role: "button", accessibleName: "Duplicate", features: [], contexts: [] }], [touchTapInputModalityId]), { canonical: touchTapInputModalityId, fallbacks: [] }));
+    assert.equal(androidSession.calls.filter((c) => ["tap", "swipeDown", "setValue"].includes(c)).length, 0, "derive() sends zero physical input");
     return { outcome: { kind: "passed" as const } };
   });
 
-  // Custom policy registration via both Android and iOS plugin factories.
+  // iOS: custom pure policy separates swipe-down canonical from touch-tap fallback (with start locator); unfocused screen reports none.
+  const iosSession = new NativeSession();
+  iosSession.source = async () => iosFilesXml;
+  const iosMat = appiumIosMaterialisingExecutor({
+    client, application: { app: "/Nextcloud.app", bundleId: "it.twsweb.Nextcloud" },
+    devices: { touchpoint: { udid: "sim-1" } }, sessionFactory: async () => iosSession, assertionTimeoutMs: 0
+  }, { policy: refreshListPolicy, options: {} });
+  const refresh = movementOf("urn:transition:bob-refreshes-files", [iosFilesTabLocator], [touchInputModalityId], "Refresh files");
+  assert.deepEqual(iosMat.provider.modalitiesFor(refresh), [touchInputModalityId, touchTapInputModalityId, keyboardTextEntryInputModalityId]);
+  await withJourneySession({ executor: iosMat.executor, context: { runId: "r", executionId: "e", inputMode: { id: "touch" } } }, async (live) => {
+    await live.open(refresh);
+    const derived = await iosMat.provider.derive(refresh, { canonical: touchInputModalityId, fallbacks: [touchTapInputModalityId] });
+    assert.deepEqual(derived.ways?.canonical.steps, [{ kind: "move", moveKindId: swipeDownMoveKindId, locator: { role: "list", features: { name: "NCCollectionViewCommon" } } }]);
+    assert.equal(derived.ways?.fallbacks.length, 1);
+    assert.deepEqual(derived.ways?.fallbacks[0]!.start, { declared: "urn:locator:ios-files-tab" });
+    assert.equal(derived.actualPosition, "none (no focused object observed)");
+    assert.deepEqual(await iosMat.provider.search(refresh, touchInputModalityId), { none: "Appium iOS does not explore alternative native paths through urn:openuji:input:touch" });
+    return { outcome: { kind: "passed" as const } };
+  });
+});
+
+test("Appium plugins accept { policies } aligned with Playwright, reject unmaterialised touch transitions without open bypass, and implement establishesStart", async () => {
   const custom: NativeInteractionPolicy<Readonly<{ tag: string }>> = {
     name: "custom-app", version: "2",
-    parseOptions: (raw) => ({ tag: String((raw as { tag?: string })?.tag ?? "default") }),
-    derive: () => ({ kind: "no-steps", expectedStart: "custom", actualPosition: "custom" })
+    parse: (raw) => ({ tag: String(raw.tag ?? "default") }),
+    canonical: () => ({ steps: [], expectedStart: "custom" })
   };
-  const androidPlugin = appiumAndroidExecutorPlugin({ "custom-app": custom });
-  const iosPlugin = appiumIosExecutorPlugin({ "custom-app": custom });
-  const ctx = { configPath: "/mesh.yaml", env: {}, testId: "t", operations: [], resolvePath: (p: string) => p } as never;
+  const androidPlugin = appiumAndroidExecutorPlugin({ policies: [custom] });
+  const iosPlugin = appiumIosExecutorPlugin({ policies: [custom] });
+  const ctx = { configPath: "/mesh.yaml", env: {}, testId: "t", operations: [], requirements: [], resolvePath: (p: string) => p } as never;
   const androidSettings = await androidPlugin.parse({
     application: { package: "p", activity: "a", apk: "a.apk", url: "https://example.test/a.apk", sha256: "0".repeat(64) },
     apkDirectory: ".", devices: { tp: { udid: "u" } }, materialisation: { policy: "custom-app", options: { tag: "v1" } }
@@ -212,6 +204,46 @@ test("Appium provider derives from live session XML and plugins support custom a
     policy: { name: "custom-app", version: "2", options: { tag: "v2" } },
     platform: { provider: "appium-ios", bundleId: "b" }
   });
+
+  const buttonLoc: ResolvedAccessibleLocator = { id: "urn:loc:btn", role: "button", accessibleName: "Go", features: [], contexts: [] };
+  const unmaterialisedTouch: TransitionPlanOperation = {
+    id: "op:go", sequence: 1, kind: "transition", actorId: "a", touchpointId: "touchpoint",
+    entry: { id: "e", stateId: "from" }, transition: { id: "t:go", from: "from", to: "to" },
+    from: { id: "from", type: "State" }, to: { id: "to", type: "State" }, effects: [],
+    interaction: { kind: "input", requiredInputModalityProfiles: [{ id: "p", modalities: [{ id: touchInputModalityId }] }], materializations: [] },
+    observation: { surface: { id: "s" }, event: { id: "e" }, bindings: [{ id: "b", surfaceId: "s", eventId: "e", requiredInputModalityProfiles: [], locators: [buttonLoc] }] }
+  };
+  assert.throws(() => validateAppiumOperation(unmaterialisedTouch), /requires a TransitionMaterialization/);
+  const client = Object.freeze({ name: "ios", resolveEntry: () => ({ kind: "application" as const }), resolveTransitionValue: () => undefined });
+  const executor = appiumIosExecutor({ client, application: { app: "/App.app", bundleId: "b" }, devices: { touchpoint: { udid: "sim" } } });
+  assert.equal(executor.establishesStart?.(unmaterialisedTouch, { id: "m1", transitionId: "t:go", modality: { id: touchInputModalityId }, startLocator: buttonLoc, steps: [{ id: "s", kind: "activation", locator: buttonLoc }] }), true);
+  assert.equal(executor.establishesStart?.(unmaterialisedTouch, { id: "m2", transitionId: "t:go", modality: { id: touchInputModalityId }, steps: [{ id: "s", kind: "move", moveKind: { id: swipeDownMoveKindId, type: "move" }, locator: buttonLoc }] }), false);
+  assert.equal(executor.establishesStart?.(unmaterialisedTouch, { id: "m3", transitionId: "t:go", modality: { id: keyboardInputModalityId }, startLocator: buttonLoc, steps: [{ id: "s", kind: "activation" }] }), false);
+});
+
+test("Appium provider does not swallow AbortError from waitReady", async () => {
+  const controller = new AbortController();
+  controller.abort(new Error("cancelled by test"));
+  const client = Object.freeze({ name: "ios", resolveEntry: () => ({ kind: "application" as const }), resolveTransitionValue: () => undefined });
+  const { executor, provider } = appiumIosMaterialisingExecutor({
+    client, application: { app: "/App.app", bundleId: "b" }, devices: { touchpoint: { udid: "sim" } },
+    sessionFactory: async () => new NativeSession(), assertionTimeoutMs: 0
+  }, { policy: touchNavigationPolicy, options: {} });
+  const settled = await withJourneySession({ executor, context: { runId: "r", executionId: "e", inputMode: { id: "touch" } } }, async () => {
+    const abortSession = new NativeSession();
+    abortSession.findElements = async () => { throw new DOMException("aborted", "AbortError"); };
+    const inner = appiumIosMaterialisingExecutor({
+      client, application: { app: "/App.app", bundleId: "b" }, devices: { touchpoint: { udid: "sim" } },
+      sessionFactory: async () => abortSession, assertionTimeoutMs: 0
+    }, { policy: touchNavigationPolicy, options: {} });
+    await withJourneySession({ executor: inner.executor, context: { runId: "r", executionId: "e", inputMode: { id: "touch" } } }, async () => {
+      await assert.rejects(inner.provider.derive(movementOf("t", [iosFilesTabLocator], [touchInputModalityId]), { canonical: touchInputModalityId, fallbacks: [] }), /aborted/);
+      return { outcome: { kind: "passed" as const } };
+    });
+    assert.ok(provider);
+    return { outcome: { kind: "passed" as const } };
+  });
+  assert.equal(settled.outcome.kind, "passed");
 });
 
 test("Appium continuation succeeds safely when canonical fails pre-input, and stops conservatively after input dispatch or source loss", async () => {
@@ -238,7 +270,6 @@ test("Appium continuation succeeds safely when canonical fails pre-input, and st
   const plan: JourneyPlan = { id: "native-fallback", operations: [state, op] };
   const selectInputModality = () => ({ inputModeId: "touch", inputModalityProfile: profiles[0]!, modality: touchModality, materialization: canonical, fallbacks: [fallback] });
 
-  // Case 1: canonical fails locating MissingList BEFORE sending any swipe -> observed-unchanged -> confirmState succeeds -> fallback tap runs, transition remains failed.
   const preInputSession = new NativeSession();
   preInputSession.findElements = async (query) => query.includes("MissingList") ? [] : [{ elementId: "el-1" }];
   const continued = await runJourney({
@@ -249,7 +280,6 @@ test("Appium continuation succeeds safely when canonical fails pre-input, and st
   assert.equal(continued.evidence.executions[0]!.operations[1]!.continuedWith, "urn:m:fallback");
   assert.ok(preInputSession.calls.includes("tap"));
 
-  // Case 2: source State disappeared before confirmState -> continuation refused, zero tap sent.
   const lostSourceSession = new NativeSession();
   let stateChecks = 0;
   lostSourceSession.findElements = async (query) => {
@@ -265,7 +295,6 @@ test("Appium continuation succeeds safely when canonical fails pre-input, and st
   assert.match(refusedSource.evidence.executions[0]!.operations[1]!.notContinued ?? "", /the source State was not confirmed again/);
   assert.equal(lostSourceSession.calls.includes("tap"), false);
 
-  // Case 3: canonical dispatches swipeDown which throws -> conservatively marked uncertain -> fallback refused, zero tap sent.
   const postInputSession = new NativeSession();
   postInputSession.swipeDown = async () => { throw new Error("gesture interrupted"); };
   const refusedUncertain = await runJourney({
@@ -276,7 +305,6 @@ test("Appium continuation succeeds safely when canonical fails pre-input, and st
   assert.match(refusedUncertain.evidence.executions[0]!.operations[1]!.notContinued ?? "", /native input was already dispatched/);
   assert.equal(postInputSession.calls.includes("tap"), false);
 
-  // Case 4: Android endpoint locators (sourceLocator / destinationLocator) are verified before and after steps.
   const androidSession = new NativeSession();
   const seenQueries: string[] = [];
   androidSession.findElements = async (query) => { seenQueries.push(query); return [{ elementId: "el-a" }]; };

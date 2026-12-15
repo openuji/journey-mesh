@@ -135,10 +135,16 @@ test("a boundary is crossed by every form of import, and through a source that i
   assert.ok(planted("versions/ed/graph.ts", semantics).includes("versions/ed/rules/scenario.ts -> versions/ed/graph.ts -> graph/model.ts"));
 });
 
-test("the shared planner never imports a concrete resolver", async () => {
+test("the shared planner never imports a concrete resolver, and resolvers stay independent of operability and executors", async () => {
   const sources = await readSources();
   for (const file of sources.keys()) {
-    if (!file.startsWith("planner/") || file.startsWith("planner/resolvers/")) continue;
+    if (file.startsWith("planner/resolvers/")) {
+      for (const target of importsOf(sources, file)) {
+        assert.ok(!target.includes("operability") && !target.startsWith("@journey-mesh/executor-") && !target.includes("materialisation"), `${file} imports ${target}`);
+      }
+      continue;
+    }
+    if (!file.startsWith("planner/")) continue;
     for (const target of importsOf(sources, file)) assert.ok(!target.startsWith("planner/resolvers/"), `${file} imports ${target}`);
   }
 });

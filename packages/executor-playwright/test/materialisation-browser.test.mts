@@ -4,7 +4,7 @@ import test, { after, before } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
 import {
   keyboardInputModalityId as keyboard, keyboardTextEntryInputModalityId as typing, pointerInputModalityId as pointer,
-  type ResolvedAccessibleLocator, type ResolvedObservationBinding, type TransitionPlanOperation
+  type ResolvedAccessibleLocator, type ResolvedObservationBinding
 } from "@journey-mesh/execution-model";
 import type { DerivedMaterialisation, RequiredMovement } from "@journey-mesh/plugin";
 import { defaultPlaywrightKeyboard } from "../src/index.js";
@@ -38,19 +38,18 @@ const locator = (role: string, accessibleName: string, id = `urn:${role}:${acces
 const binding = (item: ResolvedAccessibleLocator): ResolvedObservationBinding => ({ id: `${item.id}:binding`, surfaceId: "urn:surface", eventId: "urn:event", requiredInputModalityProfiles: [], locators: [item] });
 /** A movement that acts on the object a Command's locator names. */
 const on = (role: string, name: string): RequiredMovement => ({
-  kind: "required-movement", sourceStates: ["urn:source"],
-  operation: {
-    id: name, sequence: 0, actorId: "actor", touchpointId: "web", kind: "transition", segment: "item", transition: { id: `urn:${name}`, label: name, from: "a", to: "b" },
-    from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [], interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [] },
-    observation: { surface: { id: "urn:surface" }, event: { id: "urn:event" }, bindings: [binding(locator(role, name))] }
-  } as TransitionPlanOperation as RequiredMovement["operation"]
+  id: name, sequence: 0, actorId: "actor", touchpointId: "web", kind: "required-movement", segment: "item",
+  transition: { id: `urn:${name}`, label: name, from: "a", to: "b" },
+  from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [],
+  requiredInputModalityProfiles: [], sourceStates: ["urn:source"],
+  observation: { surface: { id: "urn:surface" }, event: { id: "urn:event" }, bindings: [binding(locator(role, name))] }
 });
 /** A movement without a Command, to a State that an object stands for. */
 const to = (role: string, name: string): RequiredMovement => {
-  const { operation: { observation: _observation, ...operation }, ...movement } = on(role, name);
+  const { observation: _observation, ...movement } = on(role, name);
   const selected = { ...locator(role, name), features: [{ id: "selected", name: "selected", value: "true" }] };
   return {
-    ...movement, operation, direction: "forward",
+    ...movement, direction: "forward",
     destination: { expectedMatchCount: 1, bindings: [binding(selected)], observation: { stateId: "b", surfaceId: "urn:surface", expectedMatchCount: 1, bindings: [binding(selected)] } }
   };
 };

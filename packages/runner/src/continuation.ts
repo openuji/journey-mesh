@@ -1,4 +1,4 @@
-import type { InputModalityDecision, ResolvedTransitionMaterialization, TransitionPlanOperation, pointAtMoveKindId } from "@journey-mesh/execution-model";
+import type { InputModalityDecision, ResolvedTransitionMaterialization, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import { errorToJourneyRunError } from "./errors.js";
 import { attemptOf } from "./executors/attempt.js";
 import { fallbackDecisions } from "./input-modes/declared-decision.js";
@@ -17,15 +17,10 @@ export type Continuation =
 export type ContinuationAttempts = Readonly<{
   /** Rejects unless the source State holds again. Publishes no observation. */
   confirmSource(): Promise<void>;
+  /** Executor-owned, fail-closed determination of whether `materialization` declares a verifiable physical start. */
+  establishesStart(materialization: ResolvedTransitionMaterialization): boolean;
   perform(decision: InputModalityDecision): Promise<void>;
 }>;
-
-const pointAt: typeof pointAtMoveKindId = "operability:pointAt";
-
-/** A fallback needs a start the executor checks, or a first step that targets an object directly without depending on focus. */
-const establishesStart = ({ startLocator, steps }: ResolvedTransitionMaterialization): boolean =>
-  startLocator !== undefined || steps[0]?.moveKind?.id === pointAt
-  || (steps[0]?.kind === "move" && steps[0]?.moveKind?.type === "move" && steps[0]?.locator !== undefined);
 
 function uncertainReason(failure: unknown): string | undefined {
   const attempt = attemptOf(failure);
@@ -62,7 +57,7 @@ export async function continueAfter(
     const { id } = fallback.materialization;
     const uncertain = uncertainReason(last);
     if (uncertain) return finish("refused", uncertain);
-    if (!establishesStart(fallback.materialization)) { passedOver.push(`${id} names no start that can be checked`); continue; }
+    if (!attempts.establishesStart(fallback.materialization)) { passedOver.push(`${id} names no start that can be checked`); continue; }
     const authorization = await authorizeContinuation(last, attempts.confirmSource);
     if (authorization.kind === "refused") return finish("refused", authorization.reason);
     try {

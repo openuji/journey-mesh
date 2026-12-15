@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import type { ResolvedTransitionMaterialization } from "@journey-mesh/execution-model";
 import {
   authorizeContinuation,
   declaredMovementModalities,
@@ -14,6 +16,7 @@ import {
   type JourneyExecutorSession,
   type JourneyPlanOperation,
   type JourneyProgressEvent,
+  type RequiredMovement,
   type RunJourneyOptions,
   type StatePlanOperation,
   type TransitionInputInteraction,
@@ -45,22 +48,33 @@ const effect = { id: "renamed", producedRefs: [], consumedRefs: [], produced: []
 const unchanged = (message = "focus did not move") => new TransitionAttemptError(new Error(message), { kind: "observed-unchanged" });
 const uncertain = (reason: string) => new TransitionAttemptError(new Error("it failed"), { kind: "uncertain", reason });
 
+const scriptedEstablishesStart: JourneyExecutor["establishesStart"] = (_op, { startLocator, steps }) =>
+  startLocator !== undefined || (steps[0]?.moveKind?.id === "operability:pointAt" && steps[0]?.locator !== undefined);
+
+const requiredMovement = (profiles: TransitionInputInteraction["requiredInputModalityProfiles"] = []): RequiredMovement => ({
+  ...base, id: "rename", sequence: 1, kind: "required-movement",
+  transition: { id: "rename", from: menu.id, to: dialog.id }, from: menu, to: dialog, effects: [],
+  requiredInputModalityProfiles: profiles, sourceStates: [menu.id]
+});
+
 type Scripted = Readonly<{
   /** How an attempt ends, by materialization. Absent: it succeeds. */
   attempts?: Readonly<Record<string, Error>>;
-  fallbacks?: readonly { id: string }[];
+  fallbacks?: readonly ResolvedTransitionMaterialization[] | readonly { id: string }[];
   operations?: readonly JourneyPlanOperation[];
   session?: Partial<JourneyExecutorSession>;
   environment?: RunJourneyOptions["environment"];
+  establishesStart?: JourneyExecutor["establishesStart"] | null;
 }>;
 
-async function run({ attempts = { canonical: unchanged() }, fallbacks = [byPointer], operations = [state("menu", menu), rename(), state("dialog", dialog)], session = {}, environment }: Scripted = {}) {
+async function run({ attempts = { canonical: unchanged() }, fallbacks = [byPointer], operations = [state("menu", menu), rename(), state("dialog", dialog)], session = {}, environment, establishesStart = scriptedEstablishesStart }: Scripted = {}) {
   const log: string[] = [], decisions: InputModalityDecision[] = [], events: JourneyProgressEvent[] = [];
   const result = await runJourney({
     plan: { id: "plan", operations }, environment, progress: [{ publish: (event) => { events.push(event); } }],
     inputModes: [{ id: "mode", selectInputModality: () => ({ inputModeId: "mode", modality: keyboard, materialization: canonical, fallbacks } as unknown as InputModalityDecision) }],
     executor: {
       name: "scripted",
+      ...(establishesStart ? { establishesStart } : {}),
       createSession: () => ({
         start() {}, openEntry() {}, recordControlFlow() {},
         assertState: (operation) => { log.push(`assert ${operation.id}`); },
@@ -241,6 +255,7 @@ test("session continuation distinguishes refusal from absence of a prepared fall
     const log: string[] = [];
     const executor: JourneyExecutor = {
       name: "probe",
+      establishesStart: scriptedEstablishesStart,
       createSession: () => ({
         start() {}, openEntry() {}, recordControlFlow() {},
         assertState: (op) => { log.push(`assert ${op.id}`); },
@@ -293,7 +308,7 @@ test("session continuation distinguishes refusal from absence of a prepared fall
 });
 
 test("declaredMovementModalities enforces offered modalities and InputModalityProfile constraints", () => {
-  const unconstrained = rename();
+  const unconstrained = requiredMovement();
   assert.deepEqual(
     declaredMovementModalities(unconstrained, { canonical: "keyboard", fallbacks: ["keyboard", "pointer", "keyboard"] }, ["keyboard", "pointer"], "mode"),
     { canonical: "keyboard", fallbacks: ["keyboard", "pointer"] }
@@ -307,7 +322,7 @@ test("declaredMovementModalities enforces offered modalities and InputModalityPr
     /chose fallback modality touch, which is not available to materialise/
   );
 
-  const keyboardOnly = rename({ requiredInputModalityProfiles: [{ id: "p-kb", modalities: [keyboard] }] });
+  const keyboardOnly = requiredMovement([{ id: "p-kb", modalities: [keyboard] }]);
   assert.deepEqual(
     declaredMovementModalities(keyboardOnly, { canonical: "keyboard", fallbacks: ["keyboard"] }, ["keyboard", "pointer"], "mode"),
     { canonical: "keyboard", fallbacks: ["keyboard"] }
@@ -321,13 +336,49 @@ test("declaredMovementModalities enforces offered modalities and InputModalityPr
     /chose fallback modality pointer, but no required InputModalityProfile allows it/
   );
 
-  const multi = rename({ requiredInputModalityProfiles: [{ id: "p-both", modalities: [keyboard, pointer] }] });
+  const multi = requiredMovement([{ id: "p-both", modalities: [keyboard, pointer] }]);
   assert.throws(
     () => declaredMovementModalities(multi, { canonical: "keyboard", fallbacks: [] }, ["keyboard", "pointer"], "mode"),
     /InputModalityProfile p-both must contain exactly one modality/
   );
-  assert.throws(
-    () => declaredMovementModalities({ ...unconstrained, interaction: { kind: "none" } }, { canonical: "keyboard", fallbacks: [] }, ["keyboard"], "mode"),
-    /requires no user input/
-  );
+});
+
+test("generic runner never infers physical start from a MoveStep locator and fails closed without establishesStart", async () => {
+  const source = await readFile(new URL("../src/continuation.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /operability:|pointAt|moveKind|\.locator\b/, "continuation.ts must stay free of platform movement semantics");
+
+  const swipeWithLocator: ResolvedTransitionMaterialization = {
+    id: "swipe-with-locator", transitionId: "rename", modality: { id: "urn:openuji:input:touch" },
+    steps: [{ id: "swipe", kind: "move", moveKind: { id: "urn:openuji:move:swipe-down", type: "move" }, locator: locator("list") }]
+  };
+  const op = rename({ fallbacks: [swipeWithLocator, byPointer] });
+
+  // Without establishesStart, even a fallback with startLocator/pointAt/MoveStep locator is refused (fail-closed).
+  const omitted = await run({ operations: [state("menu", menu), op, state("dialog", dialog)], fallbacks: [swipeWithLocator, byPointer], establishesStart: null });
+  assert.equal(omitted.evidence?.continuedWith, undefined);
+  assert.match(omitted.evidence?.notContinued ?? "", /swipe-with-locator names no start that can be checked/);
+  assert.match(omitted.evidence?.notContinued ?? "", /by-pointer names no start that can be checked/);
+
+  // Merely attaching a locator to a MoveStep does not authorize continuation unless the executor accepts it.
+  const refusedSwipe = await run({ operations: [state("menu", menu), op, state("dialog", dialog)], fallbacks: [swipeWithLocator], establishesStart: () => false });
+  assert.equal(refusedSwipe.evidence?.continuedWith, undefined);
+  assert.deepEqual(refusedSwipe.log, ["assert menu", "perform canonical"]);
+
+  // routedExecutor forwards establishesStart and defaults to false when a child omits it.
+  const silentChild: JourneyExecutor = { name: "silent", createSession: () => { throw new Error("unused"); } };
+  const capableChild: JourneyExecutor = { name: "capable", establishesStart: scriptedEstablishesStart, createSession: () => { throw new Error("unused"); } };
+  assert.equal(routedExecutor(() => silentChild).establishesStart?.(op, byPointer), false);
+  assert.equal(routedExecutor(() => capableChild).establishesStart?.(op, byPointer), true);
+  assert.equal(routedExecutor(() => capableChild).establishesStart?.(op, swipeWithLocator), false);
+});
+
+test("unresolved RequiredMovement cannot enter planTransitionProblem or JourneySession.run at runtime", async () => {
+  const unresolved = requiredMovement();
+  assert.match(planTransitionProblem({ operations: [unresolved as unknown as JourneyPlanOperation] }) ?? "", /unresolved interaction requirement/);
+  const executor: JourneyExecutor = { name: "noop", createSession: () => ({ start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {} }) };
+  const settled = await withJourneySession({ executor, context: { runId: "r", executionId: "e", inputMode: { id: "m" } } }, async (session) => {
+    await assert.rejects(session.run(unresolved as unknown as JourneyPlanOperation), /non-executable kind required-movement/);
+    return { outcome: { kind: "passed" as const } };
+  });
+  assert.equal(settled.outcome.kind, "passed");
 });

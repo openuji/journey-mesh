@@ -1,29 +1,32 @@
-// Pure native interaction policy contract: decides intended physical steps from recognized structure and configuration
-// alone — never from WebdriverIO sessions, physical execution, or observed success.
-import type { DerivedWays, MovementModalities, RequiredMovement } from "@journey-mesh/plugin";
-import type { NativeQueryVocabulary } from "../query-compiler.js";
-import type { NativePlatformId, RecognizedNativeScreen } from "./recognition.js";
+// Pure native interaction policy contract: decides intended physical steps and expected start from recognized
+// structure alone — never from sessions, locators, fallback exploration, physical input, or mutable tracking.
+import type { NativePlatformId, RecognizedNativeNode, RecognizedNativeScreen } from "./recognition.js";
 
-export type NativePolicyInput = Readonly<{
-  platform: NativePlatformId;
-  vocabulary: NativeQueryVocabulary;
-  screen: RecognizedNativeScreen;
-  movement: RequiredMovement;
-  modalities: MovementModalities;
-  supportedModalities: readonly string[];
-  supportedMoveKinds: readonly string[];
+export type NativeIntendedStep =
+  | Readonly<{ kind: "move"; moveKindId: string; to?: RecognizedNativeNode }>
+  | Readonly<{ kind: "activation"; on?: RecognizedNativeNode }>;
+
+export type NativeUnknown = Readonly<{ unknown: string }>;
+
+export type NativeCanonicalIntent = Readonly<{
+  steps: readonly NativeIntendedStep[];
+  expectedStart: string;
 }>;
 
-export type NativePolicyOutcome =
-  | Readonly<{ kind: "ways"; ways: DerivedWays; expectedStart: string; actualPosition: string }>
-  | Readonly<{ kind: "no-steps"; expectedStart: string; actualPosition: string }>;
+export type NativePolicyContext = Readonly<{
+  platform: NativePlatformId;
+  modality: string;
+  target: RecognizedNativeNode;
+  screen: RecognizedNativeScreen;
+  supportedMoveKinds: readonly string[];
+}>;
 
 export type NativeInteractionPolicy<O = unknown> = Readonly<{
   name: string;
   version: string;
-  parseOptions(raw: unknown): O;
-  derive(input: NativePolicyInput, options: O, used: Set<string>): NativePolicyOutcome;
-  unusedOptions?(options: O, used: ReadonlySet<string>): readonly string[];
+  parse(raw: Record<string, unknown>): O;
+  canonical(context: NativePolicyContext, options: O): NativeCanonicalIntent | NativeUnknown;
+  unusedOptions?(options: O, screens: readonly RecognizedNativeScreen[]): readonly string[];
 }>;
 
 export type ConfiguredNativePolicy<O = unknown> = Readonly<{

@@ -4,7 +4,7 @@ import {
   MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type FoundWay, type MaterialisationFailure, type MaterialisationProvider,
   type MovementModalities, type RequiredMovement
 } from "@journey-mesh/plugin";
-import type { JourneyPlanOperation } from "@journey-mesh/runner";
+import type { EntryTarget } from "@journey-mesh/runner";
 import { PlaywrightFocus } from "../focus.js";
 import { assertPlaywrightLocator, boundLocator, exactNameFeature, isPlaywrightRole, toPlaywrightLocator, toPlaywrightObservationLocator } from "../locators.js";
 import { performedModalities } from "../materialization.js";
@@ -23,7 +23,7 @@ import { activeSurface, containersAround, describeObject, findObject, openContai
 export const materialisationProviderVersion = "1";
 
 /** The pages of the live session. */
-export type PlaywrightPages = Readonly<{ pageFor(operation: JourneyPlanOperation): Promise<PlaywrightLivePage & Readonly<{ transientUi?: PlaywrightTransientUi }>> }>;
+export type PlaywrightPages = Readonly<{ pageFor(operation: EntryTarget): Promise<PlaywrightLivePage & Readonly<{ transientUi?: PlaywrightTransientUi }>> }>;
 /** A policy with the options it parsed. */
 export type ConfiguredPolicy = Readonly<{ policy: InteractionPolicy; options: unknown }>;
 
@@ -33,7 +33,7 @@ const byModality: Readonly<Record<MaterialisedModality, string>> = {
   [keyboardInputModalityId]: "by keyboard", [pointerInputModalityId]: "by pointer", [keyboardTextEntryInputModalityId]: "by typing"
 };
 
-const nameOf = ({ operation: { transition } }: RequiredMovement): string => transition.label ? `${transition.label} (${transition.id})` : transition.id;
+const nameOf = ({ transition }: RequiredMovement): string => transition.label ? `${transition.label} (${transition.id})` : transition.id;
 const failure = (kind: MaterialisationFailure["kind"], movement: RequiredMovement, message: string, options?: ErrorOptions): MaterialisationError =>
   new MaterialisationError({ kind, message: `${nameOf(movement)}: ${message}` }, options);
 
@@ -61,8 +61,8 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
   constructor(private readonly configured: ConfiguredPolicy, private readonly pages: PlaywrightPages) {}
 
   /** Only an InputModalityProfile says that text is entered; a Command alone does not. */
-  modalitiesFor({ operation: { interaction } }: RequiredMovement): readonly MaterialisedModality[] {
-    return interaction.requiredInputModalityProfiles.length ? performedModalities : performedModalities.filter((id) => id !== keyboardTextEntryInputModalityId);
+  modalitiesFor({ requiredInputModalityProfiles }: RequiredMovement): readonly MaterialisedModality[] {
+    return requiredInputModalityProfiles.length ? performedModalities : performedModalities.filter((id) => id !== keyboardTextEntryInputModalityId);
   }
 
   async derive(movement: RequiredMovement, modalities: MovementModalities): Promise<DerivedMovement> {
@@ -102,7 +102,7 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
   }
 
   private async read(movement: RequiredMovement): Promise<Reading> {
-    const { transientUi, ...live } = await this.pages.pageFor(movement.operation);
+    const { transientUi, ...live } = await this.pages.pageFor(movement);
     let visit = this.visits.get(live.page);
     if (!visit) { visit = new PageVisit(live.page); this.visits.set(live.page, visit); }
     return { movement, live, visit, ...await visit.recognize(movement, live, transientUi) };
@@ -180,16 +180,16 @@ class PageVisit {
     const { structure, targets, position } = await this.recognition.recognize(locator, (container) => this.openersOf(container));
     const [target, ...others] = targets;
     if (!target || others.length) throw failure("recognition", movement, `its locator matches ${targets.length} objects, and it must match exactly one`);
-    if (!movement.operation.observation) requireItem(movement, structure, target);
-    const authored = boundLocator(movement.operation);
-    if (authored) this.authored.set(target.key, { segment: movement.operation.segment, locator: authored });
+    if (!movement.observation) requireItem(movement, structure, target);
+    const authored = boundLocator(movement);
+    if (authored) this.authored.set(target.key, { segment: movement.segment, locator: authored });
     return { structure, target, ...(position ? { position } : {}) };
   }
 
   /** A locator that matches this object alone: the authored one of its journey item, or its role and whole name. */
-  async locatorFor(object: RecognizedObject, { operation }: RequiredMovement): Promise<DerivedLocator | undefined> {
+  async locatorFor(object: RecognizedObject, { segment }: RequiredMovement): Promise<DerivedLocator | undefined> {
     const authored = this.authored.get(object.key);
-    if (authored && authored.segment === operation.segment && await this.identifies(authored.locator, object)) return { declared: authored.locator.id };
+    if (authored && authored.segment === segment && await this.identifies(authored.locator, object)) return { declared: authored.locator.id };
     const { role, name: accessibleName } = object;
     if (!accessibleName || !isPlaywrightRole(role)) return undefined;
     const features = { [exactNameFeature]: "true" };
@@ -213,8 +213,8 @@ class PageVisit {
 }
 
 /** The object of a Command, or else the object that stands for the State a movement leads to. */
-function targetBindings({ operation, destination }: RequiredMovement): readonly ResolvedObservationBinding[] | undefined {
-  if (operation.observation) return operation.observation.bindings;
+function targetBindings({ observation, destination }: RequiredMovement): readonly ResolvedObservationBinding[] | undefined {
+  if (observation) return observation.bindings;
   // The States of an object, such as being selected, hold only once the movement was taken.
   return destination?.bindings.map((binding) => ({
     ...binding, locators: binding.locators.map((locator) => ({ ...locator, features: locator.features.filter(({ name }) => name === exactNameFeature) }))

@@ -234,9 +234,9 @@ test("malformed and incomplete lowering instructions are rejected", async () => 
 
   // The crossing is lowered from its CompositeState, with only what is declared for where it is taken.
   const declaredFrom = (sourceStates: readonly string[]) => {
-    const { operation, ...lowered } = movementOf(lowerStep(model, { ...crossing, direction: "forward", sourceStates }, ctx));
-    assert.deepEqual([operation.from.id, operation.from.type, operation.to.id, operation.to.type], ["urn:s:comp", "CompositeState", "urn:s:other", "State"]);
-    return materializationsOf(completeMovement(model, { ...lowered, operation }));
+    const lowered = movementOf(lowerStep(model, { ...crossing, direction: "forward", sourceStates }, ctx));
+    assert.deepEqual([lowered.from.id, lowered.from.type, lowered.to.id, lowered.to.type], ["urn:s:comp", "CompositeState", "urn:s:other", "State"]);
+    return materializationsOf(completeMovement(model, lowered));
   };
   assert.deepEqual([["urn:s:c1"], [], ["urn:s:other"]].map(declaredFrom), [["urn:mat:from-c1"], [], []]);
 });

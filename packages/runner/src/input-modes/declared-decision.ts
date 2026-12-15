@@ -1,12 +1,14 @@
 import type {
   InputModalityDecision,
   MovementModalities,
+  RequiredMovement,
   TransitionInputInteraction,
   ResolvedInputModality,
   ResolvedInputModalityProfile,
   ResolvedTransitionMaterialization,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
+import type { JourneySessionContext } from "../executors/contracts.js";
 
 /**
  * The decision the model authorizes for `operation`. A modality selector chooses among declared alternatives;
@@ -27,21 +29,31 @@ export function declaredInputModalityDecision(
   return fallbacks === undefined ? decision : Object.freeze({ ...decision, fallbacks: declaredFallbacks(interaction, fallbacks, where) });
 }
 
+/** Select and authorize the decision for `operation` under `context.inputMode`, or `undefined` when it takes no input. */
+export async function selectDeclaredDecision(
+  operation: TransitionPlanOperation,
+  context: JourneySessionContext
+): Promise<InputModalityDecision | undefined> {
+  if (operation.interaction.kind !== "input") return undefined;
+  if (!context.inputMode.selectInputModality) {
+    throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
+  }
+  return declaredInputModalityDecision(operation, await context.inputMode.selectInputModality(operation, context), context.inputMode.id);
+}
+
 /**
- * The modalities the model authorizes for materialising `operation`. A modality selector chooses
- * among the transition's required InputModalityProfiles and the offered modalities; it never
+ * The modalities the model authorizes for materialising `movement`. A modality selector chooses
+ * among the movement's required InputModalityProfiles and the offered modalities; it never
  * invents an unoffered modality or one forbidden by a required InputModalityProfile.
  */
 export function declaredMovementModalities(
-  operation: TransitionPlanOperation, selected: unknown, availableModalities: readonly string[], inputModeId: string
+  movement: RequiredMovement, selected: unknown, availableModalities: readonly string[], inputModeId: string
 ): MovementModalities {
-  const where = `Transition ${operation.transition.id} in input mode ${inputModeId}`;
-  const { interaction } = operation;
-  if (interaction.kind !== "input") throw new Error(`${where}: transition requires no user input`);
+  const where = `Transition ${movement.transition.id} in input mode ${inputModeId}`;
   const { canonical, fallbacks } = parseMovementModalities(selected, where);
   if (!availableModalities.includes(canonical)) throw new Error(`${where}: the selector chose modality ${canonical}, which is not available to materialise`);
   for (const id of fallbacks) if (!availableModalities.includes(id)) throw new Error(`${where}: the selector chose fallback modality ${id}, which is not available to materialise`);
-  requirePermittedModalities(interaction, canonical, fallbacks, where);
+  requirePermittedModalities(movement, canonical, fallbacks, where);
   return Object.freeze({ canonical, fallbacks: Object.freeze(fallbacks) });
 }
 
@@ -54,7 +66,7 @@ function parseMovementModalities(selected: unknown, where: string): MovementModa
   return { canonical: raw.canonical, fallbacks: [...new Set(raw.fallbacks as string[])] };
 }
 
-function requirePermittedModalities({ requiredInputModalityProfiles }: TransitionInputInteraction, canonical: string, fallbacks: readonly string[], where: string): void {
+function requirePermittedModalities({ requiredInputModalityProfiles }: Pick<TransitionInputInteraction, "requiredInputModalityProfiles">, canonical: string, fallbacks: readonly string[], where: string): void {
   if (!requiredInputModalityProfiles.length) return;
   const inputModalityProfile = requiredInputModalityProfiles.find((item) => allows(item, { id: canonical }));
   if (!inputModalityProfile) throw new Error(`${where}: no required InputModalityProfile allows ${canonical}`);

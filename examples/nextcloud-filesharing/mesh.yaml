@@ -572,7 +572,7 @@ executors:
           excludedPhaseIds:
             - urn:scenario:bob-android-setup
   ios:
-    use: "@journey-mesh/executor-appium/ios/plugin"
+    use: ./policies/ios.mjs
     inputs:
       application:
         service: ios-app
@@ -586,15 +586,7 @@ executors:
     options:
       assertionTimeoutMs: 1200000
       materialisation:
-        policy: touch-navigation
-        options:
-          gestures:
-            urn:transition:bob-refreshes-files:
-              moveKind: urn:openuji:move:swipe-down
-              target:
-                role: list
-                features:
-                  name: NCCollectionViewCommon
+        policy: nextcloud-ios
       application:
         bundleId: it.twsweb.Nextcloud
       devices:

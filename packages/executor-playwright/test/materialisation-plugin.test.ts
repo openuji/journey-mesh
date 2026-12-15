@@ -4,7 +4,7 @@ import test from "node:test";
 import type { InteractionPolicy } from "../src/materialisation/policy.js";
 import { journeyMeshPlugin, playwrightExecutorPlugin } from "../src/plugin.js";
 
-const context = { configPath: "/suite/mesh.yaml", testId: "test", operations: [], env: {}, resolvePath: (path: string) => path, resolveOperation() { throw new Error("no operations"); } };
+const context = { configPath: "/suite/mesh.yaml", testId: "test", operations: [], requirements: [], env: {}, resolvePath: (path: string) => path, resolveOperation() { throw new Error("no operations"); } };
 const inputsOf = async (options: Record<string, unknown>, plugin = journeyMeshPlugin) => plugin.materialisation!.inputs(await plugin.parse(options, context));
 
 const own: InteractionPolicy<{ reverse: boolean }> = {

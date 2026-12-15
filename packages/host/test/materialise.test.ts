@@ -16,14 +16,17 @@ const materialised = (id: string, path: string) => ({ id, path, kind: "materiali
 
 test("the document of a test is generated once and then performed, each input mode with its own part of it", async (t) => {
   const { config, path, materialise, generated, events } = await project(t);
+  const authoredBefore = await Promise.all(["item.json", "order.json"].map((name) => readFile(path(name), "utf8")));
   await assert.rejects(runSuite(config), new RegExp(`no materialisation at .*buy\\.yaml; run journey-mesh materialise --test buy`));
   assert.deepEqual(await events(), [], "no service is started");
+  assert.deepEqual(await generated(), [], "test execution does not generate expectations");
 
   assert.deepEqual(await materialise(), { errors: [], tests: [materialised("buy", path("generated/buy.yaml"))] });
   const modes = (way: string) => ["environment", "session", ...["Open", "Add", "Pay"].map((name) => `${name} first ${way}`)];
   const performed = ["service", ...modes("keyboard"), ...modes("pointer"), "released"];
   assert.deepEqual(await events(), performed);
   assert.deepEqual(await generated(), ["buy.yaml", "buy.yaml.<digest>.json"]);
+  assert.deepEqual(await Promise.all(["item.json", "order.json"].map((name) => readFile(path(name), "utf8"))), authoredBefore, "authored UJG sources remain unchanged");
 
   assert.equal((await runSuite(config)).ok, true);
   assert.deepEqual(await events(), performed);

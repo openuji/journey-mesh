@@ -75,7 +75,7 @@ export const journeyMeshPlugin = {
 };
 `);
   await writeFile(iosExecutorPath, `
-import { touchNavigationPolicy } from ${JSON.stringify(modulePath("@journey-mesh/executor-appium"))};
+import { nextcloudIosNavigation } from ${JSON.stringify(fileURLToPath(new URL("../policies/ios.mjs", import.meta.url)))};
 import { appiumIosExecutor, appiumIosMaterialisingExecutor } from ${JSON.stringify(modulePath("@journey-mesh/executor-appium/ios"))};
 import { appiumIosObservationContract } from ${JSON.stringify(modulePath("@journey-mesh/executor-appium/observation"))};
 import { appendFile } from "node:fs/promises";
@@ -92,7 +92,7 @@ const xml = \`<?xml version="1.0" encoding="UTF-8"?>
       <XCUIElementTypeStaticText type="XCUIElementTypeStaticText" label="report" accessible="true" visible="true"/>
     </XCUIElementTypeCollectionView>
     <XCUIElementTypeTabBar type="XCUIElementTypeTabBar" name="Tab Bar" visible="true">
-      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" visible="true" enabled="true" hittable="true"/>
+      <XCUIElementTypeButton type="XCUIElementTypeButton" label="Files" name="Files" selected="true" visible="true" enabled="true" hittable="true"/>
     </XCUIElementTypeTabBar>
   </XCUIElementTypeApplication>
 </AppiumAUT>\`;
@@ -104,7 +104,7 @@ function options(settings, context) {
   return {
     assertionTimeoutMs: 500, pollIntervalMs: 10,
     application: { app: "Nextcloud.app", bundleId: "it.twsweb.Nextcloud" },
-    devices: Object.fromEntries(context.operations.map((op) => [op.touchpointId, { udid: "SIM-HARNESS" }])),
+    devices: Object.fromEntries([...context.operations, ...(context.requirements ?? [])].map((op) => [op.touchpointId, { udid: "SIM-HARNESS" }])),
     client: { resolveEntry: () => ({ kind: "deep-link", url: "nextcloud://openFiles" }), resolveTransitionValue: () => undefined },
     sessionFactory: async () => ({
       id: "SIM-HARNESS",
@@ -137,9 +137,9 @@ export const journeyMeshPlugin = {
   parse: (raw) => raw,
   create: (settings, context) => appiumIosExecutor(options(settings, context)),
   materialisation: {
-    inputs: ({ policyOptions }) => ({ policy: { name: touchNavigationPolicy.name, version: touchNavigationPolicy.version, options: policyOptions }, platform: { harness: "ios" } }),
+    inputs: () => ({ policy: { name: nextcloudIosNavigation.name, version: nextcloudIosNavigation.version, options: {} }, platform: { harness: "ios" } }),
     create: (settings, context) => appiumIosMaterialisingExecutor(options(settings, context), {
-      policy: touchNavigationPolicy, options: touchNavigationPolicy.parseOptions(settings.policyOptions)
+      policy: nextcloudIosNavigation, options: nextcloudIosNavigation.parse({})
     })
   }
 };
@@ -152,17 +152,7 @@ export const journeyMeshPlugin = {
     executors: {
       ios: {
         use: iosExecutorPath,
-        options: {
-          log: "actions.log",
-          policyOptions: {
-            gestures: {
-              "urn:transition:bob-refreshes-files": {
-                moveKind: "urn:openuji:move:swipe-down",
-                target: { role: "list", features: { name: "NCCollectionViewCommon" } }
-              }
-            }
-          }
-        }
+        options: { log: "actions.log" }
       }
     },
     modalitySelectors: {

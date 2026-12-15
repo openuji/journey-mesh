@@ -1,8 +1,8 @@
 import type { ResolvedMaterializationStep, ResolvedTransitionMaterialization } from "@journey-mesh/execution-model";
 import type {
+  EntryTarget,
   InvocationGuard,
   JourneyExecutionDescriptor,
-  JourneyPlanOperation,
   ResolvedAccessibleLocator,
   ResolvedObservationBinding,
   TransitionPlanOperation
@@ -12,7 +12,7 @@ import type { NativeQueryVocabulary } from "./query-compiler.js";
 
 /** The application binding a native executor needs from its client. */
 export type NativeJourneyClient = Readonly<{
-  resolveEntry(operation: JourneyPlanOperation): Readonly<{ kind: "application" }> | Readonly<{ kind: "deep-link"; url: string }>;
+  resolveEntry(operation: EntryTarget): Readonly<{ kind: "application" }> | Readonly<{ kind: "deep-link"; url: string }>;
   resolveTransitionValue(operation: TransitionPlanOperation): string | undefined;
 }>;
 
@@ -29,7 +29,7 @@ export type NativeAppiumExecutorOptions<Session, Application extends object, Cli
   /** Idempotent application materialization/checksum verification, with no configuration overrides. */
   prepare?: (signal?: AbortSignal) => Promise<void>;
   /** Local installation evidence is collected before the first modeled interaction on each device. */
-  verifyInstallation?: (input: { udid: string; execution: JourneyExecutionDescriptor; signal?: AbortSignal }) => Promise<void>;
+  verifyInstallation?: (input: { udid: string; execution: Pick<JourneyExecutionDescriptor, "runId" | "executionId" | "inputMode">; signal?: AbortSignal }) => Promise<void>;
 }>;
 
 /** How a platform performs the step chain of a touch TransitionMaterialization. */

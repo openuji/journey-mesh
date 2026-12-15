@@ -143,7 +143,8 @@ export type JourneyOperationSource = {
 
 export type JourneyPlanOperationKind = "state" | "transition" | "control-flow";
 
-export type JourneyPlanOperationBase<K extends JourneyPlanOperationKind> = CoreJourneyOperation<K> & {
+/** Fields shared by executable plan operations and unresolved interaction requirements on a resolved path. */
+export type JourneyStepBase<K extends string> = CoreJourneyOperation<K> & {
   /**
    * The configured journey this operation belongs to when several journeys are composed into one plan.
    * Hosts route execution by segment; `source` stays provenance only.
@@ -166,10 +167,15 @@ export type JourneyPlanOperationBase<K extends JourneyPlanOperationKind> = CoreJ
   source?: JourneyOperationSource;
 };
 
+export type JourneyPlanOperationBase<K extends JourneyPlanOperationKind> = JourneyStepBase<K>;
+
+/** Any positioned step whose entry, actor, touchpoint and segment can be routed or opened. */
+export type EntryTarget = JourneyStepBase<string>;
+
 /** An entry and the binding that opens it. */
 export type EntryOpening = Readonly<{ entry: JourneyEntryRef; entryBinding: EntryBindingRef }>;
 
-type EntryContext = Pick<JourneyPlanOperationBase<JourneyPlanOperationKind>, "id" | "entry" | "entryBinding" | "opensEntry" | "entryOpening">;
+type EntryContext = Pick<JourneyStepBase<string>, "id" | "entry" | "entryBinding" | "opensEntry" | "entryOpening">;
 
 /** The entry an operation opens when it opens one: its explicit opening, or else its own entry context. */
 export function entryOpeningOf(operation: EntryContext): EntryOpening | undefined {
@@ -258,10 +264,35 @@ export type ControlFlowPlanOperation = JourneyPlanOperationBase<"control-flow"> 
   toEntry?: JourneyEntryRef;
 };
 
+/**
+ * A movement on a resolved path that requires user interaction before any materialization is bound.
+ * Distinct from `TransitionPlanOperation` and never assignable to `JourneyPlanOperation`.
+ */
+export type RequiredMovement = Omit<TransitionPlanOperation, "kind" | "interaction"> & Readonly<{
+  kind: "required-movement";
+  /** Optional InputModalityProfile constraints resolved from an applicable ObservationEvent. */
+  requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[];
+  /** The direction an AdjacentTransition is crossed in. */
+  direction?: "forward" | "backward";
+  /** The active States the movement is taken from. */
+  sourceStates: readonly string[];
+  /** How the State it leads to is observed, when it leads to one. */
+  destination?: ResolvedStateObservationTarget;
+}>;
+
+/** One step of a resolved path before interaction requirements are completed into executable operations. */
+export type ResolvedPathStep =
+  | StatePlanOperation
+  | ControlFlowPlanOperation
+  | RequiredMovement;
+
 export type JourneyPlanOperation =
   | StatePlanOperation
   | TransitionPlanOperation
   | ControlFlowPlanOperation;
+
+/** Either an executable plan operation or an unresolved interaction requirement on an ordered path. */
+export type JourneyStep = JourneyPlanOperation | RequiredMovement;
 
 /**
  * A generic check declared by a model extension and verified by an executor observer.
@@ -284,70 +315,75 @@ export type JourneyPlan = CoreJourneyPlan<JourneyPlanOperation> & {
   readonly checks?: readonly PlanCheck[];
 };
 
-type OperationIndex = ReadonlyMap<string, Readonly<{ count: number; operation: JourneyPlanOperation }>>;
+type StepIndex = ReadonlyMap<string, Readonly<{ count: number; step: JourneyStep }>>;
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
-function indexOperations(operations: readonly JourneyPlanOperation[]): OperationIndex {
-  const index = new Map<string, { count: number; operation: JourneyPlanOperation }>();
-  for (const operation of operations) {
-    const existing = index.get(operation.id);
+function indexSteps(steps: readonly JourneyStep[]): StepIndex {
+  const index = new Map<string, { count: number; step: JourneyStep }>();
+  for (const step of steps) {
+    const existing = index.get(step.id);
     if (existing) existing.count++;
-    else index.set(operation.id, { count: 1, operation });
+    else index.set(step.id, { count: 1, step });
   }
   return index;
 }
 
-function lookupOperation(
-  operations: OperationIndex,
+function lookupStep(
+  steps: StepIndex,
   id: string,
   role: string,
   checkId: string
-): JourneyPlanOperation | string {
-  const found = operations.get(id);
+): JourneyStep | string {
+  const found = steps.get(id);
   if (!found) return `Plan check ${checkId} references unknown ${role} operation ${id}`;
   if (found.count > 1) return `Plan check ${checkId} references ambiguous ${role} operation ${id}`;
-  return found.operation;
+  return found.step;
 }
 
-function optionalCheckFieldsProblem(raw: Record<string, unknown>, id: string, operations: OperationIndex): string | undefined {
+function optionalCheckFieldsProblem(raw: Record<string, unknown>, id: string, steps: StepIndex): string | undefined {
   if (raw.target !== undefined) {
     if (!isNonEmptyString(raw.target)) return `Plan check ${id} target must be a nonempty string`;
-    const target = lookupOperation(operations, raw.target, "target", id);
+    const target = lookupStep(steps, raw.target, "target", id);
     if (typeof target === "string") return target;
   }
   if (raw.label !== undefined && typeof raw.label !== "string") return `Plan check ${id} label must be a string`;
   return undefined;
 }
 
-function singleCheckProblem(raw: unknown, index: number, operations: OperationIndex, ids: Set<string>): string | undefined {
+function singleCheckProblem(raw: unknown, index: number, steps: StepIndex, ids: Set<string>): string | undefined {
   if (!isPlainObject(raw)) return `Plan checks[${index}] must be an object`;
   if (!isNonEmptyString(raw.id)) return `Plan checks[${index}].id must be a nonempty string`;
   if (ids.has(raw.id)) return `Duplicate plan check ${raw.id}`;
   ids.add(raw.id);
   if (!isNonEmptyString(raw.kind)) return `Plan check ${raw.id} kind must be a nonempty string`;
   if (!isNonEmptyString(raw.at)) return `Plan check ${raw.id} at must be a nonempty string`;
-  const at = lookupOperation(operations, raw.at, "state", raw.id);
+  const at = lookupStep(steps, raw.at, "state", raw.id);
   if (typeof at === "string") return at;
   if (at.kind !== "state") return `Plan check ${raw.id} must attach to a state operation, not ${at.kind} ${raw.at}`;
-  return optionalCheckFieldsProblem(raw, raw.id, operations);
+  return optionalCheckFieldsProblem(raw, raw.id, steps);
+}
+
+/** Why `checks` cannot attach to the ordered `steps` of a plan or resolved path, if any check is invalid. */
+export function stepCheckProblem(steps: readonly JourneyStep[], checks?: readonly PlanCheck[]): string | undefined {
+  const rawChecks: unknown = checks;
+  if (rawChecks === undefined) return undefined;
+  if (!Array.isArray(rawChecks)) return "Plan checks must be an array";
+  if (!rawChecks.length) return undefined;
+  if (!Array.isArray(steps)) return "Plan operations must be an array";
+  const index = indexSteps(steps);
+  const ids = new Set<string>();
+  for (let i = 0; i < rawChecks.length; i++) {
+    const problem = singleCheckProblem(rawChecks[i], i, index, ids);
+    if (problem) return problem;
+  }
+  return undefined;
 }
 
 /** Why a plan's `checks` cannot be executed, if any check is structurally malformed or invalid. */
 export function planCheckProblem(plan: Pick<JourneyPlan, "operations" | "checks">): string | undefined {
-  const rawChecks: unknown = plan.checks;
-  if (rawChecks === undefined) return undefined;
-  if (!Array.isArray(rawChecks)) return "Plan checks must be an array";
-  if (!rawChecks.length) return undefined;
-  if (!Array.isArray(plan.operations)) return "Plan operations must be an array";
-  const operations = indexOperations(plan.operations);
-  const ids = new Set<string>();
-  for (let index = 0; index < rawChecks.length; index++) {
-    const problem = singleCheckProblem(rawChecks[index], index, operations, ids);
-    if (problem) return problem;
-  }
-  return undefined;
+  return stepCheckProblem(plan.operations, plan.checks);
 }
 
 /** Detach and deeply freeze a compiled plan as strict JSON data before it crosses into execution. */

@@ -1,6 +1,6 @@
-// ED context term mappings, generated from the contexts of openuji/spec-ujg at 90da66b788336fc68249839c14eda48d65011552
+// ED context term mappings, generated from the contexts of openuji/spec-ujg at f5753905b1670fea667caded85dd304668841b4c
 // (specs/ed/**/<module>.context.jsonld). No remote context is fetched while compiling a document.
-export const specCommit = "90da66b788336fc68249839c14eda48d65011552";
+export const specCommit = "f5753905b1670fea667caded85dd304668841b4c";
 export const specVersion = "ed";
 export const contextRoot = "https://ujg.specs.openuji.org/ed/ns/";
 export type TermKind = "reference" | "literal" | "json" | "nodes";

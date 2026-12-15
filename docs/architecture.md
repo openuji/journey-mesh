@@ -69,8 +69,9 @@ the boundary contract that reporting reads.
 - **Preflight:** Validate before causing side effects.
 - **Preparation:** Plugin construction and modality selection are pure.
 - **Model authority:** The model declares, the selector chooses, the executor performs.
+- **Preparation boundary:** Unresolved interaction requirements stay separate from complete execution plans and never enter normal execution.
 - **Derived materialisation:** Interactive tests perform only generated Operability documents owned per test, never authored materialisations or implicit execution-time derivation.
-- **Continuation safety:** Canonical interaction intent is independent of observed success, and fallback continuation proceeds only under confirmed source state and explicit modality permission.
+- **Continuation safety:** Canonical interaction intent is independent of observed success, and fallback continuation proceeds only under confirmed source state, explicit modality permission and executor-established starting requirements.
 - **Sequencing:** The runner controls execution order and failure propagation.
 - **Verification:** Environments verify every modeled effect without mutating the application.
 - **Observation:** Observers observe; they never drive interaction.

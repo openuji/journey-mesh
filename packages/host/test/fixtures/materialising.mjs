@@ -7,6 +7,8 @@ const structureInputs = ({ structure }) => structure;
 
 const executorOf = (settings, context) => ({
   name: "fixture",
+  establishesStart: (_operation, { startLocator, modality, steps }) =>
+    startLocator !== undefined || (modality.id === "observability:pointer" && steps[0]?.moveKind?.id === "operability:pointAt" && steps[0]?.locator !== undefined),
   createSession: () => {
     let confirmations = 0;
     return {
@@ -32,16 +34,17 @@ const executorOf = (settings, context) => ({
 });
 
 const wayThrough = (modalityId, name) => ({
-  label: `${name} ${modalityId.split(":").at(-1)}`, modalityId, steps: [...(modalityId.endsWith("pointer") ? [{ kind: "move", moveKindId: "operability:pointAt" }] : []), { kind: "activation" }]
+  label: `${name} ${modalityId.split(":").at(-1)}`, modalityId,
+  steps: [...(modalityId.endsWith("pointer") ? [{ kind: "move", moveKindId: "operability:pointAt", locator: { role: "button", accessibleName: "Open", features: {} } }] : []), { kind: "activation" }]
 });
 const providerOf = (settings, context) => ({
   modalitiesFor: () => ["observability:keyboard", "observability:pointer"],
-  async derive({ operation: { transition: { label } } }, { canonical, fallbacks }) {
+  async derive({ transition: { label } }, { canonical, fallbacks }) {
     if (label === settings.unknown) throw new Error(`nothing is known about ${label}`);
     const name = settings.page ? (await readFile(context.resolvePath(settings.page), "utf8")).trim() : "plain";
     return { ways: { canonical: wayThrough(canonical, name), fallbacks: fallbacks.map((id) => wayThrough(id, name)) }, expectedStart: "the start", actualPosition: "the start" };
   },
-  async search({ operation: { transition: { label } } }, modalityId) {
+  async search({ transition: { label } }, modalityId) {
     await log(context, `search ${label} ${modalityId}`);
     if (settings.searchFinds) {
       return { found: { label: `found ${modalityId.split(":").at(-1)}`, modalityId, start: { role: "button", accessibleName: "Open", features: {} }, steps: [{ kind: "activation" }] } };

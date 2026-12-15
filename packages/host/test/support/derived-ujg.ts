@@ -64,15 +64,14 @@ export const stubMaterialisationSource = (executorExpr: string): string => `
         provider: {
           modalitiesFor: () => ["observability:keyboard", "observability:pointer", "urn:openuji:input:touch-tap", "urn:openuji:input:touch"],
           async derive(movement, modalities) {
-            const declared = movement.operation.observation?.bindings?.[0]?.locators?.[0]?.id;
-            const locator = declared ? { declared } : { role: "button", accessibleName: movement.operation.transition.id, features: {} };
+            const declared = movement.observation?.bindings?.[0]?.locators?.[0]?.id;
+            const locator = declared ? { declared } : { role: "button", accessibleName: movement.transition.id, features: {} };
             return {
-              kind: "ways",
-              ways: { canonical: { label: movement.operation.transition.id, modalityId: modalities.canonical, steps: [{ kind: "activation", locator }] }, fallbacks: [] },
+              ways: { canonical: { label: movement.transition.id, modalityId: modalities.canonical, steps: [{ kind: "activation", locator }] }, fallbacks: [] },
               expectedStart: "stub-start", actualPosition: "stub-start"
             };
           },
-          async search() { return { kind: "none", reason: "stub" }; },
+          async search() { return { none: "stub" }; },
           unusedOptions: () => []
         }
       };

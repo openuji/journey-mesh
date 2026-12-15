@@ -28,7 +28,7 @@ function executorOptions(udid, context, observers) {
   let capture = 0;
   return {
     application: { apk: "fixture.apk", package: "fixture", activity: ".Main" },
-    devices: Object.fromEntries(context.operations.map((op) => [op.touchpointId, { udid }])),
+    devices: Object.fromEntries([...context.operations, ...(context.requirements ?? [])].map((op) => [op.touchpointId, { udid }])),
     client: { resolveEntry: () => ({ kind: "application" }), resolveTransitionValue: () => "fixture" },
     executionObservers: observers,
     sessionFactory: async () => ({
@@ -50,13 +50,13 @@ export const journeyMeshPlugin = {
   },
   materialisation: {
     inputs: ({ udid }) => ({
-      policy: { name: touchNavigationPolicy.name, version: touchNavigationPolicy.version, options: touchNavigationPolicy.parseOptions({}) },
+      policy: { name: touchNavigationPolicy.name, version: touchNavigationPolicy.version, options: touchNavigationPolicy.parse({}) },
       platform: { udid }
     }),
     create({ udid }, context) {
       return appiumMaterialisingExecutor(executorOptions(udid, context, []), {
         policy: touchNavigationPolicy,
-        options: touchNavigationPolicy.parseOptions({})
+        options: touchNavigationPolicy.parse({})
       });
     }
   }

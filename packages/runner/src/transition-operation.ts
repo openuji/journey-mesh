@@ -16,7 +16,10 @@ const hasId = (value: unknown): value is Record<string, unknown> & { id: string 
  */
 export function planTransitionProblem(plan: Pick<JourneyPlan, "operations">): string | undefined {
   for (const operation of plan.operations) {
-    const problem = isObject(operation) && operation.kind === "transition" ? transitionOperationProblem(operation) : undefined;
+    if (!isObject(operation)) continue;
+    const raw = operation as { id?: unknown; kind?: unknown };
+    if (raw.kind === "required-movement") return `Operation ${String(raw.id)} is an unresolved interaction requirement and cannot enter an executable plan`;
+    const problem = raw.kind === "transition" ? transitionOperationProblem(operation as TransitionPlanOperation) : undefined;
     if (problem) return problem;
   }
   return undefined;

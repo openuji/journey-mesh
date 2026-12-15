@@ -6,14 +6,13 @@ import { asConfigError } from "./config/errors.js";
 import { JourneyConfigError, loadSuiteConfig, type LoadedSuiteConfig } from "./config/load.js";
 import type { TestConfig } from "./config/schema.js";
 import { compileTest, resolveTest } from "./compile.js";
-import { loadSuiteModel, prepareTest, requiredServices, requireExecutorMaterialisation, validateExecutorInputs, type PreparedTest } from "./assemble.js";
+import { loadBoundTest, loadSuiteModel, prepareTest, requiredServices, requireExecutorMaterialisation, validateExecutorInputs, type PreparedTest } from "./assemble.js";
 import { executeSuite, preparedSuite, suiteRecipe, type PreparedSuite } from "./execute.js";
-import { acceptMaterialisationFile, documentFingerprintsMatch, documentPath, requireRecordedPath } from "./materialisation/accept.js";
-import { componentFingerprints, documentFingerprints, inputModeFingerprints } from "./materialisation/fingerprints.js";
+import { acceptMaterialisationFile, componentFingerprints, documentFingerprints, documentFingerprintsMatch, documentPath, inputModeFingerprints, requireRecordedPath } from "./materialisation/compatibility.js";
 import { readMaterialisation } from "./materialisation/record.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { pluginLoader, type PluginLoader } from "./plugins/loader.js";
-import { assertSourceIdentityTarget, loadServices, orderServices, outputContracts, outputDirectory, type LoadedService } from "./services.js";
+import { assertSourceIdentityTarget, loadBoundServices, outputDirectory, type LoadedService } from "./services.js";
 
 export type RunSuiteOptions = {
   /** Run only this test; without it every test must pass preflight. */
@@ -46,19 +45,26 @@ async function prepareMaterialisedTest(
   const file = await readMaterialisation(path);
   const docFingerprints = await documentFingerprints(test, loaded, compiler.materialisation);
   const canCompile = file?.record?.test === test.id && documentFingerprintsMatch(file.record, docFingerprints);
-  const compiled = canCompile
-    ? await compileTest(test, compiler, loaded.path, loaded.env, file.document)
-    : (await resolveTest(test, compiler, loaded.path, loaded.env)).compiled;
+  const accept = async (fixtures: Awaited<ReturnType<typeof loadBoundTest>>["fixtures"], executors: Awaited<ReturnType<typeof loadBoundTest>>["executors"], services: readonly LoadedService[]) => {
+    const fingerprints = [...docFingerprints, ...await componentFingerprints(executors, services, fixtures.environment)];
+    return acceptMaterialisationFile(path, file, test, fingerprints, (mode) => inputModeFingerprints(loaded, fixtures.selectorRecipes, mode));
+  };
+  if (!canCompile) {
+    // Reject missing, foreign or stale materialisations against the resolved path without fabricating a CompiledTest.
+    const resolved = await resolveTest(test, compiler, loaded.path, loaded.env);
+    const bound = await loadBoundTest(test, resolved, loaded, plugins, "test", serviceCache);
+    await accept(bound.fixtures, bound.executors, bound.services);
+    throw new Error(`The materialisation ${path} is outdated; run journey-mesh materialise --test ${test.id}`);
+  }
+  const compiled = await compileTest(test, compiler, loaded.path, loaded.env, file.document);
   return prepareTest(test, compiled, {
     loaded, plugins, artifacts: preflightArtifacts,
     async acceptMaterialisation({ fixtures, executors }) {
-      const services = await loadServices(loaded, plugins, orderServices(loaded.config.services, requiredServices(test, loaded)), undefined, serviceCache);
-      const contracts = outputContracts(services);
+      const { services, contracts } = await loadBoundServices(loaded, plugins, requiredServices(test, loaded), undefined, serviceCache);
       fixtures.validateInputs(contracts);
       validateExecutorInputs(executors, contracts);
-      const fingerprints = [...docFingerprints, ...await componentFingerprints(executors, services, fixtures.environment)];
-      const { record } = acceptMaterialisationFile(path, file, test, fingerprints, (mode) => inputModeFingerprints(loaded, fixtures.selectorRecipes, mode));
-      requireRecordedPath(compiled, record, test);
+      const { record } = await accept(fixtures, executors, services);
+      requireRecordedPath(compiled.plan.operations, record, test);
       return record;
     }
   });
@@ -111,11 +117,10 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
     }
     current = undefined;
     const keys = [...new Set(tests.flatMap((test) => test.services))];
-    const services = await loadServices(loaded, plugins, orderServices(config.services, keys), undefined, serviceCache);
+    const { services, contracts } = await loadBoundServices(loaded, plugins, keys, undefined, serviceCache);
     assertSourceIdentityTarget(loaded, services);
     const runtimeObservers = await Promise.all(config.runtimeObservers.map((observer, index) =>
       plugins.load("runtime-observer", observer, `runtimeObservers[${index}]`, suiteContext("suite"))));
-    const contracts = outputContracts(services);
     for (const test of tests) test.validateInputs(contracts);
     return preparedSuite(Object.freeze({ ...(config.target ? { target: config.target } : {}), ...(config.label ? { label: config.label } : {}), outputDir, tests: Object.freeze(tests), services: Object.freeze(services), runtimeObservers: Object.freeze(runtimeObservers), loaded }));
   } catch (error) { throw asConfigError(error, { testId: current, testIds }); }

@@ -7,8 +7,8 @@ import { readdir, readFile, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { optionsObject } from "@journey-mesh/plugin";
 import { replaceFile } from "@journey-mesh/plugin/node";
-import type { JourneyInputMode, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/runner";
-import type { Fingerprint } from "./fingerprints.js";
+import type { JourneyInputMode, JourneyStep, TransitionPlanOperation } from "@journey-mesh/runner";
+import type { Fingerprint } from "./compatibility.js";
 
 const recordFormat = "journey-mesh-materialisation";
 const recordVersion = 1;
@@ -106,10 +106,10 @@ export const offeringMaterialisation = (inputModes: readonly JourneyInputMode[],
       inputMode.selectInputModality!(offeredIn(prepared.find(({ id }) => id === inputMode.id), inputMode.id, operation), context)
   }));
 
-/** The operations of every journey item, as a record names them. */
-export function pathOf(operations: readonly JourneyPlanOperation[]): MaterialisationRecord["path"] {
+/** The steps of every journey item, as a record names them. */
+export function pathOf(steps: readonly JourneyStep[]): MaterialisationRecord["path"] {
   const path = new Map<string, string[]>();
-  for (const { segment, id } of operations) {
+  for (const { segment, id } of steps) {
     const journey = path.get(segment!);
     if (journey) journey.push(id); else path.set(segment!, [id]);
   }

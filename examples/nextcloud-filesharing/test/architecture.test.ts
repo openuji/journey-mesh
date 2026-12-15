@@ -56,15 +56,13 @@ test("native Android and iOS scenarios enter Files explicitly and model notifica
   assert.deepEqual(refresh.interaction.materializations, [], "authored iOS UJG document declares no materialisations");
   assert.equal(refresh.observation?.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab", "authored Command ObservationBinding stays on the Files tab");
   const { config } = await loadSuiteConfig(new URL("mesh.yaml", example).pathname, {});
+  assert.equal(config.executors.ios?.use, "./policies/ios.mjs");
   const iosMaterialisation = (config.executors.ios?.options as Record<string, unknown>)?.materialisation as {
     policy?: string;
-    options?: { gestures?: Record<string, { moveKind?: string; target?: { role?: string; features?: Record<string, string> } }> };
+    options?: unknown;
   };
-  assert.equal(iosMaterialisation?.policy, "touch-navigation");
-  assert.deepEqual(iosMaterialisation?.options?.gestures?.["urn:transition:bob-refreshes-files"], {
-    moveKind: "urn:openuji:move:swipe-down",
-    target: { role: "list", features: { name: "NCCollectionViewCommon" } }
-  });
+  assert.equal(iosMaterialisation?.policy, "nextcloud-ios");
+  assert.equal(iosMaterialisation?.options, undefined, "iOS policy must not encode transition-IRI gesture overrides in mesh.yaml");
 });
 
 test("browser selection validates without Android or iOS device or app configuration", async () => {

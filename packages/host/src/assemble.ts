@@ -1,15 +1,15 @@
 import { timeoutMs, type Contract, type ExecutorDependencies, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type JourneyRunMode, type ExecutorObserverPlugin, type TransitionSelection } from "@journey-mesh/plugin";
 import {
-  declaredEffectIds, declaredInputModalityDecision, fallbackDecisions, routedExecutor,
-  type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyInputMode
+  declaredEffectIds, fallbackDecisions, routedExecutor, selectDeclaredDecision,
+  type JourneyExecutor, type JourneyEnvironment, type JourneyPlan, type JourneyPlanOperation, type JourneyStep, type JourneyInputMode
 } from "@journey-mesh/runner";
 import { interpolate, type LoadedSuiteConfig } from "./config/load.js";
-import type { ServiceUsage } from "./services.js";
+import { loadBoundServices, type LoadedService, type ServiceUsage } from "./services.js";
 import type { RuntimeObservable } from "./runtime-observable.js";
 import type { ExecutorConfig, InputModeConfig, TestConfig } from "./config/schema.js";
-import { segmentOf, type CompiledTest } from "./compile.js";
+import { segmentOf, testPathOf, type CompiledTest, type Segment, type TestPath } from "./compile.js";
 import { resolveInputs, validateInputs, type ServiceContracts, type ServiceValues } from "./inputs.js";
-import { pluginContext, preflightArtifacts } from "./plugins/context.js";
+import { pluginContext, preflightArtifacts, type ContextInput } from "./plugins/context.js";
 import type { ComponentOf, LoadedExecutor, LoadedExecutorObserver, LoadedPlugin, PluginLoader } from "./plugins/loader.js";
 import { offeringMaterialisation, type MaterialisationRecord } from "./materialisation/record.js";
 
@@ -50,24 +50,40 @@ export type PreparedTest = Readonly<{
   assemble(input: RuntimeAssemblyInput): Promise<AssembledTest>;
 }>;
 
-type PreparedFixtures = Awaited<ReturnType<typeof prepareFixtures>>;
+export type PreparedFixtures = Awaited<ReturnType<typeof prepareFixtures>>;
+export type TestContextBase = Omit<ContextInput, "artifacts" | "steps">;
 type PrepareInput = Readonly<{
   loaded: LoadedSuiteConfig; plugins: PluginLoader; artifacts: JourneyArtifactStore;
   /** Validates and returns the materialisation record against the test's loaded fixtures and executors, before selections run. */
   acceptMaterialisation?(loaded: Readonly<{ fixtures: PreparedFixtures; executors: readonly ExecutorRecipe[] }>): Promise<MaterialisationRecord>;
 }>;
-type ContextFactory = (operations: readonly JourneyPlanOperation[]) => JourneyPluginContext;
-type RuntimeContextFactory = (operations: readonly JourneyPlanOperation[], componentPath: string, source: string) => JourneyPluginContext;
+type ContextFactory = (steps: readonly JourneyStep[]) => JourneyPluginContext;
+export type RuntimeContextFactory = (steps: readonly JourneyStep[], componentPath: string, source?: string) => JourneyPluginContext;
 
 export type ExecutorRecipe = Readonly<{
   name: string;
   definition: ExecutorConfig;
-  operations: readonly JourneyPlanOperation[];
+  steps: readonly JourneyStep[];
   component: LoadedExecutor;
   client?: LoadedPlugin<"client">;
 }>;
 type PreflightExecutorRecipe = ExecutorRecipe & Readonly<{ preflightClient?: unknown }>;
 type ObservedExecutorRecipe = ExecutorRecipe & Readonly<{ observers: readonly LoadedExecutorObserver[] }>;
+
+/** Shared plugin-context fields for every component of one test in one run mode. */
+export const testContextBase = (test: TestConfig, segments: ReadonlyMap<string, Segment>, loaded: LoadedSuiteConfig, mode: JourneyRunMode): TestContextBase =>
+  ({ configPath: loaded.path, env: loaded.env, testId: test.id, segments, mode });
+
+/** Build a runtime plugin-context factory projecting `operations` and `requirements` from each component's ordered steps. */
+export function createTestRuntimeContext(
+  common: TestContextBase, testId: string, createStore: (componentPath: string) => JourneyArtifactStore, observations?: RuntimeObservable
+): RuntimeContextFactory {
+  const prefix = `tests/${encodeURIComponent(testId)}`;
+  return (steps, componentPath, source) => pluginContext({
+    ...common, steps, artifacts: createStore(componentPath), componentId: `${prefix}/${componentPath}`,
+    observations: source ? observations?.publisher(source) : undefined
+  });
+}
 
 /** Load and create the suite's model compiler for preflight or materialisation. */
 export async function loadSuiteModel(
@@ -134,53 +150,64 @@ export async function requireExecutorMaterialisation(test: TestConfig, { config 
 /** Load the executors of a test in the order of its journeys, with their preflight clients. */
 async function loadExecutors(
   test: TestConfig,
-  compiled: CompiledTest,
+  path: TestPath,
   loaded: LoadedSuiteConfig,
   plugins: PluginLoader,
   contextFor: ContextFactory
 ): Promise<readonly PreflightExecutorRecipe[]> {
   const recipes: PreflightExecutorRecipe[] = [];
   for (const name of new Set(test.journeys.map((item) => item.executor))) {
-    recipes.push(await loadExecutor(name, compiled, loaded, plugins, contextFor));
+    recipes.push(await loadExecutor(name, path, loaded, plugins, contextFor));
   }
   return recipes;
 }
 
-/** Single preflight pass: validate owned operations and every preflight selection before any service starts. */
-function validateExecutors(
+/** Single preflight pass: validate owned operations, requirements, and preflight selections before any service starts. */
+export function validateExecutors(
   recipes: readonly PreflightExecutorRecipe[],
-  compiled: CompiledTest,
+  path: Pick<TestPath, "segments">,
   selections: readonly TransitionSelection[]
 ): readonly ExecutorRecipe[] {
   return recipes.map(({ preflightClient, ...recipe }) => {
-    const ownedSelections = Object.freeze(selections.filter((selection) => segmentOf(compiled, selection.operation).executor === recipe.name));
+    const ownedSelections = Object.freeze(selections.filter((selection) => segmentOf(path, selection.operation).executor === recipe.name));
     recipe.component.validate({ client: preflightClient, selections: ownedSelections });
     return Object.freeze(recipe);
   });
 }
 
-/** The executors of a test in the order of its journeys, each validated with its client and the selections for its operations. */
-export async function prepareExecutors(
-  test: TestConfig,
-  compiled: CompiledTest,
-  selections: readonly TransitionSelection[],
-  loaded: LoadedSuiteConfig,
-  plugins: PluginLoader,
-  contextFor: ContextFactory
-): Promise<readonly ExecutorRecipe[]> {
-  return validateExecutors(await loadExecutors(test, compiled, loaded, plugins, contextFor), compiled, selections);
+/** Load fixtures and executors against an authoritative `TestPath` in one pass. */
+async function loadTestComponents(
+  test: TestConfig, path: TestPath, loaded: LoadedSuiteConfig, plugins: PluginLoader, mode: JourneyRunMode,
+  artifacts: JourneyArtifactStore, plan?: JourneyPlan
+) {
+  const context = testContextBase(test, path.segments, loaded, mode);
+  const contextFor: ContextFactory = (steps) => pluginContext({ ...context, steps, artifacts });
+  const fixtures = await prepareFixtures(test, path, loaded, plugins, contextFor(path.steps), plan);
+  const executors = await loadExecutors(test, path, loaded, plugins, contextFor);
+  return { fixtures, executors, context, contextFor };
+}
+
+/** Load fixtures, executors, and ordered services against an authoritative `TestPath` and validate service inputs. */
+export async function loadBoundTest(
+  test: TestConfig, path: TestPath, loaded: LoadedSuiteConfig, plugins: PluginLoader, mode: JourneyRunMode,
+  serviceCache?: Map<string, LoadedService>, plan?: JourneyPlan
+) {
+  const { fixtures, executors, context } = await loadTestComponents(test, path, loaded, plugins, mode, preflightArtifacts, plan);
+  const { services, contracts } = await loadBoundServices(loaded, plugins, requiredServices(test, loaded), undefined, serviceCache);
+  fixtures.validateInputs(contracts);
+  validateExecutorInputs(executors, contracts);
+  return { fixtures, executors, services, context };
 }
 
 async function loadExecutor(
   name: string,
-  compiled: CompiledTest,
+  path: TestPath,
   loaded: LoadedSuiteConfig,
   plugins: PluginLoader,
   contextFor: ContextFactory
 ): Promise<PreflightExecutorRecipe> {
-  const ownedBy = (operation: JourneyPlanOperation) => segmentOf(compiled, operation).executor === name;
-  const operations = Object.freeze(compiled.plan.operations.filter(ownedBy));
-  const context = contextFor(operations);
+  const steps = Object.freeze(path.steps.filter((step) => segmentOf(path, step).executor === name));
+  const context = contextFor(steps);
   const definition = loaded.config.executors[name];
   const component = await plugins.loadExecutor(definition, `executors.${name}`, context, Object.keys(definition.inputs));
   const clientLabel = `executors.${name}.client`;
@@ -190,11 +217,11 @@ async function loadExecutor(
   const preflightClient = client
     ? validateCapability(await client.create(context), client.plugin.clientContract, component.plugin.clientContract!, clientLabel)
     : undefined;
-  return Object.freeze({ name, definition, operations, component, ...(client ? { client } : {}), ...(preflightClient === undefined ? {} : { preflightClient }) });
+  return Object.freeze({ name, definition, steps, component, ...(client ? { client } : {}), ...(preflightClient === undefined ? {} : { preflightClient }) });
 }
 
-async function prepareObservers({ name, definition, operations, component }: ExecutorRecipe, plugins: PluginLoader, contextFor: ContextFactory): Promise<readonly LoadedExecutorObserver[]> {
-  const context = contextFor(operations);
+async function prepareObservers({ name, definition, steps, component }: ExecutorRecipe, plugins: PluginLoader, contextFor: ContextFactory): Promise<readonly LoadedExecutorObserver[]> {
+  const context = contextFor(steps);
   const observers: LoadedExecutorObserver[] = [];
   for (const [index, observer] of definition.observers.entries()) {
     const label = `executors.${name}.observers[${index}]`;
@@ -220,7 +247,7 @@ async function prepareModalitySelectors(
 
 /** Construct fresh input modes from already-parsed modality selector recipes, isolating each assignment. */
 async function buildInputModes(
-  compiled: CompiledTest,
+  path: Pick<TestPath, "segments">,
   combinations: readonly InputModeConfig[],
   recipes: ReadonlyMap<string, LoadedPlugin<"modality-selector">>,
   contextFor: (modeIndex: number, journeyIndex: number) => JourneyPluginContext
@@ -231,7 +258,7 @@ async function buildInputModes(
     for (const [journeyIndex, [itemId, name]] of Object.entries(combination.journeys).entries()) {
       children.set(itemId, await recipes.get(name)!.create(contextFor(modeIndex, journeyIndex)));
     }
-    const childFor = (operation: JourneyPlanOperation) => children.get(segmentOf(compiled, operation).id)!;
+    const childFor = (step: JourneyStep) => children.get(segmentOf(path, step).id)!;
     const canSelectModalities = [...children.values()].every((child) => child.selectModalities !== undefined);
     inputModes.push({
       id: combination.id,
@@ -255,15 +282,15 @@ async function buildInputModes(
   return inputModes;
 }
 
-const preflightExecution = (plan: JourneyPlan, inputMode: JourneyInputMode) => ({ runId: "preflight", executionId: "preflight", plan, inputMode });
+const preflightExecution = (inputMode: JourneyInputMode, plan?: JourneyPlan) => ({ runId: "preflight", executionId: "preflight", ...(plan ? { plan } : {}), inputMode });
 
-async function applicableInputModes(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<readonly JourneyInputMode[]> {
+async function applicableInputModes(steps: readonly JourneyStep[], inputModes: readonly JourneyInputMode[], plan?: JourneyPlan): Promise<readonly JourneyInputMode[]> {
   const applicable: JourneyInputMode[] = [];
   for (const inputMode of inputModes) {
-    const preflight = preflightExecution(plan, inputMode);
+    const preflight = preflightExecution(inputMode, plan);
     let applies = true;
-    for (const operation of plan.operations) {
-      if (!await inputMode.appliesTo!(operation, preflight)) { applies = false; break; }
+    for (const step of steps) {
+      if (!await inputMode.appliesTo!(step, preflight)) { applies = false; break; }
     }
     if (applies) applicable.push(inputMode);
   }
@@ -278,9 +305,11 @@ async function applicableInputModes(plan: JourneyPlan, inputModes: readonly Jour
 async function transitionSelections(plan: JourneyPlan, inputModes: readonly JourneyInputMode[]): Promise<readonly TransitionSelection[]> {
   const selections: TransitionSelection[] = [];
   for (const inputMode of inputModes) {
+    const preflight = preflightExecution(inputMode, plan);
     for (const operation of plan.operations) {
-      if (operation.kind !== "transition" || operation.interaction.kind !== "input") continue;
-      const decision = declaredInputModalityDecision(operation, await inputMode.selectInputModality!(operation, preflightExecution(plan, inputMode)), inputMode.id);
+      if (operation.kind !== "transition") continue;
+      const decision = await selectDeclaredDecision(operation, preflight);
+      if (!decision) continue;
       for (const each of [decision, ...fallbackDecisions(operation, decision)]) selections.push(Object.freeze({ operation, decision: each }));
     }
   }
@@ -315,7 +344,7 @@ async function assembleExecutors(
   const observers: JourneyObserverComponent[] = [];
   for (const [executorIndex, recipe] of recipes.entries()) {
     const source = `tests.${testId}.executors.${recipe.name}`;
-    const contextForRole = (role: string) => contextFor(recipe.operations, `executors/${executorIndex}/${role}`, source);
+    const contextForRole = (role: string) => contextFor(recipe.steps, `executors/${executorIndex}/${role}`, source);
     const context = contextForRole("executor");
     const provided = await executorDependencies(recipe, values, contextForRole);
     const components: JourneyObserverComponent[] = [];
@@ -370,8 +399,8 @@ function resolveCheckObservers(
 }
 
 /** A modeled effect is never skipped: a test whose plan declares effects needs an environment to verify them. */
-function requireEffectVerifier(test: TestConfig, plan: JourneyPlan): void {
-  const effects = declaredEffectIds(plan.operations);
+function requireEffectVerifier(test: TestConfig, steps: readonly JourneyStep[]): void {
+  const effects = declaredEffectIds(steps);
   if (effects.length && !test.environment) {
     throw new Error(`tests.${test.id} declares effects ${effects.join(", ")} but has no environment to verify them`);
   }
@@ -381,15 +410,15 @@ export const testTimeoutMs = (test: TestConfig, { env }: LoadedSuiteConfig): num
   timeoutMs(interpolate(test.timeoutMs, env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
 
 export async function prepareTest(test: TestConfig, compiled: CompiledTest, input: PrepareInput): Promise<PreparedTest> {
+  if (compiled.plan.operations.some((op) => (op as { kind: string }).kind === "required-movement")) {
+    throw new Error(`tests.${test.id}: unresolved interaction requirements cannot enter normal execution`);
+  }
   const { loaded, plugins, artifacts, acceptMaterialisation } = input;
   const resolvedTimeoutMs = testTimeoutMs(test, loaded);
-  const common = { configPath: loaded.path, env: loaded.env, testId: test.id, segments: compiled.segments, mode: "test" as const };
-  const contextFor: ContextFactory = (operations) => pluginContext({ ...common, operations, artifacts });
-
-  // Fixtures and executors load once; materialisation compatibility is checked before selections and operation validation.
-  const fixtures = await prepareFixtures(test, compiled, loaded, plugins, contextFor(compiled.plan.operations));
+  const { fixtures, executors: loadedExecutors, context: common, contextFor } = await loadTestComponents(
+    test, testPathOf(compiled), loaded, plugins, "test", artifacts, compiled.plan
+  );
   const { selectorRecipes } = fixtures;
-  const loadedExecutors = await loadExecutors(test, compiled, loaded, plugins, contextFor);
   const materialisation = acceptMaterialisation ? await acceptMaterialisation({ fixtures, executors: loadedExecutors }) : undefined;
   const offering = (inputModes: readonly JourneyInputMode[]) => materialisation ? offeringMaterialisation(inputModes, materialisation) : inputModes;
   const selections = await transitionSelections(compiled.plan, offering(fixtures.applicable));
@@ -408,12 +437,11 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
     },
     async assemble(runtime: RuntimeAssemblyInput): Promise<AssembledTest> {
       const stores: JourneyArtifactStore[] = [];
-      const runtimeContextFor: RuntimeContextFactory = (operations, componentPath, source) => {
-        const artifacts = runtime.createStore(componentPath);
-        stores.push(artifacts);
-        return pluginContext({ ...common, operations, artifacts, componentId: `tests/${encodeURIComponent(test.id)}/${componentPath}`,
-          observations: runtime.observations?.publisher(source) });
-      };
+      const runtimeContextFor = createTestRuntimeContext(common, test.id, (componentPath) => {
+        const store = runtime.createStore(componentPath);
+        stores.push(store);
+        return store;
+      }, runtime.observations);
       const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor);
       const inputModes = offering(await buildInputModes(compiled, test.inputModes, selectorRecipes, (mode, journey) =>
         runtimeContextFor(compiled.plan.operations, `input-modes/${mode}/journeys/${journey}`, `tests.${test.id}.inputModes`)));
@@ -429,12 +457,14 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   });
 }
 
-/** Shared, effect-free fixture and modality preparation for automated and manual executions. */
-export async function prepareFixtures(test: TestConfig, compiled: CompiledTest, loaded: LoadedSuiteConfig, plugins: PluginLoader, context: JourneyPluginContext) {
-  requireEffectVerifier(test, compiled.plan);
+/** Shared, effect-free fixture and modality preparation for automated, materialisation and manual executions. */
+export async function prepareFixtures(
+  test: TestConfig, path: TestPath, loaded: LoadedSuiteConfig, plugins: PluginLoader, context: JourneyPluginContext, plan?: JourneyPlan
+) {
+  requireEffectVerifier(test, path.steps);
   const selectorRecipes = await prepareModalitySelectors(test.inputModes, loaded, plugins, context);
-  const modes = await buildInputModes(compiled, test.inputModes, selectorRecipes, () => context);
-  const applicable = await applicableInputModes(compiled.plan, modes);
+  const modes = await buildInputModes(path, test.inputModes, selectorRecipes, () => context);
+  const applicable = await applicableInputModes(path.steps, modes, plan);
   const label = `tests.${test.id}.environment`;
   const refs = test.environment?.inputs ?? {};
   const environmentRecipe = test.environment

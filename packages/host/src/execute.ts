@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@journey-mesh/plugin";
-import { scopeErrors, ServiceUsage, startServices } from "./services.js";
+import { scopeErrors, ServiceUsage, startServices, unknownDispositionMessage } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { checkResultKey, checkResultProblem, immutableSnapshot, type JourneyCheckResult, type JourneyObserverOutput } from "@journey-mesh/core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@journey-mesh/plugin";
@@ -255,8 +255,7 @@ async function executeTests(
       const record = await executeTest(test, deadlines, options, diagnosticDelivery, onLateCompensationError);
       tests.push(record);
       if (record.result.resourceDisposition.kind === "unknown") {
-        errors.push(Object.freeze({ name: "CleanupQuarantineError",
-          message: `Suite stopped after test ${test.id}: resource disposal is unknown; shared resources cannot be reused` }));
+        errors.push(Object.freeze({ name: "CleanupQuarantineError", message: unknownDispositionMessage("Suite", test.id) }));
         break;
       }
     }

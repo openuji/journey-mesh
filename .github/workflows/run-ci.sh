@@ -47,7 +47,4 @@ select_args=()
 if [ -n "${JOURNEY_MESH_TEST-native-recipient-sharing}" ]; then
   select_args=(--test "${JOURNEY_MESH_TEST-native-recipient-sharing}")
 fi
-if ! pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh validate mesh.yaml "${select_args[@]}" >/dev/null 2>&1; then
-  pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh materialise mesh.yaml "${select_args[@]}"
-fi
 pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh test mesh.yaml "${select_args[@]}"

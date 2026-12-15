@@ -1,8 +1,8 @@
 import type { JourneyObserverOutput } from "@journey-mesh/core";
-import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, JourneyStep, RequiredMovement, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
-import type { MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, ResolvedPath } from "./materialisation.js";
+import type { MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, MovementCompletion, ResolvedPath } from "./materialisation.js";
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
 
 /** The mode the host is preparing or running in. */
@@ -23,13 +23,21 @@ export function contract<T>(id: string, parse?: (value: unknown) => T): Contract
 export type JourneyConfigContext = {
   readonly configPath: string;
   readonly testId: string;
+  /** Executable operations projected from the authoritative ordered path, preserving sequence, segment and provenance. */
   readonly operations: readonly JourneyPlanOperation[];
+  /** Unresolved interaction requirements projected from the same ordered path; empty in normal `test` execution. */
+  readonly requirements: readonly RequiredMovement[];
   readonly env: Readonly<Record<string, string | undefined>>;
   /** `materialise` during `journey-mesh materialise`; `manual` during a manual walkthrough; `test` otherwise. */
   readonly mode?: JourneyRunMode;
   resolvePath(path: string): string;
   resolveOperation(reference: string): JourneyPlanOperation;
 };
+
+/** Reconstruct the authoritative ordered path from its executable-operation and requirement projections. */
+export function contextSteps(context: Pick<JourneyConfigContext, "operations"> & Partial<Pick<JourneyConfigContext, "requirements">>): readonly JourneyStep[] {
+  return Object.freeze([...context.operations, ...(context.requirements ?? [])].sort((a, b) => a.sequence - b.sequence));
+}
 
 /** Runtime ports belong to the component being constructed, never to input lookup. */
 export type JourneyPluginContext = JourneyConfigContext & {
@@ -88,8 +96,8 @@ export type ModelMaterialisation = Readonly<{
   version: string;
   /** What `compile` plans, with each movement that takes user interaction still open. */
   resolvePath(source: string, selection: string, request?: ModelCompileRequest): Promise<ResolvedPath>;
-  /** The operation of the plan that `compile` returns for a document with these ways. */
-  complete(materialised: MaterialisedMovement): Promise<TransitionPlanOperation>;
+  /** The operation of the plan that `compile` returns for a document with these ways, or for producer text entry needing no steps. */
+  complete(materialised: MovementCompletion): Promise<TransitionPlanOperation>;
   /** One document with every way derived for a test. Fails when two intended ways differ but the model cannot tell them apart. */
   write(testId: string, materialised: readonly MaterialisedMovement[]): Promise<string>;
   /** Identifies the content of `source` and of everything it imports. */
@@ -98,7 +106,7 @@ export type ModelMaterialisation = Readonly<{
 
 export type JourneyModelCompiler = {
   compile(source: string, selection: string, request?: ModelCompileRequest): Promise<JourneyPlan>;
-  resolveOperation(plan: Pick<JourneyPlan, "id" | "operations">, selector: string): JourneyPlanOperation;
+  resolveOperation<S extends JourneyStep = JourneyPlanOperation>(plan: Readonly<{ id: string; operations: readonly S[] }>, selector: string): S;
   /** The model document behind `source`, if the model has one, so consumers need no model sources. Read-only; called during preparation. */
   view?(source: string): Promise<JourneyModelView | undefined>;
   /** Omitted by a model that cannot plan with derived materialisations. */

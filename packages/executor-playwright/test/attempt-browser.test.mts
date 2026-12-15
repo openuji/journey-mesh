@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import test, { after, before } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
-import type { ResolvedAccessibleLocator, ResolvedTransitionMaterialization, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { InputModalityDecision, ResolvedAccessibleLocator, ResolvedTransitionMaterialization, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import { attemptOf, runJourney, type JourneyPlanOperation, type RunResult } from "@journey-mesh/runner";
 import { withObservedAttempt } from "../src/attempt.js";
 import { playwrightExecutor, type PlaywrightOperationObservation } from "../src/index.js";
@@ -156,4 +156,85 @@ test("the executor reports that the start was not reached, and the journey goes 
 test("after a fallback, the activated object is the one the fallback pressed", async () => {
   const { focus } = await rename(page, true);
   assert.deepEqual(focus, { status: "focused" }, "the pointer pressed the button the fallback names");
+});
+
+test("Playwright verifies concrete sourceLocator and destinationLocator: rejects missing, ambiguous, hidden, and checks destination after typing", async () => {
+  const entry = { actorId: "user", touchpointId: "web", entry: { id: "entry", stateId: "closed" }, entryBinding: { id: "binding", value: "/" } };
+  const stateOp = (id: string, sequence: number, at: ResolvedAccessibleLocator): JourneyPlanOperation =>
+    ({ ...entry, id, sequence, kind: "state", state: { id }, surface: { id: "page" }, target: { bindings: [{ id: `b:${id}`, locators: [at] }], expectedMatchCount: 1, observation: { stateId: id, surfaceId: "page", expectedMatchCount: 1, bindings: [{ id: `b:${id}`, locators: [at] }] } } }) as never;
+  const runCase = async (body: string, canonical: ResolvedTransitionMaterialization, fallback?: ResolvedTransitionMaterialization, opts: { text?: string; target?: ResolvedAccessibleLocator; profiles?: unknown[] } = {}) => {
+    served = `<body>${body}</body>`;
+    const target = opts.target ?? open;
+    const transition = {
+      ...entry, id: "act", sequence: 1, kind: "transition", transition: { id: "act", from: "closed", to: "opened" }, from: { id: "closed", type: "State" }, to: { id: "opened", type: "State" }, effects: [],
+      interaction: { kind: "input", requiredInputModalityProfiles: opts.profiles ?? [], materializations: [canonical], ...(fallback ? { fallbacks: [fallback] } : {}) },
+      observation: { surface: { id: "page" }, event: { id: "event" }, bindings: [{ id: "b:act", locators: [target] }] }
+    } as unknown as TransitionPlanOperation;
+    return runJourney({
+      plan: { id: "ep", operations: [stateOp("closed", 0, target), transition] },
+      inputModes: [{
+        id: "m",
+        selectInputModality: () => ({
+          inputModeId: "m", modality: canonical.modality,
+          ...(opts.profiles?.length ? { inputModalityProfile: opts.profiles[0] } : {}),
+          materialization: canonical,
+          ...(fallback ? { fallbacks: [fallback] } : {})
+        } as InputModalityDecision)
+      }],
+      executor: playwrightExecutor({ browser, assertionTimeoutMs: 200, client: { resolveEntry: () => ({ url: origin() }), resolveTransitionValue: () => opts.text } as never })
+    });
+  };
+
+  const ptrSteps: ResolvedTransitionMaterialization["steps"] = [
+    { id: "p1", kind: "move", moveKind: { id: "operability:pointAt", type: "move" }, locator: open },
+    { id: "p2", kind: "activation", previousStepId: "p1" }
+  ];
+  const fallback: ResolvedTransitionMaterialization = { id: "fb", transitionId: "act", modality: { id: "observability:pointer" }, steps: ptrSteps };
+  const row = locator("region", "Row A");
+  const done = locator("status", "Saved");
+
+  // Missing, ambiguous, and hidden sourceLocator fail BEFORE input -> observed-unchanged -> fallback continues.
+  for (const [label, html] of [
+    ["missing", `<button>Open</button>`],
+    ["ambiguous", `<div role="region" aria-label="Row A">A1</div><div role="region" aria-label="Row A">A2</div><button>Open</button>`],
+    ["hidden", `<div role="region" aria-label="Row A" hidden>A</div><button>Open</button>`]
+  ] as const) {
+    const res = await runCase(html, { id: "c", transitionId: "act", modality: { id: "observability:pointer" }, sourceLocator: row, steps: ptrSteps }, fallback);
+    assert.equal(res.ok, false, label);
+    assert.match(res.errors[0]!.message, /source endpoint/, label);
+    assert.equal(res.evidence.executions[0]!.operations[1]!.continuedWith, "fb", `${label} sourceLocator fails pre-input so fallback continues`);
+  }
+
+  // Missing destinationLocator fails AFTER activation -> uncertain -> fallback refused.
+  const badDest = await runCase(
+    `<div role="region" aria-label="Row A">A</div><button>Open</button>`,
+    { id: "c", transitionId: "act", modality: { id: "observability:pointer" }, sourceLocator: row, destinationLocator: done, steps: ptrSteps },
+    fallback
+  );
+  assert.equal(badDest.ok, false);
+  assert.match(badDest.errors[0]!.message, /destination endpoint/);
+  assert.equal(badDest.evidence.executions[0]!.operations[1]!.continuedWith, undefined);
+  assert.match(badDest.evidence.executions[0]!.operations[1]!.notContinued ?? "", /may have changed/);
+
+  // Valid source + destination pass.
+  const okRes = await runCase(
+    `<div role="region" aria-label="Row A">A</div><button onclick="document.querySelector('[role=status]').hidden = false">Open</button><div role="status" aria-label="Saved" hidden>ok</div>`,
+    { id: "c", transitionId: "act", modality: { id: "observability:pointer" }, sourceLocator: row, destinationLocator: done, steps: ptrSteps }
+  );
+  assert.equal(okRes.ok, true, JSON.stringify(okRes.errors));
+
+  // Text entry: destinationLocator runs AFTER typeAtFocus (only visible once typed value appears).
+  const field = locator("textbox", "Title");
+  const textMod = { id: "urn:openuji:input-modality:keyboard-text-entry" };
+  const textProfiles = [{ id: "pt", modalities: [textMod] }];
+  const textMat: ResolvedTransitionMaterialization = {
+    id: "ct", transitionId: "act", modality: textMod, destinationLocator: done,
+    steps: [{ id: "k1", kind: "move", moveKind: { id: "operability:nextStop", type: "focus" }, locator: field }]
+  };
+  const typedHtml = `<input aria-label="Title" oninput="if (this.value === 'hello') document.querySelector('[role=status]').hidden = false" /><div role="status" aria-label="Saved" hidden>ok</div>`;
+  const typedOk = await runCase(typedHtml, textMat, undefined, { text: "hello", target: field, profiles: textProfiles });
+  assert.equal(typedOk.ok, true, JSON.stringify(typedOk.errors));
+  const typedBad = await runCase(typedHtml, textMat, undefined, { text: "other", target: field, profiles: textProfiles });
+  assert.equal(typedBad.ok, false);
+  assert.match(typedBad.errors[0]!.message, /destination endpoint/);
 });

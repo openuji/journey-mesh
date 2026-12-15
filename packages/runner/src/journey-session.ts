@@ -1,4 +1,4 @@
-import type { InputModalityDecision, JourneyPlanOperation, StatePlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { EntryTarget, InputModalityDecision, JourneyPlanOperation, StatePlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { FunctionalBudget } from "./clock.js";
 import { authorizeContinuation, continueAfter, type Continuation, type ContinuationAuthorization } from "./continuation.js";
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
@@ -27,7 +27,7 @@ export type JourneySession = Readonly<{
   /** Cancellation stops the wait for `work`; work still running then leaves the session's disposal unconfirmed. */
   during<T>(label: string, work: () => Promise<T>): Promise<T>;
   /** Open the entry `operation` starts from, unless it is open already. */
-  open(operation: JourneyPlanOperation): Promise<void>;
+  open(operation: EntryTarget): Promise<void>;
   /** Perform one operation as decided, and verify every effect it models. */
   run(operation: JourneyPlanOperation, decision?: InputModalityDecision): Promise<void>;
   /** Whether further interaction may follow a failed attempt: the attempt observed no change and the source State holds again. */
@@ -87,11 +87,12 @@ async function openSession(options: JourneySessionOptions, resources: ResourceSc
   const confirmSource = () => confirmStates(execution, source);
   return Object.freeze({
     during: <T>(label: string, work: () => Promise<T>) => resources.run(label, work),
-    open: (operation: JourneyPlanOperation) => openEntry(execution, entries, operation),
+    open: (operation: EntryTarget) => openEntry(execution, entries, operation),
     run,
     authorizeContinuation: (failure: unknown) => authorizeContinuation(failure, confirmSource),
     continueWith: (operation: TransitionPlanOperation, decision: InputModalityDecision, failure: unknown) => continueAfter(operation, decision, failure, {
       confirmSource,
+      establishesStart: (materialization) => executor.establishesStart?.(operation, materialization) ?? false,
       perform: (fallback) => run(operation, fallback)
     })
   });
@@ -118,7 +119,7 @@ function observedContext(context: JourneySessionContext, resources: ResourceScop
   });
 }
 
-async function openEntry(execution: JourneyExecutorSession, entries: Map<string, string>, operation: JourneyPlanOperation): Promise<void> {
+async function openEntry(execution: JourneyExecutorSession, entries: Map<string, string>, operation: EntryTarget): Promise<void> {
   const opening = openingOf(operation);
   if (operation.opensEntry === false || !opening) return;
   const sessionKey = JSON.stringify([operation.segment, operation.actorId, operation.touchpointId]);
@@ -135,6 +136,9 @@ async function performOperation(
   context.signal?.throwIfAborted();
   if (operation.kind === "state") return execution.assertState(operation);
   if (operation.kind === "control-flow") return execution.recordControlFlow(operation);
+  if (operation.kind !== "transition") {
+    throw new Error(`Operation ${(operation as { id?: string }).id ?? "unknown"} has non-executable kind ${String((operation as { kind?: unknown }).kind)}`);
+  }
   if (decision) executor.validateTransitionDecision?.(operation, decision);
   await execution.performTransition(operation, decision);
   context.signal?.throwIfAborted();

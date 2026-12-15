@@ -1,10 +1,10 @@
 import { appiumExecutorName } from "./name.js";
 import { type AndroidJourneyClient } from "@journey-mesh/platform-android";
 import type { MaterialisingExecutor } from "@journey-mesh/plugin";
-import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/runner";
+import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, RequiredMovement, TransitionPlanOperation } from "@journey-mesh/runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeTouch } from "./appium-platform.js";
 import type { AppiumApplicationConfig, AppiumSession } from "./contracts.js";
-import { nativeAppiumExecutor, nativeMaterialisingExecutor, validateNativeDecision, validateNativeOperation, validateNativeTouchMaterialization } from "./execution.js";
+import { nativeAppiumExecutor, nativeMaterialisingExecutor, validateNativeDecision, validateNativeOperation, validateNativeRequirement, validateNativeTouchMaterialization } from "./execution.js";
 import { androidVocabulary, appiumLocatorQuery, appiumObservationQuery, touchInputModalityId, touchTapInputModalityId } from "./queries.js";
 import { guardedAndroidSession } from "./guarded-session.js";
 import type { ConfiguredNativePolicy } from "./materialisation/policy.js";
@@ -26,22 +26,20 @@ export {
 export type { AppiumInteractionCommand } from "./queries.js";
 export { appiumSessionKey } from "./execution.js";
 export { appiumExecutorName };
-export {
-  defaultAppiumPolicies, touchNavigationPolicy, type TouchGestureOverride, type TouchNavigationOptions
-} from "./materialisation/policies/touch-navigation.js";
+export { touchNavigationPolicy } from "./materialisation/policies/touch-navigation.js";
 export { AppiumMaterialisationProvider, type NativeScreens } from "./materialisation/provider.js";
-export type { ConfiguredNativePolicy, NativeInteractionPolicy, NativePolicyInput, NativePolicyOutcome } from "./materialisation/policy.js";
+export type * from "./materialisation/policy.js";
 export {
-  describeNativeNode, matchNativeLocator, matchNativeObservation, matchNativeTarget, parseNativeScreen, synthesizeNativeLocator,
-  type NativePlatformId, type NativeTargetSpec, type RecognizedNativeNode, type RecognizedNativeScreen
+  describeNativeNode, matchNativeLocator, matchNativeObservation, parseNativeScreen, synthesizeNativeLocator,
+  type NativePlatformId, type RecognizedNativeNode, type RecognizedNativeScreen
 } from "./materialisation/recognition.js";
 
 export type AppiumExecutorOptions = NativeAppiumExecutorOptions<AppiumSession, AppiumApplicationConfig, AndroidJourneyClient> & Readonly<{
   preserveApkSignature?: boolean;
 }>;
 
-export const validateAppiumOperation = (operation: JourneyPlanOperation, options?: Readonly<{ open?: boolean }>): void =>
-  validateNativeOperation(androidAppium, operation, options);
+export const validateAppiumOperation = (operation: JourneyPlanOperation): void => validateNativeOperation(androidAppium, operation);
+export const validateAppiumRequirement = (movement: RequiredMovement): void => validateNativeRequirement(androidAppium, movement);
 export const validateAppiumDecision = (operation: TransitionPlanOperation, decision: InputModalityDecision): void =>
   validateNativeDecision(androidAppium, operation, decision);
 

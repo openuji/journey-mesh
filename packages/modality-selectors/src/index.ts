@@ -4,6 +4,7 @@ import {
   pointerInputModalityId,
   type InputModalityDecision,
   type MovementModalities,
+  type RequiredMovement,
   type ResolvedInputModality,
   type ResolvedInputModalityProfile,
   type ResolvedTransitionMaterialization,
@@ -81,9 +82,9 @@ export function touchpointModalitySelector(options: {
 }): JourneyInputMode {
   const selectors = Object.freeze({ ...options.selectors });
   const childContext = (context: JourneySessionContext, selector: JourneyInputMode) => ({ ...context, inputMode: selector });
-  const selectorFor = (operation: TransitionPlanOperation) => {
-    const selector = selectors[operation.touchpointId];
-    if (!selector) throw new Error(`No modality selector for touchpoint ${operation.touchpointId}`);
+  const selectorFor = (step: Pick<TransitionPlanOperation, "touchpointId">) => {
+    const selector = selectors[step.touchpointId];
+    if (!selector) throw new Error(`No modality selector for touchpoint ${step.touchpointId}`);
     return selector;
   };
   return Object.freeze({
@@ -134,17 +135,16 @@ function selectDecision(
 
 function selectModalitiesFor(
   inputModeId: string,
-  operation: TransitionPlanOperation,
+  movement: RequiredMovement,
   availableModalities: readonly string[],
   modalityPreference: readonly string[],
   selection: Required<MaterializationSelectionOptions>
 ): MovementModalities {
-  const interaction = requireInputInteraction(operation);
-  const { modalityId } = selectCanonicalModality(inputModeId, operation.transition.id, interaction, modalityPreference, availableModalities);
+  const { modalityId } = selectCanonicalModality(inputModeId, movement.transition.id, movement, modalityPreference, availableModalities);
   if (!availableModalities.includes(modalityId)) {
-    throw new Error(`Transition ${operation.transition.id} selects ${modalityId} (input mode ${inputModeId}), which is not available to materialise`);
+    throw new Error(`Transition ${movement.transition.id} selects ${modalityId} (input mode ${inputModeId}), which is not available to materialise`);
   }
-  const fallbacks = permittedFallbackModalities(interaction, modalityId, selection.fallbackModalities)
+  const fallbacks = permittedFallbackModalities(movement, modalityId, selection.fallbackModalities)
     .filter((id) => availableModalities.includes(id));
   return Object.freeze({ canonical: modalityId, fallbacks: Object.freeze(fallbacks) });
 }
@@ -153,7 +153,7 @@ function selectModalitiesFor(
 function selectCanonicalModality(
   inputModeId: string,
   transitionId: string,
-  { requiredInputModalityProfiles }: TransitionInputInteraction,
+  { requiredInputModalityProfiles }: Pick<TransitionInputInteraction, "requiredInputModalityProfiles">,
   modalityPreference: readonly string[],
   availableModalities: readonly string[]
 ): { modalityId: string; inputModalityProfile?: ResolvedInputModalityProfile; modality?: ResolvedInputModality } {
@@ -171,7 +171,7 @@ function selectCanonicalModality(
 
 /** Modalities this input mode may continue through after `canonical` fails, in order. */
 function permittedFallbackModalities(
-  { requiredInputModalityProfiles }: TransitionInputInteraction,
+  { requiredInputModalityProfiles }: Pick<TransitionInputInteraction, "requiredInputModalityProfiles">,
   canonical: string,
   fallbackModalities: readonly string[]
 ): readonly string[] {

@@ -1,8 +1,8 @@
 import { type IosJourneyClient } from "@journey-mesh/platform-ios";
 import type { MaterialisingExecutor } from "@journey-mesh/plugin";
-import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/runner";
+import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, RequiredMovement, TransitionPlanOperation } from "@journey-mesh/runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeTouch } from "./appium-platform.js";
-import { nativeAppiumExecutor, nativeMaterialisingExecutor, validateNativeDecision, validateNativeOperation, validateNativeTouchMaterialization } from "./execution.js";
+import { nativeAppiumExecutor, nativeMaterialisingExecutor, validateNativeDecision, validateNativeOperation, validateNativeRequirement, validateNativeTouchMaterialization } from "./execution.js";
 import type { IosAppiumApplicationConfig, IosAppiumSession } from "./ios-contracts.js";
 import { appiumIosExecutorName } from "./name.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
@@ -29,16 +29,15 @@ export {
   touchTapInputModalityId,
   xpathLiteral
 };
-export {
-  defaultAppiumPolicies, touchNavigationPolicy, type TouchGestureOverride, type TouchNavigationOptions
-} from "./materialisation/policies/touch-navigation.js";
+export { touchNavigationPolicy } from "./materialisation/policies/touch-navigation.js";
 export { AppiumMaterialisationProvider, type NativeScreens } from "./materialisation/provider.js";
-export type { ConfiguredNativePolicy, NativeInteractionPolicy, NativePolicyInput, NativePolicyOutcome } from "./materialisation/policy.js";
+export type * from "./materialisation/policy.js";
+export { describeNativeNode, type RecognizedNativeNode, type RecognizedNativeScreen } from "./materialisation/recognition.js";
 
 export type AppiumIosExecutorOptions = NativeAppiumExecutorOptions<IosAppiumSession, IosAppiumApplicationConfig, IosJourneyClient>;
 
-export const validateAppiumIosOperation = (operation: JourneyPlanOperation, options?: Readonly<{ open?: boolean }>): void =>
-  validateNativeOperation(iosAppium, operation, options);
+export const validateAppiumIosOperation = (operation: JourneyPlanOperation): void => validateNativeOperation(iosAppium, operation);
+export const validateAppiumIosRequirement = (movement: RequiredMovement): void => validateNativeRequirement(iosAppium, movement);
 export const validateAppiumIosDecision = (operation: TransitionPlanOperation, decision: InputModalityDecision): void =>
   validateNativeDecision(iosAppium, operation, decision);
 

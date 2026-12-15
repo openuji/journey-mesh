@@ -3,8 +3,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { operationOf } from "@journey-mesh/plugin";
-
 import type { Configuration } from "../src/graph/configuration.js";
 import type { Instruction } from "../src/instruction.js";
 import { instructionFor } from "../src/planner/instructions.js";
@@ -100,10 +98,10 @@ test("an operation leads where its instruction says, whichever construct declare
   for (const [name, instruction] of Object.entries(projected)) {
     assert.ok(instruction.kind !== "state");
     const elsewhere = { ...instruction, from: { ...instruction.from, vertex: "review" }, to: { ...instruction.to, vertex: "landing" } };
-    const operation = operationOf(lower(elsewhere));
-    assert.ok(operation.kind !== "state", name);
-    assert.deepEqual([operation.transition.from, operation.transition.to], ["review", "landing"], name);
-    if (operation.kind === "transition") assert.deepEqual({ from: operation.from, to: operation.to }, ends, name);
+    const step = lower(elsewhere);
+    assert.ok(step.kind !== "state", name);
+    assert.deepEqual([step.transition.from, step.transition.to], ["review", "landing"], name);
+    if (step.kind === "required-movement") assert.deepEqual({ from: step.from, to: step.to }, ends, name);
   }
   const continued = lower({ ...projected.again!, fromExit: "draft", toEntry: "other" } as Instruction);
   assert.ok(continued.kind === "control-flow");
@@ -124,7 +122,7 @@ test("a movement is performed by its Command and the materializations that apply
 
 test("an operation carries the one EntryBinding of its entry, and several name no opening", () => {
   const opened = (...entryBindings: readonly Readonly<{ id: string; entry: string; value: string }>[]) =>
-    operationOf(lowerStep({ ...model, entryBinding: { entryBindings: byId(...entryBindings) } }, projected.edit!, { sequence: 0, actorId: "someone", touchpointId: "web", entry: "site", references: {} })).entryBinding;
+    lowerStep({ ...model, entryBinding: { entryBindings: byId(...entryBindings) } }, projected.edit!, { sequence: 0, actorId: "someone", touchpointId: "web", entry: "site", references: {} }).entryBinding;
   const home = { id: "home", entry: "site", value: "/" }, other = { id: "other", entry: "other", value: "/other" };
   assert.deepEqual([opened(home, other), opened(other)], [{ id: "home", label: undefined, value: "/" }, undefined]);
   assert.throws(() => opened(home, { ...home, id: "again" }), /Expected at most one EntryBinding for site, found 2/);

@@ -1,7 +1,7 @@
 import type {
   ControlFlowPlanOperation,
+  EntryTarget,
   InputModalityDecision,
-  JourneyPlanOperation,
   StatePlanOperation,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
@@ -18,9 +18,9 @@ import { assertExecutorSession } from "./validate-session.js";
  * Route operations without introducing runtime or model-specific configuration. A session starts `children`,
  * or the executors its plan needs when they are not named. A session without a plan needs them named.
  */
-export function routedExecutor(resolve: (operation: JourneyPlanOperation) => JourneyExecutor, children?: readonly JourneyExecutor[]): JourneyExecutor {
-  const cache = new WeakMap<JourneyPlanOperation, JourneyExecutor>();
-  const select = (operation: JourneyPlanOperation) => {
+export function routedExecutor(resolve: (operation: EntryTarget) => JourneyExecutor, children?: readonly JourneyExecutor[]): JourneyExecutor {
+  const cache = new WeakMap<EntryTarget, JourneyExecutor>();
+  const select = (operation: EntryTarget) => {
     let executor = cache.get(operation);
     if (!executor) { executor = resolve(operation); cache.set(operation, executor); }
     return executor;
@@ -35,6 +35,9 @@ export function routedExecutor(resolve: (operation: JourneyPlanOperation) => Jou
     validateTransitionDecision(operation, decision) {
       select(operation).validateTransitionDecision?.(operation, decision);
     },
+    establishesStart(operation, materialization) {
+      return select(operation).establishesStart?.(operation, materialization) ?? false;
+    },
     createSession(input) { return new RoutedExecutorSession(input, select, children); }
   };
 }
@@ -48,7 +51,7 @@ class RoutedExecutorSession implements JourneyExecutorSession {
 
   constructor(
     private readonly input: JourneyExecutorSessionInput,
-    private readonly resolve: (operation: JourneyPlanOperation) => JourneyExecutor,
+    private readonly resolve: (operation: EntryTarget) => JourneyExecutor,
     private readonly children: readonly JourneyExecutor[] | undefined
   ) {}
 
@@ -67,7 +70,7 @@ class RoutedExecutorSession implements JourneyExecutorSession {
     this.input.context.signal?.throwIfAborted();
   }
 
-  async openEntry(operation: JourneyPlanOperation): Promise<void> {
+  async openEntry(operation: EntryTarget): Promise<void> {
     await this.executionForOperation(operation).openEntry(operation);
   }
 
@@ -92,7 +95,7 @@ class RoutedExecutorSession implements JourneyExecutorSession {
     await this.executionForOperation(operation).recordControlFlow(operation);
   }
 
-  private executionForOperation(operation: JourneyPlanOperation): JourneyExecutorSession {
+  private executionForOperation(operation: EntryTarget): JourneyExecutorSession {
     const executor = this.resolve(operation);
     const execution = this.executions.get(executor);
     if (!execution) {

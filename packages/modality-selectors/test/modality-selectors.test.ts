@@ -175,14 +175,12 @@ test("a decision offers the prepared fallbacks of its own modality, and others o
 test("preparation selectModalities agrees with execution selectInputModality across constraints, preferences and fallbacks", async () => {
   const keyboard = "observability:keyboard", pointer = "observability:pointer", touch = "urn:test:touch";
   const all = [keyboard, pointer, textEntry];
-  const openOperation = (requiredProfileModalities: readonly string[]) => ({
+  const openMovement = (requiredProfileModalities: readonly string[]) => ({
+    kind: "required-movement" as const,
     transition: Object.freeze({ id: "move" }),
     touchpointId: "touchpoint",
-    interaction: {
-      kind: "input" as const,
-      requiredInputModalityProfiles: requiredProfileModalities.map((id) => ({ id: `inputModalityProfile:${id}`, modalities: [{ id }] })),
-      materializations: []
-    }
+    requiredInputModalityProfiles: requiredProfileModalities.map((id) => ({ id: `inputModalityProfile:${id}`, modalities: [{ id }] })),
+    sourceStates: []
   });
 
   /** Materialise according to `selectModalities`, then verify `selectInputModality` chooses the identical canonical and fallback modalities. */
@@ -193,16 +191,19 @@ test("preparation selectModalities agrees with execution selectInputModality acr
     expected: Readonly<{ canonical: string; fallbacks: readonly string[] }>,
     options: Readonly<{ omitCanonicalForTextEntry?: boolean }> = {}
   ) {
-    const open = openOperation(requiredProfileModalities);
+    const open = openMovement(requiredProfileModalities);
     const prepared = await selector.selectModalities!(open as never, available, { inputMode: selector } as never);
     assert.deepEqual(prepared, expected);
     assert.ok(Object.isFrozen(prepared));
     assert.ok(Object.isFrozen(prepared.fallbacks));
 
     const preparedOp = {
-      ...open,
+      kind: "transition" as const,
+      transition: open.transition,
+      touchpointId: open.touchpointId,
       interaction: {
-        ...open.interaction,
+        kind: "input" as const,
+        requiredInputModalityProfiles: open.requiredInputModalityProfiles,
         materializations: options.omitCanonicalForTextEntry ? [] : [materialization(`urn:canonical:${prepared.canonical}`, prepared.canonical)],
         fallbacks: available.map((id) => materialization(`urn:fallback:${id}`, id))
       }
@@ -233,34 +234,35 @@ test("preparation selectModalities agrees with execution selectInputModality acr
   await assertAgrees(composite, [keyboard, pointer], [keyboard, pointer], { canonical: keyboard, fallbacks: [keyboard, pointer] });
 });
 
-test("preparation selectModalities rejects unsupported, unavailable, multi-modality and no-input transitions", async () => {
+test("preparation selectModalities rejects unsupported, unavailable and multi-modality requirements", async () => {
   const keyboard = "observability:keyboard", pointer = "observability:pointer", touch = "urn:test:touch";
+  const requirement = (profiles: readonly { id: string; modalities: readonly { id: string }[] }[] = []) => ({
+    kind: "required-movement" as const, transition: { id: "move" }, touchpointId: "touchpoint",
+    requiredInputModalityProfiles: profiles, sourceStates: []
+  });
   const kb = keyboardOnlyModalitySelector();
   await assert.rejects(
-    async () => kb.selectModalities!(unconstrained() as never, [pointer], { inputMode: kb } as never),
+    async () => kb.selectModalities!(requirement() as never, [pointer], { inputMode: kb } as never),
     /No supported input modality for move in input mode keyboard-only/
   );
   // Constrained transition whose preferred modality is unavailable must reject rather than silently picking another modality.
   const prefersTouch = modalityPreferenceSelector({ id: "prefers-touch", modalityPreference: [touch, keyboard] });
   await assert.rejects(
-    async () => prefersTouch.selectModalities!(withModalities([touch, keyboard], []) as never, [keyboard, pointer], { inputMode: prefersTouch } as never),
+    async () => prefersTouch.selectModalities!(
+      requirement([touch, keyboard].map((id) => ({ id: `p:${id}`, modalities: [{ id }] }))) as never,
+      [keyboard, pointer],
+      { inputMode: prefersTouch } as never
+    ),
     /selects urn:test:touch \(input mode prefers-touch\), which is not available to materialise/
   );
-  const multiProfile = {
-    transition: { id: "move" }, touchpointId: "touchpoint",
-    interaction: { kind: "input" as const, requiredInputModalityProfiles: [{ id: "both", modalities: [{ id: keyboard }, { id: pointer }] }], materializations: [] }
-  };
+  const multiProfile = requirement([{ id: "both", modalities: [{ id: keyboard }, { id: pointer }] }]);
   await assert.rejects(
     async () => kb.selectModalities!(multiProfile as never, [keyboard, pointer], { inputMode: kb } as never),
     /InputModalityProfile both must contain exactly one modality/
   );
-  await assert.rejects(
-    async () => kb.selectModalities!({ transition: { id: "auto" }, touchpointId: "touchpoint", interaction: { kind: "none" } } as never, [keyboard], { inputMode: kb } as never),
-    /Transition auto requires no user input/
-  );
   const execOnly = touchpointModalitySelector({ id: "exec-only", selectors: { touchpoint: { id: "custom" } } });
   await assert.rejects(
-    async () => execOnly.selectModalities!(unconstrained() as never, [keyboard], { inputMode: execOnly } as never),
+    async () => execOnly.selectModalities!(requirement() as never, [keyboard], { inputMode: execOnly } as never),
     /Modality selector custom cannot select modalities for materialisation/
   );
 });

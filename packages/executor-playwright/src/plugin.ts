@@ -1,17 +1,17 @@
 import { chromium, firefox, webkit, type LaunchOptions, type BrowserContextOptions } from "playwright";
 import { booleanOption, defineExecutorPlugin, knownOptions, optionalString, optionsObject, positiveNumber, type MaterialisationInputs } from "@journey-mesh/plugin";
 import { webClientContract, type WebJourneyClient } from "@journey-mesh/platform-web";
-import type { JourneyPlanOperation } from "@journey-mesh/runner";
 import { playwrightObservationContract } from "./observation-contract.js";
-import { playwrightExecutor, playwrightMaterialisingExecutor, type PlaywrightExecutorOptions } from "./index.js";
+import { playwrightExecutor, playwrightMaterialisingExecutor, validatePlaywrightRequirement, type PlaywrightExecutorOptions } from "./index.js";
 import { parsePlaywrightKeyboard } from "./keyboard.js";
 import { accessibleNavigation } from "./materialisation/policies/accessible-navigation.js";
 import type { InteractionPolicy } from "./materialisation/policy.js";
 import { materialisationProviderVersion } from "./materialisation/provider.js";
+import { activeSurface, objectsOf } from "./materialisation/structure.js";
 import { parsePlaywrightTransientUi } from "./transient.js";
 
 export type * from "./materialisation/policy.js";
-export { accessibleNavigation };
+export { accessibleNavigation, activeSurface, objectsOf };
 
 const browsers = { chromium, firefox, webkit };
 
@@ -80,9 +80,8 @@ export const playwrightExecutorPlugin = ({ policies: own = [] }: Readonly<{ poli
     validateOperations(settings, context, { client, selections }) {
       const checkedClient = requireClient(client);
       const executor = playwrightExecutor({ client: checkedClient, keyboard: settings.keyboard });
-      // While its ways are still to be derived, a transition without an observable target has nothing to check.
-      const isOpen = (operation: JourneyPlanOperation) => context.mode === "materialise" && operation.kind === "transition" && !operation.observation;
-      for (const operation of context.operations) if (!isOpen(operation)) executor.describeOperation?.(operation);
+      for (const operation of context.operations) executor.describeOperation?.(operation);
+      for (const requirement of context.requirements) validatePlaywrightRequirement(requirement);
       for (const { operation, decision } of selections ?? []) executor.validateTransitionDecision?.(operation, decision);
     },
     create: (settings, _context, { client, observers }) => playwrightExecutor(runtimeOptions(settings, client, observers)),

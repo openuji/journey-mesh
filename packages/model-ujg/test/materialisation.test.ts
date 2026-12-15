@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { keyboardInputModalityId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, type TransitionPlanOperation } from "@journey-mesh/execution-model";
+import { keyboardInputModalityId, keyboardTextEntryInputModalityId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, type TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { DerivedLocator, DerivedMaterialisation, DerivedWays, JourneyModelCompiler, MaterialisedMovement, RequiredMovement, ResolvedPath } from "@journey-mesh/plugin";
 import { parseUjgDocument } from "../src/index.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
@@ -43,11 +43,11 @@ test("a path is what the plan performs, with its movements still open", async (t
   const { operations, ...plan } = await compile();
   assert.deepEqual(path, plan);
   assert.deepEqual(steps.map((step) => step.kind), ["state", "required-movement", "state"]);
-  assert.deepEqual(steps.map((step) => step.kind === "required-movement" ? step.operation : step), operations);
+  assert.deepEqual(steps.map((step) => step.id), operations.map((op) => op.id));
   const [movement] = movementsOf({ steps, ...path });
   assert.deepEqual([movement!.sourceStates, movement!.direction, movement!.destination], [["urn:start"], undefined, undefined]);
-  assert.deepEqual(movement!.operation.interaction.requiredInputModalityProfiles.map(({ id }) => id), ["urn:profile"]);
-  assert.deepEqual(movement!.operation.interaction.materializations, []);
+  assert.deepEqual(movement!.requiredInputModalityProfiles.map(({ id }) => id), ["urn:profile"]);
+  assert.equal("interaction" in movement!, false, "RequiredMovement never embeds an executable interaction");
 });
 
 test("the plan compiled from a generated document performs exactly the operations completed while deriving it", async (t) => {
@@ -97,7 +97,7 @@ test("an item takes from a document only what is about its own transitions", asy
 test("two intended ways that the model cannot tell apart fail and name both places", async (t) => {
   const { model, source, compile } = await authored(t);
   const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
-  const at = (id: string, canonical: DerivedMaterialisation): MaterialisedMovement => ({ source, movement: { ...movement!, operation: { ...movement!.operation, id } }, ways: { canonical, fallbacks: [] } });
+  const at = (id: string, canonical: DerivedMaterialisation): MaterialisedMovement => ({ source, movement: { ...movement!, id }, ways: { canonical, fallbacks: [] } });
   await assert.rejects(model.write("twice", [at("first", byKeyboard(1)), at("second", byKeyboard(2))]),
     /urn:transition is performed through observability:keyboard with different steps at first and at second, and the model can declare only one intended way/);
   assert.ok(await model.write("modes", [at("first", byKeyboard(1)), at("first", byPointer)]), "one way for each modality");
@@ -122,12 +122,32 @@ test("a way derived where one of several States offers an entry transition names
       document.nodes.push({ id: "urn:compose", type: "OutgoingTransition", toEntry: "urn:entry", command: "urn:command" });
       for (const state of states) find(document, state).toEntryTransitions = ["urn:compose"];
     });
-    const taken = { ...movement!, operation: { ...movement!.operation, transition: { ...movement!.operation.transition, id: "urn:compose" } } };
+    const taken = { ...movement!, transition: { ...movement!.transition, id: "urn:compose" } };
     const { nodes = [] } = parseUjgDocument(await model.write("shared", [{ source, movement: taken, ways }]));
     return nodes.filter((node) => node.materializationTransition === "urn:compose").map((node) => node.materializationSourceState);
   };
   assert.deepEqual(await offeredBy("urn:start", "urn:done"), ["urn:start", "urn:start"], "for the intended way and for its fallback");
   assert.deepEqual(await offeredBy("urn:start"), [undefined, undefined]);
+});
+
+test("complete without DerivedWays is restricted to explicitly supported single-modality producer text entry with an observation", async (t) => {
+  const { model, source } = await authored(t);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  // Non-empty keyboard InputModalityProfile is NOT an interaction implementation.
+  await assert.rejects(model.complete({ source, movement: movement!, producerModalityId: keyboardInputModalityId }), /cannot complete without derived materialisations/);
+  await assert.rejects(model.complete({ source, movement: movement!, producerModalityId: keyboardTextEntryInputModalityId }), /requires a single-modality .* InputModalityProfile/);
+
+  const textProfile = [{ id: "p-text", modalities: [{ id: keyboardTextEntryInputModalityId }] }];
+  const withTextProfile = { ...movement!, requiredInputModalityProfiles: textProfile };
+  const completed = await model.complete({ source, movement: withTextProfile, producerModalityId: keyboardTextEntryInputModalityId });
+  assert.equal(completed.kind, "transition");
+  assert.deepEqual(completed.interaction.kind === "input" ? completed.interaction.materializations : null, []);
+
+  // Multi-modality profile containing text entry, or missing observation, is rejected.
+  const multiProfile = [{ id: "p-multi", modalities: [{ id: keyboardTextEntryInputModalityId }, { id: keyboardInputModalityId }] }];
+  await assert.rejects(model.complete({ source, movement: { ...movement!, requiredInputModalityProfiles: multiProfile }, producerModalityId: keyboardTextEntryInputModalityId }), /single-modality/);
+  const { observation: _obs, ...unobserved } = withTextProfile;
+  await assert.rejects(model.complete({ source, movement: unobserved, producerModalityId: keyboardTextEntryInputModalityId }), /observable target/);
 });
 
 test("the digest of a source covers what it says, and not how it is written down", async (t) => {

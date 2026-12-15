@@ -3,30 +3,13 @@
  * derives how a user is meant to take each of its movements, and the model writes that as a document of its own.
  */
 import type {
-  JourneyPlanOperation, JourneyPlanSource, MovementModalities, PlanCheck, ResolvedStateObservationTarget, TransitionInputInteraction, TransitionPlanOperation
+  JourneyPlanSource, MovementModalities, PlanCheck, RequiredMovement, ResolvedPathStep
 } from "@journey-mesh/execution-model";
-export type { MovementModalities };
-
-/** A movement that takes user interaction. Nothing says yet how it is performed. */
-export type RequiredMovement = Readonly<{
-  kind: "required-movement";
-  /** The transition as a plan performs it, with no materialization to perform it through. */
-  operation: TransitionPlanOperation & Readonly<{ interaction: TransitionInputInteraction }>;
-  /** The direction an AdjacentTransition is crossed in. */
-  direction?: "forward" | "backward";
-  /** The active States the movement is taken from. */
-  sourceStates: readonly string[];
-  /** How the State it leads to is observed, when it leads to one. */
-  destination?: ResolvedStateObservationTarget;
-}>;
-
-export type ResolvedStep = Exclude<JourneyPlanOperation, TransitionPlanOperation> | RequiredMovement;
+export type { MovementModalities, RequiredMovement, ResolvedPathStep };
+export type ResolvedStep = ResolvedPathStep;
 
 /** The path of a journey item, before anything says how its movements are performed. */
-export type ResolvedPath = Readonly<{ id: string; source?: JourneyPlanSource; steps: readonly ResolvedStep[]; checks?: readonly PlanCheck[] }>;
-
-/** The operation of a step, as far as it is known. */
-export const operationOf = (step: ResolvedStep): JourneyPlanOperation => step.kind === "required-movement" ? step.operation : step;
+export type ResolvedPath = Readonly<{ id: string; source?: JourneyPlanSource; steps: readonly ResolvedPathStep[]; checks?: readonly PlanCheck[] }>;
 
 /** A locator the model already declares, or the features of one it does not. */
 export type DerivedLocator =
@@ -55,6 +38,11 @@ export type DerivedWays = Readonly<{ canonical: DerivedMaterialisation; fallback
 
 /** `source` is the document of the journey item the movement belongs to. */
 export type MaterialisedMovement = Readonly<{ source: string; movement: RequiredMovement; ways: DerivedWays }>;
+
+/** Input to `ModelMaterialisation.complete`: derived ways, or an explicitly supported producer-performed modality. */
+export type MovementCompletion =
+  | MaterialisedMovement
+  | Readonly<{ source: string; movement: RequiredMovement; producerModalityId: string }>;
 
 /** Why nothing can be derived for a movement. A derived way that is performed and fails is a result, not one of these. */
 export type MaterialisationFailure = Readonly<{

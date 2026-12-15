@@ -47,6 +47,7 @@ export function nativeQueryCompiler(vocabulary: NativeQueryVocabulary): NativeQu
   };
 
   const predicates = (locator: ResolvedAccessibleLocator): readonly string[] => {
+    if (locator.extensions !== undefined) throw new Error(`${label} does not support CustomLocator extensions on ${locator.id}`);
     if (locator.accessibleDescription !== undefined) throw new Error(`${label} does not support accessibleDescription on ${locator.id}`);
     const classes = locator.role === undefined ? undefined : roles[locator.role];
     if (locator.role !== undefined && !classes) throw new Error(`${label} does not support role ${locator.role} on ${locator.id}`);

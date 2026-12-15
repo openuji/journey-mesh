@@ -1,5 +1,5 @@
 import { androidClientContract } from "@journey-mesh/platform-android";
-import { defineClientPlugin, knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
+import { contextSteps, defineClientPlugin, knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
 import { structuralNativeEntries } from "../shared/resolver.js";
 import { nextcloudAndroidClient, type NextcloudAndroidEntry } from "./client.js";
 import { parseClientBindings, validateConfiguredOperations } from "@journey-mesh/plugin/client";
@@ -17,7 +17,7 @@ export const journeyMeshPlugin = defineClientPlugin({
   kind: "client", clientContract: androidClientContract,
   parse(options, context) {
     knownOptions(options, ["touchpoints", "users", "entries", "transitionValues"]);
-    validateConfiguredOperations(options, context.operations);
+    validateConfiguredOperations(options, contextSteps(context));
     const settings = { ...parseClientBindings(options), entries: entries(options) };
     nextcloudAndroidClient(settings);
     return settings;

@@ -1,9 +1,13 @@
 import type {
   ControlFlowPlanOperation,
+  EntryTarget,
   InputModalityDecision,
   JourneyPlan,
   JourneyPlanOperation,
+  JourneyStep,
   MovementModalities,
+  RequiredMovement,
+  ResolvedTransitionMaterialization,
   StatePlanOperation,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
@@ -54,6 +58,16 @@ export type JourneyExecutor = {
     operation: TransitionPlanOperation,
     decision: InputModalityDecision
   ): void;
+  /**
+   * Fail-closed capability determination: whether this executor can verify the physical starting
+   * requirements of `materialization` before dispatching input. Not evidence that the starting
+   * context currently holds; `performTransition` must verify those requirements immediately before
+   * dispatching input. Omitted means false.
+   */
+  establishesStart?(
+    operation: TransitionPlanOperation,
+    materialization: ResolvedTransitionMaterialization
+  ): boolean;
   /** Allocates nothing: acquisition begins in start and operations, owned by `input.resources`. */
   createSession(input: JourneyExecutorSessionInput): JourneyExecutorSession;
 };
@@ -74,7 +88,7 @@ export type JourneyExecutorSessionInput = {
  */
 export type JourneyExecutorSession = {
   start(): Promise<void> | void;
-  openEntry(operation: JourneyPlanOperation): Promise<void> | void;
+  openEntry(operation: EntryTarget): Promise<void> | void;
   assertState(operation: StatePlanOperation): Promise<void> | void;
   /** Check a State that was asserted before once more, without publishing an observation. Without this, no run continues after a failure. */
   confirmState?(operation: StatePlanOperation): Promise<void> | void;
@@ -91,7 +105,7 @@ export type JourneyInputMode = {
   label?: string;
   /** A false result excludes the input mode in preflight; no execution is started. */
   appliesTo?(
-    operation: JourneyPlanOperation,
+    operation: JourneyStep,
     context: JourneySessionContext
   ): Promise<boolean> | boolean;
   /** Required when a transition declares `operation.interaction.kind === "input"`. */
@@ -104,7 +118,7 @@ export type JourneyInputMode = {
    * before materializations exist, applying the same preference and constraint policy as `selectInputModality`.
    */
   selectModalities?(
-    operation: TransitionPlanOperation,
+    movement: RequiredMovement,
     availableModalities: readonly string[],
     context: JourneySessionContext
   ): Promise<MovementModalities> | MovementModalities;

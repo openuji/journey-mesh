@@ -1,4 +1,4 @@
-import { declaredEffectIds, defineEnvironmentPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@journey-mesh/plugin";
+import { contextSteps, declaredEffectIds, defineEnvironmentPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@journey-mesh/plugin";
 import { httpEnvironment, validateEffectChecks, type HttpOptions, type RequestStep, type Assertion } from "./index.js";
 
 const jsonPointer = (value: unknown): string => {
@@ -55,7 +55,7 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     };
     const effects = Object.fromEntries(Object.entries(optionsObject(options.effects ?? {}, "effects")).map(([id, steps]) => [id, parseSteps(steps)]));
     validateEffectChecks(effects);
-    const declared = new Set(declaredEffectIds(context.operations));
+    const declared = new Set(declaredEffectIds(contextSteps(context)));
     for (const id of Object.keys(effects)) if (!declared.has(id)) throw new Error(`Unknown HTTP effect ${id}`);
     return { clients, setup: parseSteps(options.setup ?? []), effects,
       timeoutMs: positiveNumber(options.timeoutMs, 30_000) };

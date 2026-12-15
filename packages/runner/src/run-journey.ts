@@ -1,10 +1,8 @@
 import type {
-  InputModalityDecision,
   JourneyPlan,
-  JourneyPlanOperation,
-  TransitionPlanOperation
+  JourneyPlanOperation
 } from "@journey-mesh/execution-model";
-import { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
+import { selectDeclaredDecision } from "./input-modes/declared-decision.js";
 import { openingProblem } from "./entry-opening.js";
 import { withJourneySession, type JourneySession, type JourneySessionOptions } from "./journey-session.js";
 import { planTransitionProblem } from "./transition-operation.js";
@@ -336,7 +334,7 @@ async function executeOperation(context: JourneyExecutionContext, session: Journ
   await session.open(operation);
   context.signal?.throwIfAborted();
   if (operation.kind !== "transition") { await session.run(operation); return undefined; }
-  const decision = await selectInputModality(operation, context);
+  const decision = await selectDeclaredDecision(operation, context);
   try {
     await session.run(operation, decision);
     return undefined;
@@ -345,18 +343,6 @@ async function executeOperation(context: JourneyExecutionContext, session: Journ
     const continuation = await session.continueWith(operation, decision, error);
     return continuation.kind === "continued" ? { error, continuedWith: continuation.materializationId } : { error, notContinued: continuation.reason };
   }
-}
-
-async function selectInputModality(
-  operation: TransitionPlanOperation,
-  context: JourneyExecutionContext
-): Promise<InputModalityDecision | undefined> {
-  if (operation.interaction.kind !== "input") return undefined;
-  if (!context.inputMode.selectInputModality) {
-    throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
-  }
-  // The selector chooses; the model defines what it chose.
-  return declaredInputModalityDecision(operation, await context.inputMode.selectInputModality(operation, context), context.inputMode.id);
 }
 
 function emptyBatch(outcome: JourneyOutcome): ExecutionBatch {

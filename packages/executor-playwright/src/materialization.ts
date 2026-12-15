@@ -11,7 +11,7 @@ import {
 } from "@journey-mesh/execution-model";
 import { describeElement, focusedObject, PlaywrightFocus } from "./focus.js";
 import type { PlaywrightKeyboard } from "./keyboard.js";
-import { pollUntil, toPlaywrightLocator, validatePlaywrightLocator, withElementHandles } from "./locators.js";
+import { assertPlaywrightLocator, pollUntil, toPlaywrightLocator, validatePlaywrightLocator, withElementHandles } from "./locators.js";
 import { describeObject } from "./materialisation/structure.js";
 import { awaitTransientUiGone, type PlaywrightTransientUi } from "./transient.js";
 
@@ -66,11 +66,25 @@ export function playwrightPerformsModality(modalityId: string): boolean {
   return performedModalities.some((id) => id === modalityId);
 }
 
-/** Validate one materialization's steps when this executor handles its modality. */
+/**
+ * Fail-closed capability determination: whether Playwright can verify the physical starting
+ * requirements of `materialization` before dispatching input. Not evidence that the starting
+ * context currently holds; `perform` verifies it immediately before dispatching input.
+ */
+export function playwrightEstablishesStart({ modality, startLocator, steps }: ResolvedTransitionMaterialization): boolean {
+  if (!playwrightPerformsModality(modality.id)) return false;
+  if (startLocator !== undefined) return true;
+  const first = steps[0];
+  return modality.id === pointerInputModalityId && first?.kind === "move" && first.moveKind?.id === pointAtMoveKindId && first.locator !== undefined;
+}
+
+/** Validate one materialization's steps and endpoint locators when this executor handles its modality. */
 export function validatePlaywrightMaterialization(materialization: ResolvedTransitionMaterialization, keyboard: PlaywrightKeyboard): void {
   const modality = materialization.modality.id;
   if (!playwrightPerformsModality(modality)) return;
-  if (materialization.startLocator) validatePlaywrightLocator(materialization.startLocator);
+  for (const locator of [materialization.startLocator, materialization.sourceLocator, materialization.destinationLocator]) {
+    if (locator) validatePlaywrightLocator(locator);
+  }
   for (const step of materialization.steps) {
     const where = stepLabel(materialization, step);
     if (step.locator) validatePlaywrightLocator(step.locator);
@@ -104,7 +118,7 @@ function validatePlaywrightMoveStep(step: ResolvedMaterializationStep, modality:
  */
 export function validatePlaywrightMaterializations(operation: TransitionPlanOperation, keyboard: PlaywrightKeyboard): void {
   if (operation.interaction.kind !== "input") return;
-  for (const materialization of operation.interaction.materializations) {
+  for (const materialization of [...operation.interaction.materializations, ...(operation.interaction.fallbacks ?? [])]) {
     validatePlaywrightMaterialization(materialization, keyboard);
   }
 }
@@ -116,8 +130,9 @@ export class PlaywrightStepPerformer {
     this.focus = new PlaywrightFocus(options.page);
   }
 
-  /** Perform every step in declared order, checking each as Operability §7 requires. */
-  async perform(materialization: ResolvedTransitionMaterialization): Promise<void> {
+  /** Perform every step in declared order, checking start and endpoint constraints as Operability requires. */
+  async perform(materialization: ResolvedTransitionMaterialization, afterSteps?: () => Promise<void>): Promise<void> {
+    if (materialization.sourceLocator) await this.checkEndpoint(materialization, "source", materialization.sourceLocator);
     const pointer = materialization.modality.id === pointerInputModalityId;
     if (!pointer) await this.awaitTransientUiGone(materialization);
     if (materialization.startLocator) await this.checkStart(materialization, pointer);
@@ -134,6 +149,8 @@ export class PlaywrightStepPerformer {
         }
       );
     }
+    if (afterSteps) await afterSteps();
+    if (materialization.destinationLocator) await this.checkEndpoint(materialization, "destination", materialization.destinationLocator);
   }
 
   /** Type at the focused object, which must be the transition's bound field. Never moves focus itself. */
@@ -164,6 +181,21 @@ export class PlaywrightStepPerformer {
     if (!materialization.steps.some((step) => step.kind === "move")) return;
     const { page, transientUi, timeoutMs, signal } = this.options;
     await awaitTransientUiGone(page, transientUi, `Materialization ${materialization.id}: its focus moves start`, { timeoutMs, signal });
+  }
+
+  /**
+   * Additive concrete endpoint check requiring one unique visible match alongside step, `assertState`,
+   * `verifyEffect` and `PlanCheck` verification. Not proof of scoped concrete occurrence identity (Stage 3B).
+   */
+  private async checkEndpoint(materialization: ResolvedTransitionMaterialization, role: "source" | "destination", locator: ResolvedAccessibleLocator): Promise<void> {
+    const { page, timeoutMs, signal } = this.options;
+    const target = await toPlaywrightLocator(page, locator);
+    try {
+      await assertPlaywrightLocator(target, 1, { timeoutMs, signal });
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw new Error(`Materialization ${materialization.id}: ${role} endpoint ${describeLocator(locator)} failed verification: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
   }
 
   private async checkStart(materialization: ResolvedTransitionMaterialization, pointer: boolean): Promise<void> {

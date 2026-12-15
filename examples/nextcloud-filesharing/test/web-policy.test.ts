@@ -59,4 +59,7 @@ test("nextcloud-web tracks entry focus, combobox active option, Share Permission
   const shares = obj("sh", "link", "Shares");
   const afterAccept = nextcloudWebNavigation.startAfter({ kind: "movement", target: accept, before: surface(accept, shares) }, surface(shares), options);
   assert.deepEqual(afterAccept, { at: "document" });
+
+  assert.equal(nextcloudWebNavigation.unusedOptions(options, [surface(shares)]).length, 2, "reports unmatched entryFocus and afterSelection");
+  assert.deepEqual(nextcloudWebNavigation.unusedOptions(options, [surface(acct), surface(radio)]), []);
 });

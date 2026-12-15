@@ -43,10 +43,10 @@ export function materialisationDocument(testId: string, derived: readonly Derive
   for (const { graph, movement, ways } of derived) {
     const context = movementContext(graph, movement);
     const { id, slot } = declare(nodes, "TransitionMaterialization", context, ways.canonical);
-    const at = movement.operation.id;
+    const at = movement.id;
     const other = intended.get(slot);
     if (other && other.id !== id) {
-      unsupported(`${movement.operation.transition.id} is performed through ${ways.canonical.modalityId} with different steps at ${other.at} and at ${at}, and the model can declare only one intended way`);
+      unsupported(`${movement.transition.id} is performed through ${ways.canonical.modalityId} with different steps at ${other.at} and at ${at}, and the model can declare only one intended way`);
     }
     if (!other) intended.set(slot, { id, at });
     for (const fallback of ways.fallbacks) {
@@ -64,11 +64,11 @@ export function materialisationDocument(testId: string, derived: readonly Derive
 }
 
 /** What tells one materialization of a transition from another. The source State counts only where several offer the transition. */
-function movementContext(graph: ResolvedUjgDocumentGraph, { operation, direction, sourceStates }: RequiredMovement): Json {
-  const offering = edGraph(graph).offering.get(operation.transition.id) ?? [];
+function movementContext(graph: ResolvedUjgDocumentGraph, { transition, direction, sourceStates }: RequiredMovement): Json {
+  const offering = edGraph(graph).offering.get(transition.id) ?? [];
   const source = offering.length > 1 ? offering.find((state) => sourceStates.includes(state)) : undefined;
   return {
-    materializationTransition: operation.transition.id,
+    materializationTransition: transition.id,
     ...(direction ? { materializationDirection: documentIri(`operability:${direction}`) } : {}),
     ...(source ? { materializationSourceState: source } : {})
   };

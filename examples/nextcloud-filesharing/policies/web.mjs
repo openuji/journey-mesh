@@ -1,6 +1,6 @@
 import { keyboardInputModalityId, previousStopMoveKindId } from "@journey-mesh/execution-model";
 import { booleanOption, knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
-import { accessibleNavigation, playwrightExecutorPlugin } from "@journey-mesh/executor-playwright/plugin";
+import { accessibleNavigation, activeSurface, playwrightExecutorPlugin } from "@journey-mesh/executor-playwright/plugin";
 
 const isAttached = (stop) => stop.kind === "widget" && Boolean(stop.owner ?? stop.parent);
 const objectsOf = (stop) => stop.kind === "object" ? [stop.object] : stop.kind === "widget" ? stop.items : stop.contents;
@@ -14,8 +14,7 @@ function parseControlRef(value, label) {
 }
 
 function uniqueControl(structure, ref) {
-  const surface = structure.surfaces.at(-1);
-  const matches = surface.stops.flatMap(objectsOf).filter((obj) => obj.role === ref.role && obj.name === ref.name);
+  const matches = activeSurface(structure).stops.flatMap(objectsOf).filter((obj) => obj.role === ref.role && obj.name === ref.name);
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -53,8 +52,7 @@ export const nextcloudWebNavigation = {
 
   canonical(movement, options) {
     if (options.wrapFromDocument && movement.modality === keyboardInputModalityId && "at" in movement.start && movement.start.at === "document") {
-      const surface = movement.structure.surfaces.at(-1);
-      const stops = surface.stops;
+      const stops = activeSurface(movement.structure).stops;
       const to = stops.findIndex((stop) => stop.kind === "object" && stop.object.key === movement.target.key);
       if (to >= 0 && stops[to].object.focus === "stop") {
         const leading = stops.slice(0, to).filter(isLanding);
@@ -78,8 +76,7 @@ export const nextcloudWebNavigation = {
       if (focused) return { at: "object", object: focused };
     }
     if (end.kind === "movement" && options.comboboxActiveFirstOption && end.target.role === "combobox") {
-      const surface = structure.surfaces.at(-1);
-      const owned = surface.stops.find((stop) => stop.kind === "widget" && stop.owner === end.target.key);
+      const owned = activeSurface(structure).stops.find((stop) => stop.kind === "widget" && stop.owner === end.target.key);
       if (owned && owned.items.length > 0) return { at: "object", object: owned.items[0] };
     }
     const base = accessibleNavigation.startAfter(end, structure, options.base);
@@ -97,7 +94,14 @@ export const nextcloudWebNavigation = {
   },
 
   unusedOptions(options, structures) {
-    return accessibleNavigation.unusedOptions?.(options.base, structures) ?? [];
+    const unused = [...(accessibleNavigation.unusedOptions?.(options.base, structures) ?? [])];
+    if (options.entryFocus && !structures.some((structure) => uniqueControl(structure, options.entryFocus))) {
+      unused.push(`entryFocus ${options.entryFocus.role} "${options.entryFocus.name}" matched no control`);
+    }
+    if (options.afterSelection && !structures.some((structure) => uniqueControl(structure, options.afterSelection))) {
+      unused.push(`afterSelection ${options.afterSelection.role} "${options.afterSelection.name}" matched no control`);
+    }
+    return unused;
   }
 };
 

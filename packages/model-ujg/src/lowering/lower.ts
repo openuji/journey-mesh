@@ -80,13 +80,11 @@ function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind
   const effect = model.effect.transitionEffects.get(instruction.transition);
   const requiredInputModalityProfiles = observation?.bindings.flatMap((binding) => binding.requiredInputModalityProfiles) ?? [];
   return {
-    kind: "required-movement",
-    operation: {
-      ...base, kind: "transition", transition: { ...labeledRef(declared), from: from.id, to: to.id, effectRef: effect },
-      from: graphVertexRef(from), to: graphVertexRef(to),
-      effects: resolveTransitionEffects(model, effect), interaction: { kind: "input", requiredInputModalityProfiles, materializations: [] },
-      ...(observation ? { observation } : {})
-    },
+    ...base, kind: "required-movement",
+    transition: { ...labeledRef(declared), from: from.id, to: to.id, effectRef: effect },
+    from: graphVertexRef(from), to: graphVertexRef(to),
+    effects: resolveTransitionEffects(model, effect), requiredInputModalityProfiles,
+    ...(observation ? { observation } : {}),
     sourceStates,
     ...(direction ? { direction } : {}),
     ...(observation || to.kind !== "state" ? {} : { destination: resolveStateObservation(model, to, where).target })
@@ -94,8 +92,12 @@ function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind
 }
 
 /** The operation with what the model declares for performing the movement as it is taken: nothing, where it declares nothing. */
-export function completeMovement(model: UjgModel, { operation, direction, sourceStates }: RequiredMovement): TransitionPlanOperation {
-  return { ...operation, interaction: { ...operation.interaction, ...resolveMaterializations(model, operation.transition.id, { direction, sourceStates }) } };
+export function completeMovement(model: UjgModel, movement: RequiredMovement): TransitionPlanOperation {
+  const { kind: _kind, requiredInputModalityProfiles, direction, sourceStates, destination: _destination, ...operation } = movement;
+  return {
+    ...operation, kind: "transition",
+    interaction: { kind: "input", requiredInputModalityProfiles, ...resolveMaterializations(model, operation.transition.id, { direction, sourceStates }) }
+  };
 }
 
 function lowerControlFlow(model: UjgModel, instruction: Extract<Instruction, { kind: "control-flow" }>, base: Base): ControlFlowPlanOperation {

@@ -10,7 +10,7 @@ export const exactNameFeature = "accessible-name-exact";
 const roleOptionFeatureNames = Object.freeze(["expanded", exactNameFeature] as const);
 
 /** The transition's observed object as one locator a step can name, when its observation has a single binding with one locator. */
-export function boundLocator(operation: TransitionPlanOperation): ResolvedAccessibleLocator | undefined {
+export function boundLocator(operation: Pick<TransitionPlanOperation, "observation">): ResolvedAccessibleLocator | undefined {
   const bindings = operation.observation?.bindings;
   return bindings?.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
 }
