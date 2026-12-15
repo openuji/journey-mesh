@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { keyboardInputModalityId, type ResolvedAccessibleLocator, type ResolvedEndpoint, type TransitionPlanOperation } from "@journey-mesh/execution-model";
-import type { DerivedWays, MaterialisedMovement, RequiredMovement } from "@journey-mesh/plugin";
+import { keyboardInputModalityId, nextStopMoveKindId, type ResolvedAccessibleLocator, type ResolvedEndpoint, type TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { DerivedLocator, DerivedWays, MaterialisedMovement, RequiredMovement } from "@journey-mesh/plugin";
 import { parseUjgDocument } from "../src/index.js";
 import { scopedLocatorExtension } from "../src/modules/observability.js";
 import { acquire, compiler, files, filesMenu, page, requestFor, scenario } from "./support/files-page.js";
@@ -70,4 +70,39 @@ test("the members around an end are its contexts where an AccessibleLocator can 
   const [read] = scoped.filter((node) => (node["@id"] as string).endsWith("Share"));
   assert.deepEqual([read!.role, nodes.find((node) => node["@id"] === read!.accessibleName)?.["@type"]], ["menuitem", "MessageMeta"]);
   assert.ok(nodes.some((node) => node["@id"] === todo.id), "the member around is declared where the model declares none");
+});
+
+test("the controls that a way starts at and acts on are found inside the members around the movement, so another file's are not the ones it acts on", async () => {
+  const { materialisation } = await compiler();
+  const [notes, report] = [await renaming("notes"), await renaming("report")];
+  // The control that opens the menu of a file, which every file has: by the model's locator for it, and as a page showed it.
+  const waysIn = ({ file, movements }: typeof notes): MaterialisedMovement[] => movements.map((movement) => {
+    const within = movement.sourceLocator ? [...movement.sourceLocator.within, movement.sourceLocator.locator] : [];
+    const at = (locator: DerivedLocator): DerivedLocator => ({ ...locator, within });
+    const shortcut = { kind: "shortcut", locator: at({ declared: "urn:locator:actions" }), extensions: { "urn:example:shortcut": { keys: file } } } as const;
+    return { source: filesMenu, movement, ways: { canonical: {
+      label: "by keyboard", modalityId: keyboardInputModalityId, start: at({ role: "listitem", accessibleName: file, features: {} }),
+      steps: [{ kind: "move", moveKindId: nextStopMoveKindId, locator: at({ declared: "urn:locator:actions" }) }, { kind: "activation" }, shortcut]
+    }, fallbacks: [] } };
+  });
+  const nodes = parseUjgDocument(await materialisation!.write("rename", [...waysIn(notes), ...waysIn(report)])).nodes ?? [];
+  const locatorsOf = (type: string) => [...new Set(nodes.filter((node) => node["@type"] === type).map((node) => String(node.stepLocator)))].filter((iri) => iri.startsWith("urn:journey-mesh:scope:"));
+  for (const type of ["MoveStep", "ShortcutStep"]) {
+    const iris = locatorsOf(type);
+    assert.ok(["notes", "report"].every((file) => iris.some((iri) => iri.includes(encodeURIComponent(`urn:locator:${file}-file`)))), `${type}: a locator of its own for each file that the same control is found in`);
+  }
+  assert.deepEqual(new Set(nodes.filter((node) => node["@type"] === "ShortcutStep").flatMap((node) => (node.extensions as Record<string, { keys: string }>)["urn:example:shortcut"]!.keys)), new Set(["notes", "report"]), "the keys that a step names are the step's own");
+  assert.ok(nodes.filter((node) => node["@type"] === "ActivationStep").every((node) => node.stepLocator === undefined));
+
+  for (const renamed of [notes, report]) {
+    const inside = `urn:locator:${renamed.file}-file`;
+    const compiled = transitions((await (await compiler()).compile(filesMenu, scenario, { ...requestFor(renamed.file), representation: renamed.representation, materialisation: await materialisation!.write("rename", [...waysIn(notes), ...waysIn(report)]) })).operations);
+    const [{ interaction }] = compiled.filter(({ transition }) => transition.id === "urn:t:open-options");
+    assert.ok(interaction.kind === "input");
+    const [{ startLocator, steps }] = interaction.materializations;
+    assert.equal(describe(startLocator!), `listitem ${renamed.file} in ${inside}`);
+    assert.deepEqual(steps.map(({ kind, locator, extensions }) => [kind, locator && describe(locator), extensions && Object.values(extensions)]), [
+      ["move", `button File actions in ${inside}`, undefined], ["activation", undefined, undefined], ["shortcut", `button File actions in ${inside}`, [{ keys: renamed.file }]]
+    ], `${renamed.file}: each control is the one inside its own file`);
+  }
 });

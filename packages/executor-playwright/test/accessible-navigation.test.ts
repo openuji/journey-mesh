@@ -218,6 +218,17 @@ test("a shortcut is performed only where the configuration names the object, and
   assert.equal(steps(confirm(), "Help", { start: "Name", options: policy.parse({ shortcuts: [{ role: "button", name: "Help" }] }) }), '? button "Help" is configured to be taken by its shortcut, and it exposes none', "named, and exposing none");
 });
 
+test("of several shortcuts that an object lists, the first is the one that is meant, whatever else the page lists after it", () => {
+  const listing = (...shortcuts: string[]) => structure(page([stop(button("More"))]), modal("Rename file", [stop(object("textbox", "Name")), stop(button("Cancel", { shortcuts }))]));
+  const keysOf = (value: RecognizedStructure) => {
+    const intent = policy.canonical({ modality: keyboard, target: named(value, "Cancel"), command: true, structure: value, start: startAt(value, "Name") }, cancels);
+    return "unknown" in intent ? intent.unknown : intent.steps.map((step) => step.kind === "shortcut" ? step.keys : step.kind);
+  };
+  assert.deepEqual(keysOf(listing("Escape", "Control+W")), ["Escape"]);
+  assert.deepEqual(keysOf(listing("Control+W", "Escape")), ["Control+W"], "the order the page lists them in is the selection");
+  assert.deepEqual(keysOf(listing("Escape")), ["Escape"]);
+});
+
 test("a shortcut is a keyboard way of invoking a Command, and a pointer, text entry and a move between items do not take it", () => {
   const dialogue = confirm();
   assert.equal(steps(dialogue, "Cancel", { options: cancels, modality: pointer }), "pointAt(Cancel) activation");

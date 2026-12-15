@@ -214,6 +214,29 @@ test("ways are derived for the whole path from the intended starts, whatever was
   });
 });
 
+test("the same control in several members is named inside the member that the movement lies in, by its authored locator and by its role and name", async () => {
+  const row = (name: string) => `<div role="listitem" aria-label="${name}" data-file-id="${name}"><button>Actions</button><div role="menu" aria-label="Options"><button role="menuitem">Open</button><button role="menuitem">Rename</button></div></div>`;
+  await withPage(`<div role="list" aria-label="Files">${row("notes")}${row("report")}</div>`, async (page) => {
+    const member = (name: string): ResolvedAccessibleLocator => ({ id: `urn:locator:${name}-file`, role: "listitem", accessibleName: name, features: [], contexts: [] });
+    const within = ({ steps, start }: DerivedMaterialisation) => [start, ...steps.map((step) => step.locator)].map((item) => item?.within?.map(({ id }) => id));
+    for (const name of ["notes", "report"]) {
+      // The action of a file is found by an authored locator that was lowered inside the file, and a menu item by its role and name inside the file's menu.
+      const action = on("button", "Actions");
+      const lowered = { ...action, observation: { ...action.observation!, bindings: [binding({ ...locator("button", "Actions"), contexts: [member(name)] })] }, sourceLocator: { locator: member(name), within: [] } };
+      const { ways } = await providerFor(page).derive(lowered, { canonical: pointer, fallbacks: [] });
+      assert.deepEqual(within(ways!.canonical), [undefined, [`urn:locator:${name}-file`], undefined], "pointing is inside the file, and pressing is where it points");
+      assert.deepEqual(ways!.canonical.steps[0]!.locator && "declared" in ways!.canonical.steps[0]!.locator && ways!.canonical.steps[0]!.locator.declared, "urn:button:Actions");
+
+      const rename = { ...on("menuitem", "Rename"), sourceLocator: { locator: { ...locator("menuitem", "Open"), id: "urn:journey-mesh:member:options:Open" }, within: [member(name)] } };
+      const bound = { ...rename, observation: { ...rename.observation!, bindings: [binding({ ...locator("menuitem", "Rename"), contexts: [member(name)] })] } };
+      const { ways: renaming } = await providerFor(page).derive(bound, { canonical: pointer, fallbacks: [] });
+      assert.deepEqual(within(renaming!.canonical), [undefined, [`urn:locator:${name}-file`], undefined], "inside the file, and not inside the member Open, which holds no Rename");
+    }
+    // Without the members around it, the same control is two, and no locator names either.
+    await assert.rejects(providerFor(page).derive(on("button", "Actions"), { canonical: pointer, fallbacks: [] }), reason("recognition", /was not recognized: Expected locator count 1; last value: count:2/));
+  });
+});
+
 test("a pointer way is continued by keyboard only from an object a locator can name", async () => {
   await withPage(`<button>Before</button><button>Same</button><button>Same</button><button>Go</button>`, async (page) => {
     const fallbacksAt = async (index?: number) => {

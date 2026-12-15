@@ -292,6 +292,22 @@ test("shortcuts come from aria-keyshortcuts or the Playwright extension, at the 
   });
 });
 
+test("a ShortcutStep that names its keys performs those, whatever order the object lists its shortcuts in, and fails where it no longer lists them", async () => {
+  const page = `<button aria-keyshortcuts="Alt+D Control+k" id="drafts">Drafts</button><output id="last"></output>
+    <script>document.addEventListener('keydown', (event) => {
+      if (event.altKey && event.code === 'KeyD') document.getElementById('last').textContent = 'drafts';
+      if (event.ctrlKey && event.key === 'k') document.getElementById('last').textContent = 'search';
+    });</script>`;
+  const named = (keys: string) => materialization(keyboard, [{ id: "urn:step:shortcut", kind: "shortcut", locator: locator("urn:locator:drafts", "button", "Drafts"), extensions: { "urn:openuji:playwright:shortcut": { keys } } }]);
+  await fixture(page, async (fixturePage, perform) => {
+    await perform(materialization(keyboard, [{ id: "urn:step:shortcut", kind: "shortcut", locator: locator("urn:locator:drafts", "button", "Drafts") }]));
+    assert.equal(await fixturePage.locator("#last").textContent(), "drafts", "unnamed, the first it lists");
+    await perform(named("Control+k"));
+    assert.equal(await fixturePage.locator("#last").textContent(), "search", "named, the one that is meant");
+    await assert.rejects(perform(named("Control+j")), /lists Alt\+D Control\+k, and not the Control\+j that the step names/);
+  });
+});
+
 test("the declared start object is checked before the first step", async () => {
   await fixture(tabsPage(), async (_page, perform) => {
     await assert.rejects(perform(materialization(keyboard, [move("operability:nextItem"), activate()], tab("Drafts"))), /the user must start at tab "Drafts" \(urn:locator:drafts-tab\); last value: focus is at the document/);

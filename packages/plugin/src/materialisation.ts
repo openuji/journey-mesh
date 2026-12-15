@@ -3,7 +3,7 @@
  * derives how a user is meant to take each of its movements, and the model writes that as a document of its own.
  */
 import type {
-  EntryTarget, JourneyPlanSource, MemberRecognition, MovementModalities, PlanCheck, RequiredMovement, ResolvedPathStep, SelectionRecognition
+  EntryTarget, JourneyPlanSource, MemberRecognition, MovementModalities, PlanCheck, RequiredMovement, ResolvedAccessibleLocator, ResolvedPathStep, SelectionRecognition
 } from "@journey-mesh/execution-model";
 export type { MemberRecognition, MovementModalities, RequiredMovement, ResolvedPathStep, SelectionRecognition };
 export type ResolvedStep = ResolvedPathStep;
@@ -26,16 +26,20 @@ export type ResolvedPath = Readonly<{
   history?: unknown; frontier?: PathFrontier;
 }>;
 
-/** A locator the model already declares, or the features of one it does not. */
-export type DerivedLocator =
+/**
+ * A locator the model already declares, or the features of one it does not. Where `within` is given, it finds what it
+ * names inside those members, outermost first: the same control in another member is not it.
+ */
+export type DerivedLocator = (
   | Readonly<{ declared: string }>
-  | Readonly<{ role: string; accessibleName?: string; features: Readonly<Record<string, string>> }>;
+  | Readonly<{ role: string; accessibleName?: string; features: Readonly<Record<string, string>> }>
+) & Readonly<{ within?: readonly ResolvedAccessibleLocator[] }>;
 
 export type DerivedStep =
   | Readonly<{ kind: "move"; moveKindId: string; locator?: DerivedLocator }>
   | Readonly<{ kind: "activation"; locator?: DerivedLocator }>
-  /** The shortcut that the object `locator` finds exposes. */
-  | Readonly<{ kind: "shortcut"; locator: DerivedLocator }>;
+  /** The shortcut that the object `locator` finds exposes. `extensions` are Core extensions of the step, which only an executor interprets. */
+  | Readonly<{ kind: "shortcut"; locator: DerivedLocator; extensions?: Readonly<Record<string, unknown>> }>;
 
 /** One derived way of taking a movement. */
 export type DerivedMaterialisation = Readonly<{

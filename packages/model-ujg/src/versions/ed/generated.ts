@@ -53,14 +53,14 @@ export function materialisationDocument(testId: string, derived: readonly Derive
   const intended = new Map<string, Readonly<{ id: string; at: string }>>();
   for (const { graph, movement, ways } of derived) {
     const context = movementContext(nodes, graph, movement);
-    const { id, slot } = declare(nodes, "TransitionMaterialization", context, ways.canonical);
+    const { id, slot } = declare(nodes, graph, "TransitionMaterialization", context, ways.canonical);
     const at = movement.id;
     const other = intended.get(slot);
     if (other && other.id !== id) {
       unsupported(`${movement.transition.id} is performed through ${ways.canonical.modalityId} with different steps at ${other.at} and at ${at}, and the model can declare only one intended way`);
     }
     if (!other) intended.set(slot, { id, at });
-    for (const fallback of ways.fallbacks) declare(nodes, "FallbackTransitionMaterialization", context, fallback);
+    for (const fallback of ways.fallbacks) declare(nodes, graph, "FallbackTransitionMaterialization", context, fallback);
   }
   return {
     "@context": contexts.map((module) => `${contextRoot}${module}.context.jsonld`),
@@ -86,24 +86,31 @@ function movementContext(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGra
 
 /**
  * The locator of a member that a movement lies at or in, inside the members around it. Each is the model's own where it
- * declares it, else the one its page was read as. Inside others, it is a locator of its own, named by where it is: the
- * same member in another member is another end, whose ways are not the ones of this.
+ * declares it, else the one its page was read as.
  */
 function endpointFor(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, { locator, within }: ResolvedEndpoint): string {
+  return locate(nodes, graph, { ...(edGraph(graph).index.has(locator.id) ? { declared: locator.id } : readAs(locator)), within }, locator.id);
+}
+
+/**
+ * The IRI of a locator found inside the members around it. Inside others it is a locator of its own, named by where it
+ * is: the same control in another member is another locator, and a movement at it is another movement.
+ */
+function locate(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, { within = [], ...locator }: DerivedLocator, id = iri("locator", locator)): string {
   const { index } = edGraph(graph);
-  const locate = (item: ResolvedAccessibleLocator) => index.has(item.id) ? item.id : locatorFor(nodes, readAs(item), item.id);
-  if (!within.length) return locate(locator);
-  const around = within.map(locate);
-  const id = scopedLocatorIri({ within: around, locator: locator.id });
+  const identified = "declared" in locator ? locator.declared : id;
+  if (!within.length) return locatorFor(nodes, locator, identified);
+  const around = within.map((item) => index.has(item.id) ? item.id : locatorFor(nodes, readAs(item), item.id));
+  const scoped = scopedLocatorIri({ within: around, locator: identified });
   const accessible = (iri: string) => !index.has(iri) || has(index.get(iri)!, "AccessibleLocator");
-  if (![...around, locator.id].every(accessible)) {
-    return add(nodes, { id, type: "CustomLocator", extensions: { [scopedLocatorExtension]: { within: around, locator: locate(locator) } satisfies ScopedLocator } });
+  if (![...around, identified].every(accessible)) {
+    return add(nodes, { id: scoped, type: "CustomLocator", extensions: { [scopedLocatorExtension]: { within: around, locator: locatorFor(nodes, locator, identified) } satisfies ScopedLocator } });
   }
   // A locator of the model is declared again with the members around it as contexts; one read from a page is declared so.
-  const own = index.get(locator.id);
-  if (!own) return locatorFor(nodes, readAs(locator), id, around);
+  const own = index.get(identified);
+  if (!own) return locatorFor(nodes, locator, scoped, around);
   const { "@id": _id, "@type": _type, ...constraints } = own;
-  return add(nodes, { ...constraints, id, type: "AccessibleLocator", contextLocators: [...around, ...refs(constraints.contextLocators)] });
+  return add(nodes, { ...constraints, id: scoped, type: "AccessibleLocator", contextLocators: [...around, ...refs(constraints.contextLocators)] });
 }
 
 /** What a page showed of an object that no locator of the model declares. */
@@ -112,13 +119,13 @@ function readAs({ id, role, accessibleName, features }: ResolvedAccessibleLocato
 }
 
 function declare(
-  nodes: Map<string, Json>, type: MaterializationType, context: Json,
+  nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, type: MaterializationType, context: Json,
   { label, modalityId, start, steps }: DerivedMaterialisation
 ): Readonly<{ id: string; slot: string }> {
   const id = iri("materialisation", { type, context, label, modalityId, start, steps });
   const stepIds = steps.map((_step, index) => `${id}:step:${index + 1}`);
-  steps.forEach((step, index) => add(nodes, stepNode(nodes, step, stepIds[index]!, stepIds[index - 1])));
-  const startId = start ? locatorFor(nodes, start) : undefined;
+  steps.forEach((step, index) => add(nodes, stepNode(nodes, graph, step, stepIds[index]!, stepIds[index - 1])));
+  const startId = start ? locate(nodes, graph, start) : undefined;
   add(nodes, {
     id, type, label, ...context, materializationModality: documentIri(modalityId),
     ...(startId ? { materializationStartLocator: startId } : {}),
@@ -129,12 +136,13 @@ function declare(
 
 const stepTypes = { move: "MoveStep", activation: "ActivationStep", shortcut: "ShortcutStep" } as const satisfies Record<DerivedStep["kind"], string>;
 
-function stepNode(nodes: Map<string, Json>, step: DerivedStep, id: string, previous: string | undefined): Json {
+function stepNode(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, step: DerivedStep, id: string, previous: string | undefined): Json {
   return {
     id, type: stepTypes[step.kind],
     ...(step.kind === "move" ? { stepMoveKind: documentIri(step.moveKindId) } : {}),
     ...(previous ? { previousStep: previous } : {}),
-    ...(step.locator ? { stepLocator: locatorFor(nodes, step.locator) } : {})
+    ...(step.kind === "shortcut" && step.extensions ? { extensions: step.extensions } : {}),
+    ...(step.locator ? { stepLocator: locate(nodes, graph, step.locator) } : {})
   };
 }
 

@@ -7,7 +7,7 @@ import {
 import type { EntryTarget } from "@journey-mesh/runner";
 import { PlaywrightFocus } from "../focus.js";
 import { assertPlaywrightLocator, boundLocator, exactNameFeature, isPlaywrightRole, toPlaywrightLocator, toPlaywrightObservationLocator } from "../locators.js";
-import { performedModalities } from "../materialization.js";
+import { performedModalities, playwrightShortcutExtension } from "../materialization.js";
 import { awaitTransientUiGone, type PlaywrightTransientUi } from "../transient.js";
 import { searchMoves, type PlaywrightLivePage } from "./discovery.js";
 import type { CanonicalEnd, ExpectedStart, IntendedStep, InteractionPolicy, MaterialisedModality, RecognizedObject, RecognizedStructure, Unknown } from "./policy.js";
@@ -206,7 +206,8 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
 
 /** The step of a way that an intended step is, naming the objects it acts at. */
 async function derivedStep(step: IntendedStep, locatorOf: (object: RecognizedObject) => Promise<DerivedLocator>): Promise<DerivedStep> {
-  if (step.kind === "shortcut") return { kind: "shortcut", locator: await locatorOf(step.on) };
+  // The keys that were meant are written down, so that a page that lists its shortcuts in another order, or lists others, does not change them.
+  if (step.kind === "shortcut") return { kind: "shortcut", locator: await locatorOf(step.on), extensions: { [playwrightShortcutExtension]: { keys: step.keys } } };
   const at = step.kind === "move" ? step.to : step.on;
   const locator = at ? { locator: await locatorOf(at) } : {};
   return step.kind === "move" ? { kind: "move", moveKindId: step.moveKindId, ...locator } : { kind: "activation", ...locator };
@@ -303,10 +304,24 @@ class PageVisit {
     return { locator: named, matches };
   }
 
-  /** A locator that matches this object alone: the authored one of its journey item, or its role and whole name. */
-  async locatorFor(object: RecognizedObject, { segment }: RequiredMovement): Promise<DerivedLocator | undefined> {
+  /**
+   * A locator that matches this object alone: the authored one of its journey item, or its role and whole name. It is
+   * found inside the innermost of the members around the movement that holds the object, so the same control in another
+   * member is not matched by it.
+   */
+  async locatorFor(object: RecognizedObject, movement: RequiredMovement): Promise<DerivedLocator | undefined> {
     const authored = this.authored.get(object.key);
-    if (authored && authored.segment === segment && await this.identifies(authored.locator, object)) return { declared: authored.locator.id };
+    const scopes = scopesOf(movement);
+    if (authored && authored.segment === movement.segment && await this.identifies(authored.locator, object)) {
+      // An authored locator was lowered inside the members around its movement, which are the first of its contexts.
+      const { contexts } = authored.locator;
+      const within = scopes.find((scope) => scope.every(({ id }, index) => id === contexts[index]?.id));
+      return { declared: authored.locator.id, ...(within ? { within } : {}) };
+    }
+    for (const within of scopes) {
+      const named = await this.byRoleAndName(object, within);
+      if (named) return { ...named, within };
+    }
     return this.byRoleAndName(object);
   }
 
@@ -332,6 +347,12 @@ class PageVisit {
     }
     return this.openers.get(container) ?? [];
   }
+}
+
+/** The members that a movement lies at or in, outermost first, from the whole chain around either of its ends to the outermost member alone. */
+function scopesOf({ sourceLocator, destinationLocator }: RequiredMovement): readonly (readonly ResolvedAccessibleLocator[])[] {
+  const chains = [sourceLocator, destinationLocator].flatMap((end) => end ? [[...end.within, end.locator]] : []);
+  return chains.flatMap((chain) => chain.map((_member, drop) => chain.slice(0, chain.length - drop)));
 }
 
 /** The object of a Command, or else the object that stands for the State a movement leads to. */

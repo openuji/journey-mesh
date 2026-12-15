@@ -81,8 +81,8 @@ export type RecognizedMovement = Readonly<{
 export type IntendedStep =
   | Readonly<{ kind: "move"; moveKindId: string; to?: RecognizedObject }>
   | Readonly<{ kind: "activation"; on?: RecognizedObject }>
-  /** The shortcut that the object exposes, performed without reaching the object. */
-  | Readonly<{ kind: "shortcut"; on: RecognizedObject }>;
+  /** The shortcut that the object exposes, performed without reaching the object. `keys` is the one of those it exposes that is meant. */
+  | Readonly<{ kind: "shortcut"; on: RecognizedObject; keys: string }>;
 
 /** The intended steps. Empty only for text entry into the field the user is expected to be at. */
 export type CanonicalIntent = Readonly<{ steps: readonly IntendedStep[] }>;

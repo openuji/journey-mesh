@@ -1,6 +1,6 @@
 {
   "format": "journey-mesh-materialisation",
-  "version": 1,
+  "version": 2,
   "test": "native-recipient-sharing",
   "fingerprints": [
     {
@@ -77,7 +77,7 @@
     },
     {
       "name": "the policy of executor web-native",
-      "digest": "37c6173d9a29d09c7a64812387e863f19491e076bf312814d19bcd39216fa5ce"
+      "digest": "de4da7547c13dbe9e8ab46dbb8145e129fb577cc0c770c4543b169f2d7af4d64"
     },
     {
       "name": "the provider of executor web-native",
@@ -155,7 +155,8 @@
       "version": "1",
       "options": {
         "base": {
-          "overrides": []
+          "overrides": [],
+          "shortcuts": []
         },
         "wrapFromDocument": true,
         "comboboxActiveFirstOption": true,
@@ -727,6 +728,5 @@
         }
       ]
     }
-  ],
-  "representation": {}
+  ]
 }

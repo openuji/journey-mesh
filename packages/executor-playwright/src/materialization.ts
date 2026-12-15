@@ -23,7 +23,10 @@ const describeLocator = ({ id, role, accessibleName = "" }: ResolvedAccessibleLo
  * programmatically, never chooses among several objects, and never adds a step.
  */
 
-/** Core `extensions` key on a ShortcutStep whose object does not expose its shortcut: `{ "keys": "Control+K" }`. */
+/**
+ * Core `extensions` key on a ShortcutStep that names the keys it performs: `{ "keys": "Control+K" }`. It is how an
+ * object that exposes no shortcut is given one, and how one of several that an object lists is the one that is meant.
+ */
 export const playwrightShortcutExtension = "urn:openuji:playwright:shortcut";
 
 export const performedModalities = Object.freeze([keyboardInputModalityId, pointerInputModalityId, keyboardTextEntryInputModalityId] as const);
@@ -277,8 +280,10 @@ export class PlaywrightStepPerformer {
         const count = await target.count();
         return count === 1 ? "ok" : `${count} objects match`;
       });
-      // aria-keyshortcuts lists alternatives separated by spaces; the first is performed.
-      keys ??= (await target.getAttribute("aria-keyshortcuts", { timeout: this.options.timeoutMs }))?.trim().split(/\s+/)[0] || undefined;
+      // aria-keyshortcuts lists alternatives separated by spaces. The one a step names is performed, if the object still lists it; otherwise the first.
+      const listed = (await target.getAttribute("aria-keyshortcuts", { timeout: this.options.timeoutMs }))?.trim().split(/\s+/).filter(Boolean) ?? [];
+      if (keys !== undefined && listed.length && !listed.includes(keys)) throw new Error(`${where} (ShortcutStep): ${step.locator.id} lists ${listed.join(" ")}, and not the ${keys} that the step names`);
+      keys ??= listed[0];
     }
     if (!keys) throw new Error(`${where} (ShortcutStep): ${step.locator?.id ?? "the step"} exposes no aria-keyshortcuts and the step has no ${playwrightShortcutExtension} extension`);
     gesture(keys);

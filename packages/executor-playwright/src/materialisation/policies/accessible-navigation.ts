@@ -113,10 +113,11 @@ const overrideOf = (container: RecognizedObject, { overrides }: AccessibleNaviga
 const describeSurface = ({ container }: RecognizedSurface): string => container.role === "document" ? "the document" : `the open ${describeObject(container)}`;
 const entryItem = ({ items, current }: RecognizedWidget): RecognizedObject | undefined => items.find(({ key }) => key === current) ?? items[0];
 
-/** The shortcut that the object exposes, performed where the user is. */
+/** The shortcut that the object exposes, performed where the user is: of several, the first that it lists. */
 function shortcutOf(target: RecognizedObject): CanonicalIntent | Unknown {
-  if (!target.shortcuts?.length) return unknown(`${describeObject(target)} is configured to be taken by its shortcut, and it exposes none`);
-  return { steps: [{ kind: "shortcut", on: target }] };
+  const [keys] = target.shortcuts ?? [];
+  if (keys === undefined) return unknown(`${describeObject(target)} is configured to be taken by its shortcut, and it exposes none`);
+  return { steps: [{ kind: "shortcut", on: target, keys }] };
 }
 
 type Moves = Readonly<{ kinds: readonly string[] }>;
