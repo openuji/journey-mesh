@@ -69,15 +69,15 @@ test("the plan compiled from a generated document performs exactly the operation
   assert.equal(parseUjgDocument(text).imports, undefined);
 });
 
-test("a generated document is the only source of materializations", async (t) => {
+test("a generated document is the only source of materializations; authored materialisations are always refused", async (t) => {
   const { model, source, compile } = await authored(t, (document) => document.nodes.push(
     { id: "urn:own", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:own:1"] },
     { id: "urn:own:1", type: "ActivationStep", stepLocator: "urn:locator" }
   ));
-  const refused = /urn:document declares urn:own; a test with a materialisation performs only the generated document, so remove them/;
+  const refused = /urn:document declares urn:own; Journey Mesh performs only generated materialisations, so remove authored materialisations from model documents/;
   await assert.rejects(model.resolvePath(source, "urn:scenario"), refused);
   await assert.rejects(compile(`{"@context": ["${edContext("core")}"], "id": "urn:generated", "type": "UJGDocument", "nodes": []}`), refused);
-  assert.equal((await compile()).operations.length, 3, "without one, authored steps keep working");
+  await assert.rejects(compile(), refused, "authored materialisations are refused even without a generated document");
 });
 
 test("an item takes from a document only what is about its own transitions", async (t) => {
@@ -95,12 +95,23 @@ test("an item takes from a document only what is about its own transitions", asy
 });
 
 test("two intended ways that the model cannot tell apart fail and name both places", async (t) => {
-  const { model, source } = await authored(t);
+  const { model, source, compile } = await authored(t);
   const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
   const at = (id: string, canonical: DerivedMaterialisation): MaterialisedMovement => ({ source, movement: { ...movement!, operation: { ...movement!.operation, id } }, ways: { canonical, fallbacks: [] } });
   await assert.rejects(model.write("twice", [at("first", byKeyboard(1)), at("second", byKeyboard(2))]),
     /urn:transition is performed through observability:keyboard with different steps at first and at second, and the model can declare only one intended way/);
   assert.ok(await model.write("modes", [at("first", byKeyboard(1)), at("first", byPointer)]), "one way for each modality");
+  const otherStart: DerivedLocator = { role: "button", accessibleName: "Close", features: { "accessible-name-exact": "true" } };
+  const byStart = await model.write("starts", [at("first", byKeyboard(1, open)), at("second", byKeyboard(2, otherStart))]);
+  const [op] = transitionsOf((await compile(byStart)).operations);
+  assert.equal(op!.interaction.kind === "input" ? op!.interaction.materializations.length : 0, 2, "distinct physical starting contexts are distinct canonical ways");
+  const nameless: DerivedLocator = { role: "list", features: { name: "NCCollectionViewCommon" } };
+  const withEndpoints = await model.write("endpoints", [at("first", { ...byPointer, source: nameless, destination: tab, steps: [{ kind: "activation", locator: nameless }] })]);
+  const [endpointOp] = transitionsOf((await compile(withEndpoints)).operations);
+  assert.ok(endpointOp!.interaction.kind === "input");
+  assert.equal(endpointOp!.interaction.materializations[0]?.sourceLocator?.role, "list");
+  assert.equal(endpointOp!.interaction.materializations[0]?.sourceLocator?.accessibleName, undefined);
+  assert.equal(endpointOp!.interaction.materializations[0]?.destinationLocator?.id, "urn:locator");
 });
 
 test("a way derived where one of several States offers an entry transition names that State", async (t) => {

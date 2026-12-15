@@ -13,6 +13,7 @@ export const journeyMeshPlugin = defineServicePlugin({
     validateComposeConfiguration({ ...stack, environment: {} });
     return stack;
   },
+  structureInputs: () => ({}),
   create(stack, context) {
     return { name: "external-compose", async resolve({ signal }) {
       const listed = await executeComposeCommand("docker", [...composeCommand(stack), "ps", "--status", "running", "--services"],

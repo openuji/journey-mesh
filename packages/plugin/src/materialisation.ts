@@ -29,7 +29,9 @@ export type ResolvedPath = Readonly<{ id: string; source?: JourneyPlanSource; st
 export const operationOf = (step: ResolvedStep): JourneyPlanOperation => step.kind === "required-movement" ? step.operation : step;
 
 /** A locator the model already declares, or the features of one it does not. */
-export type DerivedLocator = Readonly<{ declared: string }> | Readonly<{ role: string; accessibleName: string; features: Readonly<Record<string, string>> }>;
+export type DerivedLocator =
+  | Readonly<{ declared: string }>
+  | Readonly<{ role: string; accessibleName?: string; features: Readonly<Record<string, string>> }>;
 
 export type DerivedStep =
   | Readonly<{ kind: "move"; moveKindId: string; locator?: DerivedLocator }>
@@ -41,6 +43,10 @@ export type DerivedMaterialisation = Readonly<{
   modalityId: string;
   /** Where the user is expected to start. Omitted for the start of a document, and where it makes no difference. */
   start?: DerivedLocator;
+  /** Concrete source endpoint representation when scoped to a concrete movement endpoint. */
+  source?: DerivedLocator;
+  /** Concrete destination endpoint representation when scoped to a concrete movement endpoint. */
+  destination?: DerivedLocator;
   steps: readonly DerivedStep[];
 }>;
 

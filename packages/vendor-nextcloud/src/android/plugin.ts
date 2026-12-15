@@ -1,5 +1,6 @@
 import { androidClientContract } from "@journey-mesh/platform-android";
 import { defineClientPlugin, knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
+import { structuralNativeEntries } from "../shared/resolver.js";
 import { nextcloudAndroidClient, type NextcloudAndroidEntry } from "./client.js";
 import { parseClientBindings, validateConfiguredOperations } from "@journey-mesh/plugin/client";
 
@@ -21,5 +22,6 @@ export const journeyMeshPlugin = defineClientPlugin({
     nextcloudAndroidClient(settings);
     return settings;
   },
+  structureInputs: ({ entries }) => ({ entries: structuralNativeEntries(entries) }),
   create(settings) { return nextcloudAndroidClient(settings); }
 });

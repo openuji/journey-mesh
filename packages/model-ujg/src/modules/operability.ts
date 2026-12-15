@@ -7,7 +7,7 @@ export const operabilityDirection = { forward: "operability:forward", backward: 
 
 /** A TransitionMaterialization with its steps in `previousStep` order. */
 export type ModelMaterialization = Labeled & Extensible & Readonly<{
-  transition: Id; modality: Id; steps: Ids; startLocator?: Id; sourceState?: Id; direction?: (typeof operabilityDirection)[Direction];
+  transition: Id; modality: Id; steps: Ids; startLocator?: Id; sourceLocator?: Id; destinationLocator?: Id; sourceState?: Id; direction?: (typeof operabilityDirection)[Direction];
 }>;
 export type ModelMaterializationStep = Labeled & Extensible & Readonly<{ kind: "move" | "activation" | "shortcut"; previous?: Id; locator?: Id; moveKind?: Id }>;
 export type ModelMoveKind = Labeled & Readonly<{ kind: "focus" | "move" }>;

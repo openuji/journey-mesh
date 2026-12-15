@@ -14,21 +14,8 @@ import type { JourneySessionContext, JourneyInputMode } from "@journey-mesh/runn
 
 export type JourneyModalitySelectorScope = Pick<JourneyInputMode, "appliesTo">;
 
-/** How a modality selector chooses among declared TransitionMaterializations. */
+/** How a modality selector chooses among generated TransitionMaterializations. */
 export type MaterializationSelectionOptions = {
-  /**
-   * Materialization IRIs to run when a transition declares several through the selected
-   * modality. The first listed candidate wins; source order never decides.
-   */
-  materializationPreference?: readonly string[];
-  /**
-   * When true (the default), a transition without a materialization through the selected
-   * modality is rejected. Producer text entry is exempt when constrained by an InputModalityProfile:
-   * it types at the current focus, and its materialization only declares focus moves reaching the
-   * field. When no InputModalityProfile constrains selection, a modality applies only through a
-   * declared materialization.
-   */
-  requireMaterialization?: boolean;
   /**
    * Modalities a failed transition may be continued through besides the selected one, in this order.
    * The InputModalityProfiles of the transition must allow them too. Empty by default.
@@ -46,8 +33,6 @@ export type ModalityPreferenceSelectorOptions = JourneyModalitySelectorScope & M
 export function modalityPreferenceSelector(options: ModalityPreferenceSelectorOptions): JourneyInputMode {
   const preference = Object.freeze([...options.modalityPreference]);
   const selection = Object.freeze({
-    materializationPreference: Object.freeze([...(options.materializationPreference ?? [])]),
-    requireMaterialization: options.requireMaterialization ?? true,
     fallbackModalities: Object.freeze([...(options.fallbackModalities ?? [])])
   });
   return Object.freeze({
@@ -136,7 +121,7 @@ function selectDecision(
   const declared = interaction.materializations.map((candidate) => candidate.modality.id);
   const match = selectCanonicalModality(inputModeId, operation.transition.id, interaction, modalityPreference, declared);
   const modality = match.modality ?? interaction.materializations.find((candidate) => candidate.modality.id === match.modalityId)!.modality;
-  const materialization = selectMaterialization(inputModeId, operation, modality, selection);
+  const materialization = selectMaterialization(inputModeId, operation, modality);
   const fallbacks = permittedFallbacks(interaction, modality.id, selection.fallbackModalities);
   return Object.freeze({
     inputModeId,
@@ -206,30 +191,27 @@ function permittedFallbacks(
     .flatMap((id) => interaction.fallbacks!.filter(({ modality }) => modality.id === id));
 }
 
-/** Choose the one declared materialization to perform; never guess among alternatives. */
+/** Choose the one materialization to perform; never guess among alternatives. */
 export function selectMaterialization(
   inputModeId: string,
   operation: TransitionPlanOperation,
-  modality: ResolvedInputModality,
-  selection: Required<MaterializationSelectionOptions>
+  modality: ResolvedInputModality
 ): ResolvedTransitionMaterialization | undefined {
   if (operation.interaction.kind !== "input") return undefined;
   const candidates = operation.interaction.materializations.filter((candidate) => candidate.modality.id === modality.id);
   if (candidates.length === 1) return candidates[0];
   if (candidates.length > 1) {
-    const preferred = selection.materializationPreference.find((id) => candidates.some((candidate) => candidate.id === id));
-    if (preferred) return candidates.find((candidate) => candidate.id === preferred);
     throw new Error(
       `Transition ${operation.transition.id} declares ${candidates.length} TransitionMaterializations through ${modality.id} ` +
-      `(${candidates.map((candidate) => candidate.id).join(", ")}); list the one to run in input mode ${inputModeId} option materializationPreference`
+      `(${candidates.map((candidate) => candidate.id).join(", ")}); only one canonical materialization may apply in input mode ${inputModeId}`
     );
   }
   const requiresDeclared = operation.interaction.requiredInputModalityProfiles.length === 0
-    || (modality.id !== keyboardTextEntryInputModalityId && selection.requireMaterialization);
+    || modality.id !== keyboardTextEntryInputModalityId;
   if (!requiresDeclared) return undefined;
   throw new Error(
     `Transition ${operation.transition.id} has no TransitionMaterialization through ${modality.id} (input mode ${inputModeId}); ` +
-    "declare the steps in the UJG document"
+    "generate it with journey-mesh materialise"
   );
 }
 

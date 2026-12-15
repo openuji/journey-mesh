@@ -1,8 +1,8 @@
-import type { ResolvedTransitionMaterialization } from "@journey-mesh/execution-model";
 import { type IosJourneyClient } from "@journey-mesh/platform-ios";
+import type { MaterialisingExecutor } from "@journey-mesh/plugin";
 import type { InputModalityDecision, JourneyExecutor, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/runner";
 import type { AppiumPlatform, NativeAppiumExecutorOptions, NativeTouch } from "./appium-platform.js";
-import { nativeAppiumExecutor, validateNativeDecision, validateNativeOperation } from "./execution.js";
+import { nativeAppiumExecutor, nativeMaterialisingExecutor, validateNativeDecision, validateNativeOperation, validateNativeTouchMaterialization } from "./execution.js";
 import type { IosAppiumApplicationConfig, IosAppiumSession } from "./ios-contracts.js";
 import { appiumIosExecutorName } from "./name.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
@@ -12,8 +12,9 @@ import {
   touchTapInputModalityId,
   xpathLiteral
 } from "./queries.js";
-import { appiumIosLocatorQuery, appiumIosObservationQuery } from "./ios-queries.js";
+import { appiumIosLocatorQuery, appiumIosObservationQuery, iosVocabulary } from "./ios-queries.js";
 import { guardedIosSession } from "./guarded-session.js";
+import type { ConfiguredNativePolicy } from "./materialisation/policy.js";
 import { createIosWebdriverIoSession } from "./ios-session.js";
 
 export type * from "./ios-contracts.js";
@@ -22,42 +23,33 @@ export {
   appiumIosExecutorName,
   appiumIosLocatorQuery,
   appiumIosObservationQuery,
+  iosVocabulary,
   swipeDownMoveKindId,
   touchInputModalityId,
   touchTapInputModalityId,
   xpathLiteral
 };
+export {
+  defaultAppiumPolicies, touchNavigationPolicy, type TouchGestureOverride, type TouchNavigationOptions
+} from "./materialisation/policies/touch-navigation.js";
+export { AppiumMaterialisationProvider, type NativeScreens } from "./materialisation/provider.js";
+export type { ConfiguredNativePolicy, NativeInteractionPolicy, NativePolicyInput, NativePolicyOutcome } from "./materialisation/policy.js";
 
 export type AppiumIosExecutorOptions = NativeAppiumExecutorOptions<IosAppiumSession, IosAppiumApplicationConfig, IosJourneyClient>;
 
-export const validateAppiumIosOperation = (operation: JourneyPlanOperation): void => validateNativeOperation(iosAppium, operation);
+export const validateAppiumIosOperation = (operation: JourneyPlanOperation, options?: Readonly<{ open?: boolean }>): void =>
+  validateNativeOperation(iosAppium, operation, options);
 export const validateAppiumIosDecision = (operation: TransitionPlanOperation, decision: InputModalityDecision): void =>
   validateNativeDecision(iosAppium, operation, decision);
 
-function validateIosTouchMaterialization(materialization: ResolvedTransitionMaterialization): void {
-  if (materialization.startLocator) {
-    throw new Error(`Materialization ${materialization.id}: Appium iOS does not support materializationStartLocatorRef (${materialization.startLocator.id})`);
-  }
-  if (materialization.steps.length === 0) {
-    throw new Error(`Materialization ${materialization.id}: at least one step is required`);
-  }
-  for (const step of materialization.steps) {
-    const where = `Materialization ${materialization.id} step ${step.id}`;
-    if (step.locator) appiumIosLocatorQuery(step.locator);
-    if (step.kind === "move") {
-      if (!step.moveKind) throw new Error(`${where}: a MoveStep without stepMoveKindRef cannot be performed`);
-      if (step.moveKind.id !== swipeDownMoveKindId) {
-        throw new Error(`${where}: Appium iOS does not support ${step.moveKind.id} through ${touchInputModalityId}`);
-      }
-    } else if (step.kind === "shortcut") {
-      throw new Error(`${where}: Appium iOS does not perform ShortcutSteps through ${touchInputModalityId}`);
-    }
-  }
-}
+const iosMoveKinds = Object.freeze([swipeDownMoveKindId]);
 
 /** Swipe-down move steps and tap activation steps, each on its own target or the activation target. */
 const iosTouch: NativeTouch<IosAppiumSession> = Object.freeze({
-  validate: validateIosTouchMaterialization,
+  modalities: Object.freeze([touchInputModalityId, touchTapInputModalityId]),
+  moveKinds: iosMoveKinds,
+  validate: (materialization) => validateNativeTouchMaterialization("Appium iOS", appiumIosLocatorQuery, iosMoveKinds, materialization),
+  locatorQuery: appiumIosLocatorQuery,
   // A move step's own target may still be scrolled out of view.
   stepQuery: (step, locator) => appiumIosLocatorQuery(locator, { requireVisible: step.kind !== "move" }),
   gesture: (step) => step.kind === "move" ? "swipe-down" : "tap",
@@ -65,9 +57,11 @@ const iosTouch: NativeTouch<IosAppiumSession> = Object.freeze({
 });
 
 const iosAppium: AppiumPlatform<IosAppiumSession, AppiumIosExecutorOptions> = Object.freeze({
+  id: "ios",
   name: appiumIosExecutorName,
   label: "Appium iOS",
   locatorLabel: "Native iOS",
+  vocabulary: iosVocabulary,
   observationQuery: appiumIosObservationQuery,
   validateApplication(application) {
     if (!application.bundleId) throw new Error("Appium iOS requires bundleId configuration");
@@ -97,4 +91,8 @@ const iosAppium: AppiumPlatform<IosAppiumSession, AppiumIosExecutorOptions> = Ob
 
 export function appiumIosExecutor(options: AppiumIosExecutorOptions): JourneyExecutor {
   return nativeAppiumExecutor(iosAppium, options);
+}
+
+export function appiumIosMaterialisingExecutor(options: AppiumIosExecutorOptions, policy: ConfiguredNativePolicy): MaterialisingExecutor {
+  return nativeMaterialisingExecutor(iosAppium, options, policy);
 }

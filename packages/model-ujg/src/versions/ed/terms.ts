@@ -1,6 +1,6 @@
-// ED context term mappings, generated from the contexts of openuji/spec-ujg at 3f0e4d1f3cd7ebb23892ac8bf3f075df7a38ab91
+// ED context term mappings, generated from the contexts of openuji/spec-ujg at 90da66b788336fc68249839c14eda48d65011552
 // (specs/ed/**/<module>.context.jsonld). No remote context is fetched while compiling a document.
-export const specCommit = "3f0e4d1f3cd7ebb23892ac8bf3f075df7a38ab91";
+export const specCommit = "90da66b788336fc68249839c14eda48d65011552";
 export const specVersion = "ed";
 export const contextRoot = "https://ujg.specs.openuji.org/ed/ns/";
 export type TermKind = "reference" | "literal" | "json" | "nodes";
@@ -59,8 +59,10 @@ export const terms: Readonly<Record<string, Term>> = {
   "locale": { module: "l10n", kind: "reference", set: false, domain: ["Message"], range: ["Locale"] },
   "localeCode": { module: "l10n", kind: "literal", set: false, domain: ["Locale"] },
   "locators": { module: "observability", kind: "reference", set: true, domain: ["ObservableCondition", "ObservationBinding"], range: ["AccessibleLocator", "CustomLocator"] },
+  "materializationDestinationLocator": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["AccessibleLocator", "CustomLocator"] },
   "materializationDirection": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["MaterializationDirection"] },
   "materializationModality": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["InputModality"] },
+  "materializationSourceLocator": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["AccessibleLocator", "CustomLocator"] },
   "materializationSourceState": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["State"] },
   "materializationStartLocator": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["AccessibleLocator", "CustomLocator"] },
   "materializationSteps": { module: "operability", kind: "reference", set: true, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["ActivationStep", "MoveStep", "ShortcutStep"] },

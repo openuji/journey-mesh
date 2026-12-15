@@ -417,11 +417,15 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
 });
 
 test("StateCollection member adjacency remains unresolved without concrete source identity", async () => {
+  const endpoints = { materializationSourceLocator: "urn:loc:item-a", materializationDestinationLocator: "urn:loc:item-b" };
   const doc = singleJourneyDoc(["urn:s:item"], [], [
     { id: "urn:col:items", type: "StateCollection", memberState: "urn:s:item", memberTransitions: ["urn:adj:neighbors"] },
     adj("urn:adj:neighbors", "urn:s:item", "urn:s:item"),
-    ...bothDirections("urn:adj:neighbors")
+    { id: "urn:loc:item-a", type: "AccessibleLocator", role: "listitem" },
+    { id: "urn:loc:item-b", type: "AccessibleLocator", role: "listitem" },
+    ...bothDirections("urn:adj:neighbors").map((mat) => ({ ...mat, ...endpoints }))
   ]);
+  (doc["@context"] as string[]).push(edContext("observability"));
   const model = await buildDoc(doc);
   const started = activateRoot(model.graph, emptyConfiguration, "urn:e:root").configuration;
   const list = createKernel(model).candidates(started);

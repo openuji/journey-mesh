@@ -195,6 +195,8 @@ export type ResolvedTransitionMaterialization = LabeledRef & {
   transitionId: string;
   modality: ResolvedInputModality;
   startLocator?: ResolvedAccessibleLocator;
+  sourceLocator?: ResolvedAccessibleLocator;
+  destinationLocator?: ResolvedAccessibleLocator;
   sourceStateId?: string;
   direction?: "operability:forward" | "operability:backward";
   steps: readonly ResolvedMaterializationStep[];

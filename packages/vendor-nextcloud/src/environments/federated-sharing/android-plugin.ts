@@ -12,6 +12,7 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     return { device: requiredString(browserEmulator, "browserEmulator"), sharing: await sharing.parse(options, context) };
   },
   verifiedEffects: (settings) => sharing.verifiedEffects?.(settings.sharing) ?? [],
+  structureInputs: (settings) => sharing.structureInputs!(settings.sharing),
   async create(settings, context, { inputs }) {
     const device = inputs.devices[settings.device];
     if (!device) throw new Error(`Missing fixture device ${settings.device}`);

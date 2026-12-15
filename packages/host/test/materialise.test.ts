@@ -33,7 +33,7 @@ test("the document of a test is generated once and then performed, each input mo
 test("a Command that names no input modality is refused without a materialisation and performed with one", async (t) => {
   const { config, configure, materialise } = await project(t);
   await configure((raw) => { delete raw.tests.buy.materialisation; });
-  await assert.rejects(validateSuite(config), /Journey item: .*:open declares neither required InputModalityProfiles nor a TransitionMaterialization/);
+  await assert.rejects(validateSuite(config), /Test buy requires user interaction and needs a materialisation: path generated with journey-mesh materialise/);
   await configure(() => {});
   await materialise();
   assert.equal((await runSuite(config)).ok, true);
@@ -245,12 +245,13 @@ test("paths are checked before anything else", async (t) => {
   await assert.rejects(materialise({ test: "buy" }), /Test buy names no materialisation to generate/);
 });
 
-test("a manual walkthrough needs no document, and discovery refuses a test with a path", async (t) => {
-  const { config } = await project(t);
+test("a manual walkthrough needs no document, and test preflight refuses interactive tests without a materialisation path", async (t) => {
+  const { config, configure } = await project(t);
   const visited: string[] = [];
   await withManualEnvironment(config, { test: "buy" }, async ({ inputMode }) => { visited.push(inputMode); });
   assert.deepEqual(visited, ["keyboard"]);
-  await assert.rejects(prepareSuite(config, { discovery: { rediscover: false, record() {} } }), /cannot be discovered; its steps are generated with journey-mesh materialise/);
+  await configure((raw) => { delete raw.tests.buy.materialisation; });
+  await assert.rejects(validateSuite(config), /Test buy requires user interaction and needs a materialisation: path generated with journey-mesh materialise/);
 });
 
 test("refused source confirmation or uncertain fallback prevents provider search even when same-modality discovery is permitted", async (t) => {

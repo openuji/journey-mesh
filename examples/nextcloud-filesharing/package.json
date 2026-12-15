@@ -36,6 +36,9 @@
     "tsx": "^4.20.3"
   },
   "scripts": {
+    "materialise": "journey-mesh materialise mesh.yaml --test browser-sharing",
+    "materialise:android": "journey-service-android android check mesh.yaml --require-locale en-US && journey-mesh materialise mesh.yaml --test native-recipient-sharing",
+    "materialise:ios": "journey-service-ios ios check mesh.yaml --require-locale en-US && journey-mesh materialise mesh.yaml --test ios-recipient-sharing",
     "e2e": "journey-mesh test mesh.yaml --test browser-sharing",
     "e2e:headed": "HEADLESS=false journey-mesh test mesh.yaml --test browser-sharing",
     "e2e:report": "pnpm --filter @journey-mesh/report-renderer serve test-results",

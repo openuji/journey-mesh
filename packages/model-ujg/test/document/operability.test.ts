@@ -44,7 +44,7 @@ test("a fallback becomes a record of its own beside its primary", async () => {
 });
 
 test("a fallback follows the rules of every materialization and needs a primary", async () => {
-  await invalid(withFallback((_fallback, document) => { document.nodes = document.nodes.filter((item) => !["urn:material", "urn:move", "urn:activate"].includes(item.id as string)); }), /urn:fallback: a fallback requires a TransitionMaterialization of the same transition and direction/);
+  await invalid(withFallback((_fallback, document) => { document.nodes = document.nodes.filter((item) => !["urn:material", "urn:move", "urn:activate"].includes(item.id as string)); }), /urn:fallback: a fallback requires a TransitionMaterialization of the same movement context/);
   await invalid(withFallback((fallback) => { fallback.type = ["FallbackTransitionMaterialization", "TransitionMaterialization"]; }), /urn:fallback: a materialization is either a primary or a fallback/);
   await invalid(withFallback((fallback) => { delete fallback.materializationSteps; }), /urn:fallback\.materializationSteps is required/);
   await invalid(withFallback((fallback) => { fallback.materializationSteps = ["urn:click", "urn:activate"]; }), /urn:activate: materialization step belongs to more than one materialization/);
@@ -56,7 +56,7 @@ test("steps form one chain, kinds exclude each other and directions belong to ad
   await invalid(fixture((document) => { find(document, "urn:material").materializationModality = "ujgobservability:pointer"; }), /pointer materializations cannot use focus moves/);
   await invalid(fixture((document) => {
     document.nodes.push({ id: "urn:material-2", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:press"] }, { id: "urn:press", type: "ActivationStep", stepLocator: "urn:locator" });
-  }), /more than one TransitionMaterialization for one direction and input modality/);
+  }), /more than one TransitionMaterialization for the same movement context, input modality and start locator/);
   await load(fixture((document) => {
     document.nodes.push({ id: "urn:material-2", type: "TransitionMaterialization", materializationTransition: "urn:transition", materializationModality: "ujgobservability:pointer", materializationSteps: ["urn:click"] }, { id: "urn:click", type: "ActivationStep", stepLocator: "urn:locator" });
   }));
@@ -95,4 +95,101 @@ test("steps form one chain, kinds exclude each other and directions belong to ad
     );
     (find(document, "urn:material").materializationSteps as string[]).push("urn:cycle-a", "urn:cycle-b");
   }), /disconnected or cyclic step chain/);
+});
+
+test("canonical uniqueness and fallback correspondence cover endpoint locators, start locators, source States and modalities", async () => {
+  const withLocators = (extra: Json[]) => fixture((document) => {
+    document.nodes.push(
+      { id: "urn:loc:a", type: "AccessibleLocator", role: "tabpanel" },
+      { id: "urn:loc:b", type: "AccessibleLocator", role: "tabpanel" },
+      { id: "urn:loc:c", type: "AccessibleLocator", role: "tabpanel" },
+      ...extra
+    );
+  });
+  const mat = (id: string, type: string, fields: Json = {}): Json[] => [
+    { id, type, materializationTransition: "urn:transition", materializationModality: "ujgobservability:keyboard", materializationSteps: [`${id}:s`], ...fields },
+    { id: `${id}:s`, type: "ActivationStep", stepLocator: "urn:locator" }
+  ];
+
+  // Distinct concrete endpoints and distinct physical starting contexts are distinct canonical slots.
+  const { operability } = await modelOf(withLocators([
+    ...mat("urn:m:ab", "TransitionMaterialization", { materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:b" }),
+    ...mat("urn:fb:ab", "FallbackTransitionMaterialization", { materializationModality: "ujgobservability:pointer", materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:b" }),
+    ...mat("urn:m:ac", "TransitionMaterialization", { materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:c" }),
+    ...mat("urn:m:start-a", "TransitionMaterialization", { materializationStartLocator: "urn:loc:a" }),
+    ...mat("urn:m:start-b", "TransitionMaterialization", { materializationStartLocator: "urn:loc:b" })
+  ]));
+  assert.equal(operability.materializations.get("urn:m:ab")?.sourceLocator, "urn:loc:a");
+  assert.equal(operability.materializations.get("urn:m:ab")?.destinationLocator, "urn:loc:b");
+  assert.equal(operability.fallbacks.get("urn:fb:ab")?.sourceLocator, "urn:loc:a");
+
+  // Duplicate canonical in the same endpoint slot or same start-locator slot is rejected.
+  await invalid(withLocators([
+    ...mat("urn:m:1", "TransitionMaterialization", { materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:b" }),
+    ...mat("urn:m:2", "TransitionMaterialization", { materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:b" })
+  ]), /more than one TransitionMaterialization/);
+  await invalid(withLocators([
+    ...mat("urn:m:1", "TransitionMaterialization", { materializationStartLocator: "urn:loc:a" }),
+    ...mat("urn:m:2", "TransitionMaterialization", { materializationStartLocator: "urn:loc:a" })
+  ]), /more than one TransitionMaterialization/);
+
+  // Fallback endpoint locators must match a canonical materialization's exact movement context.
+  await invalid(withLocators([
+    ...mat("urn:fb:mismatch", "FallbackTransitionMaterialization", { materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:b" })
+  ]), /a fallback requires a TransitionMaterialization of the same movement context/);
+  await invalid(withLocators([
+    ...mat("urn:m:ab", "TransitionMaterialization", { materializationSourceLocator: "urn:loc:a", materializationDestinationLocator: "urn:loc:b" }),
+    ...mat("urn:fb:a-only", "FallbackTransitionMaterialization", { materializationSourceLocator: "urn:loc:a" })
+  ]), /a fallback requires a TransitionMaterialization of the same movement context/);
+});
+
+test("movements from or to a StateCollection member or nested state require matching endpoint locators", async () => {
+  const collectionDoc = (transition: Json, endpoints: Json = {}, opts: { member?: boolean; nested?: boolean; listedByList?: boolean } = {}) => {
+    const isEntry = transition.type === "InvokingTransition";
+    return {
+      "@context": [
+        "https://ujg.specs.openuji.org/ed/ns/core.context.jsonld",
+        "https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld",
+        "https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld",
+        "https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld"
+      ],
+      id: "urn:doc", type: "UJGDocument",
+      nodes: [
+        {
+          id: "urn:j", type: "Journey", label: "Mail", entries: [{ id: "urn:e", type: "JourneyEntry", state: "urn:list" }], defaultEntry: "urn:e",
+          states: [{ id: "urn:list", type: "State", label: "List", ...(opts.listedByList ? { toEntryTransitions: ["urn:move"] } : {}) }, "urn:row"],
+          transitions: [...(isEntry || opts.member || opts.nested ? [] : ["urn:move"])]
+        },
+        {
+          id: "urn:row", type: "CompositeState", label: "Row",
+          subjourneys: [{
+            id: "urn:row-j", type: "Journey", label: "Row details", entries: [{ id: "urn:row-e", type: "JourneyEntry", state: "urn:closed" }], defaultEntry: "urn:row-e",
+            states: [{ id: "urn:closed", type: "State", label: "Closed", ...(isEntry ? { toEntryTransitions: ["urn:move"] } : {}) }, { id: "urn:open", type: "State", label: "Open" }],
+            transitions: [...(opts.nested ? ["urn:move"] : [])]
+          }]
+        },
+        { id: "urn:rows", type: "StateCollection", label: "Rows", memberState: "urn:row", memberTransitions: [...(opts.member ? ["urn:move"] : [])] },
+        { id: "urn:help-j", type: "Journey", label: "Help", entries: [{ id: "urn:help-e", type: "JourneyEntry", state: "urn:help" }], defaultEntry: "urn:help-e", states: [{ id: "urn:help", type: "State", label: "Help" }], exits: [{ id: "urn:help-x", type: "JourneyExit", label: "Closed" }], transitions: [{ id: "urn:close", type: "Transition", from: "urn:help", to: "urn:help-x" }] },
+        { id: "urn:move", ...transition },
+        { id: "urn:a", type: "AccessibleLocator", role: "tabpanel" },
+        { id: "urn:b", type: "AccessibleLocator", role: "tabpanel" },
+        { id: "urn:m", type: "TransitionMaterialization", materializationTransition: "urn:move", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:m:s"], ...endpoints },
+        { id: "urn:m:s", type: "ActivationStep" }
+      ]
+    };
+  };
+  const both = { materializationSourceLocator: "urn:a", materializationDestinationLocator: "urn:b" };
+  await load(collectionDoc({ type: "AdjacentTransition", from: "urn:row", to: "urn:row" }, { ...both, materializationDirection: "ujgoperability:forward" }, { member: true }));
+  await invalid(collectionDoc({ type: "AdjacentTransition", from: "urn:row", to: "urn:row" }, { materializationSourceLocator: "urn:a", materializationDirection: "ujgoperability:forward" }, { member: true }), /materializationDestinationLocator is required/);
+  await invalid(collectionDoc({ type: "AdjacentTransition", from: "urn:row", to: "urn:row" }, { materializationDestinationLocator: "urn:b", materializationDirection: "ujgoperability:backward" }, { member: true }), /materializationSourceLocator is required/);
+  await load(collectionDoc({ type: "Transition", from: "urn:list", to: "urn:row" }, { materializationDestinationLocator: "urn:b" }));
+  await invalid(collectionDoc({ type: "Transition", from: "urn:list", to: "urn:row" }, { materializationSourceLocator: "urn:a" }), /materializationDestinationLocator is required/);
+  await load(collectionDoc({ type: "AdjacentTransition", from: "urn:row", to: "urn:list" }, { materializationDestinationLocator: "urn:b", materializationDirection: "ujgoperability:backward" }));
+  await invalid(collectionDoc({ type: "AdjacentTransition", from: "urn:row", to: "urn:list" }, { materializationSourceLocator: "urn:a", materializationDirection: "ujgoperability:backward" }), /materializationDestinationLocator is required/);
+  await load(collectionDoc({ type: "Transition", from: "urn:closed", to: "urn:open" }, both, { nested: true }));
+  await invalid(collectionDoc({ type: "Transition", from: "urn:closed", to: "urn:open" }, {}, { nested: true }), /materializationSourceLocator is required/);
+  await load(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }, { materializationSourceLocator: "urn:a" }));
+  await invalid(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }), /materializationSourceLocator is required/);
+  await invalid(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }, {}, { listedByList: true }), /materializationSourceLocator is required/);
+  await load(collectionDoc({ type: "InvokingTransition", toEntry: "urn:help-e" }, { materializationSourceState: "urn:list" }, { listedByList: true }));
 });

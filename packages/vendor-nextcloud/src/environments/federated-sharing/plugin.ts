@@ -81,5 +81,8 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
     return settings;
   },
   verifiedEffects: (settings) => Object.values(settings.effectIds),
+  structureInputs: ({ fixtureFileName, recipientViewConfig, effectIds }) => ({
+    fixtureFileName, recipientViewConfig: recipientViewConfig ?? null, effectIds
+  }),
   create(settings) { return createNextcloudFederatedSharingEnvironment(settings); }
 });

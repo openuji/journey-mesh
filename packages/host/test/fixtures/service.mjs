@@ -43,6 +43,7 @@ async function stop(options, context) {
 export const journeyMeshPlugin = {
   kind: "service",
   parse(options) { if (!options.name || !options.log) throw new Error("Fixture service needs name and log"); return options; },
+  structureInputs: () => ({}),
   create(options, context) {
     return { name: options.name, async acquire() {
       const gate = options.gateId ? gates.get(options.gateId) : undefined;

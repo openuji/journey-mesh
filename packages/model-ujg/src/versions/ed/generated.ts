@@ -2,13 +2,12 @@
 // Every generated IRI is made from the content it names, so the same derivation always gives the same document, and
 // a way derived twice is declared once.
 import { canonicalJson } from "@journey-mesh/core";
-import type { DerivedLocator, DerivedMaterialisation, DerivedWays, RequiredMovement } from "@journey-mesh/plugin";
+import type { DerivedLocator, DerivedMaterialisation, DerivedStep, DerivedWays, RequiredMovement } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
 
 import type { ResolvedUjgDocumentGraph, UjgDocument, UjgJsonDocument, UjgNode } from "../../document.js";
 import { unsupported } from "../../errors.js";
 import { edGraph, has, refs } from "./graph.js";
-import { documentIri, stepNode } from "./materializations.js";
 import { contextRoot, type EdModule } from "./terms.js";
 
 type Json = Record<string, unknown>;
@@ -17,15 +16,16 @@ type MaterializationType = "TransitionMaterialization" | "FallbackTransitionMate
 export type DerivedMovement = Readonly<{ graph: ResolvedUjgDocumentGraph; movement: RequiredMovement; ways: DerivedWays }>;
 
 const contexts: readonly EdModule[] = ["core", "graph", "l10n", "observability", "operability"];
-const keys = { id: "id", type: "type" } as const;
 const iri = (kind: string, content: unknown) => `urn:journey-mesh:${kind}:${digestOf(content).slice(0, 16)}`;
+/** Standard modalities and move kinds as the ED contexts spell them: `observability:keyboard` is `ujgobservability:keyboard`. */
+const documentIri = (id: string) => /^(observability|operability):/.test(id) ? `ujg${id}` : id;
 
 const isMaterialization = (item: UjgNode) => has(item, "TransitionMaterialization") || has(item, "FallbackTransitionMaterialization");
 
-/** A materialised test performs only what was generated for it, so its authored documents must not declare anything else. */
+/** Authored model documents must not declare materializations; Journey Mesh performs only generated materialisations. */
 export function refuseDeclaredMaterializations({ nodes, nodeSources }: ResolvedUjgDocumentGraph): void {
   const declared = nodes.filter(isMaterialization).map((item) => item["@id"]);
-  if (declared.length) unsupported(`${nodeSources[declared[0]!]!.join(", ")} declares ${declared.join(", ")}; a test with a materialisation performs only the generated document, so remove them`);
+  if (declared.length) unsupported(`${nodeSources[declared[0]!]!.join(", ")} declares ${declared.join(", ")}; Journey Mesh performs only generated materialisations, so remove authored materialisations from model documents`);
 }
 
 /** The part of a generated document about the transitions of `graph`. */
@@ -42,15 +42,20 @@ export function materialisationDocument(testId: string, derived: readonly Derive
   const intended = new Map<string, Readonly<{ id: string; at: string }>>();
   for (const { graph, movement, ways } of derived) {
     const context = movementContext(graph, movement);
-    const id = declare(nodes, "TransitionMaterialization", context, ways.canonical);
+    const { id, slot } = declare(nodes, "TransitionMaterialization", context, ways.canonical);
     const at = movement.operation.id;
-    const key = canonicalJson([context, ways.canonical.modalityId]);
-    const other = intended.get(key);
+    const other = intended.get(slot);
     if (other && other.id !== id) {
       unsupported(`${movement.operation.transition.id} is performed through ${ways.canonical.modalityId} with different steps at ${other.at} and at ${at}, and the model can declare only one intended way`);
     }
-    if (!other) intended.set(key, { id, at });
-    for (const fallback of ways.fallbacks) declare(nodes, "FallbackTransitionMaterialization", context, fallback);
+    if (!other) intended.set(slot, { id, at });
+    for (const fallback of ways.fallbacks) {
+      declare(nodes, "FallbackTransitionMaterialization", context, {
+        ...(ways.canonical.source && !fallback.source ? { source: ways.canonical.source } : {}),
+        ...(ways.canonical.destination && !fallback.destination ? { destination: ways.canonical.destination } : {}),
+        ...fallback
+      });
+    }
   }
   return {
     "@context": contexts.map((module) => `${contextRoot}${module}.context.jsonld`),
@@ -69,15 +74,35 @@ function movementContext(graph: ResolvedUjgDocumentGraph, { operation, direction
   };
 }
 
-function declare(nodes: Map<string, Json>, type: MaterializationType, context: Json, { label, modalityId, start, steps }: DerivedMaterialisation): string {
-  const id = iri("materialisation", { type, context, label, modalityId, start, steps });
-  const stepIds = steps.map((_step, index) => `${id}:step:${index + 1}`);
-  steps.forEach(({ locator, ...step }, index) =>
-    add(nodes, stepNode(keys, { ...step, ...(locator ? { locatorId: locatorFor(nodes, locator) } : {}) }, stepIds[index]!, stepIds[index - 1])));
-  return add(nodes, {
-    id, type, label, ...context, materializationModality: documentIri(modalityId),
-    ...(start ? { materializationStartLocator: locatorFor(nodes, start) } : {}), materializationSteps: stepIds
+function declare(
+  nodes: Map<string, Json>, type: MaterializationType, context: Json,
+  { label, modalityId, start, source, destination, steps }: DerivedMaterialisation
+): Readonly<{ id: string; slot: string }> {
+  const id = iri("materialisation", {
+    type, context, label, modalityId, start, ...(source ? { source } : {}), ...(destination ? { destination } : {}), steps
   });
+  const stepIds = steps.map((_step, index) => `${id}:step:${index + 1}`);
+  steps.forEach((step, index) => add(nodes, stepNode(nodes, step, stepIds[index]!, stepIds[index - 1])));
+  const startId = start ? locatorFor(nodes, start) : undefined;
+  const sourceId = source ? locatorFor(nodes, source) : undefined;
+  const destinationId = destination ? locatorFor(nodes, destination) : undefined;
+  add(nodes, {
+    id, type, label, ...context, materializationModality: documentIri(modalityId),
+    ...(startId ? { materializationStartLocator: startId } : {}),
+    ...(sourceId ? { materializationSourceLocator: sourceId } : {}),
+    ...(destinationId ? { materializationDestinationLocator: destinationId } : {}),
+    materializationSteps: stepIds
+  });
+  return { id, slot: canonicalJson([context, modalityId, startId ?? null, sourceId ?? null, destinationId ?? null]) };
+}
+
+function stepNode(nodes: Map<string, Json>, step: DerivedStep, id: string, previous: string | undefined): Json {
+  return {
+    id, type: step.kind === "move" ? "MoveStep" : "ActivationStep",
+    ...(step.kind === "move" ? { stepMoveKind: documentIri(step.moveKindId) } : {}),
+    ...(previous ? { previousStep: previous } : {}),
+    ...(step.locator ? { stepLocator: locatorFor(nodes, step.locator) } : {})
+  };
 }
 
 function add(nodes: Map<string, Json>, node: Json & { id?: unknown }): string {
@@ -89,11 +114,18 @@ function add(nodes: Map<string, Json>, node: Json & { id?: unknown }): string {
 function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator): string {
   if ("declared" in locator) return locator.declared;
   const { role, accessibleName, features } = locator;
-  // The name was read from the page, so its language is not known.
-  const locale = add(nodes, { id: "urn:journey-mesh:locale:undetermined", type: "Locale", localeCode: "und" });
-  const name = add(nodes, { id: iri("message", accessibleName), type: "MessageMeta", defaultLocale: locale });
-  add(nodes, { id: `${name}:value`, type: "Message", messageMeta: name, locale, messageValue: accessibleName });
+  let name: string | undefined;
+  if (accessibleName !== undefined) {
+    // The name was read from the page or screen, so its language is not known.
+    const locale = add(nodes, { id: "urn:journey-mesh:locale:undetermined", type: "Locale", localeCode: "und" });
+    name = add(nodes, { id: iri("message", accessibleName), type: "MessageMeta", defaultLocale: locale });
+    add(nodes, { id: `${name}:value`, type: "Message", messageMeta: name, locale, messageValue: accessibleName });
+  }
   const accessibleFeatures = Object.entries(features).map(([featureName, value]) =>
     add(nodes, { id: iri("feature", [featureName, value]), type: "AccessibleFeature", accessibleFeatureName: featureName, accessibleFeatureValue: value }));
-  return add(nodes, { id: iri("locator", locator), type: "AccessibleLocator", role, accessibleName: name, ...(accessibleFeatures.length ? { accessibleFeatures } : {}) });
+  return add(nodes, {
+    id: iri("locator", locator), type: "AccessibleLocator", role,
+    ...(name ? { accessibleName: name } : {}),
+    ...(accessibleFeatures.length ? { accessibleFeatures } : {})
+  });
 }

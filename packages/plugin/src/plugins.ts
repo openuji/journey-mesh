@@ -2,9 +2,11 @@ import type { JourneyObserverOutput } from "@journey-mesh/core";
 import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
-import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, JourneyRunMode } from "./discovery.js";
 import type { MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, ResolvedPath } from "./materialisation.js";
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
+
+/** The mode the host is preparing or running in. */
+export type JourneyRunMode = "test" | "manual" | "materialise";
 
 /**
  * A named compatibility contract between plugins. Preflight checks `id` equality;
@@ -23,10 +25,7 @@ export type JourneyConfigContext = {
   readonly testId: string;
   readonly operations: readonly JourneyPlanOperation[];
   readonly env: Readonly<Record<string, string | undefined>>;
-  /**
-   * `discovery` in a run of `journey-mesh discover`, where transitions may lack declared steps
-   * because the executor finds them. A manual walkthrough uses `manual` during preparation and setup.
-   */
+  /** `materialise` during `journey-mesh materialise`; `manual` during a manual walkthrough; `test` otherwise. */
   readonly mode?: JourneyRunMode;
   resolvePath(path: string): string;
   resolveOperation(reference: string): JourneyPlanOperation;
@@ -102,11 +101,6 @@ export type JourneyModelCompiler = {
   resolveOperation(plan: Pick<JourneyPlan, "id" | "operations">, selector: string): JourneyPlanOperation;
   /** The model document behind `source`, if the model has one, so consumers need no model sources. Read-only; called during preparation. */
   view?(source: string): Promise<JourneyModelView | undefined>;
-  /**
-   * Declare reviewed discovery findings in the model document at `source` (`journey-mesh discover --apply`).
-   * Returns the rewritten document instead of writing it. A model without it cannot take discovered steps.
-   */
-  declareMaterializations?(source: string, found: readonly DiscoveredMaterialization[]): Promise<DeclaredMaterializations>;
   /** Omitted by a model that cannot plan with derived materialisations. */
   readonly materialisation?: ModelMaterialisation;
 };
@@ -127,15 +121,6 @@ type Plugin<K extends string, S, T, D = undefined> = {
   parse(options: Record<string, unknown>, context: JourneyConfigContext, metadata?: InputMetadata): S | Promise<S>;
   create: D extends undefined ? (settings: S, context: JourneyPluginContext) => T | Promise<T> : (settings: S, context: JourneyPluginContext, dependencies: D) => T | Promise<T>;
 };
-
-/**
- * An executor's discovery mode, built only in a run of `journey-mesh discover` and never in a test run.
- * It takes the executor's own settings, so a suite's executor options apply unchanged; executor observers
- * are not attached. Only executors that can find paths declare one: today the Playwright (Web) executor.
- */
-export type ExecutorDiscovery<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{
-  create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>, discovery: ExecutorDiscoveryInput): JourneyExecutor | Promise<JourneyExecutor>;
-}>;
 
 /** How an executor derives the ways of taking movements, for `journey-mesh materialise` only. */
 export type ExecutorMaterialisation<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{
@@ -167,8 +152,6 @@ export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedIn
   ): void;
   /** Clients must declare the same contract; omitted when the executor needs no client. */
   readonly clientContract?: Contract<C>;
-  /** Omitted by executors that cannot find paths; `journey-mesh discover` rejects tests that use them. */
-  readonly discovery?: ExecutorDiscovery<S, C, O, I>;
   /** Omitted by executors that cannot derive materialisations; a test with a `materialisation` path is refused on them. */
   readonly materialisation?: ExecutorMaterialisation<S, C, O, I>;
 };

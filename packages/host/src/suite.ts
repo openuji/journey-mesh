@@ -6,8 +6,7 @@ import { asConfigError } from "./config/errors.js";
 import { JourneyConfigError, loadSuiteConfig, type LoadedSuiteConfig } from "./config/load.js";
 import type { TestConfig } from "./config/schema.js";
 import { compileTest, resolveTest } from "./compile.js";
-import { loadSuiteModel, prepareTest, requiredServices, requireExecutorMode, validateExecutorInputs, type PreparedTest } from "./assemble.js";
-import type { SuiteDiscovery } from "./discovery.js";
+import { loadSuiteModel, prepareTest, requiredServices, requireExecutorMaterialisation, validateExecutorInputs, type PreparedTest } from "./assemble.js";
 import { executeSuite, preparedSuite, suiteRecipe, type PreparedSuite } from "./execute.js";
 import { acceptMaterialisationFile, documentFingerprintsMatch, documentPath, requireRecordedPath } from "./materialisation/accept.js";
 import { componentFingerprints, documentFingerprints, inputModeFingerprints } from "./materialisation/fingerprints.js";
@@ -28,8 +27,6 @@ export type RunSuiteOptions = {
   inputMode?: string;
   /** Perform this document instead of the one the configuration names, relative to the working directory. Only with `test`. */
   materialisation?: string;
-  /** A discovery run (`journey-mesh discover`); a test run never sets it. */
-  discovery?: SuiteDiscovery;
 };
 
 /** The selected tests. A `materialisation` given for one of them replaces its configured path. */
@@ -43,7 +40,7 @@ export function selectTests({ config }: LoadedSuiteConfig, { test: id, materiali
 async function prepareMaterialisedTest(
   test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: JourneyModelCompiler, serviceCache: Map<string, LoadedService>
 ): Promise<PreparedTest> {
-  await requireExecutorMode("materialisation", test, loaded, plugins);
+  await requireExecutorMaterialisation(test, loaded, plugins);
   if (!compiler.materialisation) throw new Error("The model plugin cannot plan with a materialisation");
   const path = documentPath(test.materialisation!, loaded);
   const file = await readMaterialisation(path);
@@ -67,6 +64,23 @@ async function prepareMaterialisedTest(
   });
 }
 
+/** Preflight for a test without a materialisation path: permitted only when no movement requires user interaction. */
+async function prepareNonInteractiveTest(
+  test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: JourneyModelCompiler
+): Promise<PreparedTest> {
+  if (compiler.materialisation) {
+    const { movements } = await resolveTest(test, compiler, loaded.path, loaded.env);
+    if (movements.size > 0) {
+      throw new Error(`Test ${test.id} requires user interaction and needs a materialisation: path generated with journey-mesh materialise`);
+    }
+  }
+  const compiled = await compileTest(test, compiler, loaded.path, loaded.env);
+  if (compiled.plan.operations.some((operation) => operation.kind === "transition" && operation.interaction.kind === "input")) {
+    throw new Error(`Test ${test.id} requires user interaction and needs a materialisation: path generated with journey-mesh materialise`);
+  }
+  return prepareTest(test, compiled, { loaded, plugins, artifacts: preflightArtifacts });
+}
+
 /**
  * Preflight compiles selected tests, parses immutable settings and checks operations.
  * Runtime executors, observers, services and their evidence stores are constructed per run.
@@ -81,21 +95,19 @@ export async function prepareSuite(path: string, options: RunSuiteOptions = {}):
     if (!inputModes.length) throw new JourneyConfigError(`Test ${test.id} has no input mode ${options.inputMode}`, { testId: test.id, testIds });
     return Object.freeze({ ...test, inputModes: Object.freeze(inputModes) });
   });
-  const mode = options.discovery ? "discovery" as const : "test" as const;
   let current: string | undefined;
   try {
     const outputDir = outputDirectory(loaded, options.outputDir);
     const plugins = pluginLoader(loaded.path, loaded.env);
-    const suiteContext = (testId: string) => pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts: preflightArtifacts, mode });
-    const compiler = await loadSuiteModel(loaded, plugins, mode);
+    const suiteContext = (testId: string) => pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts: preflightArtifacts, mode: "test" });
+    const compiler = await loadSuiteModel(loaded, plugins, "test");
     const serviceCache = new Map<string, LoadedService>();
     const tests: PreparedTest[] = [];
     for (const test of selected) {
       current = test.id;
-      if (options.discovery && test.materialisation !== undefined) throw new Error("A test with a materialisation cannot be discovered; its steps are generated with journey-mesh materialise");
       tests.push(test.materialisation !== undefined
         ? await prepareMaterialisedTest(test, loaded, plugins, compiler, serviceCache)
-        : await prepareTest(test, await compileTest(test, compiler, loaded.path, loaded.env), { loaded, plugins, artifacts: preflightArtifacts, ...(options.discovery ? { discovery: options.discovery } : {}) }));
+        : await prepareNonInteractiveTest(test, loaded, plugins, compiler));
     }
     current = undefined;
     const keys = [...new Set(tests.flatMap((test) => test.services))];

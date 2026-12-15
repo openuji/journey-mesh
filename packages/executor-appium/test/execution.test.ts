@@ -62,16 +62,17 @@ for (const platform of nativePlatforms) describe(platform.label, () => {
     let taps = 0;
     session.tap = async () => { taps++; throw Object.assign(new Error("Modeled target is stale"), { name: "stale element reference" }); };
     const touch = { id: "touch", modalities: [{ id: touchTapInputModalityId }] };
+    const tapMaterialization = { id: "urn:material:tap", transitionId: "username", modality: touch.modalities[0]!, steps: [{ id: "urn:step:tap", kind: "activation" as const }] };
     const result = await runJourney({
-      plan: { ...plan, operations: [{ ...transition, interaction: { kind: "input", requiredInputModalityProfiles: [touch], materializations: [] } }] },
-      inputModes: [selecting("inputMode", touch)],
+      plan: { ...plan, operations: [{ ...transition, interaction: { kind: "input", requiredInputModalityProfiles: [touch], materializations: [tapMaterialization] } }] },
+      inputModes: [{ id: "inputMode", selectInputModality: () => ({ inputModeId: "inputMode", inputModalityProfile: touch, modality: touch.modalities[0]!, materialization: tapMaterialization }) }],
       executor: platform.executor(session, { executionObservers: [{ name: "actions", onAction: (action) => { actions.push(action); } }] })
     });
     assert.equal(result.ok, false);
     assert.match(JSON.stringify(result.errors), /Modeled target is stale/);
     assert.equal(taps, 1);
     const { command, gesture, status, error } = actions.at(-1) as Record<string, unknown>;
-    assert.deepEqual({ command, gesture, status, error }, { command: "tap", gesture: "tap", status: "failed", error: { name: "stale element reference", message: "Modeled target is stale" } });
+    assert.deepEqual({ command, gesture, status, error }, { command: "activate", gesture: "tap", status: "failed", error: { name: "stale element reference", message: "Modeled target is stale" } });
   });
 
   test("an executor without a UDID, or with a shared device, is refused when constructed", () => {

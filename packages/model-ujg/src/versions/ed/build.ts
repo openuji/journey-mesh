@@ -119,7 +119,10 @@ function buildOperability(graph: EdGraph): OperabilityModel {
   const materialization = (item: UjgNode): ModelMaterialization => ({
     ...labeled(item), ...extensions(item), transition: one(item, "materializationTransition"), modality: one(item, "materializationModality"),
     steps: orderedMaterializationSteps(graph.index, item).map((ordered) => ordered["@id"]),
-    ...reference(item, "startLocator", "materializationStartLocator"), ...reference(item, "sourceState", "materializationSourceState"),
+    ...reference(item, "startLocator", "materializationStartLocator"),
+    ...reference(item, "sourceLocator", "materializationSourceLocator"),
+    ...reference(item, "destinationLocator", "materializationDestinationLocator"),
+    ...reference(item, "sourceState", "materializationSourceState"),
     ...optional("direction", item.materializationDirection as ModelMaterialization["direction"])
   });
   return {

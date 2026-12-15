@@ -9,7 +9,7 @@
     },
     {
       "name": "the model",
-      "digest": "86bb9d9445f3c6e08df1bdee74e2483a37dc0556d946d817686b53d87d38f865"
+      "digest": "aec6ace78fc45ce2ce29b384620aa94cd0e7ec5e823616e47a99a27d9cba72fb"
     },
     {
       "name": "the source of journey login",
@@ -128,11 +128,11 @@
       "fingerprints": [
         {
           "name": "the modality selector of journey login in input mode pointer",
-          "digest": "67e2faf8ee7343122802cf6d8b55c9bcff62379c4a35b77ecae90131e6ee4b95"
+          "digest": "1ea75f1b6e9f5ea534abda2f99915db0ac5aaf7801a3e30a855d4954c1f5e646"
         },
         {
           "name": "the modality selector of journey tour in input mode pointer",
-          "digest": "67e2faf8ee7343122802cf6d8b55c9bcff62379c4a35b77ecae90131e6ee4b95"
+          "digest": "1ea75f1b6e9f5ea534abda2f99915db0ac5aaf7801a3e30a855d4954c1f5e646"
         }
       ],
       "operations": [

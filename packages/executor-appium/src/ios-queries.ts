@@ -1,8 +1,8 @@
 import type { ResolvedAccessibleLocator, ResolvedObservationBinding } from "@journey-mesh/runner";
-import { nativeQueryCompiler } from "./query-compiler.js";
+import { nativeQueryCompiler, type NativeQueryVocabulary } from "./query-compiler.js";
 
 /** The iOS accessibility tree, as XCUITest exposes it; roles are model role identifiers explicitly supported by this executor. */
-const ios = nativeQueryCompiler({
+export const iosVocabulary: NativeQueryVocabulary = Object.freeze({
   label: "Appium iOS",
   nativeLabel: "iOS",
   roleAttribute: "type",
@@ -28,6 +28,7 @@ const ios = nativeQueryCompiler({
   booleanFeatures: ["enabled", "visible", "accessible", "selected", "focused", "hittable"],
   visibleAttribute: "visible"
 });
+const ios = nativeQueryCompiler(iosVocabulary);
 
 /** Pure XCUITest XPath compilation: conjunction within bindings, union across bindings. */
 export function appiumIosLocatorQuery(locator: ResolvedAccessibleLocator, options: { requireVisible?: boolean } = {}): string {

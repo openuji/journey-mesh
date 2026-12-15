@@ -12,7 +12,7 @@ import { observableLeaves } from "../src/graph/invocation.js";
 import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/graph/scope.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
-import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import type { ProposedStep, SessionKey } from "../src/planner/resolver.js";
@@ -394,18 +394,4 @@ test("invoking a Journey assigned to a conflicting Persona or Touchpoint fails a
     compileUjgJourneyPlan(nestedDoc as unknown as UjgDocument, followEdges({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-wizard-exit" }, session: tester }, ["urn:inv:wizard-exit", "urn:t:step-done", "urn:t:dlg-to-exit"])),
     unsupported(/Conflicting persona\/touchpoint assignment for urn:inv:wizard-exit/)
   );
-});
-
-test("discovered materializations can be written for an InvokingTransition", async () => {
-  const document = readUjgText(await readFile(dialogUrl, "utf8")) as Document;
-  const { document: written, writes } = declareDiscoveredMaterializations(document, [{
-    testId: "test", inputModeId: "pointer", operationId: "op", transitionId: "urn:inv:open-share",
-    modalityId: "observability:pointer", status: "found",
-    steps: [{ kind: "move", moveKindId: "operability:pointAt", locatorId: "urn:command:share-locator" }, { kind: "activation" }]
-  }]);
-  assert.deepEqual(writes, [{ transitionId: "urn:inv:open-share", modalityId: "observability:pointer", outcome: "added", materializationId: "urn:materialization:inv:open-share:pointer" }]);
-  const plan = await compileUjgJourneyPlan(written as unknown as UjgDocument);
-  const invokeOp = plan.operations.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:inv:open-share");
-  assert.ok(invokeOp?.kind === "transition" && invokeOp.interaction.kind === "input");
-  assert.deepEqual(invokeOp.interaction.materializations.map((item) => item.id).sort(), ["urn:material:open-share", "urn:materialization:inv:open-share:pointer"]);
 });

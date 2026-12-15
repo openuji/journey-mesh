@@ -18,7 +18,7 @@ export type ContextInput = Readonly<{
   componentId?: string;
   /** Omitted where no runtime observer runs, e.g. a manual walkthrough. */
   observations?: ObservationPublisher;
-  /** `discovery` only in a run of `journey-mesh discover`. */
+  /** `materialise` during preparation, `manual` during a manual walkthrough, `test` otherwise. */
   mode?: JourneyRunMode;
 }>;
 

@@ -1,6 +1,6 @@
 import type { ModelMaterialisation } from "@journey-mesh/plugin";
 import type { JourneyPlanOperation } from "@journey-mesh/runner";
-import { prepareExecutors, prepareFixtures, requiredServices, requireExecutorMode, validateExecutorInputs, type ExecutorRecipe } from "../assemble.js";
+import { prepareExecutors, prepareFixtures, requiredServices, requireExecutorMaterialisation, validateExecutorInputs, type ExecutorRecipe } from "../assemble.js";
 import { resolveTest, type ResolvedTest } from "../compile.js";
 import type { LoadedSuiteConfig } from "../config/load.js";
 import type { TestConfig } from "../config/schema.js";
@@ -24,7 +24,7 @@ export type OpenTest = ResolvedTest & Readonly<{
 export async function openTest(
   test: TestConfig, loaded: LoadedSuiteConfig, plugins: PluginLoader, compiler: ComponentOf<"model">, serviceCache?: Map<string, LoadedService>
 ): Promise<OpenTest> {
-  await requireExecutorMode("materialisation", test, loaded, plugins);
+  await requireExecutorMaterialisation(test, loaded, plugins);
   const resolved = await resolveTest(test, compiler, loaded.path, loaded.env);
   const { compiled } = resolved;
   const context = { configPath: loaded.path, env: loaded.env, testId: test.id, segments: compiled.segments, mode: "materialise" as const };

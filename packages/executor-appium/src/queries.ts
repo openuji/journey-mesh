@@ -7,13 +7,13 @@ import type {
   ResolvedAccessibleLocator,
   ResolvedObservationBinding
 } from "@journey-mesh/runner";
-import { nativeQueryCompiler, xpathLiteral } from "./query-compiler.js";
+import { nativeQueryCompiler, xpathLiteral, type NativeQueryVocabulary } from "./query-compiler.js";
 
 export { swipeDownMoveKindId, touchInputModalityId };
 export { xpathLiteral };
 
 /** The Android accessibility tree, as UiAutomator2 exposes it; roles are model vocabulary identifiers explicitly supported by this executor. */
-const android = nativeQueryCompiler({
+export const androidVocabulary: NativeQueryVocabulary = Object.freeze({
   label: "Appium",
   nativeLabel: "native",
   roleAttribute: "class",
@@ -32,6 +32,7 @@ const android = nativeQueryCompiler({
   booleanFeatures: ["clickable", "enabled", "selected", "checked"],
   visibleAttribute: "displayed"
 });
+const android = nativeQueryCompiler(androidVocabulary);
 
 export const touchTapInputModalityId = "urn:openuji:input:touch-tap";
 export type AppiumInteractionCommand = "tap" | "type";
@@ -45,8 +46,8 @@ export function appiumCommandForModality(id: string): AppiumInteractionCommand {
 }
 
 /** Pure query compilation: conjunction within bindings, union across bindings. */
-export function appiumLocatorQuery(locator: ResolvedAccessibleLocator): string {
-  return android.locatorQuery(locator);
+export function appiumLocatorQuery(locator: ResolvedAccessibleLocator, options: { requireVisible?: boolean } = {}): string {
+  return android.locatorQuery(locator, options);
 }
 export function appiumObservationQuery(bindings: readonly ResolvedObservationBinding[]): string {
   return android.observationQuery(bindings);

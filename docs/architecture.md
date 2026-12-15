@@ -41,11 +41,11 @@ the boundary contract that reporting reads.
 | Model binding      | Turns a UJG document (YAML-LD or JSON-LD) into a `JourneyPlan`                                           |
 | Model extension    | Supplies resolvers and check providers to a model binding through the binding's extension contract       |
 | Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
-| Modality selector  | Selects the input modality that performs each transition                                                 |
+| Modality selector  | Selects the input modalities for materialisation and execution                                           |
 | Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |
 | Vendor             | Groups one ecosystem's clients, environments and services; a distribution boundary                       |
 | Client             | Resolves an application's entry targets and transition values for one platform; holds no session         |
-| Executor           | Performs operations with one automation technology, owns its sessions, publishes an observation contract |
+| Executor           | Performs operations with one automation technology, owns its sessions and materialisation policies, and publishes an observation contract |
 | Toolkit            | Reusable infrastructure operations for a platform; no plugins                                            |
 | Service            | Resolves a binding or acquires infrastructure for the current invocation                                     |
 | Environment        | Sets up a test's fixtures and verifies modeled effects                                                   |
@@ -69,6 +69,8 @@ the boundary contract that reporting reads.
 - **Preflight:** Validate before causing side effects.
 - **Preparation:** Plugin construction and modality selection are pure.
 - **Model authority:** The model declares, the selector chooses, the executor performs.
+- **Derived materialisation:** Interactive tests perform only generated Operability documents owned per test, never authored materialisations or implicit execution-time derivation.
+- **Continuation safety:** Canonical interaction intent is independent of observed success, and fallback continuation proceeds only under confirmed source state and explicit modality permission.
 - **Sequencing:** The runner controls execution order and failure propagation.
 - **Verification:** Environments verify every modeled effect without mutating the application.
 - **Observation:** Observers observe; they never drive interaction.

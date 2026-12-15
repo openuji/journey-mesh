@@ -1,24 +1,42 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { stringify } from "yaml";
+import { keyboardInputModalityId, nextStopMoveKindId } from "@journey-mesh/execution-model";
 import { aliasedOperation, compileTest } from "../src/compile.js";
 import type { TestConfig } from "../src/config/schema.js";
+import { materialiseSuite, validateSuite } from "../src/index.js";
 import { journeyMeshPlugin } from "../../model-ujg/src/plugin.js";
 import { minimalFixture as fixture } from "../../model-ujg/test/ed-fixtures.js";
 
-test("materializations and imported provenance survive host plan composition", async (t) => {
+test("derived materialisations and imported provenance survive host plan composition", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "ujg-host-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const document = fixture(), nodes = document.nodes;
-  document.nodes = []; document.imports = ["./nodes.json"];
+  const document = fixture();
+  const nodes = document.nodes.filter((node) => !["urn:material", "urn:move", "urn:activate"].includes(node["@id"]));
+  document.nodes = [];
+  document.imports = ["./nodes.json"];
   await writeFile(join(directory, "root.json"), JSON.stringify(document));
   await writeFile(join(directory, "nodes.json"), JSON.stringify({ ...document, "@id": "urn:imported", nodes, imports: [] }));
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
+  const resolved = await compiler.materialisation!.resolvePath(join(directory, "root.json"), "urn:scenario");
+  const movement = resolved.steps.find((step) => step.kind === "required-movement")!;
+  const generated = await compiler.materialisation!.write("test", [{
+    source: join(directory, "root.json"),
+    movement,
+    ways: {
+      canonical: {
+        label: "Select tab", modalityId: keyboardInputModalityId,
+        steps: [{ kind: "move", moveKindId: nextStopMoveKindId, locator: { declared: "urn:locator" } }, { kind: "activation" }]
+      },
+      fallbacks: []
+    }
+  }]);
   const compiled = await compileTest({
     id: "test", inputModes: [], services: [], journeys: [{ id: "pages", executor: "web", select: "urn:scenario", source: "./root.json", operations: { selectTab: "urn:transition" } }]
-  } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {});
+  } satisfies TestConfig, compiler, join(directory, "mesh.yaml"), {}, generated);
   const operation = compiled.plan.operations.find((item) => item.kind === "transition")!;
   assert.equal(operation.kind, "transition");
   assert.equal(operation.segment, "pages");
@@ -27,7 +45,7 @@ test("materializations and imported provenance survive host plan composition", a
   assert.deepEqual(operation.source?.references?.sourceDocumentIds, ["urn:imported"]);
   assert.equal(operation.interaction.kind, "input");
   if (operation.interaction.kind !== "input") throw new Error("Expected input interaction");
-  assert.equal(operation.interaction.materializations[0]?.id, "urn:material");
+  assert.equal(operation.interaction.materializations.length, 1);
   assert.equal(operation.id, `pages/${operation.source?.references?.originalOperationId}`);
   assert.equal(aliasedOperation(compiled.segments, "pages.selectTab"), operation.id);
   assert.equal(aliasedOperation(compiled.segments, "pages.missing"), undefined);
@@ -35,25 +53,41 @@ test("materializations and imported provenance survive host plan composition", a
   assert.equal(compiled.views.get("root.json")?.format, "journey-map");
 });
 
-test("a keyboard transition without declared steps fails input mode preflight before any setup", async (t) => {
-  const { stringify } = await import("yaml");
-  const { validateSuite } = await import("../src/index.js");
-  const { access } = await import("node:fs/promises");
+test("authored materialisations are refused and interactive tests require a generated materialisation before any setup", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "ujg-preflight-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const packages = new URL("../../", import.meta.url).pathname;
-  const config = {
+  const baseConfig = (materialisation?: string) => ({
     kind: "suite", outputDir: "reports", model: { use: join(packages, "model-ujg/src/plugin.ts") },
     modalitySelectors: { keyboard: { use: join(packages, "modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
-    executors: { web: { use: new URL("./fixtures/executor.mjs", import.meta.url).pathname, options: { name: "web", log: "events.jsonl" } } },
-    tests: { pages: { journeys: [{ id: "pages", source: "model.json", select: "urn:scenario", executor: "web" }], inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }] } }
-  };
-  await writeFile(join(directory, "mesh.yaml"), stringify(config));
+    executors: { web: { use: new URL("./fixtures/materialising-executor.mjs", import.meta.url).pathname, options: { name: "web", log: "events.jsonl" } } },
+    tests: {
+      pages: {
+        ...(materialisation ? { materialisation } : {}),
+        journeys: [{ id: "pages", source: "model.json", select: "urn:scenario", executor: "web" }],
+        inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }]
+      }
+    }
+  });
+  const configPath = join(directory, "mesh.yaml");
+
+  // 1. Authored materialisations in the UJG document are always refused before setup.
   const document = fixture();
   await writeFile(join(directory, "model.json"), JSON.stringify(document));
-  assert.deepEqual((await validateSuite(join(directory, "mesh.yaml"))).tests, ["pages"]);
+  await writeFile(configPath, stringify(baseConfig()));
+  await assert.rejects(validateSuite(configPath), /Journey Mesh performs only generated materialisations, so remove authored materialisations/);
+  await assert.rejects(access(join(directory, "events.jsonl")));
+
+  // 2. Stripping authored materialisations without configuring a materialisation: path is refused for interactive tests.
   document.nodes = document.nodes.filter((node) => !["urn:material", "urn:move", "urn:activate"].includes(node["@id"]));
   await writeFile(join(directory, "model.json"), JSON.stringify(document));
-  await assert.rejects(validateSuite(join(directory, "mesh.yaml")), /Transition urn:transition has no TransitionMaterialization through observability:keyboard \(input mode keyboard-only\)/);
+  await assert.rejects(validateSuite(configPath), /Test pages requires user interaction and needs a materialisation: path generated with journey-mesh materialise/);
   await assert.rejects(access(join(directory, "events.jsonl")));
+
+  // 3. With materialisation: configured, missing document fails preflight; after materialiseSuite, preflight passes.
+  await writeFile(configPath, stringify(baseConfig("generated/pages.ujg.yamlld")));
+  await assert.rejects(validateSuite(configPath), /There is no materialisation at .*pages\.ujg\.yamlld/);
+  const result = await materialiseSuite(configPath);
+  assert.equal(result.tests[0]!.kind, "materialised");
+  assert.deepEqual((await validateSuite(configPath)).tests, ["pages"]);
 });

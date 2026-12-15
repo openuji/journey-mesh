@@ -88,7 +88,9 @@ test("HTTP imports follow redirect bases, reuse dependencies, support cycles and
 
 test("model plugin compile and view share one HTTP snapshot", async (t) => {
   let calls = 0;
-  const server = createServer((_req, res) => { calls++; res.end(JSON.stringify(fixture())); });
+  const doc = fixture();
+  doc.nodes = doc.nodes.filter((node) => !["urn:material", "urn:move", "urn:activate"].includes(node["@id"]));
+  const server = createServer((_req, res) => { calls++; res.end(JSON.stringify(doc)); });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
   const address = server.address(); assert.ok(address && typeof address !== "string");

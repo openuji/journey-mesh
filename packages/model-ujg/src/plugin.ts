@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { stringify } from "yaml";
 import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
@@ -8,13 +6,12 @@ import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { snapshot, unsupported } from "./errors.js";
 import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
 import { extendUjgDocumentGraph } from "./imports.js";
-import { declareDiscoveredMaterializations, loadUjgDocumentGraph, parseUjgDocument, toJourneyMapDocument } from "./index.js";
+import { loadUjgDocumentGraph, parseUjgDocument, toJourneyMapDocument } from "./index.js";
 import { completeMovement } from "./lowering/lower.js";
 import type { Id } from "./modules/core.js";
 import type { CheckProvider } from "./planner/checks.js";
 import { isAbsoluteIri, mergeConditionAssumptions, parseConditionMap, parseStepPath, type ConditionAssumptions } from "./planner/conditions.js";
 import type { Resolver } from "./planner/resolver.js";
-import { readUjgText } from "./text.js";
 import { buildUjgModel } from "./versions/ed/build.js";
 import { materialisationDocument, materialisationsFor, refuseDeclaredMaterializations } from "./versions/ed/generated.js";
 import { parseEdDocument } from "./versions/ed/vocabulary.js";
@@ -37,10 +34,6 @@ const assumptionEntryKeys = Object.keys({
 } satisfies Record<keyof ConditionAssumptionEntry, true>);
 /** Option errors are configuration errors, not compile errors. */
 const optionError = (message: string): never => { throw new Error(message); };
-
-/** The rewritten document in its source's format: JSON-LD stays JSON, YAML-LD stays YAML (comments are not kept). */
-const serializeLike = (source: string, document: unknown) =>
-  /^\s*[[{]/.test(source) ? `${JSON.stringify(document, null, 2)}\n` : stringify(document, { lineWidth: 0 });
 
 function parseAssumptionEntry(raw: unknown, index: number): ConditionAssumptionEntry {
   const label = `conditionAssumptions[${index}]`;
@@ -131,9 +124,9 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
     const derived = async ({ source, ...item }: MaterialisedMovement) => ({ ...item, graph: await graphFor(source) });
     return {
       compile: async (source, journeyId, request) => {
-        const graph = await graphFor(source);
+        const graph = materialisable(await graphFor(source));
         const { materialisation } = request ?? {};
-        const performed = materialisation === undefined ? graph : extendUjgDocumentGraph(materialisable(graph), materialisationsFor(graph, parseUjgDocument(materialisation)));
+        const performed = materialisation === undefined ? graph : extendUjgDocumentGraph(graph, materialisationsFor(graph, parseUjgDocument(materialisation)));
         return compileEdJourneyPlan(performed, pathOptions(journeyId, request));
       },
       materialisation: {
@@ -155,15 +148,6 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
       /** The journey map is projected from the same UJG document that is executed. */
       async view(source) {
         return { format: "journey-map", document: toJourneyMapDocument(await graphFor(source)) };
-      },
-      /** Rewrites a local document only; the caller writes the returned text. */
-      async declareMaterializations(source, found) {
-        const path = source.startsWith("file:") ? fileURLToPath(source) : URL.canParse(source) ? undefined : source;
-        if (!path) throw new Error(`Discovered steps can be declared only in a local UJG document, not ${source}`);
-        const text = await readFile(path, "utf8");
-        const result = declareDiscoveredMaterializations(readUjgText(text, pathToFileURL(path)), found);
-        const changed = result.writes.some((write) => write.outcome !== "kept");
-        return { ...(changed ? { document: serializeLike(text, result.document) } : {}), writes: result.writes };
       }
     };
   }

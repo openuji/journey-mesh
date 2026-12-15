@@ -22,9 +22,10 @@ export type ContinuationAttempts = Readonly<{
 
 const pointAt: typeof pointAtMoveKindId = "operability:pointAt";
 
-/** A fallback needs a start the executor checks, or a first step that does not depend on where the user is. */
+/** A fallback needs a start the executor checks, or a first step that targets an object directly without depending on focus. */
 const establishesStart = ({ startLocator, steps }: ResolvedTransitionMaterialization): boolean =>
-  startLocator !== undefined || steps[0]?.moveKind?.id === pointAt;
+  startLocator !== undefined || steps[0]?.moveKind?.id === pointAt
+  || (steps[0]?.kind === "move" && steps[0]?.moveKind?.type === "move" && steps[0]?.locator !== undefined);
 
 function uncertainReason(failure: unknown): string | undefined {
   const attempt = attemptOf(failure);

@@ -6,6 +6,7 @@ import { verifyInstalledIosApp, verifyAppBundleChecksum } from "@journey-mesh/to
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service", inputs: { application: iosAppContract, devices: iosDevicesContract },
   parse: noOptions,
+  structureInputs: () => ({}),
   create(_settings, context, { inputs: { application, devices } }) {
     return { name: "ios-installation", async resolve({ signal }) {
       await verifyAppBundleChecksum(application);

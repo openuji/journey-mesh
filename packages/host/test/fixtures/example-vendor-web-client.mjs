@@ -9,6 +9,7 @@ export const journeyMeshPlugin = defineClientPlugin({
     knownOptions(options, ["baseURL"]);
     return { baseURL: new URL(requiredString(options.baseURL, "baseURL")).href };
   },
+  structureInputs: () => ({}),
   create({ baseURL }) {
     return Object.freeze({
       name: "@example/journey-vendor-moodle/web",

@@ -20,6 +20,8 @@ function resolveMaterialization(model: UjgModel, item: ModelMaterialization): Re
     ...labeledRef(item), transitionId: item.transition,
     modality: resolveInputModality(model, item.modality),
     ...(item.startLocator ? { startLocator: resolveAccessibleLocator(model, item.startLocator) } : {}),
+    ...(item.sourceLocator ? { sourceLocator: resolveAccessibleLocator(model, item.sourceLocator) } : {}),
+    ...(item.destinationLocator ? { destinationLocator: resolveAccessibleLocator(model, item.destinationLocator) } : {}),
     ...(item.sourceState ? { sourceStateId: item.sourceState } : {}),
     ...(item.direction ? { direction: item.direction } : {}),
     ...(item.extensions ? { extensions: item.extensions as Record<string, unknown> } : {}),

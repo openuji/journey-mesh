@@ -1,4 +1,3 @@
-import { immutableJourneyPlan } from "@journey-mesh/execution-model";
 import { timeoutMs, type Contract, type ExecutorDependencies, type ExecutorPlugin, type ClientPlugin, type JourneyArtifactStore, type JourneyObserverComponent, type JourneyPluginContext, type JourneyRunMode, type ExecutorObserverPlugin, type TransitionSelection } from "@journey-mesh/plugin";
 import {
   declaredEffectIds, declaredInputModalityDecision, fallbackDecisions, routedExecutor,
@@ -10,7 +9,6 @@ import type { RuntimeObservable } from "./runtime-observable.js";
 import type { ExecutorConfig, InputModeConfig, TestConfig } from "./config/schema.js";
 import { segmentOf, type CompiledTest } from "./compile.js";
 import { resolveInputs, validateInputs, type ServiceContracts, type ServiceValues } from "./inputs.js";
-import { discoveryInput, type SuiteDiscovery } from "./discovery.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import type { ComponentOf, LoadedExecutor, LoadedExecutorObserver, LoadedPlugin, PluginLoader } from "./plugins/loader.js";
 import { offeringMaterialisation, type MaterialisationRecord } from "./materialisation/record.js";
@@ -54,7 +52,7 @@ export type PreparedTest = Readonly<{
 
 type PreparedFixtures = Awaited<ReturnType<typeof prepareFixtures>>;
 type PrepareInput = Readonly<{
-  loaded: LoadedSuiteConfig; plugins: PluginLoader; artifacts: JourneyArtifactStore; discovery?: SuiteDiscovery;
+  loaded: LoadedSuiteConfig; plugins: PluginLoader; artifacts: JourneyArtifactStore;
   /** Validates and returns the materialisation record against the test's loaded fixtures and executors, before selections run. */
   acceptMaterialisation?(loaded: Readonly<{ fixtures: PreparedFixtures; executors: readonly ExecutorRecipe[] }>): Promise<MaterialisationRecord>;
 }>;
@@ -78,8 +76,6 @@ export async function loadSuiteModel(
   const context = pluginContext({ configPath: loaded.path, env: loaded.env, testId, artifacts: preflightArtifacts, mode });
   return (await plugins.loadModel(loaded.config.model, "model", context)).create();
 }
-
-const modeOf = (discovery: SuiteDiscovery | undefined) => discovery ? "discovery" as const : "test" as const;
 
 function validateCapability<T>(
   value: T,
@@ -125,13 +121,13 @@ export function requiredServices(test: TestConfig, loaded: LoadedSuiteConfig): r
   return Object.freeze([...new Set([...fixtureServices(test), ...fromInputs])]);
 }
 
-/** Preflight: a discovery run or a materialisation never covers only some of a test's journeys. */
-export async function requireExecutorMode(mode: "discovery" | "materialisation", test: TestConfig, { config }: LoadedSuiteConfig, plugins: PluginLoader): Promise<void> {
+/** Preflight: materialisation must cover every journey of a test. */
+export async function requireExecutorMaterialisation(test: TestConfig, { config }: LoadedSuiteConfig, plugins: PluginLoader): Promise<void> {
   for (const { executor } of test.journeys) {
     const { use } = config.executors[executor];
-    if ((await plugins.resolve("executor", use, `executors.${executor}`))[mode]) continue;
+    if ((await plugins.resolve("executor", use, `executors.${executor}`)).materialisation) continue;
     const journeys = test.journeys.filter((item) => item.executor === executor).map((item) => item.id);
-    throw new Error(`Test ${test.id}: journeys ${journeys.join(", ")} run on executor ${executor} (${use}), which has no ${mode} mode`);
+    throw new Error(`Test ${test.id}: journeys ${journeys.join(", ")} run on executor ${executor} (${use}), which has no materialisation mode`);
   }
 }
 
@@ -313,8 +309,7 @@ async function assembleExecutors(
   recipes: readonly ObservedExecutorRecipe[],
   compiled: CompiledTest,
   values: ServiceValues,
-  contextFor: RuntimeContextFactory,
-  discovery?: SuiteDiscovery
+  contextFor: RuntimeContextFactory
 ): Promise<{ executor: JourneyExecutor; observers: JourneyObserverComponent[] }> {
   const executors = new Map<string, JourneyExecutor>();
   const observers: JourneyObserverComponent[] = [];
@@ -336,21 +331,12 @@ async function assembleExecutors(
     }
     observers.push(...components);
     const dependencies = { ...provided, observers: components.map((component) => component.observer) };
-    executors.set(recipe.name, discovery
-      ? await recipe.component.createDiscovery(dependencies, discoveryInput(testId, discovery), context)
-      : await recipe.component.create(dependencies, context));
+    executors.set(recipe.name, await recipe.component.create(dependencies, context));
   }
   const executor = routedExecutor((operation) => executors.get(segmentOf(compiled, operation).executor)!);
   // Defense-in-depth after runtime construction: catches output-dependent or undeclared operation errors before test fixtures or sessions start.
   for (const operation of compiled.plan.operations) executor.describeOperation?.(operation);
   return { executor, observers };
-}
-
-/** A discovery run omits executor observers, so its execution plan omits checks rather than claiming verification. */
-function withoutChecks(plan: JourneyPlan): JourneyPlan {
-  if (!plan.checks?.length) return plan;
-  const { checks: _omitted, ...without } = plan;
-  return immutableJourneyPlan<JourneyPlan>(without);
 }
 
 /** Preflight: every check in the plan must be claimed by exactly one observer of its segment's executor. */
@@ -395,10 +381,9 @@ export const testTimeoutMs = (test: TestConfig, { env }: LoadedSuiteConfig): num
   timeoutMs(interpolate(test.timeoutMs, env, `tests.${test.id}.timeoutMs`), 600_000, `tests.${test.id}.timeoutMs`);
 
 export async function prepareTest(test: TestConfig, compiled: CompiledTest, input: PrepareInput): Promise<PreparedTest> {
-  const { loaded, plugins, artifacts, discovery, acceptMaterialisation } = input;
+  const { loaded, plugins, artifacts, acceptMaterialisation } = input;
   const resolvedTimeoutMs = testTimeoutMs(test, loaded);
-  const common = { configPath: loaded.path, env: loaded.env, testId: test.id, segments: compiled.segments, mode: modeOf(discovery) };
-  if (discovery) await requireExecutorMode("discovery", test, loaded, plugins);
+  const common = { configPath: loaded.path, env: loaded.env, testId: test.id, segments: compiled.segments, mode: "test" as const };
   const contextFor: ContextFactory = (operations) => pluginContext({ ...common, operations, artifacts });
 
   // Fixtures and executors load once; materialisation compatibility is checked before selections and operation validation.
@@ -410,10 +395,9 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
   const selections = await transitionSelections(compiled.plan, offering(fixtures.applicable));
   const executorRecipes: ObservedExecutorRecipe[] = [];
   for (const recipe of validateExecutors(loadedExecutors, compiled, selections)) {
-    executorRecipes.push({ ...recipe, observers: discovery ? [] : await prepareObservers(recipe, plugins, contextFor) });
+    executorRecipes.push({ ...recipe, observers: await prepareObservers(recipe, plugins, contextFor) });
   }
-  const checkObservers = discovery ? new Map<string, CheckObserverAssignment>() : resolveCheckObservers(test, compiled, executorRecipes);
-  const executionPlan = discovery ? withoutChecks(compiled.plan) : compiled.plan;
+  const checkObservers = resolveCheckObservers(test, compiled, executorRecipes);
   const services = requiredServices(test, loaded);
 
   return Object.freeze({
@@ -430,13 +414,13 @@ export async function prepareTest(test: TestConfig, compiled: CompiledTest, inpu
         return pluginContext({ ...common, operations, artifacts, componentId: `tests/${encodeURIComponent(test.id)}/${componentPath}`,
           observations: runtime.observations?.publisher(source) });
       };
-      const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor, discovery);
+      const { executor, observers } = await assembleExecutors(test.id, executorRecipes, compiled, runtime.values, runtimeContextFor);
       const inputModes = offering(await buildInputModes(compiled, test.inputModes, selectorRecipes, (mode, journey) =>
         runtimeContextFor(compiled.plan.operations, `input-modes/${mode}/journeys/${journey}`, `tests.${test.id}.inputModes`)));
       const environment = await fixtures.createEnvironment(runtime.values, runtime.usage, () =>
         runtimeContextFor(compiled.plan.operations, "environment", `tests.${test.id}.environment`));
       return Object.freeze({
-        id: test.id, plan: executionPlan, compiled, executor, inputModes, observers, checkObservers, services,
+        id: test.id, plan: compiled.plan, compiled, executor, inputModes, observers, checkObservers, services,
         evidenceFiles: () => stores.flatMap((store) => store.files),
         ...(environment ? { environment } : {}),
         timeoutMs: resolvedTimeoutMs

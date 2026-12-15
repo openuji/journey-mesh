@@ -1,6 +1,7 @@
 import { webClientContract } from "@journey-mesh/platform-web";
 import { defineClientPlugin, knownOptions, optionsObject, requiredString } from "@journey-mesh/plugin";
 import { parseClientBindings, validateConfiguredOperations } from "@journey-mesh/plugin/client";
+import { structuralRoute } from "../shared/resolver.js";
 import { nextcloudWebClient } from "./client.js";
 
 export const journeyMeshPlugin = defineClientPlugin({
@@ -13,5 +14,8 @@ export const journeyMeshPlugin = defineClientPlugin({
     nextcloudWebClient(settings);
     return settings;
   },
+  structureInputs: ({ entries }) => ({
+    entries: Object.fromEntries(Object.entries(entries).map(([id, route]) => [id, structuralRoute(route)]))
+  }),
   create(settings) { return nextcloudWebClient(settings); }
 });

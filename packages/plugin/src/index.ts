@@ -5,8 +5,8 @@
  */
 export type * from "./artifacts.js";
 export type {
-  ExecutorDependencies, ExecutorDiscovery, ExecutorMaterialisation, ExecutorPlugin, MaterialisingExecutor, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
-  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelMaterialisation, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
+  ExecutorDependencies, ExecutorMaterialisation, ExecutorPlugin, MaterialisingExecutor, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
+  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyRunMode, JourneyService, ModelMaterialisation, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
   PluginOfKind, ModalitySelectorPlugin, ResolverSelection, ServicePlugin, RuntimeObserverPlugin, TransitionSelection
 } from "./plugins.js";
 export {
@@ -23,10 +23,6 @@ export { sourceCheckoutContract, sourceIdentityContract, sourceIdentity } from "
 export type { SourceIdentity, SourceCheckout } from "./services.js";
 export { serviceLifecycle } from "./runtime-observations.js";
 export type { ObservationPublisher, RuntimeObservation, RuntimeObservationSource, RuntimeObserver, ServiceLifecycleObservation } from "./runtime-observations.js";
-export type {
-  ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, DiscoveredMaterializationStep, DiscoveryFinding, DiscoveryFindings,
-  JourneyRunMode, MaterializationWrite
-} from "./discovery.js";
 export { MaterialisationError, operationOf } from "./materialisation.js";
 export type {
   DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,

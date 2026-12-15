@@ -3,7 +3,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stringify } from "yaml";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
@@ -682,13 +685,21 @@ test("extension resolvers receive unchanged ResolveInput, propose structural gua
   const pluginCompiler = await journeyMeshPlugin.create(settings, {} as never, {
     extensions: { ext: { resolvers: { accept: structuralResolver(`${loginBase}accept-credentials`) } } }
   });
-  const loginFile = fileURLToPath(new URL("example-05.yamlld", executable));
-  await assert.rejects(
-    pluginCompiler.compile(loginFile, `${loginBase}account`, { testId: "t1", segment: "ext-item", resolver: { use: "ext/accept" } }),
-    unsupported(/Condition assumptions matched journey item ext-item using non-Scenario resolver ext\/accept/)
-  );
-  const unaffected = await pluginCompiler.compile(loginFile, `${loginBase}account`, { testId: "t1", segment: "other-item", resolver: { use: "ext/accept" } });
-  assert.deepEqual(movesOf(unaffected), [`${loginBase}accept-credentials`]);
+  const dir = await mkdtemp(join(tmpdir(), "ujg-conditions-plugin-"));
+  try {
+    const loginDoc = await readExecutable("example-05.yamlld");
+    loginDoc.nodes = loginDoc.nodes.filter((node) => !["TransitionMaterialization", "FallbackTransitionMaterialization", "MoveStep", "ActivationStep", "ShortcutStep"].includes(String(node.type)));
+    const loginFile = join(dir, "example-05.yamlld");
+    await writeFile(loginFile, stringify(loginDoc));
+    await assert.rejects(
+      pluginCompiler.compile(loginFile, `${loginBase}account`, { testId: "t1", segment: "ext-item", resolver: { use: "ext/accept" } }),
+      unsupported(/Condition assumptions matched journey item ext-item using non-Scenario resolver ext\/accept/)
+    );
+    const unaffected = await pluginCompiler.compile(loginFile, `${loginBase}account`, { testId: "t1", segment: "other-item", resolver: { use: "ext/accept" } });
+    assert.deepEqual(movesOf(unaffected), [`${loginBase}accept-credentials`]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 // ---------------------------------------------------------------------------

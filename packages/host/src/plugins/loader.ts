@@ -6,7 +6,6 @@ import {
   requireEffectCoverage,
   type Contract,
   type ExecutorDependencies,
-  type ExecutorDiscoveryInput,
   type ExecutorPlugin,
   type ServicePlugin,
   type ServiceDependencies,
@@ -49,8 +48,6 @@ export type LoadedExecutor = Readonly<{
   /** Preflight check of the executor's owned operations and preflight selections, with the preflight client when it has one. */
   validate(dependencies?: Readonly<{ client?: unknown; selections?: readonly TransitionSelection[] }>): void;
   create(dependencies: ExecutorDependencies, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
-  /** The executor's discovery mode, for `journey-mesh discover` only. */
-  createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext?: JourneyPluginContext): Promise<ComponentOf<"executor">>;
   /** For `journey-mesh materialise` and the tests that perform what it wrote. Absent when the executor cannot derive materialisations. */
   materialisation?: LoadedMaterialisation;
 }>;
@@ -107,7 +104,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 
 /** Runtime shape checks at the dynamic-import boundary, so the rest of the host can rely on the types. */
 const shapes: Record<JourneyPluginKind, (value: unknown) => boolean> = {
-  model: (value) => isObject(value) && fn(value, "compile") && fn(value, "resolveOperation") && optFn(value, "view") && optFn(value, "declareMaterializations"),
+  model: (value) => isObject(value) && fn(value, "compile") && fn(value, "resolveOperation") && optFn(value, "view"),
   // What an extension holds is the model's contract; the contract's parse checks it.
   "model-extension": (value) => value !== undefined && value !== null,
   executor: (value) => isObject(value) && nonEmptyStr(value, "name") && optStr(value, "version") && fn(value, "createSession") && optFn(value, "describeOperation") && optFn(value, "validateTransitionDecision"),
@@ -257,11 +254,7 @@ export function pluginLoader(configPath: string, env: Environment): PluginLoader
         validate: (dependencies = {}) =>
           plugin.validateOperations?.(settings, configContext(context), dependencies),
         create: async (dependencies: ExecutorDependencies, runtimeContext = context) =>
-          checkedComponent("executor", label, await plugin.create(settings, runtimeContext, dependencies)),
-        async createDiscovery(dependencies: ExecutorDependencies, discovery: ExecutorDiscoveryInput, runtimeContext = context) {
-          if (!plugin.discovery) throw new Error(`${label} has no discovery mode`);
-          return checkedComponent("executor", `${label} discovery mode`, await plugin.discovery.create(settings, runtimeContext, dependencies, discovery));
-        }
+          checkedComponent("executor", label, await plugin.create(settings, runtimeContext, dependencies))
       });
     },
     async loadService(component: ComponentConfig, label: string, context: JourneyPluginContext, inputNames: readonly string[]): Promise<LoadedServicePlugin> {

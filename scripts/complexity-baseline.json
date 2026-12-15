@@ -1,15 +1,9 @@
 {
   "packages/cli/src/index.ts#main": {
-    "complexity": 36
+    "complexity": 35
   },
   "packages/environment-http/src/plugin.ts#parseSteps.<callback:map>": {
     "complexity": 26
-  },
-  "packages/executor-playwright/src/discovery.ts#PlaywrightPathFinder.aroundCycle": {
-    "complexity": 13
-  },
-  "packages/executor-playwright/src/discovery.ts#discoverTransition": {
-    "complexity": 14
   },
   "packages/executor-playwright/src/transient.ts#parseObject": {
     "complexity": 19

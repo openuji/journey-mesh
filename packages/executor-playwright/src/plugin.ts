@@ -3,7 +3,7 @@ import { booleanOption, defineExecutorPlugin, knownOptions, optionalString, opti
 import { webClientContract, type WebJourneyClient } from "@journey-mesh/platform-web";
 import type { JourneyPlanOperation } from "@journey-mesh/runner";
 import { playwrightObservationContract } from "./observation-contract.js";
-import { playwrightDiscoveryExecutor, playwrightExecutor, playwrightMaterialisingExecutor, type PlaywrightExecutorOptions } from "./index.js";
+import { playwrightExecutor, playwrightMaterialisingExecutor, type PlaywrightExecutorOptions } from "./index.js";
 import { parsePlaywrightKeyboard } from "./keyboard.js";
 import { accessibleNavigation } from "./materialisation/policies/accessible-navigation.js";
 import type { InteractionPolicy } from "./materialisation/policy.js";
@@ -11,6 +11,7 @@ import { materialisationProviderVersion } from "./materialisation/provider.js";
 import { parsePlaywrightTransientUi } from "./transient.js";
 
 export type * from "./materialisation/policy.js";
+export { accessibleNavigation };
 
 const browsers = { chromium, firefox, webkit };
 
@@ -78,24 +79,13 @@ export const playwrightExecutorPlugin = ({ policies: own = [] }: Readonly<{ poli
     parse: (options) => parseSettings(options, policies),
     validateOperations(settings, context, { client, selections }) {
       const checkedClient = requireClient(client);
-      const executor = context.mode === "discovery"
-        ? playwrightDiscoveryExecutor({ client: checkedClient, keyboard: settings.keyboard }, { record() {} })
-        : playwrightExecutor({ client: checkedClient, keyboard: settings.keyboard });
+      const executor = playwrightExecutor({ client: checkedClient, keyboard: settings.keyboard });
       // While its ways are still to be derived, a transition without an observable target has nothing to check.
       const isOpen = (operation: JourneyPlanOperation) => context.mode === "materialise" && operation.kind === "transition" && !operation.observation;
       for (const operation of context.operations) if (!isOpen(operation)) executor.describeOperation?.(operation);
       for (const { operation, decision } of selections ?? []) executor.validateTransitionDecision?.(operation, decision);
     },
     create: (settings, _context, { client, observers }) => playwrightExecutor(runtimeOptions(settings, client, observers)),
-    /**
-     * `journey-mesh discover` builds this instead of `create`, with the same settings, so a suite's
-     * browser, viewport, keyboard table and transientUi apply unchanged. Web only: it walks the
-     * browser's focus order. Findings go to the host's port, never to a file of the executor's own.
-     */
-    discovery: {
-      create: (settings, _context, { client }, { rediscover, findings }) =>
-        playwrightDiscoveryExecutor(runtimeOptions(settings, client), { rediscover, record: (finding) => findings.record(finding) })
-    },
     /** `journey-mesh materialise` builds this instead of `create`. Its provider sees the pages of the executor's live session. */
     materialisation: {
       inputs({ browser, launchOptions, contextOptions = {}, keyboard, transientUi, materialisation: { policy, options } }): MaterialisationInputs {

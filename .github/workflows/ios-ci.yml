@@ -137,6 +137,9 @@ jobs:
           resource_pid=$!
           trap 'kill "$resource_pid" 2>/dev/null || true' EXIT
           xcrun simctl bootstatus "$IOS_UDID" -b
+          if ! pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh validate mesh.yaml --test ios-recipient-sharing >/dev/null 2>&1; then
+            pnpm --filter @journey-mesh/example-nextcloud-filesharing materialise:ios
+          fi
           pnpm --filter @journey-mesh/example-nextcloud-filesharing e2e:ios
       - name: Check for a usable iOS build
         id: ios-app

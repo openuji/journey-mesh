@@ -7,8 +7,19 @@ import type { JourneyPluginContext } from "@journey-mesh/plugin";
 import { journeyMeshPlugin as managed } from "../src/emulator/plugin.js";
 import { journeyMeshPlugin as external } from "../src/external.js";
 
-test("managed and supplied devices satisfy the same input contract", () => {
+test("managed and supplied devices satisfy the same input contract and identical structureInputs", async () => {
   assert.equal(managed.outputs!.devices.id, external.outputs!.devices.id);
+  const options = {
+    api: 35, avd: "local-avd", image: "system-images;android-35;google_apis;x86_64",
+    deviceProfile: "pixel_6", locale: "en-US", requiredPackages: ["com.android.chrome"]
+  };
+  const ctx = { env: { ANDROID_UDID: "emulator-5554" } } as unknown as JourneyPluginContext;
+  const managedInputs = managed.structureInputs!(await managed.parse(options, ctx));
+  const externalInputs = external.structureInputs!(await external.parse(options, ctx));
+  assert.deepEqual(managedInputs, externalInputs, "switching local emulator to CI external device preserves materialisation");
+  assert.doesNotMatch(JSON.stringify(externalInputs), /emulator-5554|local-avd/);
+  const changed = managed.structureInputs!(await managed.parse({ ...options, locale: "de-DE" }, ctx));
+  assert.notDeepEqual(managedInputs, changed);
 });
 
 test("an explicitly supplied device admits only inspection, and incompatible pins fail", async (t) => {

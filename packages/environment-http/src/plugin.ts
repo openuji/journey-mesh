@@ -61,5 +61,9 @@ export const journeyMeshPlugin = defineEnvironmentPlugin({
       timeoutMs: positiveNumber(options.timeoutMs, 30_000) };
   },
   verifiedEffects: (settings) => Object.keys(settings.effects),
+  structureInputs: ({ setup, effects }) => ({
+    setup: setup.map(({ id, client, method, path, query, status }) => ({ id, client, method, path, ...(query ? { query } : {}), status })),
+    effects: Object.keys(effects)
+  }),
   create(settings, context) { return httpEnvironment(settings, context.artifacts); }
 });

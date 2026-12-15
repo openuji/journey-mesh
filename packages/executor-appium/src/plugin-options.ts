@@ -1,5 +1,7 @@
-import { knownOptions, optionsObject, requiredString, type JourneyPluginContext } from "@journey-mesh/plugin";
+import { knownOptions, optionalString, optionsObject, requiredString, type JourneyPluginContext, type MaterialisationInputs } from "@journey-mesh/plugin";
 import type { AppiumConnection, AppiumDeviceConfig } from "./contracts.js";
+import type { ConfiguredNativePolicy, NativeInteractionPolicy } from "./materialisation/policy.js";
+import { touchNavigationPolicy } from "./materialisation/policies/touch-navigation.js";
 
 /** What the executor plugins of one platform name in errors and in installation evidence. */
 export type AppiumPluginPlatform = Readonly<{
@@ -77,5 +79,40 @@ export function installationEvidence(
       scope: { runId: execution.runId, executionId: execution.executionId, inputModeId: execution.inputMode.id }
     });
     if (!evidence.matches) throw new Error(`Installed ${platform.artifactLabel} differs from the built application on ${udid}`);
+  };
+}
+
+/** JSON-serializable materialisation policy selection stored in parsed plugin settings. */
+export type NativePolicySelection = Readonly<{ policy: string; options: unknown }>;
+
+/** Parse executor `materialisation: { policy, options }` against the plugin's registered native policies. */
+export function parseNativeMaterialisation(
+  raw: unknown,
+  policies: Readonly<Record<string, NativeInteractionPolicy>>
+): NativePolicySelection {
+  const section = raw === undefined ? {} : optionsObject(raw, "materialisation");
+  knownOptions(section, ["policy", "options"]);
+  const name = optionalString(section.policy, "materialisation.policy") ?? touchNavigationPolicy.name;
+  const policy = Object.hasOwn(policies, name) ? policies[name] : undefined;
+  if (!policy) throw new Error(`Unknown materialisation policy ${name}; available: ${Object.keys(policies).join(", ")}`);
+  return Object.freeze({ policy: name, options: policy.parseOptions(section.options) });
+}
+
+export function resolveNativePolicy(
+  selection: NativePolicySelection,
+  policies: Readonly<Record<string, NativeInteractionPolicy>>
+): ConfiguredNativePolicy {
+  return Object.freeze({ policy: policies[selection.policy]!, options: selection.options });
+}
+
+export function nativeMaterialisationInputs(
+  selection: NativePolicySelection,
+  policies: Readonly<Record<string, NativeInteractionPolicy>>,
+  platform: Readonly<Record<string, unknown>>
+): MaterialisationInputs {
+  const policy = policies[selection.policy]!;
+  return {
+    policy: { name: policy.name, version: policy.version, options: selection.options },
+    platform
   };
 }

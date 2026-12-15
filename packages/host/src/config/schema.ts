@@ -44,7 +44,7 @@ export type TestConfig = Readonly<{
   services: readonly string[];
   /**
    * The document that `journey-mesh materialise` generates and the test performs, relative to the configuration.
-   * Without it the steps are those that the model documents declare themselves.
+   * Required for every test whose journeys contain interactive movements.
    */
   materialisation?: string;
 }>;

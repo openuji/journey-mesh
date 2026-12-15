@@ -19,41 +19,91 @@ const checkKinds: NodeRule = (item) => {
 
 export const operabilityNodeRules: readonly NodeRule[] = [checkRequired, checkKinds];
 
+const movementSlot = (item: UjgNode): string => [
+  item.materializationTransition, item.materializationDirection, item.materializationSourceState,
+  item.materializationSourceLocator, item.materializationDestinationLocator
+].map((value) => (typeof value === "string" ? value : "")).join("\0");
+
+const canonicalSlot = (item: UjgNode): string =>
+  `${movementSlot(item)}\0${String(item.materializationModality ?? "")}\0${String(item.materializationStartLocator ?? "")}`;
+
 /**
- * At most one materialization per transition, direction, input modality and source State. The pinned Operability rule
- * 2 allows one per transition only; this binding keeps one per modality, which the execution model selects by modality,
- * and one per source State of a CompositionTransition listed by several States.
+ * At most one canonical TransitionMaterialization per movement context (transition, direction, source State,
+ * concrete source/destination endpoint locators), input modality, and physical starting context (start locator).
  */
 const checkOnePerTransition: GraphRule = (graph) => {
   const seen = new Set<string>();
   for (const material of graph.ofType("TransitionMaterialization")) {
-    const key = [material.materializationTransition, material.materializationDirection, material.materializationModality, material.materializationSourceState].join(" ");
-    if (seen.has(key)) invalid(`${material.materializationTransition as string} has more than one TransitionMaterialization for one direction and input modality`);
+    const key = canonicalSlot(material);
+    if (seen.has(key)) invalid(`${material.materializationTransition as string} has more than one TransitionMaterialization for the same movement context, input modality and start locator`);
     seen.add(key);
   }
 };
 
-/** Operability rule 2: a fallback is an alternative to the primary of the same transition, in the same direction. */
+/** Operability rule 2: a fallback corresponds to a canonical materialization of the same movement context. */
 const checkFallbacks: GraphRule = (graph) => {
-  const primaries = graph.ofType("TransitionMaterialization");
+  const canonicals = new Set(graph.ofType("TransitionMaterialization").map(movementSlot));
   for (const fallback of graph.ofType("FallbackTransitionMaterialization")) {
-    const alternative = primaries.some((item) => item.materializationTransition === fallback.materializationTransition && item.materializationDirection === fallback.materializationDirection);
-    if (!alternative) invalid(`${fallback["@id"]}: a fallback requires a TransitionMaterialization of the same transition and direction`);
+    if (!canonicals.has(movementSlot(fallback))) invalid(`${fallback["@id"]}: a fallback requires a TransitionMaterialization of the same movement context`);
   }
 };
 
-/** What holds for primary and fallback materializations alike. */
+/** What holds for canonical and fallback materializations alike. */
 const checkMaterializations: GraphRule = (graph) => {
   const owners = new Map<string, string>();
+  const members = memberVertices(graph);
   for (const material of [...graph.ofType("TransitionMaterialization"), ...graph.ofType("FallbackTransitionMaterialization")]) {
     const transition = node(graph.index, material.materializationTransition);
     checkDirection(material, transition);
     checkSourceState(graph, material, transition);
+    checkMemberEndpoints(graph, material, transition, members);
     checkSteps(graph.index, material, owners);
     orderedSteps(graph.index, material);
   }
   for (const item of graph.nodes) if (stepTypes.some((type) => has(item, type)) && !owners.has(item["@id"])) invalid(`${item["@id"]}: materialization step has no owning materialization`);
 };
+
+function memberVertices(graph: EdGraph): Set<string> {
+  const result = new Set<string>();
+  for (const collection of graph.ofType("StateCollection")) {
+    const member = collection.memberState;
+    if (typeof member !== "string") continue;
+    result.add(member);
+    const vertex = graph.index.get(member);
+    if (vertex && has(vertex, "CompositeState")) nestedStates(graph.index, vertex).forEach((id) => result.add(id));
+  }
+  return result;
+}
+
+function sourceVertices(graph: EdGraph, material: UjgNode, transition: UjgNode): readonly string[] {
+  const vertices: string[] = [];
+  const direct = material.materializationDirection === "operability:backward" ? transition.to : transition.from;
+  if (typeof direct === "string") vertices.push(direct);
+  if (typeof material.materializationSourceState === "string") vertices.push(material.materializationSourceState);
+  else vertices.push(...graph.offering.get(transition["@id"]) ?? []);
+  return vertices;
+}
+
+function destinationVertices(graph: EdGraph, material: UjgNode, transition: UjgNode): readonly string[] {
+  const vertices: string[] = [];
+  const direct = material.materializationDirection === "operability:backward" ? transition.from : transition.to;
+  if (typeof direct === "string") vertices.push(direct);
+  if (typeof transition.toEntry === "string") {
+    const target = node(graph.index, transition.toEntry).state;
+    if (typeof target === "string") vertices.push(target);
+  }
+  return vertices;
+}
+
+function checkMemberEndpoints(graph: EdGraph, material: UjgNode, transition: UjgNode, members: ReadonlySet<string>): void {
+  if (!members.size) return;
+  if (material.materializationSourceLocator === undefined && sourceVertices(graph, material, transition).some((id) => members.has(id))) {
+    invalid(`${material["@id"]}: materializationSourceLocator is required when the source is a collection member or lies inside one`);
+  }
+  if (material.materializationDestinationLocator === undefined && destinationVertices(graph, material, transition).some((id) => members.has(id))) {
+    invalid(`${material["@id"]}: materializationDestinationLocator is required when the destination is a collection member or lies inside one`);
+  }
+}
 
 function checkDirection(material: UjgNode, transition: UjgNode): void {
   const id = material["@id"];

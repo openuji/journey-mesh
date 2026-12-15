@@ -8,8 +8,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
 import type { JourneyPlanOperation } from "@journey-mesh/execution-model";
-import { prepareSuite, validateSuite } from "../src/index.js";
+import { materialiseSuite, prepareSuite, validateSuite } from "../src/index.js";
 import { suiteRecipe } from "../src/execute.js";
+import { copyWithoutMaterializations } from "./support/derived-ujg.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const ujgModel = join(packages, "model-ujg/src/plugin.ts");
@@ -20,23 +21,30 @@ const refs = (operation: JourneyPlanOperation) => operation.source!.references!;
 type Suite = Readonly<{ model?: Record<string, unknown>; resolver?: unknown; modules?: Record<string, string> }>;
 
 /** A suite with one website journey on the keyboard; its modules are written next to it. */
-async function suite(t: test.TestContext, { model = {}, resolver, modules = {} }: Suite) {
+async function suite(t: test.TestContext, { model = {}, resolver, modules = {} }: Suite, materialise = false) {
   const directory = await mkdtemp(join(tmpdir(), "ujg-model-extension-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
+  const source = await copyWithoutMaterializations(website, directory);
   for (const [name, text] of Object.entries(modules)) await writeFile(join(directory, name), text);
-  await writeFile(join(directory, "mesh.yaml"), stringify({
+  const path = join(directory, "mesh.yaml");
+  await writeFile(path, stringify({
     kind: "suite", outputDir: "reports",
     model: { use: ujgModel, extensions: [{ id: "test", use: websiteExtension }], ...model },
     modalitySelectors: { keyboard: { use: join(packages, "modality-selectors/src/plugin.ts"), options: { preset: "keyboard-only" } } },
-    executors: { web: { use: fileURLToPath(new URL("./fixtures/executor.mjs", import.meta.url)), options: { name: "web", log: "events.jsonl" } } },
+    executors: { web: { use: fileURLToPath(new URL("./fixtures/materialising-executor.mjs", import.meta.url)), options: { name: "web", log: "events.jsonl" } } },
     tests: {
       site: {
-        journeys: [{ id: "site", source: website, select: "urn:scenario:website", executor: "web", ...(resolver === undefined ? {} : { resolver }) }],
+        materialisation: "generated/site.ujg.yamlld",
+        journeys: [{ id: "site", source, select: "urn:scenario:website", executor: "web", ...(resolver === undefined ? {} : { resolver }) }],
         inputModes: [{ id: "keyboard-only", journeys: { site: "keyboard" } }]
       }
     }
   }));
-  return join(directory, "mesh.yaml");
+  if (materialise) {
+    const res = await materialiseSuite(path);
+    assert.equal(res.tests[0]!.kind, "materialised", JSON.stringify(res));
+  }
+  return path;
 }
 
 const compiledOf = async (path: string) => suiteRecipe(await prepareSuite(path)).tests[0].compiled;
@@ -44,13 +52,13 @@ const operations = async (path: string) => (await compiledOf(path)).plan.operati
 const movements = (items: readonly JourneyPlanOperation[]) => items.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId);
 
 test("a journey item selects an extension's resolver and overrides one policy; every operation records the resolver and its effective policies", async (t) => {
-  const selected = await operations(await suite(t, { resolver: { use: "test/category-form", policies: { revisit: "header" } } }));
+  const selected = await operations(await suite(t, { resolver: { use: "test/category-form", policies: { revisit: "header" } } }, true));
   assert.deepEqual(movements(selected), ["urn:ct:open-category", "urn:t:submit", "urn:ct:open-category"]);
   for (const operation of selected) {
     assert.equal(refs(operation).resolver, "test/category-form");
     assert.deepEqual(refs(operation).resolverPolicies, ["revisit=header", "submit=always"]);
   }
-  const { plan, segments } = await compiledOf(await suite(t, {}));
+  const { plan, segments } = await compiledOf(await suite(t, {}, true));
   assert.deepEqual(movements(plan.operations), ["urn:ct:open-category", "urn:t:submit"]);
   assert.ok(plan.operations.every((operation) => refs(operation).resolver === "scenario"));
   // The resolver's plan-level evidence stays with its journey's segment; the test plan keeps only the host's own.

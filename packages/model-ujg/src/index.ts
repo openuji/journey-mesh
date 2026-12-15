@@ -13,7 +13,6 @@ export type { CompileUjgJourneyPlanOptions } from "./compile.js";
 export type { ConditionAssumptions, StepConditionAssumption } from "./planner/conditions.js";
 export { UjgCompileError } from "./errors.js";
 export { loadUjgDocumentGraph } from "./imports.js";
-export { declareEdMaterializations as declareDiscoveredMaterializations } from "./versions/ed/materializations.js";
 export type { JourneyMapDocument } from "./projections/journey-map.js";
 
 /** Parse a single YAML-LD or JSON-LD document; reference validation requires its import closure. */

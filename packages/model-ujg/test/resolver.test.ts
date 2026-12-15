@@ -1,9 +1,11 @@
 // Resolver selection and named policies, custom resolvers, and the replay every proposal passes through whichever
 // resolver made it (Stage 5a). A resolver only proposes: replay judges each step against the session's configuration.
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { stringify } from "yaml";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
@@ -220,10 +222,15 @@ test("replay rejects more proposals and steps than its limit before replaying an
   }
 });
 
-test("a model extension's resolvers are selected as <extension id>/<name>; its contract rejects malformed resolvers", async () => {
+test("a model extension's resolvers are selected as <extension id>/<name>; its contract rejects malformed resolvers", async (t) => {
   const path = edgePath("path", website, ["urn:ct:open-category", "urn:t:submit"]);
   const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { test: ujgModelExtension.parse!({ resolvers: { path } }) } });
-  const source = fileURLToPath(websiteUrl);
+  const dir = await mkdtemp(join(tmpdir(), "ujg-resolver-plugin-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const doc = readUjgText(await readFile(websiteUrl, "utf8")) as { nodes: Json[] };
+  doc.nodes = doc.nodes.filter((node) => !["TransitionMaterialization", "FallbackTransitionMaterialization", "MoveStep", "ActivationStep", "ShortcutStep"].includes(String(node.type)));
+  const source = join(dir, "website.yamlld");
+  await writeFile(source, stringify(doc));
   const plan = await compiler.compile(source, "urn:scenario:website", { resolver: { use: "test/path" } });
   assert.deepEqual(movements(plan), ["urn:ct:open-category", "urn:t:submit"]);
   assert.ok(plan.operations.every((operation) => refs(operation).resolver === "test/path"));

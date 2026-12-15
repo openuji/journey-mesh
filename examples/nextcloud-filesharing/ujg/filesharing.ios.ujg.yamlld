@@ -799,47 +799,6 @@ nodes:
     role: list
     accessibleFeatures:
       - urn:feature:ios-files-collection-name
-  - id: urn:materialization:bob-opens-native-notifications:touch
-    type: TransitionMaterialization
-    label: Tap Notifications in the navigation bar
-    materializationTransition: urn:transition:bob-opens-native-notifications
-    materializationModality: urn:openuji:input:touch
-    materializationSteps:
-      - urn:step:bob-opens-native-notifications:touch:1
-  - id: urn:step:bob-opens-native-notifications:touch:1
-    type: ActivationStep
-    stepLocator: urn:locator:ios-notification-entry
-  - id: urn:materialization:bob-accepts-share:touch
-    type: TransitionMaterialization
-    label: Tap Accept on the incoming share notification
-    materializationTransition: urn:transition:bob-accepts-share
-    materializationModality: urn:openuji:input:touch
-    materializationSteps:
-      - urn:step:bob-accepts-share:touch:1
-  - id: urn:step:bob-accepts-share:touch:1
-    type: ActivationStep
-    stepLocator: urn:locator:bob-accept-share-button
-  - id: urn:materialization:bob-returns-to-files:touch
-    type: TransitionMaterialization
-    label: Tap Close to leave Notifications
-    materializationTransition: urn:transition:bob-returns-to-files
-    materializationModality: urn:openuji:input:touch
-    materializationSteps:
-      - urn:step:bob-returns-to-files:touch:1
-  - id: urn:step:bob-returns-to-files:touch:1
-    type: ActivationStep
-    stepLocator: urn:locator:ios-navigate-back
-  - id: urn:materialization:bob-refreshes-files:touch
-    type: TransitionMaterialization
-    label: Swipe down from the top of Files to refresh
-    materializationTransition: urn:transition:bob-refreshes-files
-    materializationModality: urn:openuji:input:touch
-    materializationSteps:
-      - urn:step:bob-refreshes-files:touch:1
-  - id: urn:step:bob-refreshes-files:touch:1
-    type: MoveStep
-    stepMoveKind: urn:openuji:move:swipe-down
-    stepLocator: urn:locator:ios-files-collection
   - id: urn:scenario:alice-federated-sharing
     type: Scenario
     label: Alice shares a file with a federated user
