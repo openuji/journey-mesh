@@ -278,6 +278,9 @@ export type RequiredMovement = Omit<TransitionPlanOperation, "kind" | "interacti
   sourceStates: readonly string[];
   /** How the State it leads to is observed, when it leads to one. */
   destination?: ResolvedStateObservationTarget;
+  /** The collection member at or around each end of the movement, as the page shows it. An end that lies in no member has none. */
+  sourceLocator?: ResolvedAccessibleLocator;
+  destinationLocator?: ResolvedAccessibleLocator;
 }>;
 
 /** One step of a resolved path before interaction requirements are completed into executable operations. */
@@ -305,6 +308,16 @@ export type MemberRecognition = Readonly<{
   qualifiers: readonly ResolvedAccessibleLocator[];
   /** Whether the arrival is asked for too: the member the user is meant to start at, and the one holding focus. */
   arrival: boolean;
+}>;
+
+/**
+ * What a model asks an executor to read where a path lacks the entry that an EntrySelector selects: the value that the
+ * object a Command is invoked on declares, before the Command is taken. The executor reports it and decides nothing.
+ */
+export type SelectionRecognition = Readonly<{
+  selector: string;
+  /** How that object is found: the observation bindings of the Command, scoped by the members it lies in. */
+  target: readonly ResolvedObservationBinding[];
 }>;
 
 /** Either an executable plan operation or an unresolved interaction requirement on an ordered path. */

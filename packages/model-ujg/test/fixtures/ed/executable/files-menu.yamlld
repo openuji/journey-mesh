@@ -1,5 +1,6 @@
 # A list of files, each with a menu of options, one of which renames the file in a dialog. Nothing but the Graph is fixed:
-# which files there are, and which options a file's menu offers, is what a page shows. Every State and Command can be
+# which files there are, which options a file's menu offers, and which entry of the dialog its Rename option selects, is
+# what a page shows: the option declares the value of the EntryBinding of the entry. Every State and Command can be
 # observed, so what the path needs of a page is the members the Graph names, and the path itself can be lowered.
 '@context':
   - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
@@ -40,19 +41,22 @@ nodes:
         type: State
         label: Option
         toEntryTransitions:
-          - {id: urn:t:rename, type: InvokingTransition, label: Rename, toEntry: urn:e:rename, command: urn:c:rename, condition: urn:condition:rename}
+          - {id: urn:t:rename, type: InvokingTransition, label: Rename, entrySelector: urn:selector:rename, command: urn:c:rename, condition: urn:condition:rename}
   - id: urn:collection:options
     type: StateCollection
     memberState: urn:s:option
     memberTransitions: [{id: urn:t:option-border, type: AdjacentTransition, from: urn:s:option, to: urn:s:option}]
   - id: urn:j:rename
     type: Journey
-    entries: [{id: urn:e:rename, type: JourneyEntry, state: urn:s:form}]
+    entries:
+      - {id: urn:e:rename, type: JourneyEntry, state: urn:s:form}
+      - {id: urn:e:rename-bulk, type: JourneyEntry, state: urn:s:form}
     states: [{id: urn:s:form, type: State, label: Rename dialog}]
     exits: [{id: urn:x:submitted, type: JourneyExit}, {id: urn:x:cancelled, type: JourneyExit}]
     transitions:
       - {id: urn:t:submit, type: Transition, label: Save, from: urn:s:form, to: urn:x:submitted, command: urn:c:submit, condition: urn:condition:submit}
       - {id: urn:t:cancel, type: Transition, label: Cancel, from: urn:s:form, to: urn:x:cancelled, command: urn:c:cancel, condition: urn:condition:cancel}
+  - {id: urn:selector:rename, type: EntrySelector, candidateJourneys: [urn:j:rename]}
   - {id: urn:c:select, type: Command, label: Select}
   - {id: urn:c:open-options, type: Command, label: Open options}
   - {id: urn:c:rename, type: Command, label: Rename}
@@ -67,6 +71,8 @@ nodes:
   - {id: urn:persona, type: Persona, touchpoints: [urn:touchpoint]}
   - {id: urn:touchpoint, type: Touchpoint, journeys: [urn:j:app]}
   - {id: urn:e:app:binding, type: EntryBinding, entry: urn:e:app, bindingValue: start}
+  - {id: urn:e:rename:binding, type: EntryBinding, entry: urn:e:rename, bindingValue: rename}
+  - {id: urn:e:rename-bulk:binding, type: EntryBinding, entry: urn:e:rename-bulk, bindingValue: rename-bulk}
 
   # What is observed, and how: a locator for each, which is looked for inside the members around the observation.
   - {id: urn:locale:en, type: Locale, localeCode: en}

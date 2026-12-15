@@ -38,7 +38,7 @@ const locator = (role: string, accessibleName: string, id = `urn:${role}:${acces
 const binding = (item: ResolvedAccessibleLocator): ResolvedObservationBinding => ({ id: `${item.id}:binding`, surfaceId: "urn:surface", eventId: "urn:event", requiredInputModalityProfiles: [], locators: [item] });
 /** A movement that acts on the object a Command's locator names. */
 const on = (role: string, name: string): RequiredMovement => ({
-  id: name, sequence: 0, actorId: "actor", touchpointId: "web", kind: "required-movement", segment: "item",
+  id: name, sequence: 0, actorId: "actor", touchpointId: "web", entry: { id: "entry", stateId: "a" }, kind: "required-movement", segment: "item",
   transition: { id: `urn:${name}`, label: name, from: "a", to: "b" },
   from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [],
   requiredInputModalityProfiles: [], sourceStates: ["urn:source"],
@@ -59,7 +59,7 @@ const providerFor = (page: Page, options: Record<string, unknown> = {}) => new P
 );
 const locatorName = (way: DerivedMaterialisation["start"]) => way && ("declared" in way ? way.declared : `${way.role} ${way.accessibleName}`);
 const showWay = ({ modalityId, start, steps }: DerivedMaterialisation) =>
-  [modalityId.split(":").at(-1), locatorName(start) ?? "-", ...steps.map((step) => [step.kind === "move" ? step.moveKindId.split(":").at(-1) : "activate", locatorName(step.locator)].filter(Boolean).join(" "))];
+  [modalityId.split(":").at(-1)!, locatorName(start) ?? "-", ...steps.map((step) => [step.kind === "move" ? step.moveKindId.split(":").at(-1) : "activate", locatorName(step.locator)].filter(Boolean).join(" "))];
 const reason = (kind: string, message: RegExp) => (error: { failure?: { kind: string; message: string } }) => { assert.equal(error.failure?.kind, kind, String(error)); assert.match(error.failure!.message, message); return true; };
 
 test("the recognized stops are the ones the Tab key takes", async () => {

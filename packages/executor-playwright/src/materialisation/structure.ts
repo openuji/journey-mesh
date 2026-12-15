@@ -1,5 +1,5 @@
 import { keyboardTextEntryInputModalityId } from "@journey-mesh/execution-model";
-import type { IntendedStep, MaterialisedModality, RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface, RecognizedWidget } from "./policy.js";
+import type { IntendedStep, RecognizedMovement, RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface, RecognizedWidget } from "./policy.js";
 
 /** Lookups on a recognized structure, and the steps moves stand for, shared by the policies and the provider. */
 
@@ -32,9 +32,21 @@ export function containersAround({ surfaces }: RecognizedStructure, key: string)
 export const openContainers = ({ surfaces }: RecognizedStructure): ReadonlySet<string> =>
   new Set(surfaces.flatMap((surface) => [surface, ...widgetsOf(surface)]).map(({ container }) => container.key));
 
-/** The moves to an object, and its activation unless text is typed there. The last move names the object; without moves the activation does. */
-export function stepsTo(object: RecognizedObject, moveKindIds: readonly string[], modality: MaterialisedModality): readonly IntendedStep[] {
+/** How the way to an object ends: with its activation, or with the move that reaches it. */
+export type Ending = "activation" | "move";
+
+const menuItemRoles: ReadonlySet<string> = new Set(["menuitem", "menuitemcheckbox", "menuitemradio"]);
+
+/**
+ * Text is typed at the object it is entered into, and activating an item of a menu chooses it, which a movement that
+ * invokes no Command only reaches, as between the items of a menu. Everything else is activated.
+ */
+export const endOf = ({ modality, target, command }: Pick<RecognizedMovement, "modality" | "target" | "command">): Ending =>
+  modality === keyboardTextEntryInputModalityId || (!command && menuItemRoles.has(target.role)) ? "move" : "activation";
+
+/** The moves to an object, and its activation unless the way ends at the move. The last move names the object; without moves the activation does. */
+export function stepsTo(object: RecognizedObject, moveKindIds: readonly string[], ending: Ending): readonly IntendedStep[] {
   const moves = moveKindIds.map((moveKindId, index): IntendedStep => ({ kind: "move", moveKindId, ...(index === moveKindIds.length - 1 ? { to: object } : {}) }));
-  if (modality === keyboardTextEntryInputModalityId) return moves;
+  if (ending === "move") return moves;
   return [...moves, { kind: "activation", ...(moves.length ? {} : { on: object }) }];
 }

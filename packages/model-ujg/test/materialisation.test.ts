@@ -6,11 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { keyboardInputModalityId, keyboardTextEntryInputModalityId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, type TransitionPlanOperation } from "@journey-mesh/execution-model";
+import { keyboardInputModalityId, keyboardTextEntryInputModalityId, nextStopMoveKindId, pointAtMoveKindId, pointerInputModalityId, type ResolvedAccessibleLocator, type TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { DerivedLocator, DerivedMaterialisation, DerivedWays, JourneyModelCompiler, MaterialisedMovement, RequiredMovement, ResolvedPath } from "@journey-mesh/plugin";
 import { parseUjgDocument } from "../src/index.js";
+import type { Resolver } from "../src/planner/resolver.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { edContext, edFixture, find, type EdFixture } from "./ed-fixtures.js";
+import { edgePath } from "./support/resolvers.js";
 
 /** A document without materializations, written to disk as an author has it. */
 async function authored(t: TestContext, change: (document: EdFixture) => void = () => {}) {
@@ -194,13 +196,28 @@ test("two intended ways that the model cannot tell apart fail and name both plac
   const byStart = await model.write("starts", [at("first", byKeyboard(1, open)), at("second", byKeyboard(2, otherStart))]);
   const [op] = transitionsOf((await compile(byStart)).operations);
   assert.equal(op!.interaction.kind === "input" ? op!.interaction.materializations.length : 0, 2, "distinct physical starting contexts are distinct canonical ways");
-  const nameless: DerivedLocator = { role: "list", features: { name: "NCCollectionViewCommon" } };
-  const withEndpoints = await model.write("endpoints", [at("first", { ...byPointer, source: nameless, destination: tab, steps: [{ kind: "activation", locator: nameless }] })]);
-  const [endpointOp] = transitionsOf((await compile(withEndpoints)).operations);
-  assert.ok(endpointOp!.interaction.kind === "input");
-  assert.equal(endpointOp!.interaction.materializations[0]?.sourceLocator?.role, "list");
-  assert.equal(endpointOp!.interaction.materializations[0]?.sourceLocator?.accessibleName, undefined);
-  assert.equal(endpointOp!.interaction.materializations[0]?.destinationLocator?.id, "urn:locator");
+});
+
+test("the members that a movement lies at and in are declared as its ends, and tell its ways from those of the same movement elsewhere", async (t) => {
+  const { model, source, compile } = await authored(t);
+  const [movement] = movementsOf(await model.resolvePath(source, "urn:scenario"));
+  const nameless: ResolvedAccessibleLocator = { id: "urn:journey-mesh:member:list", role: "list", features: [{ id: "name=NCCollectionViewCommon", label: "name", name: "name", value: "NCCollectionViewCommon" }], contexts: [] };
+  const declared: ResolvedAccessibleLocator = { id: "urn:locator", features: [], contexts: [] };
+  const between = (sourceLocator: ResolvedAccessibleLocator, destinationLocator: ResolvedAccessibleLocator): MaterialisedMovement =>
+    ({ source, movement: { ...movement!, sourceLocator, destinationLocator }, ways: { canonical: { ...byPointer, steps: [{ kind: "activation", locator: tab }] }, fallbacks: [byKeyboard(1)] } });
+  const item = between(nameless, declared);
+  const [completed] = transitionsOf([await model.complete(item)]);
+  assert.ok(completed!.interaction.kind === "input");
+  const [way] = completed!.interaction.materializations, [fallback] = completed!.interaction.fallbacks!;
+  assert.deepEqual([way!.sourceLocator?.id, way!.sourceLocator?.role, way!.sourceLocator?.accessibleName], [nameless.id, "list", undefined], "a member the page showed is declared as it was read");
+  assert.equal(way!.destinationLocator?.id, "urn:locator", "a locator the author declared is referred to, not copied");
+  assert.deepEqual([fallback!.sourceLocator?.id, fallback!.destinationLocator?.id], [nameless.id, "urn:locator"], "its fallbacks are the ways of the same movement between the same members");
+  const text = await model.write("endpoints", [item]);
+  assert.equal(parseUjgDocument(text).nodes?.filter((node) => node.materializationSourceLocator !== undefined).length, 2);
+  await assert.rejects(compile(text), /cannot complete without materialisations/, "a way is not one of the movement between no members");
+  const elsewhere = between(nameless, { ...nameless, id: "urn:journey-mesh:member:elsewhere" });
+  const ends = (document: string) => (parseUjgDocument(document).nodes ?? []).filter((node) => node.materializationDestinationLocator !== undefined);
+  assert.equal(ends(await model.write("both", [item, elsewhere])).length, 4, "the same movement between other members is declared with ways of its own, with no clash of intended ways");
 });
 
 test("a way derived where one of several States offers an entry transition names that State", async (t) => {
@@ -264,4 +281,22 @@ test("the digest of a source covers what it says, and not how it is written down
   const [first, reordered, different] = await Promise.all([one, same, changed].map(({ model, source }) => model.digest(source)));
   assert.equal(first, reordered);
   assert.notEqual(first, different);
+});
+
+test("a path is resolved once to select what a generated document declares for it and to compile the plan from it", async (t) => {
+  const { model, source } = await authored(t);
+  const resolved = await model.resolvePath(source, "urn:scenario");
+  const [movement] = movementsOf(resolved);
+  const text = await model.write("open", [{ source, movement: movement!, ways }]);
+  /** A resolver that opens the path as it began and takes its one movement, counted: every resolution of a path asks it once. */
+  const { actorId: personaId, touchpointId, entry, entryOpening } = resolved.steps[0]!;
+  const path = edgePath("counted", { entry: (entryOpening?.entry ?? entry).id, session: { personaId, touchpointId } }, [movement!.transition.id]);
+  let resolutions = 0;
+  const counted: Resolver = { name: "counted", resolve: (input) => { resolutions += 1; return path.resolve(input); } };
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { ext: { resolvers: { counted } } } });
+  const plan = await compiler.compile(source, "urn:scenario", { materialisation: text, resolver: { use: "ext/counted" } });
+  assert.deepEqual(transitionsOf(plan.operations).map((operation) => operation.interaction.kind), ["input"]);
+  assert.equal(resolutions, 1);
+  await compiler.materialisation!.resolvePath(source, "urn:scenario", { resolver: { use: "ext/counted" } });
+  assert.equal(resolutions, 2, "resolving a path for what a page may still show is one resolution, and so is each one after it");
 });

@@ -11,6 +11,7 @@ import { stringify } from "yaml";
 import { materialiseSuite, runSuite, validateSuite } from "../src/index.js";
 import type { MaterialisationRecord } from "../src/materialisation/record.js";
 import { linearJourney } from "./support/linear-journey.js";
+import { localFileClient } from "./support/local-file-client.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const files = "urn:collection:files", options = "urn:collection:options";
@@ -46,19 +47,12 @@ const page = (focus: string) => `<title>Files</title>
   items[2].addEventListener("click", () => { menu.hidden = true; dialog.hidden = false; });
 </script>`;
 
-const client = `
-import { webClientContract } from ${JSON.stringify(import.meta.resolve("@journey-mesh/platform-web"))};
-export const journeyMeshPlugin = {
-  kind: "client", clientContract: webClientContract, parse: (options) => options, structureInputs: () => ({}),
-  create: ({ url }) => ({ name: "local-file", resolveEntry: () => ({ kind: "url", url }), resolveTransitionValue: () => undefined })
-};`;
-
 async function suite(t: TestContext, focus = "items[0].focus();") {
   const directory = await mkdtemp(join(tmpdir(), "materialise-recognition-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const html = join(directory, "files.html"), config = join(directory, "suite.yaml");
   await writeFile(join(directory, "source.ujg.jsonld"), JSON.stringify(source));
-  await writeFile(join(directory, "client.mjs"), client);
+  await writeFile(join(directory, "client.mjs"), localFileClient(import.meta.resolve("@journey-mesh/platform-web")));
   await writeFile(html, page(focus));
   await writeFile(config, stringify({
     kind: "suite", model: { use: join(packages, "host/test/fixtures/frontier-model.mjs"), options: { needs } },
@@ -79,6 +73,7 @@ async function suite(t: TestContext, focus = "items[0].focus();") {
       assert.deepEqual(errors, []);
       return outcome!;
     },
+    generated: async () => (await readdir(join(directory, "generated")).catch(() => [])).filter((file) => !file.startsWith(".")),
     async record(): Promise<MaterialisationRecord> {
       const [name, ...others] = (await readdir(join(directory, "generated"))).filter((file) => file.endsWith(".json"));
       assert.deepEqual(others, []);
@@ -95,7 +90,7 @@ test("the members of a menu inside a row are read after it opened, and the docum
   assert.ok(generated.kind === "materialised", JSON.stringify(generated));
   assert.deepEqual(generated.failures, []);
 
-  const { path: [item], inputModes: [mode] } = await record();
+  const { path: [item] } = await record();
   assert.deepEqual(item!.representation, {
     [files]: { members: [
       { locator: { role: "listitem", accessibleName: "report", features: exact }, matches: { [notesFile.id]: false } },
@@ -103,7 +98,6 @@ test("the members of a menu inside a row are read after it opened, and the docum
     ], complete: true },
     [options]: { members: ["Open", "Share", "Rename"].map((accessibleName) => ({ locator: { role: "menuitem", accessibleName, features: exact }, matches: {} })), complete: true, intended: 0 }
   });
-  assert.equal(mode!.mismatches, undefined);
 
   assert.deepEqual(await validateSuite(config), { tests: ["rename"] });
   const { ok, errors } = await runSuite(config);
@@ -111,11 +105,10 @@ test("the members of a menu inside a row are read after it opened, and the docum
   assert.equal(ok, true, "performed on the page, with nothing to read it with");
 });
 
-test("an app that does not move focus where a user is meant to arrive is recorded as such, and the arrival stays what is intended", async (t) => {
-  const { materialise, record } = await suite(t, "items[1].focus();");
-  const generated = await materialise();
-  assert.ok(generated.kind === "materialised", JSON.stringify(generated));
-  const { path: [item], inputModes: [mode] } = await record();
-  assert.deepEqual(mode!.mismatches, [{ journey: "files", message: "focus is at member 1, but a user is meant to arrive at 0" }]);
-  assert.equal((item!.representation as Record<string, { intended: number }>)[options]!.intended, 0);
+test("an app that does not move focus where a user is meant to arrive fails the movement that arrived, and nothing is published", async (t) => {
+  const { materialise, generated } = await suite(t, "items[1].focus();");
+  const outcome = await materialise();
+  assert.ok(outcome.kind === "failed", JSON.stringify(outcome));
+  assert.match(outcome.error.message, /the intended way did not end where a user is meant to arrive \(focus is at member 1, but a user is meant to arrive at 0\), and no other led on: the application may have changed/);
+  assert.deepEqual(await generated(), []);
 });

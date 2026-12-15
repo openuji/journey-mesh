@@ -1,8 +1,8 @@
-import type { Page } from "playwright";
-import { keyboardInputModalityId, keyboardTextEntryInputModalityId, pointerInputModalityId, type MemberRecognition, type ResolvedAccessibleLocator, type ResolvedObservationBinding } from "@journey-mesh/execution-model";
+import type { Locator, Page } from "playwright";
+import { keyboardInputModalityId, keyboardTextEntryInputModalityId, pointerInputModalityId, type MemberRecognition, type ResolvedAccessibleLocator, type ResolvedObservationBinding, type SelectionRecognition } from "@journey-mesh/execution-model";
 import {
   MaterialisationError, type DerivedLocator, type DerivedMaterialisation, type DerivedMovement, type FoundWay, type MaterialisationFailure, type MaterialisationProvider,
-  type MovementModalities, type RecognizedMember, type RecognizedMembers, type RequiredMovement, type Unrecognized
+  type MovementModalities, type RecognizedMember, type RecognizedMembers, type RecognizedSelection, type RequiredMovement, type Unrecognized
 } from "@journey-mesh/plugin";
 import type { EntryTarget } from "@journey-mesh/runner";
 import { PlaywrightFocus } from "../focus.js";
@@ -12,7 +12,7 @@ import { awaitTransientUiGone, type PlaywrightTransientUi } from "../transient.j
 import { searchMoves, type PlaywrightLivePage } from "./discovery.js";
 import type { CanonicalEnd, ExpectedStart, IntendedStep, InteractionPolicy, MaterialisedModality, RecognizedObject, RecognizedStructure, Unknown } from "./policy.js";
 import { PlaywrightRecognition } from "./recognition.js";
-import { activeSurface, containersAround, describeObject, findObject, openContainers, stepsTo, widgetsOf } from "./structure.js";
+import { activeSurface, containersAround, describeObject, endOf, findObject, openContainers, stepsTo, widgetsOf } from "./structure.js";
 
 /**
  * Brings the recognized page, the configured policy and the fallback search together. The policy alone says what
@@ -27,12 +27,17 @@ export type PlaywrightPages = Readonly<{ pageFor(operation: EntryTarget): Promis
 /** A policy with the options it parsed. */
 export type ConfiguredPolicy = Readonly<{ policy: InteractionPolicy; options: unknown }>;
 
+/** What a page is read for beyond the policy: the attribute of an object that carries the value of an EntryBinding. Without it a page declares none. */
+export type PageReads = Readonly<{ entryBindingAttribute?: string }>;
+
 /** How long focus must stay put before a page is read. */
 const quietMs = 500;
 const byModality: Readonly<Record<MaterialisedModality, string>> = {
   [keyboardInputModalityId]: "by keyboard", [pointerInputModalityId]: "by pointer", [keyboardTextEntryInputModalityId]: "by typing"
 };
 
+/** A movement invokes a Command where one is observed; one without it crosses to an adjacent State. */
+const invokesCommand = ({ observation }: RequiredMovement): boolean => observation !== undefined;
 const nameOf = ({ transition }: RequiredMovement): string => transition.label ? `${transition.label} (${transition.id})` : transition.id;
 const failure = (kind: MaterialisationFailure["kind"], movement: RequiredMovement, message: string, options?: ErrorOptions): MaterialisationError =>
   new MaterialisationError({ kind, message: `${nameOf(movement)}: ${message}` }, options);
@@ -58,7 +63,7 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
   private readonly visits = new WeakMap<Page, PageVisit>();
   private readonly structures: RecognizedStructure[] = [];
 
-  constructor(private readonly configured: ConfiguredPolicy, private readonly pages: PlaywrightPages) {}
+  constructor(private readonly configured: ConfiguredPolicy, private readonly pages: PlaywrightPages, private readonly reads: PageReads = {}) {}
 
   /** Only an InputModalityProfile says that text is entered; a Command alone does not. */
   modalitiesFor({ requiredInputModalityProfiles }: RequiredMovement): readonly MaterialisedModality[] {
@@ -92,7 +97,7 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
     const typed = modality === keyboardTextEntryInputModalityId;
     const searched = await searchMoves({ live, recognition: visit.recognition, from: position, to: target, ...(widget ? { widget } : {}), focus: typed ? "dom" : "object" });
     if ("none" in searched) return searched;
-    const found = await this.materialisation(reading, modality, stepsTo(target, searched.moves, modality), position);
+    const found = await this.materialisation(reading, modality, stepsTo(target, searched.moves, endOf({ modality, target, command: invokesCommand(movement) })), position);
     return found ? { found } : { none: `the user is at ${describeObject(target)} already` };
   }
 
@@ -105,7 +110,7 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
     const { collection } = recognition;
     const { live, transientUi, visit } = await this.pageOf(target);
     const reading = await visit.readMembers(recognition, live, transientUi);
-    if (!reading) return { unrecognized: `no member of ${collection} is on the page` };
+    if (!reading) return await visit.readNone(recognition, live) ?? { unrecognized: `no member of ${collection} is on the page, and nothing on it says that there are none` };
     const { structure, targets, position, complete } = reading;
     this.structures.push(structure);
     const qualified = await visit.qualifiedBy(recognition);
@@ -117,6 +122,18 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
     if (intended < 0) throw new MaterialisationError({ kind: "unknown-intent", message: `a user is not meant to arrive at a member of ${collection}, but at ${start.at === "object" ? describeObject(start.object) : "the start of the document"}` });
     const focused = targets.findIndex(({ key }) => key === position?.key);
     return { members, complete, arrival: { intended, ...(focused < 0 ? {} : { focused }) } };
+  }
+
+  /**
+   * The value that the object a Command is invoked on declares for the entry it selects, in the attribute that the
+   * executor is configured to read it from. Nothing is sent, and nothing is made of the value here.
+   */
+  async recognizeSelection(target: EntryTarget, selection: SelectionRecognition): Promise<RecognizedSelection | Unrecognized> {
+    const { entryBindingAttribute: attribute } = this.reads;
+    if (attribute === undefined) return { unrecognized: `no attribute is configured to read the entry that ${selection.selector} selects from, so nothing on the page declares it` };
+    const { live, transientUi, visit } = await this.pageOf(target);
+    const value = await visit.readAttribute(selection, attribute, live, transientUi);
+    return typeof value === "string" ? { value } : { unrecognized: `${value.none} for the entry that ${selection.selector} selects` };
   }
 
   unusedOptions(): readonly string[] {
@@ -145,9 +162,9 @@ export class PlaywrightMaterialisationProvider implements MaterialisationProvide
     return last && "unknown" in start ? { unknown: `where the user is after ${nameOf(last.movement)} is not known, because ${start.unknown}` } : start;
   }
 
-  private intended({ target, structure }: Reading, modality: MaterialisedModality, start: ExpectedStart | Unknown) {
+  private intended({ movement, target, structure }: Reading, modality: MaterialisedModality, start: ExpectedStart | Unknown) {
     const { policy, options } = this.configured;
-    return policy.canonical({ modality, target, start, structure }, options);
+    return policy.canonical({ modality, target, command: invokesCommand(movement), start, structure }, options);
   }
 
   /** The same policy from where the user was observed. One that cannot be derived, or checked when it is needed, is left out. */
@@ -218,19 +235,49 @@ class PageVisit {
     return { structure, target, ...(position ? { position } : {}) };
   }
 
-  /** The members a model asks for that the page shows, in the order it shows them, with what is known of how complete they are. */
-  async readMembers({ members }: MemberRecognition, { timeoutMs, signal }: PlaywrightLivePage, transientUi?: PlaywrightTransientUi): Promise<MemberReading | undefined> {
-    const locator = (await toPlaywrightObservationLocator(this.page, members)).filter({ visible: true });
+  /** The visible objects that `bindings` find, once the page is quiet; none where nothing of them shows. */
+  private async shown(bindings: readonly ResolvedObservationBinding[], { timeoutMs, signal }: PlaywrightLivePage, transientUi?: PlaywrightTransientUi): Promise<Locator | undefined> {
+    const locator = (await toPlaywrightObservationLocator(this.page, bindings)).filter({ visible: true });
+    if (!await locator.first().waitFor({ state: "visible", timeout: timeoutMs }).then(() => true, () => false)) return undefined;
     const settled = { timeoutMs, signal };
-    const shown = await locator.first().waitFor({ state: "visible", timeout: timeoutMs }).then(() => true, () => false);
-    if (!shown) return undefined;
     await awaitTransientUiGone(this.page, transientUi, "The page is read", settled);
     await new PlaywrightFocus(this.page).settled({ quietMs, ...settled });
+    return locator;
+  }
+
+  /** The members a model asks for that the page shows, in the order it shows them, with what is known of how complete they are. */
+  async readMembers({ members }: MemberRecognition, live: PlaywrightLivePage, transientUi?: PlaywrightTransientUi): Promise<MemberReading | undefined> {
+    const locator = await this.shown(members, live, transientUi);
+    if (!locator) return undefined;
     const { structure, targets, position } = await this.recognition.recognize(locator, (container) => this.openersOf(container));
     // Whatever a member is in, a page may be showing only some of it: a part that cannot be read, or one that is still loading.
     const unread = new Set(structure.surfaces.flatMap(({ stops }) => stops.flatMap((stop) => stop.kind === "opaque" ? stop.contents.map(({ key }) => key) : [])));
     const loading = await locator.evaluateAll((elements) => elements.some((element) => element.closest('[aria-busy="true"]') !== null));
     return { structure, targets, ...(position ? { position } : {}), complete: !loading && !targets.some(({ key }) => unread.has(key)) };
+  }
+
+  /**
+   * What a page that shows no member says of the collection: that it is empty, where the member it lies in is on the page
+   * alone and nothing in it is loading, and that it may not be, where that is loading. Nothing says either where a
+   * collection lies in no member, or where none that it lies in is found, because a page that was not read shows none.
+   */
+  async readNone({ within }: MemberRecognition, { timeoutMs }: PlaywrightLivePage): Promise<RecognizedMembers | undefined> {
+    const innermost = within.at(-1);
+    if (!innermost) return undefined;
+    const around = (await toPlaywrightLocator(this.page, { ...innermost, contexts: [...within.slice(0, -1), ...innermost.contexts] })).filter({ visible: true });
+    const found = await around.first().waitFor({ state: "visible", timeout: timeoutMs }).then(() => around.count(), () => 0);
+    if (found !== 1) return undefined;
+    const loading = await around.evaluate((element) => element.closest('[aria-busy="true"]') !== null);
+    return { members: [], complete: !loading };
+  }
+
+  /** The attribute of the one visible object that the Command of a selection is invoked on, or why there is none. */
+  async readAttribute({ target }: SelectionRecognition, attribute: string, live: PlaywrightLivePage, transientUi?: PlaywrightTransientUi): Promise<string | Readonly<{ none: string }>> {
+    const locator = await this.shown(target, live, transientUi);
+    if (!locator) return { none: "the object it is invoked on is not on the page" };
+    const found = await locator.count();
+    if (found !== 1) return { none: `the object it is invoked on is matched ${found} times, and must be matched once` };
+    return await locator.getAttribute(attribute) || { none: `the object it is invoked on has no ${attribute}` };
   }
 
   /** The keys of the objects that each qualifier matches, within the members around the collection. */

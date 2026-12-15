@@ -5,7 +5,7 @@ import type { Id } from "./modules/core.js";
 import type { MaterializationQuery } from "./modules/operability.js";
 import type { ConcretePosition, ScopedStay, ConcreteMember, ConcreteScope } from "./graph/position.js";
 
-export type { ConcreteMember, ConcreteScope };
+export type { ConcreteMember, ConcretePosition, ConcreteScope };
 
 /** A transition as it was taken: the vertex it leaves and the vertex it enters, whatever its declaration says. */
 type Taken = Readonly<{

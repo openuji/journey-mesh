@@ -36,7 +36,7 @@ import { PlaywrightObserverDispatcher } from "./observers/playwright-observer-di
 import { defaultPlaywrightKeyboard, type PlaywrightKeyboard } from "./keyboard.js";
 import { type PlaywrightTransientUi } from "./transient.js";
 import { assertPlaywrightLocator, toPlaywrightObservationLocator, validatePlaywrightBindings } from "./locators.js";
-import { PlaywrightMaterialisationProvider, type ConfiguredPolicy, type PlaywrightPages } from "./materialisation/provider.js";
+import { PlaywrightMaterialisationProvider, type ConfiguredPolicy, type PageReads, type PlaywrightPages } from "./materialisation/provider.js";
 import {
   PlaywrightStepPerformer,
   playwrightEstablishesStart,
@@ -111,7 +111,7 @@ export function playwrightExecutor(options: PlaywrightExecutorOptions): JourneyE
 }
 
 /** The executor of a test run, and a provider that derives ways of taking movements on the pages of its latest session. */
-export function playwrightMaterialisingExecutor(options: PlaywrightExecutorOptions, policy: ConfiguredPolicy): MaterialisingExecutor {
+export function playwrightMaterialisingExecutor(options: PlaywrightExecutorOptions, policy: ConfiguredPolicy, reads: PageReads = {}): MaterialisingExecutor {
   const executor = createPlaywrightExecutor(options);
   let session: PlaywrightExecutorSession | undefined;
   const pages: PlaywrightPages = {
@@ -122,7 +122,7 @@ export function playwrightMaterialisingExecutor(options: PlaywrightExecutorOptio
   };
   return Object.freeze({
     executor: Object.freeze({ ...executor, createSession: (input: JourneyExecutorSessionInput) => session = executor.createSession(input) }),
-    provider: new PlaywrightMaterialisationProvider(policy, pages)
+    provider: new PlaywrightMaterialisationProvider(policy, pages, reads)
   });
 }
 

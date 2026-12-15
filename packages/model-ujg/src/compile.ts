@@ -9,9 +9,9 @@ import { combineUjgDocumentGraphs } from "./imports.js";
 import { representationInformation, type RepresentationInput } from "./representation.js";
 import type { Recognition } from "./modules/observability.js";
 import type { ResolvedUjgDocumentGraph } from "./document.js";
-import { snapshot, unsupported } from "./errors.js";
+import { invalid, snapshot, unsupported } from "./errors.js";
 import { completeMovement, entryTargetOf, lowerStep, type LowerContext } from "./lowering/lower.js";
-import { lowerRecognition } from "./lowering/recognition.js";
+import { lowerRecognition, lowerSelection } from "./lowering/recognition.js";
 import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/entry-binding.js";
 import type { UjgModel } from "./model/model.js";
@@ -70,7 +70,20 @@ export const compilerId = `ujg:ed@${specCommit.slice(0, 12)}`;
 /** The path with what the document graph declares for performing its movements. */
 export function compileEdJourneyPlan(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
   const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
-  const { steps, frontier, history: _history, stoppedAt: _stoppedAt, ...path } = pathOf(model, options);
+  return planOf(model, pathOf(model, options));
+}
+
+/**
+ * The plan of a path that is resolved already, which `graph` completes: the graph the path was resolved from, with
+ * what it declares for performing its movements added to it. Nothing about the path is resolved again.
+ */
+export function completeEdJourneyPlan(graph: ResolvedUjgDocumentGraph, path: ResolvedEdPath, options: CompileUjgJourneyPlanOptions = {}): JourneyPlan {
+  const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
+  if (path.source?.documentId !== model.documentId) invalid(`A path of ${path.source?.documentId} cannot be completed by ${model.documentId}`);
+  return planOf(model, path);
+}
+
+function planOf(model: UjgModel, { steps, frontier, history: _history, stoppedAt: _stoppedAt, ...path }: ResolvedEdPath): JourneyPlan {
   if (frontier) refuseFrontier(frontier);
   return immutableJourneyPlan({ ...path, operations: steps.map((step) => step.kind === "required-movement" ? completeMovement(model, step) : step) });
 }
@@ -87,16 +100,18 @@ export function resolveEdJourneyPath(graph: ResolvedUjgDocumentGraph, options: C
 }
 
 /**
- * The path alone, and where a frontier is one that a page can answer, what an executor is asked to recognize there. A
- * member that nothing can observe is refused here, and not when the path is only resolved.
+ * The path alone, and where it ends at a frontier, what an executor is asked to recognize there: the members of a
+ * collection, or the value that an object declares for the entry it selects. What nothing can observe is refused here, and
+ * not when the path is only resolved.
  */
 export function resolveEdAcquisition(graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions = {}): AcquiringEdPath {
   const model = buildUjgModel(combineUjgDocumentGraphs(graph, options.availableDefinitions));
   const path = pathOf(model, options);
   const { frontier, stoppedAt } = path;
-  if (!frontier || frontier.kind === "selection" || !stoppedAt) return snapshot(path);
+  if (!frontier || !stoppedAt) return snapshot(path);
   const { recognition } = representationInformation(model, options.representation);
-  return snapshot({ ...path, acquisition: { target: stoppedAt, identity: frontier, recognition: lowerRecognition(model, { ...frontier, arrival: frontier.kind === "arrival" }, recognition) } });
+  const asked = frontier.kind === "selection" ? { selection: lowerSelection(model, frontier, recognition) } : { recognition: lowerRecognition(model, { ...frontier, arrival: frontier.kind === "arrival" }, recognition) };
+  return snapshot({ ...path, acquisition: { target: stoppedAt, identity: frontier, ...asked } });
 }
 
 function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): ResolvedEdPath {

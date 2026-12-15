@@ -2,31 +2,36 @@
 // frontier asks for, the structure they give rise to and what is never rewritten, and the observations that are made
 // inside the members around them. A scripted page answers, so that nothing here knows a browser.
 import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import type { ResolvedAccessibleLocator, ResolvedObservationBinding } from "@journey-mesh/execution-model";
-import type { RecognizedMembers } from "@journey-mesh/plugin";
+import type { PathFrontier, RecognizedMembers, RecognizedSelection } from "@journey-mesh/plugin";
 import { loadUjgDocumentGraph } from "../src/imports.js";
 import { resolveEdJourneyPath } from "../src/compile.js";
 import type { RepresentationInput } from "../src/representation.js";
-import { acquire, compiler, files, filesMenu, options, page, request, scenario } from "./support/files-page.js";
+import { acquire, askedOf, compiler, files, filesMenu, options, page, request, scenario } from "./support/files-page.js";
 
 const stages = await acquire();
-const [entering, arrival, complete] = stages;
+const [entering, arrival, selecting, complete] = stages;
 /** What the last resolution was made with: everything the page showed. */
 const finalRepresentation = complete!.representation as RepresentationInput;
+/** The members a frontier asks for, which only one that is not about a selection does. */
+const recognitionOf = (frontier: PathFrontier) => { if (!("recognition" in frontier)) throw new Error("the frontier asks for a selection"); return frontier.recognition; };
 
-test("each frontier asks for the members of one collection, and what it is answered lets the path go on from there", () => {
-  assert.deepEqual(stages.map(({ path }) => path.frontier && [path.frontier.recognition.collection, (path.frontier.identity as { kind: string }).kind, path.frontier.recognition.arrival]),
-    [["urn:collection:files", "entering", false], ["urn:collection:options", "arrival", true], undefined]);
-  assert.deepEqual(stages.map(({ path }) => path.steps.length), [1, 4, 13]);
-  const [files, options] = [entering!.path.frontier!.recognition, arrival!.path.frontier!.recognition];
+test("each frontier asks for the members of one collection or the entry of one selector, and what it is answered lets the path go on from there", () => {
+  assert.deepEqual(stages.map(({ path }) => path.frontier && [askedOf(path.frontier), (path.frontier.identity as { kind: string }).kind, "recognition" in path.frontier && path.frontier.recognition.arrival]),
+    [["urn:collection:files", "entering", false], ["urn:collection:options", "arrival", true], ["urn:selector:rename", "selection", false], undefined]);
+  assert.deepEqual(stages.map(({ path }) => path.steps.length), [1, 4, 8, 13]);
+  const [files, options] = [recognitionOf(entering!.path.frontier!), recognitionOf(arrival!.path.frontier!)];
   assert.deepEqual([files.members.map(({ id }) => id), files.qualifiers.map(({ id }) => id)], [["urn:binding:row"], ["urn:locator:notes-file"]]);
   assert.deepEqual([options.members.map(({ id }) => id), options.qualifiers.map(({ id }) => id)], [["urn:binding:option"], ["urn:locator:rename"]]);
 });
 
 test("a path that continues another begins with every step of it exactly as it was, and what waited for its member comes after", () => {
-  for (const [before, after] of [[entering, arrival], [arrival, complete]] as const) {
+  for (const [before, after] of [[entering, arrival], [arrival, selecting], [selecting, complete]] as const) {
     assert.deepEqual(after!.path.steps.slice(0, before!.path.steps.length), before!.path.steps);
   }
   const deferred = complete!.path.steps[arrival!.path.steps.length]!;
@@ -74,7 +79,7 @@ test("what the resolution did is recorded with the plan, so that a plan compiled
 });
 
 // What integrating adds, and what it will not.
-const integrate = async (index: 0 | 1, recognized: RecognizedMembers, representation?: unknown) => {
+const integrate = async (index: 0 | 1 | 2, recognized: RecognizedMembers | RecognizedSelection, representation?: unknown) => {
   const { materialisation } = await compiler();
   return materialisation!.integrate(filesMenu, stages[index]!.path.frontier!, recognized, representation);
 };
@@ -126,8 +131,62 @@ test("what was recognized is kept as it was found: recognizing again is the same
   assert.deepEqual(expected.structure.members.map(({ key }) => key), ["gone"], "the expectation is not edited");
 });
 
-test("a selection is not something a page shows: no recognition answers it", async () => {
-  const { materialisation } = await compiler();
-  const frontier = { ...stages[0]!.path.frontier!, identity: { kind: "selection", selector: "urn:selector", source: { scope: [], vertex: "urn:s:option" }, session: {} } };
-  await assert.rejects(materialisation!.integrate(filesMenu, frontier, files(), undefined), /Nothing a page shows says which entry urn:selector selects at urn:s:option/);
+test("what an EntrySelector selects is asked of the object its Command is invoked on, and only a value that an EntryBinding declares selects an entry", async () => {
+  const asked = selecting!.path.frontier!;
+  assert.ok("selection" in asked);
+  assert.deepEqual([asked.selection.selector, located(asked.selection.target)], ["urn:selector:rename", ["menuitem in custom", "menuitem Rename in custom"]]);
+  assert.deepEqual([asked.target.id, asked.target.entry.id], [selecting!.path.steps.at(-1)!.id, "urn:e:options"]);
+  const selected = async (value: string) => structureOf(await integrate(2, { value }, selecting!.representation)).selections!.map(({ source, selector, entries }) => [source.member, selector, entries]);
+  assert.deepEqual(await selected("rename"), [["Rename", "urn:selector:rename", ["urn:e:rename"]]]);
+  assert.deepEqual(await selected("rename-bulk"), [["Rename", "urn:selector:rename", ["urn:e:rename-bulk"]]]);
+  // A value that no EntryBinding of an entry the selector may select declares selects nothing, whatever else it may open.
+  await assert.rejects(integrate(2, { value: "elsewhere" }, selecting!.representation), /elsewhere is the EntryBinding of no entry that urn:selector:rename may select at urn:s:option, and a value that no EntryBinding declares selects no entry/);
+  await assert.rejects(integrate(2, { value: "start" }, selecting!.representation), /start is the EntryBinding of no entry that urn:selector:rename may select/);
+  await assert.rejects(integrate(2, { value: "Rename" }, selecting!.representation), /no entry that urn:selector:rename may select/, "nothing is made of what the value looks like");
+});
+
+test("a value that several entries of the selector declare selects none of them", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "selector-"));
+  try {
+    const ambiguous = join(dir, "files-menu.yamlld");
+    await writeFile(ambiguous, (await readFile(filesMenu, "utf8")).replace("bindingValue: rename-bulk", "bindingValue: rename"));
+    const { materialisation } = await compiler();
+    await assert.rejects(materialisation!.integrate(ambiguous, selecting!.path.frontier!, { value: "rename" }, selecting!.representation), /rename is the EntryBinding of several entries that urn:selector:rename may select \(urn:e:rename, urn:e:rename-bulk\), so it selects none of them/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("members answer a gap of members, and the value of a selection answers a gap of a selection, and neither answers the other", async () => {
+  await assert.rejects(integrate(2, files(), selecting!.representation), /needs the value that an object declares for the entry it selects, and members were recognized/);
+  await assert.rejects(integrate(1, { value: "rename" }), /needs the members of a collection, and the value of a selection was recognized/);
+});
+
+test("the order a page shows its members in is read only where the configuration names the AdjacentTransition that is the reading order", async () => {
+  const integrateWith = async (settings: Record<string, unknown>, recognized = options()) => {
+    const { materialisation } = await compiler(settings);
+    const withFiles = await materialisation!.integrate(filesMenu, stages[0]!.path.frontier!, files(), undefined);
+    return { materialisation: materialisation!, integrated: await materialisation!.integrate(filesMenu, stages[1]!.path.frontier!, recognized, withFiles.representation) };
+  };
+  // A collection with one AdjacentTransition says nothing of how a page lays out its members, nor does the page of itself.
+  const { materialisation, integrated } = await integrateWith({});
+  assert.equal(structureOf(integrated).movements!.some(({ transition }) => transition === "urn:t:option-border"), false);
+  await assert.rejects(materialisation.resolvePath(filesMenu, scenario, { ...request, representation: integrated.representation }), /no authorized movement within the Step reaches Rename/);
+  // A name that the model does not declare is about another model.
+  const other = await integrateWith({ readingOrder: ["urn:t:elsewhere"] });
+  assert.deepEqual(other.integrated.representation, integrated.representation);
+  // One that it declares as anything but an AdjacentTransition of a collection is refused.
+  await assert.rejects(integrateWith({ readingOrder: ["urn:t:select"] }), /urn:t:select is named as a reading order, but is not an AdjacentTransition that a collection declares/);
+  await assert.rejects(compiler({ readingOrder: "urn:t:option-border" }), /readingOrder must be an array of absolute IRIs/);
+  await assert.rejects(compiler({ readingOrders: [] }), /readingOrders/);
+  // Named, and showing every member, the order is the one the page showed.
+  const named = await integrateWith({ readingOrder: ["urn:t:option-border"] });
+  assert.equal(structureOf(named.integrated).movements!.filter(({ transition }) => transition === "urn:t:option-border").length, 8);
+});
+
+test("a collection that was recognized empty contradicts a path that needs one of its members, and one that nothing was recognized of does not say so", async () => {
+  const empty = (recognized: Partial<RecognizedMembers> = {}): RecognizedMembers => ({ members: [], complete: true, ...recognized });
+  await assert.rejects(integrate(0, empty()), /urn:collection:files .* was recognized empty: no qualifying member \(empty\)/);
+  await assert.rejects(integrate(1, empty()), /urn:collection:options .* was recognized empty, which contradicts the arrival at one of its members that an entry into it makes/);
+  // Members that may not be all there are is not an emptiness that was recognized: nothing is claimed of absence.
+  await assert.rejects(integrate(1, empty({ complete: false })), /Nothing says which member of urn:collection:options/);
+  assert.equal(structureOf(await integrate(0, empty({ complete: false }))).movements![0]!.destinations.length, 0);
 });

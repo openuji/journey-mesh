@@ -1,8 +1,8 @@
 import { stringify } from "yaml";
 import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
-import { integrate } from "./acquisition.js";
-import { compileEdJourneyPlan, compilerId, refuseFrontier, resolveEdAcquisition, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions } from "./compile.js";
+import { integrate, type ReadingOrder } from "./acquisition.js";
+import { compileEdJourneyPlan, compilerId, completeEdJourneyPlan, refuseFrontier, resolveEdAcquisition, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions, type ResolvedEdPath } from "./compile.js";
 import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { snapshot, unsupported } from "./errors.js";
 import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
@@ -29,9 +29,11 @@ type ConditionAssumptionEntry = Readonly<{
 
 type ModelSettings = Readonly<{
   conditionAssumptions: readonly ConditionAssumptionEntry[];
+  /** The AdjacentTransitions that are the order in which a page shows the members of a collection. */
+  readingOrder: ReadingOrder;
 }>;
 
-const modelOptionKeys = Object.keys({ conditionAssumptions: true } satisfies Record<keyof ModelSettings, true>);
+const modelOptionKeys = Object.keys({ conditionAssumptions: true, readingOrder: true } satisfies Record<keyof ModelSettings, true>);
 const assumptionEntryKeys = Object.keys({
   test: true, segment: true, select: true, stepPath: true, conditions: true
 } satisfies Record<keyof ConditionAssumptionEntry, true>);
@@ -59,15 +61,23 @@ function parseAssumptionEntry(raw: unknown, index: number): ConditionAssumptionE
   };
 }
 
+function parseReadingOrder(raw: unknown): ReadingOrder {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.some((id) => typeof id !== "string" || !isAbsoluteIri(id))) throw new Error("readingOrder must be an array of absolute IRIs");
+  return raw;
+}
+
 /**
  * Only Scenario-scoped Condition assumptions are configurable on the model; Graph traversal controls remain forbidden.
+ * What a page shows is read as the order of the members of a collection only where `readingOrder` says so.
  */
 function parseModelOptions(options: Record<string, unknown>): ModelSettings | undefined {
   knownOptions(options, modelOptionKeys);
-  if (options.conditionAssumptions === undefined) return undefined;
-  if (!Array.isArray(options.conditionAssumptions)) throw new Error("conditionAssumptions must be an array");
+  if (options.conditionAssumptions === undefined && options.readingOrder === undefined) return undefined;
+  if (options.conditionAssumptions !== undefined && !Array.isArray(options.conditionAssumptions)) throw new Error("conditionAssumptions must be an array");
   return snapshot({
-    conditionAssumptions: options.conditionAssumptions.map((entry, index) => parseAssumptionEntry(entry, index))
+    conditionAssumptions: (options.conditionAssumptions ?? []).map((entry: unknown, index: number) => parseAssumptionEntry(entry, index)),
+    readingOrder: parseReadingOrder(options.readingOrder)
   });
 }
 
@@ -102,8 +112,8 @@ function materialisable(graph: ResolvedUjgDocumentGraph): ResolvedUjgDocumentGra
 }
 
 /** The transitions a journey takes with user interaction, which generated ways are for. */
-const transitionsTaken = (graph: ResolvedUjgDocumentGraph, options: CompileUjgJourneyPlanOptions): ReadonlySet<string> =>
-  new Set(resolveEdJourneyPath(graph, options).steps.flatMap((step) => step.kind === "required-movement" ? [step.transition.id] : []));
+const transitionsTaken = ({ steps }: ResolvedEdPath): ReadonlySet<string> =>
+  new Set(steps.flatMap((step) => step.kind === "required-movement" ? [step.transition.id] : []));
 
 /** Complete a movement with derived ways, or delegate single-modality producer text entry validation to `completeMovement`. */
 function completeMovementItem(graph: ResolvedUjgDocumentGraph, item: MovementCompletion) {
@@ -143,8 +153,10 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
         const graph = materialisable(await graphFor(source));
         const { materialisation, ways } = request ?? {};
         const options = pathOptions(journeyId, request);
-        const performed = materialisation === undefined ? graph : extendUjgDocumentGraph(graph, materialisationsFor(transitionsTaken(graph, options), ways, parseUjgDocument(materialisation)));
-        return compileEdJourneyPlan(performed, options);
+        if (materialisation === undefined) return compileEdJourneyPlan(graph, options);
+        // The path is resolved once: what the document declares is about the movements it takes, and completes them.
+        const path = resolveEdJourneyPath(graph, options);
+        return completeEdJourneyPlan(extendUjgDocumentGraph(graph, materialisationsFor(transitionsTaken(path), ways, parseUjgDocument(materialisation))), path, options);
       },
       materialisation: {
         version: compilerId,
@@ -156,7 +168,7 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
           return { ...path, ...(frontier ? { history: { history, frontier }, frontier: acquisition } : {}) };
         },
         integrate: async (source, { identity }, recognized, representation) =>
-          integrate(buildUjgModel(await graphFor(source)), identity as ConcreteFrontier, recognized, representation as RepresentationInput | undefined),
+          integrate(buildUjgModel(await graphFor(source)), identity as ConcreteFrontier, recognized, representation as RepresentationInput | undefined, settings?.readingOrder),
         complete: async (item) => completeMovementItem(materialisable(await graphFor(item.source)), item),
         write: async (testId, items) => stringify(materialisationDocument(testId, await Promise.all(items.map(derived))), { lineWidth: 0 }),
         digest: async (source) => digestOf((await graphFor(source)).nodes)

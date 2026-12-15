@@ -12,7 +12,7 @@ import type { RequiredMovement, ResolvedStep } from "@journey-mesh/plugin";
 
 import { invalid, unsupported } from "../errors.js";
 import { collectionOf, type GraphModel, type ModelTransition } from "../graph/model.js";
-import { awaitsMember, type ConcreteMember, type ConcreteScope, type Instruction } from "../instruction.js";
+import { awaitsMember, type ConcreteMember, type ConcretePosition, type ConcreteScope, type Instruction } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import { required, type Id } from "../modules/core.js";
 import type { Recognition } from "../modules/observability.js";
@@ -21,7 +21,7 @@ import { resolveTransitionEffects } from "./resolvers/effect.js";
 import { entryBindingFor } from "./resolvers/entry-binding.js";
 import { resolveCommandObservation, resolveStateObservation } from "./resolvers/observability.js";
 import { resolveMaterializations } from "./resolvers/operability.js";
-import { scopeBindings, scopeTarget, scopingOf, type Scoping } from "./resolvers/scope.js";
+import { endpointOf, memberOf, scopeBindings, scopeTarget, scopingOf, type Scoping } from "./resolvers/scope.js";
 
 export type LowerContext = Readonly<{
   sequence: number;
@@ -66,11 +66,6 @@ export function lowerStep(model: UjgModel, instruction: Instruction, context: Lo
 
 type Base = Omit<StatePlanOperation, "kind" | "state" | "surface" | "target">;
 
-/** The address of the member a position is at, if it is at one. */
-function memberOf(model: GraphModel, { vertex, scope, member }: Readonly<{ vertex: Id; scope: ConcreteScope; member?: string }>): ConcreteMember | undefined {
-  return member === undefined ? undefined : { collection: collectionOf(model, vertex)!.id, scope, key: member };
-}
-
 function lowerState(model: UjgModel, instruction: Extract<Instruction, { kind: "state" }>, base: Base, { where, recognition = [] }: LowerContext): StatePlanOperation {
   const state = required(model.graph.vertices, instruction.vertex, "State");
   if (state.kind !== "state") invalid(`Expected ${instruction.vertex} to be State`);
@@ -86,6 +81,13 @@ const declarationOf = (model: GraphModel, transition: Id): Pick<ModelTransition,
 function commandScoping(model: UjgModel, { from, to }: Extract<Instruction, { kind: "transition" }>, recognition: Recognition): Scoping {
   const at = from.member === undefined && to.member !== undefined ? to : from;
   return scopingOf(model, recognition, at.scope, memberOf(model.graph, at));
+}
+
+/** The members the two ends of a movement lie at or in. An end that leaves the Journey, as a JourneyExit does, is at none. */
+function endpointsOf(model: UjgModel, { from, to }: Extract<Instruction, { kind: "transition" }>, recognition: Recognition, leaves: boolean): Pick<RequiredMovement, "sourceLocator" | "destinationLocator"> {
+  const endpoint = (at: ConcretePosition) => endpointOf(scopingOf(model, recognition, at.scope, memberOf(model.graph, at)));
+  const sourceLocator = endpoint(from), destinationLocator = leaves ? undefined : endpoint(to);
+  return { ...(sourceLocator ? { sourceLocator } : {}), ...(destinationLocator ? { destinationLocator } : {}) };
 }
 
 /**
@@ -110,7 +112,7 @@ function lowerMovement(model: UjgModel, instruction: Extract<Instruction, { kind
     from: graphVertexRef(from), to: graphVertexRef(to),
     effects: resolveTransitionEffects(model, effect), requiredInputModalityProfiles,
     ...(observation ? { observation } : {}),
-    sourceStates,
+    sourceStates, ...endpointsOf(model, instruction, recognition, to.kind === "exit"),
     ...(direction ? { direction } : {}),
     ...(observation || to.kind !== "state" ? {} : { destination: scopeTarget(resolveStateObservation(model, to, where).target, scopingOf(model, recognition, instruction.to.scope, memberOf(model.graph, instruction.to))) })
   };
@@ -129,8 +131,8 @@ function supportsProducerTextEntry(movement: RequiredMovement): boolean {
  * exclusively for explicitly supported single-modality producer text entry with an observable target.
  */
 export function completeMovement(model: UjgModel, movement: RequiredMovement, producerModalityId?: string): TransitionPlanOperation {
-  const { kind: _kind, requiredInputModalityProfiles, direction, sourceStates, destination: _destination, ...operation } = movement;
-  const resolved = resolveMaterializations(model, operation.transition.id, { direction, sourceStates });
+  const { kind: _kind, requiredInputModalityProfiles, direction, sourceStates, destination: _destination, sourceLocator, destinationLocator, ...operation } = movement;
+  const resolved = resolveMaterializations(model, operation.transition.id, { direction, sourceStates, sourceLocator: sourceLocator?.id, destinationLocator: destinationLocator?.id });
   if (!resolved.materializations.length) {
     if (producerModalityId !== undefined && producerModalityId !== keyboardTextEntryInputModalityId) {
       unsupported(`${operation.transition.id}: cannot complete without derived materialisations for modality ${producerModalityId}`);

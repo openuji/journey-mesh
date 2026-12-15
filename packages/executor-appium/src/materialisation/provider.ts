@@ -96,6 +96,11 @@ export class AppiumMaterialisationProvider implements MaterialisationProvider {
     return { unrecognized: `${this.platform.label} recognizes no members of a collection, so a path that needs them cannot be prepared` };
   }
 
+  /** Nothing a native screen shows declares the entry that a selector selects: a path that needs one cannot be prepared on it. */
+  async recognizeSelection(): Promise<Unrecognized> {
+    return { unrecognized: `${this.platform.label} recognizes no value that selects an entry, so a path that needs one cannot be prepared` };
+  }
+
   unusedOptions(): readonly string[] {
     return this.configured.policy.unusedOptions?.(this.configured.options, this.seen) ?? [];
   }

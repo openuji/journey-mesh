@@ -2,7 +2,9 @@
 // observation is made inside them and at it, never anywhere else that the same locators would match.
 import type { ResolvedAccessibleLocator, ResolvedObservationBinding, ResolvedStateObservationTarget } from "@journey-mesh/execution-model";
 
+import { collectionOf, type GraphModel } from "../../graph/model.js";
 import type { ConcreteMember, ConcreteScope } from "../../instruction.js";
+import type { Id } from "../../modules/core.js";
 import type { UjgModel } from "../../model/model.js";
 import { locatedAround, type LocatedMember, type Recognition } from "../../modules/observability.js";
 import { resolveAccessibleLocator } from "./observability.js";
@@ -20,11 +22,19 @@ function locatorOf(model: UjgModel, { member, locator }: LocatedMember): Resolve
   };
 }
 
+/** The address of the member a position is at, if it is at one. */
+export function memberOf(model: GraphModel, { vertex, scope, member }: Readonly<{ vertex: Id; scope: ConcreteScope; member?: string }>): ConcreteMember | undefined {
+  return member === undefined ? undefined : { collection: collectionOf(model, vertex)!.id, scope, key: member };
+}
+
 /** How the stay at `member`, inside `scope`, is found on the page. */
 export function scopingOf(model: UjgModel, recognition: Recognition, scope: ConcreteScope, member?: ConcreteMember): Scoping {
   const { enclosing, own } = locatedAround(model.graph, recognition, scope, member);
   return { enclosing: enclosing.map((item) => locatorOf(model, item)), ...(own ? { own: locatorOf(model, own) } : {}) };
 }
+
+/** The representation a stay reaches: the member it is at, or else the innermost one around it. */
+export const endpointOf = ({ enclosing, own }: Scoping): ResolvedAccessibleLocator | undefined => own ?? enclosing.at(-1);
 
 /** A locator inside the members around it. */
 export const within = (locator: ResolvedAccessibleLocator, enclosing: readonly ResolvedAccessibleLocator[]): ResolvedAccessibleLocator =>

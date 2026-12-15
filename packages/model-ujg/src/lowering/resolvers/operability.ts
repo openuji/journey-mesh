@@ -2,14 +2,14 @@ import type { ResolvedTransitionMaterialization, TransitionInputInteraction } fr
 
 import type { UjgModel } from "../../model/model.js";
 import { required, type Id, type Table } from "../../modules/core.js";
-import { matchingMaterializations, type MaterializationQuery, type ModelMaterialization } from "../../modules/operability.js";
+import { matchingMaterializations, type MaterializationEndpoints, type MaterializationQuery, type ModelMaterialization } from "../../modules/operability.js";
 import { labeledRef } from "../refs.js";
 import { resolveAccessibleLocator, resolveInputModality } from "./observability.js";
 
 type ResolvedStep = ResolvedTransitionMaterialization["steps"][number];
 
 /** The declared ways to perform a transition as it is taken, and those to go on with after one of them failed. */
-export function resolveMaterializations(model: UjgModel, transitionId: Id, query: MaterializationQuery): Pick<TransitionInputInteraction, "materializations" | "fallbacks"> {
+export function resolveMaterializations(model: UjgModel, transitionId: Id, query: MaterializationQuery & MaterializationEndpoints): Pick<TransitionInputInteraction, "materializations" | "fallbacks"> {
   const resolved = (declared: Table<ModelMaterialization>) => matchingMaterializations(declared, transitionId, query).map((item) => resolveMaterialization(model, item));
   const fallbacks = resolved(model.operability.fallbacks);
   return { materializations: resolved(model.operability.materializations), ...(fallbacks.length ? { fallbacks } : {}) };

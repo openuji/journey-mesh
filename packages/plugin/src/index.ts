@@ -26,6 +26,6 @@ export type { ObservationPublisher, RuntimeObservation, RuntimeObservationSource
 export { MaterialisationError } from "./materialisation.js";
 export type {
   DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, Integrated, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
-  MaterialisedMovement, MemberRecognition, MovementCompletion, MovementModalities, PathFrontier, RecognizedMember, RecognizedMembers, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep,
-  Unrecognized
+  MaterialisedMovement, MemberRecognition, MovementCompletion, MovementModalities, PathFrontier, RecognizedMember, RecognizedMembers, RecognizedSelection, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep,
+  SelectionRecognition, Unrecognized
 } from "./materialisation.js";

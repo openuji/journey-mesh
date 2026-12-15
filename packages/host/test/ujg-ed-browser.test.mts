@@ -51,7 +51,7 @@ let dialogsChecked: JourneyPlan;
 let guardedChecked: JourneyPlan;
 let adjacentPages: JourneyPlan;
 let adjacentRoundTrip: JourneyPlan;
-const prefixEntries = <T>(prefix: string, entries: Readonly<Record<string, T>> = {}) =>
+const prefixEntries = <T,>(prefix: string, entries: Readonly<Record<string, T>> = {}) =>
   Object.fromEntries(Object.entries(entries).map(([key, value]) => [`${prefix}/${key}`, value]));
 
 let compileFixture: (source: string, journeyId: string, options?: Omit<CompileUjgJourneyPlanOptions, "journeyId" | "resolvers" | "checkProviders">) => Promise<JourneyPlan>;
@@ -364,7 +364,10 @@ export const journeyMeshPlugin = {
     "@context": rawDoc["@context"], id: `urn:journey-mesh:materialisations:${encodeURIComponent(name)}`,
     type: "UJGDocument", nodes: materialisations
   }, { lineWidth: 0 });
-  const { plan } = await compileTest(testConfig, compiler, loaded.path, loaded.env, document);
+  // The ways of the journey are the materializations of the transitions it takes that the document declares.
+  const taken = new Set(open.steps.flatMap((step) => step.kind === "required-movement" ? [step.transition.id] : []));
+  const ways = materialisations.flatMap((node) => /^(Fallback)?TransitionMaterialization$/.test(String(node.type)) && taken.has(String(node.materializationTransition)) ? [String(node.id)] : []);
+  const { plan } = await compileTest(testConfig, compiler, loaded.path, loaded.env, { document, waysOf: () => ways });
   const operations = plan.operations.filter((op): op is TransitionPlanOperation => op.kind === "transition" && op.interaction.kind === "input").map((op) => {
     const way = op.interaction.kind === "input" ? op.interaction.materializations.find((m) => m.modality.id === keyboardInputModalityId) : undefined;
     return { operation: op.id, ...(way ? { canonical: way.id } : {}), fallbacks: [], expectedStart: "fixture", actualPosition: "fixture", result: { kind: "performed" as const } };
@@ -566,7 +569,7 @@ test("shortcut, multiple activation steps, and destroyed execution context fail 
   const shortcutPlan = structuredClone(dialogChecked) as JourneyPlan;
   const shortcutInvoke = shortcutPlan.operations[1] as TransitionPlanOperation;
   if (shortcutInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
-  (shortcutInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [{
+  (shortcutInvoke.interaction.materializations[0] as unknown as { steps: unknown[] }).steps = [{
     id: "urn:step:shortcut-share", kind: "shortcut",
     extensions: { [playwrightShortcutExtension]: { keys: "Control+Shift+S" } }
   }];
@@ -583,7 +586,7 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
   const multiInvoke = multiActPlan.operations[1] as TransitionPlanOperation;
   if (multiInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
   const origSteps = multiInvoke.interaction.materializations[0]!.steps;
-  (multiInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
+  (multiInvoke.interaction.materializations[0] as unknown as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
   const multiActRun = await runCheckedBrowser("multi-activation", multiActPlan, shareDialogHtml(
     "Multi",
     `<button id="share">Share</button>`,
@@ -618,7 +621,7 @@ test("interaction sequence changes before keyup, mouseup, or click fail closed w
     const moves = Array.from({ length: tabCount }, (_, index) => ({
       id: `${moveStep!.id}-${index}`, kind: "move" as const, moveKind: moveStep!.moveKind
     }));
-    (invoke.interaction.materializations[0] as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
+    (invoke.interaction.materializations[0] as unknown as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
     return cloned;
   };
 

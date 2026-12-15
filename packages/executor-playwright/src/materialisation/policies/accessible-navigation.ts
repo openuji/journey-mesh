@@ -7,7 +7,7 @@ import type {
   CanonicalEnd, ExpectedStart, InteractionPolicy, RecognizedMovement, RecognizedObject, RecognizedStop, RecognizedStructure, RecognizedSurface,
   RecognizedWidget, Unknown
 } from "../policy.js";
-import { activeSurface, containersAround, describeObject, findObject, objectsOf, openContainers, stepsTo, widgetsOf } from "../structure.js";
+import { activeSurface, containersAround, describeObject, endOf, findObject, objectsOf, openContainers, stepsTo, widgetsOf } from "../structure.js";
 
 /**
  * Keyboard navigation as the HTML focus order and the WAI-ARIA Authoring Practices describe it: stops follow
@@ -47,7 +47,7 @@ export const accessibleNavigation: InteractionPolicy<AccessibleNavigationOptions
     const surface = activeSurface(structure);
     if (!findObject(surface, target.key)) return unknown(`${describeObject(target)} is not on ${describeSurface(surface)}, where the user is`);
     const moves = modality === pointerInputModalityId ? { kinds: [pointAtMoveKindId] } : focusMoves(movement, surface, options);
-    return "unknown" in moves ? moves : { steps: stepsTo(target, moves.kinds, modality) };
+    return "unknown" in moves ? moves : { steps: stepsTo(target, moves.kinds, endOf(movement)) };
   },
 
   startAfter(end, structure, options) {

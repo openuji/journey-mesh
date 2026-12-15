@@ -40,6 +40,13 @@ test("what decides the objects of a page is an input, and how the page is reache
   assert.deepEqual(await inputsOf(excluded), plain);
   for (const [name, options] of Object.entries({
     browser: { browser: "firefox" }, "browser channel": { launchOptions: { channel: "chrome" } }, viewport: { contextOptions: { viewport: { width: 400, height: 800 } } }, locale: { contextOptions: { locale: "de" } },
-    "an option this version does not know": { contextOptions: { invented: 1 } }, keyboard: { keyboard: { activation: "Enter" } }, transientUi: { transientUi: [{ role: "status" }] }
+    "an option this version does not know": { contextOptions: { invented: 1 } }, keyboard: { keyboard: { activation: "Enter" } }, transientUi: { transientUi: [{ role: "status" }] },
+    "the attribute an entry is read from": { entryBindingAttribute: "data-entry" }
   })) assert.notDeepEqual((await inputsOf(options)).platform, plain.platform, name);
+});
+
+test("the attribute an entry is read from is a name, and a configuration without one has the inputs it had before it existed", async () => {
+  assert.deepEqual(Object.keys((await inputsOf({})).platform), ["provider", "browser", "keyboard", "transientUi", "contextOptions"]);
+  assert.equal((await inputsOf({ entryBindingAttribute: "data-entry" })).platform.entryBindingAttribute, "data-entry");
+  await assert.rejects(async () => inputsOf({ entryBindingAttribute: 1 }), /entryBindingAttribute/);
 });

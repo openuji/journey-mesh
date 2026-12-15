@@ -15,13 +15,13 @@ type Members = Readonly<{ collection: Id; scope: ConcreteScope; locators: readon
 
 /**
  * What a resolution needs next. Each kind names a different gap, and none of them moves anywhere:
- * - `arrival`: an entry exposed a collection and its stay has no member yet.
+ * - `arrival`: an entry exposed a collection and its stay, at `vertex`, has no member yet.
  * - `objective`: a requirement sits on a collection nothing was recognized in.
  * - `entering`: an authorized movement enters a collection whose destinations are unknown.
  * - `selection`: an authorized movement enters the entry an EntrySelector selects, and none was supplied.
  */
 export type Frontier =
-  | (Members & Readonly<{ kind: "arrival"; entry: Id }>)
+  | (Members & Readonly<{ kind: "arrival"; entry: Id; vertex: Id }>)
   | (Members & Readonly<{ kind: "objective" }>)
   | (Members & Readonly<{ kind: "entering"; source: ConcretePosition; transition: Id; direction?: Direction }>)
   | Readonly<{ kind: "selection"; source: ConcretePosition; selector: Id }>;
@@ -38,7 +38,7 @@ function arrivalOf(model: UjgModel, configuration: Configuration, requirements: 
     .sort((left, right) => ancestry(configuration, left.id).length - ancestry(configuration, right.id).length || allocationOrder(left.id) - allocationOrder(right.id));
   if (!stay) return undefined;
   const { id: collection } = collectionOf(model.graph, stay.vertex)!;
-  return { kind: "arrival", collection, scope: scopeOf(configuration, stay), entry: stay.entry, locators: locatorsOf(model, collection, requirements) };
+  return { kind: "arrival", collection, vertex: stay.vertex, scope: scopeOf(configuration, stay), entry: stay.entry, locators: locatorsOf(model, collection, requirements) };
 }
 
 /** The first requirement, outermost first, on a collection in which nothing was recognized. */

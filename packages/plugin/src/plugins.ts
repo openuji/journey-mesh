@@ -2,7 +2,7 @@ import type { JourneyObserverOutput } from "@journey-mesh/core";
 import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, JourneyStep, RequiredMovement, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
-import type { Integrated, MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, MovementCompletion, PathFrontier, RecognizedMembers, ResolvedPath } from "./materialisation.js";
+import type { Integrated, MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, MovementCompletion, PathFrontier, RecognizedMembers, RecognizedSelection, ResolvedPath } from "./materialisation.js";
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
 
 /** The mode the host is preparing or running in. */
@@ -113,7 +113,7 @@ export type ModelMaterialisation = Readonly<{
    * `representation` with what was recognized at `frontier`. It adds and never redefines: what disagrees with what the
    * representation holds already is refused, so that nothing depends on it.
    */
-  integrate(source: string, frontier: PathFrontier, recognized: RecognizedMembers, representation: unknown): Promise<Integrated>;
+  integrate(source: string, frontier: PathFrontier, recognized: RecognizedMembers | RecognizedSelection, representation: unknown): Promise<Integrated>;
   /** The operation of the plan that `compile` returns for a document with these ways, or for producer text entry needing no steps. */
   complete(materialised: MovementCompletion): Promise<TransitionPlanOperation>;
   /** One document with every way derived for a test. Fails when two intended ways differ but the model cannot tell them apart. */

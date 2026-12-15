@@ -2,6 +2,7 @@
 // Every generated IRI is made from the content it names, so the same derivation always gives the same document, and
 // a way derived twice is declared once.
 import { canonicalJson } from "@journey-mesh/core";
+import type { ResolvedAccessibleLocator } from "@journey-mesh/execution-model";
 import type { DerivedLocator, DerivedMaterialisation, DerivedStep, DerivedWays, RequiredMovement } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
 
@@ -50,7 +51,7 @@ export function materialisationDocument(testId: string, derived: readonly Derive
   const nodes = new Map<string, Json>();
   const intended = new Map<string, Readonly<{ id: string; at: string }>>();
   for (const { graph, movement, ways } of derived) {
-    const context = movementContext(graph, movement);
+    const context = movementContext(nodes, graph, movement);
     const { id, slot } = declare(nodes, "TransitionMaterialization", context, ways.canonical);
     const at = movement.id;
     const other = intended.get(slot);
@@ -58,13 +59,7 @@ export function materialisationDocument(testId: string, derived: readonly Derive
       unsupported(`${movement.transition.id} is performed through ${ways.canonical.modalityId} with different steps at ${other.at} and at ${at}, and the model can declare only one intended way`);
     }
     if (!other) intended.set(slot, { id, at });
-    for (const fallback of ways.fallbacks) {
-      declare(nodes, "FallbackTransitionMaterialization", context, {
-        ...(ways.canonical.source && !fallback.source ? { source: ways.canonical.source } : {}),
-        ...(ways.canonical.destination && !fallback.destination ? { destination: ways.canonical.destination } : {}),
-        ...fallback
-      });
-    }
+    for (const fallback of ways.fallbacks) declare(nodes, "FallbackTransitionMaterialization", context, fallback);
   }
   return {
     "@context": contexts.map((module) => `${contextRoot}${module}.context.jsonld`),
@@ -72,37 +67,42 @@ export function materialisationDocument(testId: string, derived: readonly Derive
   };
 }
 
-/** What tells one materialization of a transition from another. The source State counts only where several offer the transition. */
-function movementContext(graph: ResolvedUjgDocumentGraph, { transition, direction, sourceStates }: RequiredMovement): Json {
+/**
+ * What tells one materialization of a transition from another. The source State counts only where several offer the
+ * transition. The members at its ends count where it has any: the same movement between other members is another one.
+ */
+function movementContext(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, { transition, direction, sourceStates, sourceLocator, destinationLocator }: RequiredMovement): Json {
   const offering = edGraph(graph).offering.get(transition.id) ?? [];
   const source = offering.length > 1 ? offering.find((state) => sourceStates.includes(state)) : undefined;
   return {
     materializationTransition: transition.id,
     ...(direction ? { materializationDirection: documentIri(`operability:${direction}`) } : {}),
-    ...(source ? { materializationSourceState: source } : {})
+    ...(source ? { materializationSourceState: source } : {}),
+    ...(sourceLocator ? { materializationSourceLocator: endpointFor(nodes, graph, sourceLocator) } : {}),
+    ...(destinationLocator ? { materializationDestinationLocator: endpointFor(nodes, graph, destinationLocator) } : {})
   };
+}
+
+/** The locator of a member that a movement lies at or in: the model's own where it declares it, else the one its page was read as. */
+function endpointFor(nodes: Map<string, Json>, graph: ResolvedUjgDocumentGraph, { id, role, accessibleName, features }: ResolvedAccessibleLocator): string {
+  if (edGraph(graph).index.has(id)) return id;
+  return locatorFor(nodes, { role: role ?? invalid(`${id} is read from a page, so it has a role`), ...(accessibleName === undefined ? {} : { accessibleName }), features: Object.fromEntries(features.map(({ name, value }) => [name, value])) }, id);
 }
 
 function declare(
   nodes: Map<string, Json>, type: MaterializationType, context: Json,
-  { label, modalityId, start, source, destination, steps }: DerivedMaterialisation
+  { label, modalityId, start, steps }: DerivedMaterialisation
 ): Readonly<{ id: string; slot: string }> {
-  const id = iri("materialisation", {
-    type, context, label, modalityId, start, ...(source ? { source } : {}), ...(destination ? { destination } : {}), steps
-  });
+  const id = iri("materialisation", { type, context, label, modalityId, start, steps });
   const stepIds = steps.map((_step, index) => `${id}:step:${index + 1}`);
   steps.forEach((step, index) => add(nodes, stepNode(nodes, step, stepIds[index]!, stepIds[index - 1])));
   const startId = start ? locatorFor(nodes, start) : undefined;
-  const sourceId = source ? locatorFor(nodes, source) : undefined;
-  const destinationId = destination ? locatorFor(nodes, destination) : undefined;
   add(nodes, {
     id, type, label, ...context, materializationModality: documentIri(modalityId),
     ...(startId ? { materializationStartLocator: startId } : {}),
-    ...(sourceId ? { materializationSourceLocator: sourceId } : {}),
-    ...(destinationId ? { materializationDestinationLocator: destinationId } : {}),
     materializationSteps: stepIds
   });
-  return { id, slot: canonicalJson([context, modalityId, startId ?? null, sourceId ?? null, destinationId ?? null]) };
+  return { id, slot: canonicalJson([context, modalityId, startId ?? null]) };
 }
 
 function stepNode(nodes: Map<string, Json>, step: DerivedStep, id: string, previous: string | undefined): Json {
@@ -120,7 +120,7 @@ function add(nodes: Map<string, Json>, node: Json & { id?: unknown }): string {
 }
 
 /** The IRI of a locator, which is declared here unless the authored model declares it. */
-function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator): string {
+function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator, id = iri("locator", locator)): string {
   if ("declared" in locator) return locator.declared;
   const { role, accessibleName, features } = locator;
   let name: string | undefined;
@@ -133,7 +133,7 @@ function locatorFor(nodes: Map<string, Json>, locator: DerivedLocator): string {
   const accessibleFeatures = Object.entries(features).map(([featureName, value]) =>
     add(nodes, { id: iri("feature", [featureName, value]), type: "AccessibleFeature", accessibleFeatureName: featureName, accessibleFeatureValue: value }));
   return add(nodes, {
-    id: iri("locator", locator), type: "AccessibleLocator", role,
+    id, type: "AccessibleLocator", role,
     ...(name ? { accessibleName: name } : {}),
     ...(accessibleFeatures.length ? { accessibleFeatures } : {})
   });

@@ -92,16 +92,17 @@ test("a page that shows nothing of what is needed, or a provider that refuses, f
   assert.deepEqual(await unknown.generated(), []);
 });
 
-test("where focus is not where a user is meant to arrive is recorded for the input mode that saw it, and changes nothing else", async (t) => {
+test("where focus is not where a user is meant to arrive fails the movement that arrived, and the gate lets nothing follow it", async (t) => {
   const arrival = (focused: number) => showing(["Open", "Share"], { intended: 0, focused });
-  const { materialise, record } = await project(t, { ...page, [menu]: [arrival(0), arrival(1)] });
+  const { materialise, events, generated } = await project(t, { ...page, [menu]: [arrival(1), arrival(0)] });
   const { tests: [buy] } = await materialise();
-  assert.equal(buy!.kind, "materialised");
-  const { inputModes, path } = await record();
-  assert.deepEqual(inputModes.map(({ id, mismatches }) => [id, mismatches]), [
-    ["keyboard", undefined], ["pointer", [{ journey: "item", message: "focus is at member 1, but a user is meant to arrive at 0" }]]
-  ]);
-  assert.equal((path[0]!.representation as Json)[menu].intended, 0, "the representation holds what is intended, never where focus was");
+  assert.ok(buy!.kind === "failed");
+  assert.match(buy!.error.message, /^Add \(.*\): the intended way did not end where a user is meant to arrive \(focus is at member 1, but a user is meant to arrive at 0\), and no other led on: the application may have changed: /);
+  assert.deepEqual((await events()).slice(-3), [...keyboard("Add"), asked(menu), "released"], "after the movement that arrived, nothing was performed, and not the pointer way that it declares either");
+  assert.deepEqual(await generated(), [], "nothing is published, so what was published before stays");
+  const where = await project(t, { ...page, [menu]: arrival(0) });
+  const { tests: [fine] } = await where.materialise();
+  assert.equal(fine!.kind, "materialised", "the same page with focus where a user is meant to arrive is prepared");
 });
 
 test("a canonical interaction that fails after the page was read continues as it does anywhere else, and nothing is dispatched twice", async (t) => {

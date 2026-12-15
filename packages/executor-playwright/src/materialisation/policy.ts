@@ -70,6 +70,8 @@ export type MaterialisedModality = (typeof performedModalities)[number];
 export type RecognizedMovement = Readonly<{
   modality: MaterialisedModality;
   target: RecognizedObject;
+  /** Whether a Command is invoked at the target. A movement that crosses to an adjacent State invokes none. */
+  command: boolean;
   start: ExpectedStart | Unknown;
   structure: RecognizedStructure;
 }>;

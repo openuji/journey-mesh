@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test, { after, before } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
-import { keyboardInputModalityId as keyboard, type MemberRecognition, type ResolvedAccessibleLocator } from "@journey-mesh/execution-model";
+import { keyboardInputModalityId as keyboard, type MemberRecognition, type ResolvedAccessibleLocator, type SelectionRecognition } from "@journey-mesh/execution-model";
 import type { RecognizedMembers, RequiredMovement } from "@journey-mesh/plugin";
 import { defaultPlaywrightKeyboard } from "../src/index.js";
 import { accessibleNavigation } from "../src/materialisation/policies/accessible-navigation.js";
@@ -78,7 +78,7 @@ test("members are looked for within the members around them, and not elsewhere o
 
 test("a page that shows nothing of the collection is reported, and a part that is still loading is not complete", async () => {
   await withPage(`<ul><li role="listitem" aria-label="report"></li></ul>`, async (page) => {
-    assert.deepEqual(await providerFor(page).recognize(target, recognition(locator("urn:locator:row", "listitem", "absent"))), { unrecognized: "no member of urn:collection:test is on the page" });
+    assert.deepEqual(await providerFor(page).recognize(target, recognition(locator("urn:locator:row", "listitem", "absent"))), { unrecognized: "no member of urn:collection:test is on the page, and nothing on it says that there are none" });
   });
   await withPage(`<div aria-busy="true"><ul><li role="listitem" aria-label="report"></li></ul></div>`, async (page) => {
     assert.equal((await recognized(page, recognition(locator("urn:locator:row", "listitem")))).complete, false);
@@ -88,9 +88,20 @@ test("a page that shows nothing of the collection is reported, and a part that i
   });
 });
 
+test("a collection in a member that the page shows, with no member of its own, is empty, whereas a page that shows none of where it lies says nothing", async () => {
+  const notes = locator("urn:locator:notes", "listitem", "notes");
+  const asked = recognition(locator("urn:locator:button", "button", undefined, [notes]), { within: [notes], arrival: true });
+  const answer = (body: string, question = asked) => new Promise<Awaited<ReturnType<ReturnType<typeof providerFor>["recognize"]>>>((resolve, reject) =>
+    void withPage(body, async (page) => resolve(await providerFor(page).recognize(target, question))).catch(reject));
+  assert.deepEqual(await answer(`<ul><li aria-label="notes"><div role="menu"></div></li></ul>`), { members: [], complete: true }, "recognized empty: no arrival is claimed of it either");
+  assert.deepEqual(await answer(`<ul><li aria-label="notes" aria-busy="true"></li></ul>`), { members: [], complete: false }, "a part that is still loading may yet show members");
+  assert.deepEqual(await answer(`<ul><li aria-label="report"></li></ul>`), { unrecognized: "no member of urn:collection:test is on the page, and nothing on it says that there are none" });
+  assert.ok("unrecognized" in await answer(`<ul></ul>`, recognition(locator("urn:locator:row", "listitem"))), "a collection that lies in no member has nothing around it that was read");
+});
+
 /** The movement that opens a menu: the button a user takes. */
 const opener: RequiredMovement = {
-  id: "open", sequence: 0, actorId: "actor", touchpointId: "web", kind: "required-movement", segment: "item",
+  id: "open", sequence: 0, actorId: "actor", touchpointId: "web", entry: { id: "entry", stateId: "a" }, kind: "required-movement", segment: "item",
   transition: { id: "urn:open", label: "Open", from: "a", to: "b" }, from: { id: "a", type: "State" }, to: { id: "b", type: "State" }, effects: [],
   requiredInputModalityProfiles: [], sourceStates: ["urn:source"],
   observation: { surface: { id: "urn:surface" }, event: { id: "urn:event" }, bindings: [bindingOf(locator("urn:button:actions", "button", "Actions"))] }
@@ -125,4 +136,21 @@ test("an arrival the policy cannot place at a member is refused, and nothing is 
       return true;
     });
   });
+});
+
+test("the value an object declares for the entry it selects is read from the configured attribute of the one object, and nothing else is read as one", async () => {
+  const selection = (item: ResolvedAccessibleLocator): SelectionRecognition => ({ selector: "urn:selector:rename", target: [bindingOf(item)] });
+  const rename = locator("urn:locator:rename", "menuitem", "Rename");
+  const answer = (body: string, asked: SelectionRecognition = selection(rename), attribute: string | null = "data-entry") => new Promise<unknown>((resolve, reject) =>
+    void withPage(body, async (page) => {
+      const provider = new PlaywrightMaterialisationProvider({ policy: accessibleNavigation, options: accessibleNavigation.parse({}) }, { pageFor: async () => ({ page, keyboard: defaultPlaywrightKeyboard, timeoutMs: 300 }) }, attribute === null ? {} : { entryBindingAttribute: attribute });
+      resolve(await provider.recognizeSelection(target, asked));
+    }).catch(reject));
+  const menuOf = (attributes: string) => `<div role="menu"><div role="menuitem" ${attributes}>Rename</div><div role="menuitem">Share</div></div>`;
+  assert.deepEqual(await answer(menuOf('data-entry="rename-bulk"')), { value: "rename-bulk" });
+  assert.deepEqual(await answer(menuOf('data-other="rename-bulk"')), { unrecognized: "the object it is invoked on has no data-entry for the entry that urn:selector:rename selects" });
+  assert.deepEqual(await answer(menuOf('data-entry=""')), { unrecognized: "the object it is invoked on has no data-entry for the entry that urn:selector:rename selects" }, "an empty value declares nothing");
+  assert.deepEqual(await answer(menuOf('data-entry="rename"'), selection(locator("urn:locator:menuitem", "menuitem"))), { unrecognized: "the object it is invoked on is matched 2 times, and must be matched once for the entry that urn:selector:rename selects" });
+  assert.deepEqual(await answer(`<div role="menu"></div>`), { unrecognized: "the object it is invoked on is not on the page for the entry that urn:selector:rename selects" });
+  assert.deepEqual(await answer(menuOf('data-entry="rename"'), undefined, null), { unrecognized: "no attribute is configured to read the entry that urn:selector:rename selects from, so nothing on the page declares it" });
 });

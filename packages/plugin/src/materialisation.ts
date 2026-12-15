@@ -3,17 +3,18 @@
  * derives how a user is meant to take each of its movements, and the model writes that as a document of its own.
  */
 import type {
-  EntryTarget, JourneyPlanSource, MemberRecognition, MovementModalities, PlanCheck, RequiredMovement, ResolvedPathStep
+  EntryTarget, JourneyPlanSource, MemberRecognition, MovementModalities, PlanCheck, RequiredMovement, ResolvedPathStep, SelectionRecognition
 } from "@journey-mesh/execution-model";
-export type { MemberRecognition, MovementModalities, RequiredMovement, ResolvedPathStep };
+export type { MemberRecognition, MovementModalities, RequiredMovement, ResolvedPathStep, SelectionRecognition };
 export type ResolvedStep = ResolvedPathStep;
 
 /**
  * Where a path stops for lack of concrete information, and what to read there. The page named by `target` is opened as a
  * step would, `recognition` is what its executor is asked to recognize, and `identity` is the model's own name for the
- * gap, which only it reads: it is given back with what was recognized.
+ * gap, which only it reads: it is given back with what was recognized. A gap is either the members of a collection or the
+ * entry that a selector selects, which is read as a `selection`.
  */
-export type PathFrontier = Readonly<{ target: EntryTarget; recognition: MemberRecognition; identity: unknown }>;
+export type PathFrontier = Readonly<{ target: EntryTarget; identity: unknown }> & (Readonly<{ recognition: MemberRecognition }> | Readonly<{ selection: SelectionRecognition }>);
 
 /**
  * The path of a journey item, before anything says how its movements are performed. A path with a `frontier` is a prefix:
@@ -40,10 +41,6 @@ export type DerivedMaterialisation = Readonly<{
   modalityId: string;
   /** Where the user is expected to start. Omitted for the start of a document, and where it makes no difference. */
   start?: DerivedLocator;
-  /** Concrete source endpoint representation when scoped to a concrete movement endpoint. */
-  source?: DerivedLocator;
-  /** Concrete destination endpoint representation when scoped to a concrete movement endpoint. */
-  destination?: DerivedLocator;
   steps: readonly DerivedStep[];
 }>;
 
@@ -100,6 +97,9 @@ export type RecognizedMembers = Readonly<{
   arrival?: Readonly<{ intended: number; focused?: number }>;
 }>;
 
+/** The value an object declares for the entry that a selector selects, as the page shows it. What it means is for the model's EntryBindings to say. */
+export type RecognizedSelection = Readonly<{ value: string }>;
+
 /** Why nothing was recognized. Never absence: a page that could not be read says nothing of its members. */
 export type Unrecognized = Readonly<{ unrecognized: string }>;
 
@@ -116,6 +116,8 @@ export type MaterialisationProvider = Readonly<{
   search(movement: RequiredMovement, modalityId: string): Promise<FoundWay>;
   /** Reads the page `target` opens and sends no input: the members `recognition` asks for. Never taken for absence unless `complete`. */
   recognize(target: EntryTarget, recognition: MemberRecognition): Promise<RecognizedMembers | Unrecognized>;
+  /** Reads the page `target` opens and sends no input: the value that the object of `selection` declares for the entry it selects. */
+  recognizeSelection(target: EntryTarget, selection: SelectionRecognition): Promise<RecognizedSelection | Unrecognized>;
   /** Settings that applied to nothing in the sessions so far. Tests share an executor, so this is reported and never fails. */
   unusedOptions(): readonly string[];
 }>;

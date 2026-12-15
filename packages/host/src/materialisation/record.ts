@@ -26,9 +26,7 @@ export type MaterialisedOperation = Readonly<{
   actualPosition: string;
   result: Readonly<{ kind: "performed" }> | Readonly<{ kind: "failed"; message: string; continuedWith: string }>;
 }>;
-/** Where focus was not where a user is meant to arrive in one input mode. For people only; nothing is decided by it. */
-export type ArrivalMismatch = Readonly<{ journey: string; message: string }>;
-export type MaterialisedInputMode = Readonly<{ id: string; fingerprints: readonly Fingerprint[]; operations: readonly MaterialisedOperation[]; mismatches?: readonly ArrivalMismatch[] }>;
+export type MaterialisedInputMode = Readonly<{ id: string; fingerprints: readonly Fingerprint[]; operations: readonly MaterialisedOperation[] }>;
 /**
  * The operations of one journey item. When the model was given what the application's members are, the item resolves
  * with `representation` and does what `resolution` digests; compiling without them stops where information is missing.

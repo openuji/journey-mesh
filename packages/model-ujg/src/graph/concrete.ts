@@ -106,11 +106,17 @@ function validateArrival(model: GraphModel, arrival: ArrivalMembers): void {
   validateMembersAt(model, entry.state, arrival.scope, arrival.members, `Arrival ${arrival.entry}`);
 }
 
+/** The entries that every entry transition offering `selector` at `source` permits: what it may select, never what it did. */
+export function selectableEntries(model: GraphModel, { vertex }: ConcretePosition, selector: Id): readonly Id[] {
+  const edges = entryTransitionsFrom(model, vertex).filter((edge) => edge.entrySelector === selector);
+  if (!edges.length) unsupported(`EntrySelector ${selector} is not offered at ${vertex}`);
+  return [...model.entries.keys()].filter((entry) => edges.every((edge) => permitsEntry(model, edge, entry)));
+}
+
 function validateEntrySelection(model: GraphModel, selection: SelectedEntries): void {
   validatePosition(model, selection.source);
-  const edges = entryTransitionsFrom(model, selection.source.vertex).filter((edge) => edge.entrySelector === selection.selector);
-  if (!edges.length) unsupported(`EntrySelector ${selection.selector} is not offered at ${selection.source.vertex}`);
-  for (const entry of selection.entries) if (!edges.every((edge) => permitsEntry(model, edge, entry))) unsupported(`EntrySelector ${selection.selector} cannot select ${entry}`);
+  const selectable = selectableEntries(model, selection.source, selection.selector);
+  for (const entry of selection.entries) if (!selectable.includes(entry)) unsupported(`EntrySelector ${selection.selector} cannot select ${entry}`);
   indexBy(selection.entries, (entry) => entry, "selected entry");
 }
 

@@ -23,9 +23,15 @@ export type OperabilityModel = Readonly<{
 /** How a transition is taken: the direction it is crossed in, if it has one, and the active States it is taken from. */
 export type MaterializationQuery = Readonly<{ direction?: Direction; sourceStates: Ids }>;
 
-/** The declared materializations that can perform `transition` as it is taken. */
-export function matchingMaterializations(declared: Table<ModelMaterialization>, transition: Id, { direction, sourceStates }: MaterializationQuery): readonly ModelMaterialization[] {
+/** The members the ends of a movement lie at or in, by the locators that find them. */
+export type MaterializationEndpoints = Readonly<{ sourceLocator?: Id; destinationLocator?: Id }>;
+
+/** The declared materializations that can perform `transition` as it is taken, between the members it is taken between. */
+export function matchingMaterializations(
+  declared: Table<ModelMaterialization>, transition: Id, { direction, sourceStates, sourceLocator, destinationLocator }: MaterializationQuery & MaterializationEndpoints
+): readonly ModelMaterialization[] {
   const crossed = direction && operabilityDirection[direction];
   return [...declared.values()].filter((item) =>
-    item.transition === transition && item.direction === crossed && (item.sourceState === undefined || sourceStates.includes(item.sourceState)));
+    item.transition === transition && item.direction === crossed && (item.sourceState === undefined || sourceStates.includes(item.sourceState))
+    && item.sourceLocator === sourceLocator && item.destinationLocator === destinationLocator);
 }

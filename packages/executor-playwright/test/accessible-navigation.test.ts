@@ -29,8 +29,8 @@ function named(value: RecognizedStructure, key: string): RecognizedObject {
 const startAt = (value: RecognizedStructure, key?: string): ExpectedStart => key === undefined ? { at: "document" } : { at: "object", object: named(value, key) };
 
 /** The intended steps in short: `nextStop nextStop(Save) activation`, or `? reason`. */
-function steps(value: RecognizedStructure, target: string, { start, modality = keyboard, options = defaults }: { start?: string | Unknown; modality?: MaterialisedModality; options?: AccessibleNavigationOptions } = {}): string {
-  const intent = policy.canonical({ modality, target: named(value, target), structure: value, start: typeof start === "object" ? start : startAt(value, start) }, options);
+function steps(value: RecognizedStructure, target: string, { start, modality = keyboard, command = true, options = defaults }: { start?: string | Unknown; modality?: MaterialisedModality; command?: boolean; options?: AccessibleNavigationOptions } = {}): string {
+  const intent = policy.canonical({ modality, target: named(value, target), command, structure: value, start: typeof start === "object" ? start : startAt(value, start) }, options);
   if ("unknown" in intent) return `? ${intent.unknown}`;
   return intent.steps.map((step) => {
     const at = step.kind === "move" ? step.to : step.on;
@@ -95,6 +95,12 @@ test("an override makes every item a stop of its own: one widget, two ways to mo
   const asStops = policy.parse({ overrides: [{ container: { role: "menu", name: "Actions" }, movement: "stops" }] });
   assert.equal(steps(menu, "Rename", { start: "Open" }), "nextItem nextItem(Rename) activation");
   assert.equal(steps(menu, "Rename", { start: "Open", options: asStops }), "nextStop nextStop(Rename) activation");
+  // Activating an item chooses it, so a movement that invokes no Command, between the items of a menu, ends at the move.
+  assert.equal(steps(menu, "Rename", { start: "Open", command: false }), "nextItem nextItem(Rename)");
+  assert.equal(steps(menu, "Rename", { start: "Open", command: false, modality: pointer }), "pointAt(Rename)");
+  assert.equal(steps(menu, "Rename", { start: "Rename", command: false }), "", "and a user who is at the item has nothing to do");
+  const tabs = structure(page([widget("tablist", "tab", "Views", ["All", "Mine"])]));
+  assert.equal(steps(tabs, "Mine", { start: "All", command: false }), "nextItem(Mine) activation", "whereas the activation of a tab is what selects it");
   assert.equal(steps(toolbar(), "After", { options: policy.parse({ overrides: [{ container: { role: "tablist", name: "Pages" }, movement: "stops" }] }) }), "nextStop nextStop nextStop nextStop nextStop(After) activation");
 });
 

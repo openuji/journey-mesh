@@ -40,7 +40,7 @@ function policySelection(value: unknown, policies: ReadonlyMap<string, Interacti
 }
 
 function parseSettings(options: Record<string, unknown>, policies: ReadonlyMap<string, InteractionPolicy>) {
-  knownOptions(options, ["browser", "headless", "launchOptions", "contextOptions", "assertionTimeoutMs", "actionTimeoutMs", "navigationTimeoutMs", "keyboard", "transientUi", "materialisation"]);
+  knownOptions(options, ["browser", "headless", "launchOptions", "contextOptions", "assertionTimeoutMs", "actionTimeoutMs", "navigationTimeoutMs", "keyboard", "transientUi", "materialisation", "entryBindingAttribute"]);
   const browser = String(options.browser ?? "chromium");
   if (!Object.hasOwn(browsers, browser)) throw new Error("Unknown browser");
   return {
@@ -53,13 +53,14 @@ function parseSettings(options: Record<string, unknown>, policies: ReadonlyMap<s
     navigationTimeoutMs: positiveNumber(options.navigationTimeoutMs, 30_000),
     keyboard: parsePlaywrightKeyboard(options.keyboard),
     transientUi: parsePlaywrightTransientUi(options.transientUi),
-    materialisation: policySelection(options.materialisation, policies)
+    materialisation: policySelection(options.materialisation, policies),
+    entryBindingAttribute: optionalString(options.entryBindingAttribute, "entryBindingAttribute")
   };
 }
 
 const requireClient = (client: WebJourneyClient | undefined): WebJourneyClient => { if (!client) throw new Error("Playwright requires a client"); return client; };
 const runtimeOptions = (
-  { browser, materialisation: _policy, ...settings }: ReturnType<typeof parseSettings>,
+  { browser, materialisation: _policy, entryBindingAttribute: _attribute, ...settings }: ReturnType<typeof parseSettings>,
   client: WebJourneyClient | undefined,
   executionObservers?: PlaywrightExecutorOptions["executionObservers"]
 ): PlaywrightExecutorOptions => ({ ...settings, client: requireClient(client), browserType: browsers[browser], ...(executionObservers ? { executionObservers } : {}) });
@@ -87,17 +88,19 @@ export const playwrightExecutorPlugin = ({ policies: own = [] }: Readonly<{ poli
     create: (settings, _context, { client, observers }) => playwrightExecutor(runtimeOptions(settings, client, observers)),
     /** `journey-mesh materialise` builds this instead of `create`. Its provider sees the pages of the executor's live session. */
     materialisation: {
-      inputs({ browser, launchOptions, contextOptions = {}, keyboard, transientUi, materialisation: { policy, options } }): MaterialisationInputs {
+      inputs({ browser, launchOptions, contextOptions = {}, keyboard, transientUi, materialisation: { policy, options }, entryBindingAttribute }): MaterialisationInputs {
         return {
           policy: { name: policy, version: policies.get(policy)!.version, options },
           platform: {
             provider: materialisationProviderVersion, browser: { name: browser, channel: launchOptions?.channel ?? "" }, keyboard, transientUi,
+            ...(entryBindingAttribute === undefined ? {} : { entryBindingAttribute }),
             contextOptions: Object.fromEntries(Object.entries(contextOptions).filter(([name]) => decidesStructure[name as keyof BrowserContextOptions] !== false))
           }
         };
       },
       create: (settings, _context, { client }) =>
-        playwrightMaterialisingExecutor(runtimeOptions(settings, client), { policy: policies.get(settings.materialisation.policy)!, options: settings.materialisation.options })
+        playwrightMaterialisingExecutor(runtimeOptions(settings, client), { policy: policies.get(settings.materialisation.policy)!, options: settings.materialisation.options },
+          settings.entryBindingAttribute === undefined ? {} : { entryBindingAttribute: settings.entryBindingAttribute })
     }
   });
 };
