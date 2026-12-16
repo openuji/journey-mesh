@@ -8,6 +8,7 @@
   - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
 id: urn:continuation
 type: UJGDocument
 nodes:
@@ -255,3 +256,21 @@ nodes:
     messageMeta: urn:c:finish-name
     locale: urn:locale:en
     messageValue: finish
+  - id: urn:m:go
+    type: TransitionMaterialization
+    materializationTransition: urn:t:go
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - urn:m:go:activate
+  - id: urn:m:go:activate
+    type: ActivationStep
+    stepLocator: urn:c:go-locator
+  - id: urn:m:finish
+    type: TransitionMaterialization
+    materializationTransition: urn:t:finish
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - urn:m:finish:activate
+  - id: urn:m:finish:activate
+    type: ActivationStep
+    stepLocator: urn:c:finish-locator

@@ -41,6 +41,7 @@ async function context(directory: string): Promise<JourneyPluginContext> {
     testId: "test",
     componentId: "executor",
     operations: [],
+    requirements: [],
     env: {},
     resolveOperation() {
       throw new Error("No operations");

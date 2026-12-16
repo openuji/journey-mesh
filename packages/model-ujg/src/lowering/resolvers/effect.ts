@@ -1,9 +1,9 @@
 import type { ResolvedArtifact, ResolvedEffect } from "@journey-mesh/execution-model";
 
-import { unsupported } from "../../document.js";
-import type { Id, UjgModel } from "../../model/model.js";
-import { required } from "../refs.js";
-import { resolveMessage } from "./l10n.js";
+import { unsupported } from "../../errors.js";
+import type { UjgModel } from "../../model/model.js";
+import { required, type Id } from "../../modules/core.js";
+import { resolveMessage } from "../../modules/l10n.js";
 
 /** The Effect a transition declares, as a list for the plan; a transition without one has none. */
 export function resolveTransitionEffects(model: UjgModel, effect: Id | undefined): ResolvedEffect[] {
@@ -11,7 +11,7 @@ export function resolveTransitionEffects(model: UjgModel, effect: Id | undefined
 }
 
 function resolveEffect(model: UjgModel, effectId: Id): ResolvedEffect {
-  const effect = required(model.effects, effectId, "Effect");
+  const effect = required(model.effect.effects, effectId, "Effect");
   return {
     id: effect.id, label: effect.label, producedRefs: [...effect.produced], consumedRefs: [...effect.consumed],
     produced: effect.produced.map((id) => resolveArtifact(model, id)),
@@ -20,12 +20,12 @@ function resolveEffect(model: UjgModel, effectId: Id): ResolvedEffect {
 }
 
 function resolveArtifact(model: UjgModel, artifactId: Id): ResolvedArtifact {
-  if (!model.artifacts.has(artifactId) && model.effectResources.has(artifactId)) unsupported(`${artifactId}: an EffectResource that is not an Artifact cannot be lowered`);
-  const artifact = required(model.artifacts, artifactId, "Artifact");
-  if (artifact.sourceTouchpoint !== undefined) required(model.touchpoints, artifact.sourceTouchpoint, "Touchpoint");
-  for (const touchpoint of artifact.targetTouchpoints) required(model.touchpoints, touchpoint, "Touchpoint");
+  if (!model.artifact.artifacts.has(artifactId) && model.effect.effectResources.has(artifactId)) unsupported(`${artifactId}: an EffectResource that is not an Artifact cannot be lowered`);
+  const artifact = required(model.artifact.artifacts, artifactId, "Artifact");
+  if (artifact.sourceTouchpoint !== undefined) required(model.surface.touchpoints, artifact.sourceTouchpoint, "Touchpoint");
+  for (const touchpoint of artifact.targetTouchpoints) required(model.surface.touchpoints, touchpoint, "Touchpoint");
   return {
-    id: artifact.id, label: artifact.label, nameRef: artifact.name, name: resolveMessage(model, artifact.name),
+    id: artifact.id, label: artifact.label, nameRef: artifact.name, name: resolveMessage(model.l10n, artifact.name),
     sourceTouchpointRef: artifact.sourceTouchpoint, targetTouchpointRefs: [...artifact.targetTouchpoints]
   };
 }

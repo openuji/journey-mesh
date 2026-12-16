@@ -16,6 +16,7 @@ export function buildPlugin(server: boolean) {
           ? { composerIgnorePlatformReqs: stringArray(options.composerIgnorePlatformReqs, "composerIgnorePlatformReqs") } : {}) };
       validateBuild(settings, server); return settings;
     },
+    structureInputs: () => ({}),
     create(settings, _context, { inputs }) { return buildService(settings, server, undefined, inputs); }
   });
 }

@@ -1,11 +1,19 @@
-import type { Locator, Page } from "playwright";
-import type { AccessibleFeature, ResolvedAccessibleLocator, ResolvedObservationBinding } from "@journey-mesh/runner";
+import type { ElementHandle, Locator, Page } from "playwright";
+import type { AccessibleFeature, ResolvedAccessibleLocator, ResolvedObservationBinding, TransitionPlanOperation } from "@journey-mesh/runner";
 
 type LocatorQuery<L> = { locator(selector: string): L; getByRole(...args: Parameters<Page["getByRole"]>): L };
 type ComposableLocator<L> = LocatorQuery<L> & { and(other: L): L; or(other: L): L };
 export type LocatorRoot = Page | Locator;
 
-const roleOptionFeatureNames = Object.freeze(["expanded", "accessible-name-exact"] as const);
+/** Without it an accessible name also matches as a part of a longer one. */
+export const exactNameFeature = "accessible-name-exact";
+const roleOptionFeatureNames = Object.freeze(["expanded", exactNameFeature] as const);
+
+/** The transition's observed object as one locator a step can name, when its observation has a single binding with one locator. */
+export function boundLocator(operation: Pick<TransitionPlanOperation, "observation">): ResolvedAccessibleLocator | undefined {
+  const bindings = operation.observation?.bindings;
+  return bindings?.length === 1 && bindings[0].locators.length === 1 ? bindings[0].locators[0] : undefined;
+}
 
 export async function toPlaywrightObservationLocator<L extends ComposableLocator<L>>(
   root: LocatorQuery<L>,
@@ -20,14 +28,14 @@ export async function toPlaywrightLocator<L extends ComposableLocator<L>>(
   root: LocatorQuery<L>,
   locator: ResolvedAccessibleLocator
 ): Promise<L> {
-  if (locator.extensions) return root.locator(customCssSelector(locator));
   const scopedRoot = await locator.contexts.reduce(
     async (currentRoot, contextLocator) => toPlaywrightLocator(await currentRoot, contextLocator),
     Promise.resolve(root)
   );
+  if (locator.extensions) return scopedRoot.locator(customCssSelector(locator));
   const roleLocator = getRoleLocator(scopedRoot, locator);
   return locator.features
-    .filter((feature) => !roleOptionFeatureNames.includes(feature.name as "expanded"))
+    .filter((feature) => !(roleOptionFeatureNames as readonly string[]).includes(feature.name))
     .reduce((currentLocator, feature) => applyFeature(currentLocator, feature), roleLocator);
 }
 
@@ -58,11 +66,11 @@ function getRoleLocator<L extends ComposableLocator<L>>(root: LocatorQuery<L>, l
   if (locator.accessibleDescription) {
     throw new Error(`AccessibleLocator ${locator.id} uses accessibleDescriptionRef, which this executor does not yet support`);
   }
-  const exact = exactNameOption(locator);
+  const exact = booleanFeatureOption(locator, exactNameFeature);
   return root.getByRole(locator.role as never, {
     name: locator.accessibleName ? (exact ? locator.accessibleName : accessibleNamePattern(locator.accessibleName)) : undefined,
     exact,
-    expanded: expandedOption(locator)
+    expanded: booleanFeatureOption(locator, "expanded")
   });
 }
 
@@ -100,22 +108,20 @@ export async function pollUntil(
   throw new Error(`${options.message}; last value: ${lastValue}`);
 }
 
-function expandedOption(locator: ResolvedAccessibleLocator): boolean | undefined {
-  const expanded = locator.features.filter((feature) => feature.name === "expanded" && feature.value !== "*");
-  if (expanded.length === 0) return undefined;
-  if (expanded.length > 1) throw new Error(`AccessibleLocator ${locator.id} repeats expanded`);
-  if (expanded[0]!.value === "true") return true;
-  if (expanded[0]!.value === "false") return false;
-  throw new Error(`AccessibleLocator ${locator.id} has invalid expanded value ${expanded[0]!.value}`);
+/** Run `work` with the element handles of `locator` and dispose every handle afterwards. */
+export async function withElementHandles<T>(locator: Locator, work: (elements: ElementHandle[]) => Promise<T>): Promise<T> {
+  const elements = await locator.elementHandles();
+  try { return await work(elements); }
+  finally { await Promise.all(elements.map((element) => element.dispose())); }
 }
 
-function exactNameOption(locator: ResolvedAccessibleLocator): boolean | undefined {
-  const exact = locator.features.filter((feature) => feature.name === "accessible-name-exact" && feature.value !== "*");
-  if (exact.length === 0) return undefined;
-  if (exact.length > 1) throw new Error(`AccessibleLocator ${locator.id} repeats accessible-name-exact`);
-  if (exact[0]!.value === "true") return true;
-  if (exact[0]!.value === "false") return false;
-  throw new Error(`AccessibleLocator ${locator.id} has invalid accessible-name-exact value ${exact[0]!.value}`);
+function booleanFeatureOption(locator: ResolvedAccessibleLocator, name: string): boolean | undefined {
+  const values = locator.features.filter((feature) => feature.name === name && feature.value !== "*");
+  if (values.length === 0) return undefined;
+  if (values.length > 1) throw new Error(`AccessibleLocator ${locator.id} repeats ${name}`);
+  if (values[0]!.value === "true") return true;
+  if (values[0]!.value === "false") return false;
+  throw new Error(`AccessibleLocator ${locator.id} has invalid ${name} value ${values[0]!.value}`);
 }
 
 function accessibleNamePattern(value: string): RegExp {
@@ -144,8 +150,8 @@ export function validatePlaywrightLocator(locator: ResolvedAccessibleLocator): v
   if (!locator.role) throw new Error(`AccessibleLocator ${locator.id} does not declare a role`);
   if (!supportedRoles.includes(locator.role as Parameters<Page["getByRole"]>[0])) throw new Error(`Unsupported Playwright role for AccessibleLocator ${locator.id}`);
   if (locator.accessibleDescription) throw new Error(`AccessibleLocator ${locator.id} uses accessibleDescriptionRef, which this executor does not yet support`);
-  expandedOption(locator);
-  exactNameOption(locator);
+  booleanFeatureOption(locator, "expanded");
+  booleanFeatureOption(locator, exactNameFeature);
   for (const feature of locator.features) {
     if (!roleOptionFeatureNames.includes(feature.name as (typeof roleOptionFeatureNames)[number]) && feature.value !== "*") throw new Error(`No Playwright executor for AccessibleFeature ${feature.name}`);
   }

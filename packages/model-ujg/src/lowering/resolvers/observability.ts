@@ -1,83 +1,53 @@
 import type {
-  AccessibleFeature, LabeledRef, ResolvedAccessibleLocator, ResolvedInputModality, ResolvedInputModalityProfile,
-  ResolvedObservationBinding, ResolvedStateObservation, ResolvedStateObservationTarget, ResolvedSurfaceInstanceResolver,
-  ResolvedTransitionObservation
+  AccessibleFeature, ResolvedAccessibleLocator, ResolvedInputModality, ResolvedInputModalityProfile, ResolvedObservationBinding,
+  ResolvedSurfaceInstanceResolver, ResolvedTransitionObservation, StatePlanOperation
 } from "@journey-mesh/execution-model";
 
-import { invalid, unsupported } from "../../document.js";
-import type { Id, ModelObservationBinding, ModelSurface, UjgModel } from "../../model/model.js";
-import { labeledRef, required } from "../refs.js";
-import { resolveMessage } from "./l10n.js";
+import { invalid, unsupported } from "../../errors.js";
+import type { UjgModel } from "../../model/model.js";
+import { required, type Id, type Labeled } from "../../modules/core.js";
+import { resolveMessage } from "../../modules/l10n.js";
+import { scopedLocatorExtension, type ModelObservationBinding, type ScopedLocator } from "../../modules/observability.js";
+import { surfacesByNode, type ModelSurface } from "../../surface/model.js";
+import { labeledRef } from "../refs.js";
 
 /** Events that observe a State being present or absent, rather than a Command being invoked. */
 const stateObservationEventIds = new Set(["urn:observation-event:presence", "urn:observation-event:absence"]);
 
-export function surfaceFor(model: UjgModel, graphNode: Id): ModelSurface {
-  const surfaces = [...model.surfaces.values()].filter((surface) => surface.graphNode === graphNode);
-  if (surfaces.length !== 1) unsupported(`Expected one Surface for ${graphNode}, found ${surfaces.length}`);
-  return surfaces[0];
+function surfaceFor(model: UjgModel, graphNode: Id, refuse: (problem: string) => never = unsupported): ModelSurface {
+  const surfaces = surfacesByNode(model.surface).get(graphNode) ?? [];
+  if (surfaces.length !== 1) refuse(`Expected one Surface for ${graphNode}, found ${surfaces.length}`);
+  return surfaces[0]!;
 }
-
-export const surfaceRef = (model: UjgModel, graphNode: Id): LabeledRef => labeledRef(surfaceFor(model, graphNode));
 
 const bindingsFor = (model: UjgModel, surface: Id): ModelObservationBinding[] =>
-  [...model.observationBindings.values()].filter((binding) => binding.surface === surface);
+  [...model.observability.observationBindings.values()].filter((binding) => binding.surface === surface);
 
-export function resolveStateObservationTarget(model: UjgModel, stateId: Id): ResolvedStateObservationTarget {
-  const observation = resolveStateObservation(model, stateId);
-  return { observation, expectedMatchCount: observation.expectedMatchCount, bindings: observation.bindings };
+/** How a State is observed; a State that cannot be observed as required is refused, naming `where` in the walk. */
+export function resolveStateObservation(model: UjgModel, state: Labeled, where: string | undefined): Pick<StatePlanOperation, "surface" | "target"> {
+  const refuse = (problem: string) => unsupported(where === undefined ? problem : `${where}: ${problem}`);
+  const surface = surfaceFor(model, state.id, refuse);
+  const declared = bindingsFor(model, surface.id).filter((binding) => stateObservationEventIds.has(binding.event));
+  if (!declared.length) refuse(`No state ObservationBinding found for surface ${surface.id}`);
+  if (declared.length !== 1) refuse(`Expected one state ObservationBinding for surface ${surface.id}, found ${declared.length}`);
+  const { id, expectedMatchCount } = declared[0]!;
+  if (expectedMatchCount === undefined) return refuse(`State ObservationBinding ${id} must declare expectedMatchCount`);
+  const bindings = declared.map((binding) => resolveObservationBinding(model, binding));
+  const observation = { stateId: state.id, stateLabel: state.label, surfaceId: surface.id, surfaceLabel: surface.label, expectedMatchCount, bindings };
+  return { surface: labeledRef(surface), target: { observation, expectedMatchCount, bindings } };
 }
 
-const stateBindingsFor = (model: UjgModel, surface: Id) => bindingsFor(model, surface).filter((binding) => stateObservationEventIds.has(binding.event));
-
-/** Why a State cannot be observed as required: no single Surface, or no single state binding with a match count. */
-export function stateObservationProblem(model: UjgModel, stateId: Id): string | undefined {
-  const surfaces = [...model.surfaces.values()].filter((surface) => surface.graphNode === stateId);
-  if (surfaces.length !== 1) return `Expected one Surface for ${stateId}, found ${surfaces.length}`;
-  const bindings = stateBindingsFor(model, surfaces[0].id);
-  if (bindings.length === 0) return `No state ObservationBinding found for surface ${surfaces[0].id}`;
-  if (bindings.length !== 1) return `Expected one state ObservationBinding for surface ${surfaces[0].id}, found ${bindings.length}`;
-  if (bindings[0].expectedMatchCount === undefined) return `State ObservationBinding ${bindings[0].id} must declare expectedMatchCount`;
-  return undefined;
-}
-
-function resolveStateObservation(model: UjgModel, stateId: Id): ResolvedStateObservation {
-  const state = required(model.vertices, stateId, "State");
-  if (state.kind !== "state") invalid(`Expected ${stateId} to be State`);
-  const problem = stateObservationProblem(model, stateId);
-  if (problem !== undefined) unsupported(problem);
-  const surface = surfaceFor(model, stateId);
-  const bindings = stateBindingsFor(model, surface.id).map((binding) => resolveObservationBinding(model, binding));
-  return {
-    stateId: state.id, stateLabel: state.label, surfaceId: surface.id, surfaceLabel: surface.label,
-    expectedMatchCount: bindings[0].expectedMatchCount!, bindings
-  };
-}
-
-/**
- * The Command Surface observation and the activation ObservationEvent's required InputModalityProfiles.
- * Knows only Surface and Observability — never Graph endpoints, transition identity, or effects.
- */
-export function resolveCommandObservation(
-  model: UjgModel,
-  commandId: Id
-): Readonly<{ observation: ResolvedTransitionObservation; requiredInputModalityProfiles: readonly ResolvedInputModalityProfile[] }> {
+/** How the activation of a Command is observed. Knows only Surface and Observability: no Graph endpoints and no effects. */
+export function resolveCommandObservation(model: UjgModel, commandId: Id): ResolvedTransitionObservation {
   const surface = surfaceFor(model, commandId);
   const activations = bindingsFor(model, surface.id).filter((binding) => !stateObservationEventIds.has(binding.event));
   if (activations.length !== 1) unsupported(`Expected one activation ObservationBinding for surface ${surface.id}, found ${activations.length}`);
-  const event = required(model.observationEvents, activations[0].event, "ObservationEvent");
-  return {
-    observation: {
-      surface: labeledRef(surface),
-      event: labeledRef(event),
-      bindings: [resolveObservationBinding(model, activations[0])]
-    },
-    requiredInputModalityProfiles: event.requiredInputModalityProfiles.map((id) => resolveInputModalityProfile(model, id))
-  };
+  const event = required(model.observability.observationEvents, activations[0].event, "ObservationEvent");
+  return { surface: labeledRef(surface), event: labeledRef(event), bindings: [resolveObservationBinding(model, activations[0])] };
 }
 
 export function resolveObservationBinding(model: UjgModel, binding: ModelObservationBinding): ResolvedObservationBinding {
-  const event = required(model.observationEvents, binding.event, "ObservationEvent");
+  const event = required(model.observability.observationEvents, binding.event, "ObservationEvent");
   return {
     id: binding.id, label: binding.label, surfaceId: binding.surface, eventId: event.id, eventLabel: event.label,
     expectedMatchCount: binding.expectedMatchCount,
@@ -89,38 +59,47 @@ export function resolveObservationBinding(model: UjgModel, binding: ModelObserva
 
 export function resolveAccessibleLocator(model: UjgModel, locatorId: Id, seen: readonly Id[] = []): ResolvedAccessibleLocator {
   if (seen.includes(locatorId)) invalid(`Cycle detected in AccessibleLocator context chain: ${[...seen, locatorId].join(" -> ")}`);
-  const locator = required(model.locators, locatorId, "AccessibleLocator");
+  const locator = required(model.observability.locators, locatorId, "AccessibleLocator");
   if (locator.kind === "custom") {
     if (!locator.extensions) unsupported(`CustomLocator ${locatorId} must declare extensions`);
+    const scoped = locator.extensions[scopedLocatorExtension] as ScopedLocator | undefined;
+    if (scoped) return resolveScopedLocator(model, locatorId, locator.label, scoped, seen);
     return { id: locatorId, label: locator.label, extensions: locator.extensions as Record<string, unknown>, features: [], contexts: [] };
   }
   if (locator.relations.length) unsupported(`AccessibleLocator ${locatorId}: relation lowering is not implemented`);
   return {
     id: locator.id, label: locator.label, role: locator.role,
-    accessibleName: resolveMessage(model, locator.accessibleName), accessibleDescription: resolveMessage(model, locator.accessibleDescription),
+    accessibleName: resolveMessage(model.l10n, locator.accessibleName), accessibleDescription: resolveMessage(model.l10n, locator.accessibleDescription),
     features: locator.features.map((id) => resolveAccessibleFeature(model, id)),
     contexts: locator.contexts.map((id) => resolveAccessibleLocator(model, id, [...seen, locatorId]))
   };
 }
 
+/** A locator inside the members around it: the locator it names, with those members as the outermost of its contexts. */
+function resolveScopedLocator(model: UjgModel, id: Id, label: string | undefined, { within, locator }: ScopedLocator, seen: readonly Id[]): ResolvedAccessibleLocator {
+  if (!Array.isArray(within) || typeof locator !== "string" || within.some((item) => typeof item !== "string")) invalid(`${id} must scope a locator by the locators of the members around it`);
+  const inner = resolveAccessibleLocator(model, locator, [...seen, id]);
+  return { ...inner, id, ...(label === undefined ? {} : { label }), contexts: [...within.map((outer) => resolveAccessibleLocator(model, outer, [...seen, id])), ...inner.contexts] };
+}
+
 function resolveSurfaceInstanceResolver(model: UjgModel, resolverId: Id): ResolvedSurfaceInstanceResolver {
-  const resolver = required(model.instanceResolvers, resolverId, "SurfaceInstanceResolver");
+  const resolver = required(model.observability.instanceResolvers, resolverId, "SurfaceInstanceResolver");
   return { id: resolver.id, label: resolver.label, instanceKeyFeature: resolveAccessibleFeature(model, resolver.feature) };
 }
 
 function resolveAccessibleFeature(model: UjgModel, featureId: Id): AccessibleFeature {
-  const feature = required(model.features, featureId, "AccessibleFeature");
+  const feature = required(model.observability.features, featureId, "AccessibleFeature");
   if (feature.name === undefined) invalid(`Missing ${featureId}.accessibleFeatureName`);
   if (feature.value === undefined) invalid(`Missing ${featureId}.accessibleFeatureValue`);
   return { id: feature.id, label: feature.label, name: feature.name, value: feature.value };
 }
 
 function resolveInputModalityProfile(model: UjgModel, id: Id): ResolvedInputModalityProfile {
-  const inputModalityProfile = required(model.inputModalityProfiles, id, "InputModalityProfile");
+  const inputModalityProfile = required(model.observability.inputModalityProfiles, id, "InputModalityProfile");
   return { id, label: inputModalityProfile.label, modalities: inputModalityProfile.modalities.map((modality) => resolveInputModality(model, modality)) };
 }
 
 export function resolveInputModality(model: UjgModel, modalityId: Id): ResolvedInputModality {
-  const modality = required(model.inputModalities, modalityId, "InputModality");
+  const modality = required(model.observability.inputModalities, modalityId, "InputModality");
   return { id: modality.id, label: modality.label };
 }

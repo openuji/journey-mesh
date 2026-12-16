@@ -12,6 +12,7 @@ export const journeyMeshPlugin = defineServicePlugin({
     const url = new URL(requiredString(options.url, "url")).href;
     return { url, sha256, path: context.resolvePath(requiredString(options.path, "path")) };
   },
+  structureInputs: () => ({}),
   create(settings, context) {
     return { name: "pinned-apk", async resolve({ signal }) {
       await ensureApk({ ...settings, signal });

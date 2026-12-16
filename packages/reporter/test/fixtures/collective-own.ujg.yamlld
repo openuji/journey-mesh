@@ -21,11 +21,11 @@ nodes:
   - id: urn:profile:pointer
     type: InputModalityProfile
     inputModalities:
-      - observability:pointer
+      - ujgobservability:pointer
   - id: urn:profile:keyboard-enter
     type: InputModalityProfile
     inputModalities:
-      - observability:keyboard
+      - ujgobservability:keyboard
   - id: urn:openuji:input-modality:keyboard-text-entry
     type: InputModality
   - id: urn:profile:keyboard-text-entry
@@ -33,8 +33,6 @@ nodes:
     inputModalities:
       - urn:openuji:input-modality:keyboard-text-entry
   - id: urn:observation-event:presence
-    type: ObservationEvent
-  - id: urn:event:observe
     type: ObservationEvent
   - id: urn:event:click
     type: ObservationEvent
@@ -989,7 +987,7 @@ nodes:
   - id: urn:binding:collective-own:63
     type: ObservationBinding
     observeSurface: urn:journey:collective-own:sharing:transition:11:surface
-    observationEvent: urn:event:observe
+    observationEvent: urn:event:click
     locators:
       - urn:locator:collective-own:64
   - id: urn:journey:collective-own:sharing:state:13

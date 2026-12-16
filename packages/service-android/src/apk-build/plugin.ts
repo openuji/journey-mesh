@@ -30,5 +30,6 @@ export const journeyMeshPlugin = defineServicePlugin({
     validateApkBuild(settings);
     return settings;
   },
+  structureInputs: () => ({}),
   create(settings, _context, { inputs }) { return apkBuildService(settings, undefined, inputs); }
 });

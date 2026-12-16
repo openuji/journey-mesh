@@ -5,18 +5,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { OpenRef } from "../src/extension.js";
+import { type Configuration, type JourneyOccurrence, withComposite, withJourney } from "../src/graph/configuration.js";
+import { stayOf } from "../src/graph/position.js";
+import { movementOf, type Movement } from "../src/graph/movement.js";
+import { activateRoot, removeJourney } from "../src/graph/scope.js";
+import { type Candidate, createKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
-import type { Candidate } from "../src/semantics/candidates.js";
-import { withComposite, withJourney, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";
-import { createKernel } from "../src/semantics/kernel.js";
-import type { Movement } from "../src/semantics/movement.js";
-import { activateRoot, removeJourney } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { departsWhole, driving, movements, occurrenceOf, rejected, shape, verified } from "./support/configurations.js";
-import { statedMovement } from "./support/movement.js";
 import { activationFrom, observable, performedWith, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -28,7 +27,7 @@ const signedIn: OpenRef = { entry: "urn:e:signed-in" };
 const dock: OpenRef = { entry: "urn:s:dock" };
 
 const { offered, permitted, take, reach } = driving(kernel);
-const alongside = (configuration: Configuration, entry: string) => activateRoot(model, configuration, entry).configuration;
+const alongside = (configuration: Configuration, entry: string) => activateRoot(model.graph, configuration, entry).configuration;
 
 const signedOut = "urn:j:account urn:s:signed-out active root";
 
@@ -92,7 +91,7 @@ test("ordinary completion still returns to the exact retained source", () => {
     assert.deepEqual(returned.journeys, opened.journeys, edge);
     // The suspended stay originates nothing while the invocation runs.
     const suspended = occurrenceOf(opened, "urn:j:account").vertexOccurrence;
-    assert.deepEqual(kernel.candidates(invoked).filter((item) => item.sourceVertex === suspended), []);
+    assert.deepEqual(kernel.candidates(invoked).filter((item) => item.from.vertexOccurrence === suspended), []);
   }
 });
 
@@ -106,7 +105,7 @@ test("a pending required exit continuation still precedes a departure that would
 
 /** `before` with Help invoked from the current stay of `journey`, which the binding performs no movement to reach. */
 function withHelpInvokedBy(before: Configuration, journey: string): Configuration {
-  const { configuration, occurrence } = activateRoot(model, before, "urn:e:help");
+  const { configuration, occurrence } = activateRoot(model.graph, before, "urn:e:help");
   const invokedFrom = { edge: "urn:inv:help", source: occurrenceOf(before, journey).vertexOccurrence };
   return withJourney(configuration, { ...configuration.journeys.get(occurrence)!, invokedFrom });
 }
@@ -129,7 +128,8 @@ test("the departures the binding defers stay refused", () => {
     const [candidate] = offered(configuration, edge);
     assert.equal(candidate!.supported, false, edge);
     assert.match(candidate!.reason!, reason);
-    assert.throws(() => kernel.apply(configuration, candidate!), /is not supported/);
+    if (candidate!.resolvable) assert.ok([...kernel.apply(configuration, candidate!).journeys.values()].some((occurrence) => occurrence.vertex === "urn:s:signed-out"));
+    else assert.throws(() => kernel.apply(configuration, candidate!), /is not supported/);
   }
 });
 
@@ -137,7 +137,7 @@ test("the departures the binding defers stay refused", () => {
 function departing(semantics: UjgModel, before: Configuration, edge: string) {
   const performing = createKernel(semantics);
   const candidate = driving(performing).permitted(before, edge);
-  const situation = { model: semantics, before, candidate };
+  const situation = { model: semantics.graph, before, candidate };
   const after = performing.apply(before, candidate);
   assert.equal(verified(situation, after), after);
   return { situation, after };
@@ -183,10 +183,10 @@ test("invocation integrity verification rejects an incomplete nested cancellatio
     new RegExp(`would reuse an occurrence identity on arriving at urn:e:signed-out while ${cancelling}$`));
 
   // A departure claimed for another occurrence grounds nothing; one from the intermediate stay would not take Help.
-  const departure = statedMovement(model, before, situation.candidate) as Extract<Movement, { kind: "depart" }>;
+  const departure = movementOf(model.graph, situation.candidate) as Extract<Movement, { kind: "depart" }>;
   const claimed = { ...departure, occurrence: settings.id };
   rejected(situation, after, /would leave or replace the retained source o\d+ of invocation urn:inv:settings/, claimed);
-  const intermediate = { ...situation.candidate, source: settings.id, sourceVertex: settings.vertexOccurrence };
+  const intermediate = { ...situation.candidate, source: settings.id, from: stayOf(before, settings) };
   rejected({ ...situation, candidate: intermediate }, after,
     new RegExp(`would change ${help.id}, which cancelling invocation urn:inv:settings \\(o\\d+\\) does not leave$`), claimed);
 });
@@ -262,7 +262,7 @@ test("invocation integrity verification accepts a cancellation only from the mov
   const before = reach(dock, "urn:inv:settings");
   const { situation, after } = departing(model, before, "urn:out:sign-out");
   const signOut = situation.candidate;
-  const departure = statedMovement(model, before, signOut) as Extract<Movement, { kind: "depart" }>;
+  const departure = movementOf(model.graph, signOut) as Extract<Movement, { kind: "depart" }>;
   const settings = occurrenceOf(before, "urn:j:settings");
   const refused = new RegExp(`would leave or replace the retained source ${settings.invokedFrom!.source} of invocation urn:inv:settings`);
   const [sibling] = offered(before, "urn:out:sign-out").filter((item) => item.source !== signOut.source);
@@ -270,10 +270,10 @@ test("invocation integrity verification accepts a cancellation only from the mov
   const claimed: Readonly<Record<string, readonly [Candidate, Movement?]>> = {
     "the same edge taken beside the invocation": [sibling!],
     "an edge the current State does not offer": [{ ...signOut, edge: "urn:out:account" }, departure],
-    "another stay of the source": [{ ...signOut, sourceVertex: "o99" }, departure],
+    "another stay of the source": [{ ...signOut, from: { ...signOut.from, vertexOccurrence: "o99" } }, departure],
     "a departure to another entry": [signOut, { ...departure, entry: "urn:e:home" }],
     "a departure of another occurrence": [signOut, { ...departure, occurrence: sibling!.source }],
-    "no departure": [signOut, statedMovement(model, before, privacy)],
+    "no departure": [signOut, movementOf(model.graph, privacy)],
     "a local Transition": [privacy],
     "the invocation's own exit": [permitted(before, "urn:t:save")]
   };
@@ -283,16 +283,15 @@ test("invocation integrity verification accepts a cancellation only from the mov
 });
 
 test("replay accepts a cancellation, and lowering performs it with its Effect and source-specific materialization", async () => {
-  const document = withActor(observable(await readFixture(fixture)), "urn:j:account");
-  document["@context"].push(edContext("effect"), edContext("operability"), edContext("entry-binding"));
-  find(document, "urn:out:sign-out").effect = "urn:effect:signed-out";
+  const raw = await readFixture(fixture);
   const material = (id: string, state: string) => activationFrom(id, "urn:out:sign-out", state, "urn:c:sign-out");
+  raw.nodes.push(...material("urn:m:general", "urn:s:general"), ...material("urn:m:status", "urn:s:status"));
+  const document = withActor(observable(raw), "urn:j:account");
+  document["@context"].push(edContext("effect"), edContext("entry-binding"));
+  find(document, "urn:out:sign-out").effect = "urn:effect:signed-out";
   // Both entries are bound: a destination reached by Graph movement is still never opened.
   const binding = (entry: string) => ({ id: `${entry}#binding`, type: "EntryBinding", entry, bindingValue: entry });
-  document.nodes.push(
-    binding("urn:e:signed-in"), binding("urn:e:signed-out"),
-    { id: "urn:effect:signed-out", type: "Effect", label: "Signed out" }, ...material("urn:m:general", "urn:s:general"), ...material("urn:m:status", "urn:s:status")
-  );
+  document.nodes.push(binding("urn:e:signed-in"), binding("urn:e:signed-out"), { id: "urn:effect:signed-out", type: "Effect", label: "Signed out" });
   const compile = (...edges: string[]) => compileUjgJourneyPlan(structuredClone(document) as unknown as UjgDocument,
     followEdges({ entry: "urn:e:signed-in", session: tester }, ["urn:inv:settings", ...edges, "urn:out:sign-out"]));
 

@@ -8,7 +8,7 @@ import { candidateRef, type ModelView, type ProposedStep, type ResolvedPathView,
 import type { RunResult } from "@journey-mesh/runner";
 
 import { observable, readFixture, tester, withActor } from "../../model-ujg/test/support/observable.js";
-import { followEdges } from "../../model-ujg/test/support/resolvers.js";
+import { dialogSelect, followEdges, websiteSelect, withSelect } from "../../model-ujg/test/support/resolvers.js";
 
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusRestoreCheckProvider, journeyMeshPlugin as extensionPlugin } from "../src/extension.js";
@@ -24,6 +24,7 @@ const unsupported = (message: RegExp) => (error: unknown) =>
 
 test("focusRestoreCheckProvider declares one check for open-and-close dialog and none without invocations", async () => {
   const plan = await compileUjgJourneyPlan(dialogUrl, {
+    ...withSelect(dialogSelect),
     checks: ["focus/restore"],
     checkProviders: { "focus/restore": focusRestoreCheckProvider }
   });
@@ -37,9 +38,10 @@ test("focusRestoreCheckProvider declares one check for open-and-close dialog and
   assert.equal(check.target, invokeOp.id);
   assert.match(check.label ?? "", /Close dialog.*Open share dialog/);
 
-  for (const url of [websiteUrl, minimalUrl]) {
-    const baseline = await compileUjgJourneyPlan(url);
+  for (const [url, options] of [[websiteUrl, withSelect(websiteSelect)], [minimalUrl, {}]] as const) {
+    const baseline = await compileUjgJourneyPlan(url, options);
     const checked = await compileUjgJourneyPlan(url, {
+      ...options,
       checks: ["focus/restore"],
       checkProviders: { "focus/restore": focusRestoreCheckProvider }
     });
@@ -109,8 +111,10 @@ test("focusRestoreCheckProvider pairs nested and recursive returns each with the
 test("focusRestoreCheckProvider fails closed on an unmatched invocation return (including across reopenings or double-return)", async () => {
   const session = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
   const fakeModel = {
-    entryTransitions: new Map([["urn:inv:open-share", { id: "urn:inv:open-share", kind: "invoking", label: "Open" }]]),
-    transitions: new Map([["urn:t:close", { id: "urn:t:close", label: "Close" }]])
+    graph: {
+      entryTransitions: new Map([["urn:inv:open-share", { id: "urn:inv:open-share", kind: "invoking", label: "Open" }]]),
+      transitions: new Map([["urn:t:close", { id: "urn:t:close", label: "Close" }]])
+    }
   } as unknown as ModelView;
   const invokeMove = (overrides: Partial<ResolvedPathView["moves"][number]> = {}): ResolvedPathView["moves"][number] => ({
     ref: "m0", proposalIndex: 0, proposal: "p", sessionInstance: 1, session,
@@ -140,7 +144,7 @@ test("focusRestoreCheckProvider fails closed on an unmatched invocation return (
   const graph = await loadUjgDocumentGraph(dialogUrl);
   const failingProvider = { checks: () => focusRestoreCheckProvider.checks(missingInvoke, fakeModel) };
   await assert.rejects(
-    compileUjgJourneyPlan(graph as unknown as UjgDocument, { checks: ["focus/restore"], checkProviders: { "focus/restore": failingProvider } }),
+    compileUjgJourneyPlan(graph as unknown as UjgDocument, { ...withSelect(dialogSelect), checks: ["focus/restore"], checkProviders: { "focus/restore": failingProvider } }),
     unsupported(/Check provider focus\/restore:.*has no matching invoking move/)
   );
 });

@@ -1,6 +1,6 @@
 import { isMap, parseDocument } from "yaml";
 
-import { UjgCompileError } from "./document.js";
+import { UjgCompileError } from "./errors.js";
 
 /**
  * The JSON value of a UJG document's text. YAML-LD is the primary form; JSON-LD text, which starts with `{` or `[`,

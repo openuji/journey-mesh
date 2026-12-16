@@ -9,7 +9,7 @@ import {
   type TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 import { withResourceScope, type JourneyPlan } from "@journey-mesh/runner";
-import { playwrightDiscoveryExecutor, playwrightExecutor } from "../src/index.js";
+import { playwrightExecutor } from "../src/index.js";
 
 const client = Object.freeze({ name: "client", resolveEntry: () => Object.freeze({ kind: "url" as const, url: "https://example.test/" }), resolveTransitionValue: () => undefined });
 const vertex = { id: "state", type: "State" } as const;
@@ -56,13 +56,6 @@ test("validateTransitionDecision enforces executor capability against the origin
 test("its performable materializations are still validated in preflight", () => {
   const unperformable: ResolvedTransitionMaterialization = { ...materialization("keyboard", keyboardInputModalityId), steps: [{ id: "bare", kind: "move" }] };
   assert.throws(() => playwrightExecutor({ client }).describeOperation!(unobserved(unperformable)), /step bare: a MoveStep without stepMoveKindRef cannot be performed/);
-});
-
-test("rediscovery rejects an interactive transition without observation, while normal discovery accepts declared materializations", () => {
-  const discovery = playwrightDiscoveryExecutor({ client }, { rediscover: true, record() {} });
-  assert.throws(() => discovery.describeOperation!(unobserved(materialization("keyboard", keyboardInputModalityId))),
-    /Transition urn:transition:next: rediscovery measures a path to an observable target, and this transition declares no observation/);
-  assert.doesNotThrow(() => playwrightDiscoveryExecutor({ client }, { record() {} }).describeOperation!(unobserved(materialization("keyboard", keyboardInputModalityId))));
 });
 
 test("an interactive transition without observation is not performed without an input modality decision", async () => {

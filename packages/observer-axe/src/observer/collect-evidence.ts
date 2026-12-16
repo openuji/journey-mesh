@@ -10,7 +10,7 @@ import { captureStateSourceScreenshot } from "./source-screenshot.js";
 
 /** Collect runtime facts without classifying or storing report items. */
 export async function collectAxeEvidence(
-  observation: PlaywrightOperationObservation,
+  observation: Exclude<PlaywrightOperationObservation, { stage: "transition-continued" }>,
   options: AxeObserverOptions,
   auditRunner: AxeAuditRunner
 ): Promise<AxeOperationEvidence> {

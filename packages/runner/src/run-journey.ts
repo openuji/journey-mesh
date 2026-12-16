@@ -1,23 +1,16 @@
 import type {
-  InputModalityDecision,
   JourneyPlan,
-  JourneyPlanOperation,
-  TransitionPlanOperation
+  JourneyPlanOperation
 } from "@journey-mesh/execution-model";
-import { declaredInputModalityDecision } from "./input-modes/declared-decision.js";
-import { openingOf, openingProblem } from "./entry-opening.js";
+import { selectDeclaredDecision } from "./input-modes/declared-decision.js";
+import { openingProblem } from "./entry-opening.js";
+import { withJourneySession, type JourneySession, type JourneySessionOptions } from "./journey-session.js";
 import { planTransitionProblem } from "./transition-operation.js";
 
 import type { JourneyDiagnosticDelivery } from "./diagnostics.js";
 import { createFunctionalBudget, type FunctionalBudget } from "./clock.js";
 import { assertTimeoutMs } from "./deadlines.js";
-import type {
-  JourneyExecutor,
-  JourneyExecutorSession,
-  JourneyExecutionContext,
-  JourneyInputMode
-} from "./executors/contracts.js";
-import { assertExecutorSession } from "./executors/validate-session.js";
+import type { JourneyExecutor, JourneyExecutionContext, JourneyInputMode } from "./executors/contracts.js";
 import type { JourneyEnvironment } from "./environment/contracts.js";
 import { declaredEffectIds } from "./environment/effects.js";
 import { errorToJourneyRunError, type JourneyRunError } from "./errors.js";
@@ -31,6 +24,7 @@ import { defaultProgressTimeoutMs, JourneyProgressDispatcher } from "./progress/
 import { assessInputModes } from "./input-modes/assess-input-modes.js";
 import { buildResult } from "./results/build-result.js";
 import type {
+  ContinuationEvidence,
   ExecutionResult,
   JourneyExecutionEvidence,
   JourneyOperationEvidence,
@@ -39,9 +33,9 @@ import type {
   ResourceDisposition,
   RunResult
 } from "./results/contracts.js";
-import { combineOutcomes, failedOutcome, passedOutcome } from "./results/outcomes.js";
+import { failedOutcome, passedOutcome } from "./results/outcomes.js";
 import { combineResourceDispositions, releasedResources } from "./results/resource-disposition.js";
-import { withResourceScope, type LateCompensationFailure, type ResourceScope } from "./resource-scope.js";
+import type { LateCompensationFailure } from "./resource-scope.js";
 
 export const defaultObserverTimeoutMs = 30_000;
 export const defaultCleanupTimeoutMs = 30_000;
@@ -90,19 +84,9 @@ type ExecutionBatch = Readonly<{
 
 type InputModeBatch = ExecutionBatch & Readonly<{ resourceDisposition: ResourceDisposition }>;
 
-type EntryMap = ReadonlyMap<string, string>;
-
-type InputModeExecutionInput = Readonly<{
-  executor: JourneyExecutor;
-  context: JourneyExecutionContext;
-  environment?: JourneyEnvironment;
+type InputModeExecutionInput = JourneySessionOptions<JourneyExecutionContext> & Readonly<{
   observerDispatcher: JourneyObserverDispatcher;
   progress: JourneyProgressDispatcher;
-  diagnosticDelivery?: JourneyDiagnosticDelivery;
-  cleanupTimeoutMs: number;
-  onLateCompensationError?: (failure: LateCompensationFailure) => void;
-  /** Runs cleanup outside the functional budget. */
-  withoutBudget: FunctionalBudget["withoutBudget"];
 }>;
 
 export async function runJourney(options: RunJourneyOptions): Promise<RunResult> {
@@ -295,74 +279,27 @@ async function runInputModeBody(
     // Nothing is acquired before the resource scope opens, so nothing can be left behind.
     return Object.freeze({ ...emptyBatch(failedOutcome(error)), resourceDisposition: releasedResources });
   }
-  return executeWithResources(input, executors);
+  return executePlan(input, executors);
 }
 
-/**
- * One resource scope owns the input mode's environment fixtures, executor session and routed children.
- * Teardown is registered first, so it runs last, after a failed or abandoned setup too.
- */
-async function executeWithResources(
+/** Run the plan in one session, then report what it did together with what its disposal confirmed. */
+async function executePlan(
   input: InputModeExecutionInput,
   executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
 ): Promise<InputModeBatch> {
-  const { context, environment } = input;
-  let executionFailed = false;
-  const settlement = await withResourceScope({
-    signal: context.signal, cleanupTimeoutMs: input.cleanupTimeoutMs, runCleanup: input.withoutBudget,
-    diagnosticDelivery: input.diagnosticDelivery, onLateCompensationError: input.onLateCompensationError
-  }, async (resources) => {
-    resources.defer("Environment teardown", (signal) => environment?.teardown?.({ context: { ...context, signal }, executionFailed }));
-    const result = await attemptBatch(() => executeSession(input, resources, executors));
-    executionFailed = result.outcome.kind === "failed";
-    return result;
-  });
-  const batch = settlement.kind === "completed" ? settlement.value : emptyBatch(failedOutcome(settlement.error));
-  const outcome = settlement.cleanupErrors.reduce((combined, error) => combineOutcomes(combined, failedOutcome(error), "cleanup"), batch.outcome);
-  return Object.freeze({ ...batch, outcome, resourceDisposition: settlement.disposition });
-}
-
-async function executeSession(
-  input: InputModeExecutionInput,
-  resources: ResourceScope,
-  executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
-): Promise<ExecutionBatch> {
-  const { context, environment } = input;
-  await resources.run("environment setup", () => environment?.setup?.(context, resources));
-  const session = assertExecutorSession(
-    input.executor.createSession({ context: sessionContext(context, resources), resources }),
-    input.executor.name
-  );
-  // Registered before start, so a partially started session is closed too.
-  resources.defer("Executor cleanup", () => session.close?.());
-  await resources.run("executor startup", () => session.start());
-  return runOperations(input, session, executors, resources);
-}
-
-/** Unsafe observer session work leaves this session's resource disposal unconfirmed. */
-function sessionContext(context: JourneyExecutionContext, resources: ResourceScope): JourneyExecutionContext {
-  const policy = context.observerDispatch;
-  return Object.freeze({
-    ...context,
-    observerDispatch: Object.freeze({
-      ...policy,
-      reportSessionIntegrityError(error: JourneyRunError) {
-        resources.unconfirmed(error);
-        if (context.signal?.aborted) policy?.reportSessionIntegrityError?.(error);
-      }
-    })
-  });
+  const { value, outcome, resourceDisposition } = await withJourneySession(input, (session) => runOperations(input, session, executors));
+  return Object.freeze({ outcome, operations: value?.operations ?? Object.freeze([]), resourceDisposition });
 }
 
 async function runOperations(
   input: InputModeExecutionInput,
-  session: JourneyExecutorSession,
-  executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>,
-  resources: ResourceScope
+  session: JourneySession,
+  executors: ReadonlyMap<JourneyPlanOperation, JourneyComponentDescriptor>
 ): Promise<ExecutionBatch> {
   const { context, progress } = input;
   const operations: JourneyOperationEvidence[] = [];
-  let entries: EntryMap = new Map();
+  /** The first failure stays the outcome, also when the journey goes on with a fallback. */
+  let outcome: JourneyOutcome = passedOutcome;
   for (const [index, operation] of context.plan.operations.entries()) {
     const operationProgress = {
       executionId: context.executionId,
@@ -373,94 +310,38 @@ async function runOperations(
     };
     await progress.publish({ type: "operation-started", ...operationProgress });
     const startedAt = performance.now();
-    const current = entries;
-    try {
-      entries = await resources.run(`operation ${operation.id}`, () => executeOperation(input, session, current, operation));
-      await progress.publish({ type: "operation-completed", ...operationProgress, durationMs: performance.now() - startedAt });
+    const failed = await session.during(`operation ${operation.id}`, () => executeOperation(context, session, operation))
+      .catch((error: unknown): FailedOperation => ({ error }));
+    const durationMs = performance.now() - startedAt;
+    if (!failed) {
+      await progress.publish({ type: "operation-completed", ...operationProgress, durationMs });
       operations.push(operationEvidence(operation, executors.get(operation)!, passedOutcome));
-    } catch (error) {
-      const outcome = failedOutcome(error);
-      await progress.publish({
-        type: "operation-failed", ...operationProgress,
-        durationMs: performance.now() - startedAt,
-        error: errorToJourneyRunError(error)
-      });
-      operations.push(operationEvidence(operation, executors.get(operation)!, outcome));
-      return Object.freeze({ outcome, operations: Object.freeze(operations) });
+      continue;
     }
+    const { error, ...continuation } = failed;
+    await progress.publish({ type: "operation-failed", ...operationProgress, durationMs, error: errorToJourneyRunError(error), ...continuation });
+    operations.push(operationEvidence(operation, executors.get(operation)!, failedOutcome(error), continuation));
+    if (outcome.kind === "passed") outcome = failedOutcome(error);
+    if (!continuation.continuedWith) break;
   }
-  return Object.freeze({ outcome: passedOutcome, operations: Object.freeze(operations) });
+  return Object.freeze({ outcome, operations: Object.freeze(operations) });
 }
 
-async function executeOperation(
-  input: InputModeExecutionInput,
-  session: JourneyExecutorSession,
-  currentEntries: EntryMap,
-  operation: JourneyPlanOperation
-): Promise<EntryMap> {
-  input.context.signal?.throwIfAborted();
-  const entries = await ensureEntryOpen(session, currentEntries, operation);
-  input.context.signal?.throwIfAborted();
-  if (operation.kind === "state") {
-    await session.assertState(operation);
-  } else if (operation.kind === "transition") {
-    const decision = await selectInputModality(operation, input.context);
-    input.context.signal?.throwIfAborted();
-    if (decision) input.executor.validateTransitionDecision?.(operation, decision);
-    await session.performTransition(operation, decision);
-    input.context.signal?.throwIfAborted();
-    await verifyEffects(input, operation, decision);
-  } else {
-    await session.recordControlFlow(operation);
-  }
-  return entries;
-}
+type FailedOperation = ContinuationEvidence & Readonly<{ error: unknown }>;
 
-/** Every modeled effect is verified by the environment; none is ever skipped. */
-async function verifyEffects(
-  input: InputModeExecutionInput,
-  operation: TransitionPlanOperation,
-  decision: InputModalityDecision | undefined
-): Promise<void> {
-  const { context, environment } = input;
-  for (const effect of operation.effects) {
-    context.signal?.throwIfAborted();
-    if (!environment?.verifyEffect) throw new Error(`No environment verifies effect ${effect.id}`);
-    await environment.verifyEffect({ context, operation, effect, decision });
-  }
-}
-
-async function selectInputModality(
-  operation: TransitionPlanOperation,
-  context: JourneyExecutionContext
-): Promise<InputModalityDecision | undefined> {
-  if (operation.interaction.kind !== "input") return undefined;
-  if (!context.inputMode.selectInputModality) {
-    throw new Error(`Input mode ${context.inputMode.id} has no input modality selector for transition ${operation.transition.id}`);
-  }
-  // The selector chooses; the model defines what it chose.
-  return declaredInputModalityDecision(operation, await context.inputMode.selectInputModality(operation, context), context.inputMode.id);
-}
-
-async function ensureEntryOpen(
-  execution: JourneyExecutorSession,
-  entries: EntryMap,
-  operation: JourneyPlanOperation
-): Promise<EntryMap> {
-  const opening = openingOf(operation);
-  if (operation.opensEntry === false || !opening) return entries;
-  const sessionKey = JSON.stringify([operation.segment, operation.actorId, operation.touchpointId]);
-  const entryKey = `${opening.entry.id}\u0000${opening.entryBinding.id}\u0000${opening.entryBinding.value}`;
-  if (operation.opensEntry !== true && entries.get(sessionKey) === entryKey) return entries;
-  await execution.openEntry(operation);
-  return new Map([...entries, [sessionKey, entryKey]]);
-}
-
-async function attemptBatch(work: () => Promise<ExecutionBatch>): Promise<ExecutionBatch> {
+async function executeOperation(context: JourneyExecutionContext, session: JourneySession, operation: JourneyPlanOperation): Promise<FailedOperation | undefined> {
+  context.signal?.throwIfAborted();
+  await session.open(operation);
+  context.signal?.throwIfAborted();
+  if (operation.kind !== "transition") { await session.run(operation); return undefined; }
+  const decision = await selectDeclaredDecision(operation, context);
   try {
-    return await work();
+    await session.run(operation, decision);
+    return undefined;
   } catch (error) {
-    return emptyBatch(failedOutcome(error));
+    if (!decision?.fallbacks?.length) throw error;
+    const continuation = await session.continueWith(operation, decision, error);
+    return continuation.kind === "continued" ? { error, continuedWith: continuation.materializationId } : { error, notContinued: continuation.reason };
   }
 }
 
@@ -509,7 +390,8 @@ function safeSegment(value: string): string {
 function operationEvidence(
   operation: JourneyPlanOperation,
   executor: JourneyComponentDescriptor,
-  outcome: JourneyOutcome
+  outcome: JourneyOutcome,
+  continuation: ContinuationEvidence = {}
 ): JourneyOperationEvidence {
   return Object.freeze({
     operationId: operation.id,
@@ -518,6 +400,7 @@ function operationEvidence(
     )) }) } : {}),
     operationKind: operation.kind,
     executor,
-    outcome
+    outcome,
+    ...continuation
   });
 }

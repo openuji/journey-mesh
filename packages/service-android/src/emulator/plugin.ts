@@ -10,6 +10,9 @@ import { androidUp, parseAndroidPool, releaseAndroidDevice } from "@journey-mesh
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service", outputs: { devices: androidDevicesContract },
   parse(options) { return parseAndroidPool(options).targets; },
+  structureInputs: (targets) => Object.fromEntries(Object.entries(targets).map(([name, target]) => [name, {
+    api: target.api, deviceProfile: target.deviceProfile ?? null, locale: target.locale ?? null, requiredPackages: target.requiredPackages ?? []
+  }])),
   create(targets, context) {
     const root = dirname(context.configPath);
     const environment = { ...process.env, ...context.env };

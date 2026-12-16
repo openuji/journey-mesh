@@ -3,14 +3,15 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
-import { buildUjgModel } from "../../model-ujg/src/model/build.js";
+import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
+import { observableLeaves } from "../../model-ujg/src/graph/invocation.js";
+import { createKernel } from "../../model-ujg/src/planner/kernel.js";
 import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
-import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
-import { followEdges } from "../../model-ujg/test/support/resolvers.js";
+import { followEdges, type PathAction } from "../../model-ujg/test/support/resolvers.js";
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusInvocationsResolver, focusRestoreCheckProvider } from "../src/extension.js";
 
@@ -45,7 +46,10 @@ const transitions = (operations: readonly JourneyPlanOperation[]) =>
 async function replayedMoves(source: URL | UjgDocument, options: CompileUjgJourneyPlanOptions = {}): Promise<readonly ResolvedPathMove[]> {
   const moves: ResolvedPathMove[] = [];
   const capture: CheckProvider = { checks(path) { moves.push(...path.moves); return []; } };
-  await compile(source, { ...options, checks: ["capture"], checkProviders: { capture } });
+  await resolveUjgJourneyPath(source, {
+    resolver: { use: "focus/invocations" }, resolvers: { "focus/invocations": focusInvocationsResolver }, journeyId: "urn:journey:app",
+    ...options, checks: ["capture"], checkProviders: { capture }
+  });
   return moves;
 }
 
@@ -122,7 +126,7 @@ test("with focus/restore each proposal gets one check on its own invocation, aft
 });
 
 test("the Scenario resolver leaves the Page branch unresolved; focus/invocations finds Settings behind Details", async () => {
-  await rejects(compileUjgJourneyPlan(dialogsUrl), /Unresolved branch/);
+  await rejects(compileUjgJourneyPlan(dialogsUrl), /Ambiguous selection in urn:step:app: urn:inv:share, urn:t:open-details/);
   const settings = byProposal(await compile(dialogsUrl)).get("urn:inv:settings -> urn:t:settings-done")!;
   assert.deepEqual(transitions(settings).slice(0, 2), ["urn:t:open-details", "urn:inv:settings"]);
 });
@@ -159,11 +163,11 @@ test("focus/invocations fails closed outside its coverage contract", async () =>
     delete invocation.toEntry;
     invocation.entrySelector = "urn:sel:share";
     document.nodes.push({ id: "urn:sel:share", type: "EntrySelector", candidateJourneys: ["urn:journey:share"] });
-  })), /urn:inv:share selects its entry by an EntrySelector; it has no invoked Journey whose returns can be listed$/);
+  })), /EntrySelector destination.*structurally possible but unresolved$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:settings-done").to = "urn:state:settings"; })),
-    /urn:inv:settings has no return target: urn:journey:settings has no Transition to one of its own JourneyExits$/);
+    /urn:inv:settings has no return target: no permitted destination has a Transition to one of its own JourneyExits$/);
   await rejects(compile(dialogsWith((_, node) => { delete node("urn:inv:settings").command; })),
-    /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app; blockers: urn:inv:settings at urn:journey:app \/ urn:journey:page \(unsupported: .+\)$/);
+    /urn:inv:settings at o\d+: an InvokingTransition without a Command is not supported$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:open-details").to = "urn:state:page"; })),
     /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app$/);
   await rejects(compile(dialogsWith((document, node) => {
@@ -255,7 +259,7 @@ test("focus/invocations targets only the selected Journey's invocations, not tho
   assert.deepEqual(transitions(plan.operations), ["urn:inv:dialog", "urn:t:dialog-done"]);
 });
 
-test("a return declares a check unless the very stay it resumed is gone at the following state checkpoint", async () => {
+test("a return declares a check unless the very stay it resumed is gone once the configuration settles", async () => {
   const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
   const exiting = ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"];
   const url = new URL("account-notifications.yamlld", executable);
@@ -267,9 +271,9 @@ test("a return declares a check unless the very stay it resumed is gone at the f
     find(document, "urn:journey:app")!.exits = [{ type: "JourneyExit", id: "urn:exit:done", label: "Done" }];
     return document as unknown as UjgDocument;
   };
-  const sourceCurrent = async (source: URL | UjgDocument, edges: readonly string[]) =>
+  const sourceCurrent = async (source: URL | UjgDocument, edges: readonly PathAction[]) =>
     (await replayedMoves(source, followEdges(open, edges))).flatMap((move) => move.invocationReturn ? [move.invocationReturn.sourceCurrent] : []);
-  const checks = async (source: URL | UjgDocument, edges: readonly string[]) => {
+  const checks = async (source: URL | UjgDocument, edges: readonly PathAction[]) => {
     const plan = await compile(source, { ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider } });
     return plan.checks?.map((check) => check.label) ?? [];
   };
@@ -281,6 +285,13 @@ test("a return declares a check unless the very stay it resumed is gone at the f
   // Re-entering the Application makes the Account State current again, in a new stay: the resumed one is still gone.
   const reentered = continuingTo("urn:state:application");
   assert.deepEqual([await sourceCurrent(reentered, exiting), await checks(reentered, exiting)], [[false], []]);
+  // The graph says so by itself: neither State of the re-entered composite is observed for it.
+  const plan = await compile(reentered, followEdges(open, exiting));
+  assert.equal(plan.operations.at(-1)!.source!.references!.graphNodeId, "urn:t:all-clear");
+  assert.deepEqual((plan.source!.references!.unobserved as readonly string[]).map((entry) => entry.replace(/ \(o\d+\).*$/, "")),
+    ["urn:journey:account at urn:state:account", "urn:journey:notifications at urn:state:inbox"]);
+  const observed = [...exiting, { observe: "urn:state:account" }];
+  assert.deepEqual([await sourceCurrent(reentered, observed), await checks(reentered, observed)], [[false], []]);
 
   // Ending the App Journey leaves nothing to observe, so no checkpoint establishes either answer: the check fails closed.
   const ended = continuingTo("urn:exit:done");

@@ -1,0 +1,688 @@
+{
+  "format": "journey-mesh-materialisation",
+  "version": 1,
+  "test": "ios-recipient-sharing",
+  "fingerprints": [
+    {
+      "name": "the order of the journeys",
+      "digest": "da3a978ae5376b0266e5a4abe2a8a35ff6b1d54efed5f447f5746444aaa1c982"
+    },
+    {
+      "name": "the model",
+      "digest": "038a977e339de8c1eda3d4ca6da02d9448bebc9aca9fac19bdcc7ee63f802d45"
+    },
+    {
+      "name": "the source of journey alice-setup",
+      "digest": "34399239e8c4113e7266851622f9d6f05484eb0ba2ae1e361806b522f7f3acb1"
+    },
+    {
+      "name": "the selection of journey alice-setup",
+      "digest": "cfc254730590d65bb05eb1649eef236b0f769f1fe528b237c09c015b7da32b32"
+    },
+    {
+      "name": "the resolver of journey alice-setup",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey alice-setup",
+      "digest": "fac1f535f3600fee70a82477073ac83f649dba5734c32030d5a105e149385df3"
+    },
+    {
+      "name": "the source of journey bob-setup",
+      "digest": "938aceac90cef217f390c641219fb9e51e398e659cc89260b8d8a3c778a970ad"
+    },
+    {
+      "name": "the selection of journey bob-setup",
+      "digest": "7f29d70fb0de181ddc52e23a07e0079e75a507d37ecc7ef6cc98014dfbae7585"
+    },
+    {
+      "name": "the resolver of journey bob-setup",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey bob-setup",
+      "digest": "8573d58b8f85f15823d0d188fd38ddcf8742a6d73684c7ea84356a312861a2fb"
+    },
+    {
+      "name": "the source of journey alice-offers",
+      "digest": "34e2b35ace3e26f6a09686fcf59b50b27c90a305cd812b7ed113e2ad91ea4c34"
+    },
+    {
+      "name": "the selection of journey alice-offers",
+      "digest": "26057836761902c27eece9f1a428245695f974418a8943be19b0ae3389c01167"
+    },
+    {
+      "name": "the resolver of journey alice-offers",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey alice-offers",
+      "digest": "fac1f535f3600fee70a82477073ac83f649dba5734c32030d5a105e149385df3"
+    },
+    {
+      "name": "the source of journey bob-accepts",
+      "digest": "d53c8b9f995e3e6c265778efecf368446f6b76222b56f0b504b0b6cd6d44f91b"
+    },
+    {
+      "name": "the selection of journey bob-accepts",
+      "digest": "be174f207643b7f7cff2770448389e5bc3856b4fc60c5451882e3d7967cc0e65"
+    },
+    {
+      "name": "the resolver of journey bob-accepts",
+      "digest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"
+    },
+    {
+      "name": "the executor of journey bob-accepts",
+      "digest": "8573d58b8f85f15823d0d188fd38ddcf8742a6d73684c7ea84356a312861a2fb"
+    },
+    {
+      "name": "the policy of executor web-ios",
+      "digest": "37c6173d9a29d09c7a64812387e863f19491e076bf312814d19bcd39216fa5ce"
+    },
+    {
+      "name": "the provider of executor web-ios",
+      "digest": "391552c099c101b131feaf24c5795a6a15bc8ec82015424e0d2b4274a369a0bf"
+    },
+    {
+      "name": "the browser of executor web-ios",
+      "digest": "cfd80b5473e342f992e6a07170620239acbbc50d7f63dc01852bdd118c377be5"
+    },
+    {
+      "name": "the keyboard of executor web-ios",
+      "digest": "cfda045e33aea8a0bd62d391b70130308d71b4c167c68b5a1a2d4b33cdf92d27"
+    },
+    {
+      "name": "the transientUi of executor web-ios",
+      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "name": "the contextOptions of executor web-ios",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "the client of executor web-ios",
+      "digest": "80e1a3858f108bdc175a9b4aced78d9aaba20391837648031e4b4f68070a4448"
+    },
+    {
+      "name": "the policy of executor ios",
+      "digest": "1716b63f39ccabd1e3cd81e1fc15699ce936c2e81a295344df712f93153e6d25"
+    },
+    {
+      "name": "the provider of executor ios",
+      "digest": "ad8f88af4911b92791db44a2d2317c1aa2947137adc66cf02e7917b350a5624e"
+    },
+    {
+      "name": "the bundleId of executor ios",
+      "digest": "023c57d4d5bde7f8f9033d7c5683ea998d7aacd20704dd76f8ffa5e2ec9a2cba"
+    },
+    {
+      "name": "the client of executor ios",
+      "digest": "a564c6f412bc64031bce54bae51f6b9014d27d6cf5d4b7d0ebf6240bc5cebb90"
+    },
+    {
+      "name": "service ios-stack",
+      "digest": "e8a05a2215cf90f562adc79a711c09064f9c1eec381b674716e8d47702e0b799"
+    },
+    {
+      "name": "service ios-source",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "service ios-app",
+      "digest": "ce884e8eb72e875b218a7432a098503ec8b927c1ee3ae0622f55282e442360a1"
+    },
+    {
+      "name": "service ios",
+      "digest": "802cdf7c053c9a4371d48735d8595a962b8a5876d0835b813b61d2976f4b1c16"
+    },
+    {
+      "name": "service ios-install",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "service appium-ios",
+      "digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+    },
+    {
+      "name": "the environment",
+      "digest": "ecc32bd8a5fb59e716ace1e18b51205ff5e1c7e2a743ac1cb4d9fc2b5c29f753"
+    }
+  ],
+  "policies": [
+    {
+      "executor": "web-ios",
+      "name": "nextcloud-web",
+      "version": "1",
+      "options": {
+        "base": {
+          "overrides": []
+        },
+        "wrapFromDocument": true,
+        "comboboxActiveFirstOption": true,
+        "entryFocus": {
+          "role": "textbox",
+          "name": "Account name or email"
+        },
+        "afterSelection": {
+          "role": "radio",
+          "name": "Allow editing"
+        },
+        "afterRemovedButton": "document"
+      }
+    },
+    {
+      "executor": "ios",
+      "name": "nextcloud-ios",
+      "version": "1",
+      "options": {}
+    }
+  ],
+  "path": [
+    {
+      "journey": "alice-setup",
+      "operations": [
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:000:alice-login-ready",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:002:alice-username-entered",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:004:alice-password-entered",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+        "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:006:alice-authenticated"
+      ]
+    },
+    {
+      "journey": "bob-setup",
+      "operations": [
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:000:ios-welcome",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:001:ios-opens-server-form",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:002:ios-server-form",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:003:ios-enters-server",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:004:ios-server-entered",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:005:ios-connects-server",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:006:ios-web-login-ready",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:007:ios-opens-login-form",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:008:ios-credentials-ready",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:009:ios-enters-username",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:010:ios-username-entered",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:011:ios-enters-password",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:012:ios-password-entered",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:013:ios-submits-login",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:014:ios-authorization-ready",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:015:ios-grants-access",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:016:ios-account-tip-visible",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:017:ios-dismisses-account-tip",
+        "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:018:ios-authenticated"
+      ]
+    },
+    {
+      "journey": "alice-offers",
+      "operations": [
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:000:alice-files-ready",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:001:alice-opens-file-menu",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:002:alice-share-panel-open",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:003:alice-enters-remote-bob",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:004:alice-remote-recipient-entered",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:005:alice-selects-remote-recipient",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:006:alice-share-permissions-open",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:007:alice-confirms-share",
+        "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:008:alice-share-confirmed"
+      ]
+    },
+    {
+      "journey": "bob-accepts",
+      "operations": [
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:000:bob-native-files-ready",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:001:bob-opens-native-notifications",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:002:bob-incoming-share-visible",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:003:bob-accepts-share",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:004:bob-continues-after-share-offer-cleared",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:005:bob-pending-share-offer-cleared",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:006:bob-returns-to-files",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:007:bob-files-navigation-ready",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:008:bob-refreshes-files",
+        "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:009:bob-shared-report-visible"
+      ]
+    }
+  ],
+  "inputModes": [
+    {
+      "id": "default-web-touch-ios",
+      "fingerprints": [
+        {
+          "name": "the modality selector of journey alice-setup in input mode default-web-touch-ios",
+          "digest": "1ea75f1b6e9f5ea534abda2f99915db0ac5aaf7801a3e30a855d4954c1f5e646"
+        },
+        {
+          "name": "the modality selector of journey bob-setup in input mode default-web-touch-ios",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        },
+        {
+          "name": "the modality selector of journey alice-offers in input mode default-web-touch-ios",
+          "digest": "1ea75f1b6e9f5ea534abda2f99915db0ac5aaf7801a3e30a855d4954c1f5e646"
+        },
+        {
+          "name": "the modality selector of journey bob-accepts in input mode default-web-touch-ios",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        }
+      ],
+      "operations": [
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+          "canonical": "urn:journey-mesh:materialisation:9b5aa1f2c0da8557",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:fda1a3bbea75ef66",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "textbox \"Password\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:001:ios-opens-server-form",
+          "canonical": "urn:journey-mesh:materialisation:e1e12f2b6f4fd89f",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:003:ios-enters-server",
+          "fallbacks": [],
+          "expectedStart": "textbox \"serverAddress\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:005:ios-connects-server",
+          "canonical": "urn:journey-mesh:materialisation:e4769ee1d1d052f7",
+          "fallbacks": [],
+          "expectedStart": "button \"Right\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:007:ios-opens-login-form",
+          "canonical": "urn:journey-mesh:materialisation:84394c2e5c5a60e9",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:009:ios-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:011:ios-enters-password",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:013:ios-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:f4db4091f6ea2d20",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:015:ios-grants-access",
+          "canonical": "urn:journey-mesh:materialisation:4c1f2177f8f73507",
+          "fallbacks": [],
+          "expectedStart": "button \"Grant access\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:017:ios-dismisses-account-tip",
+          "canonical": "urn:journey-mesh:materialisation:81ea6d4cdbaf7f7e",
+          "fallbacks": [],
+          "expectedStart": "text \"Touch here to change account or to add a new one\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:001:alice-opens-file-menu",
+          "canonical": "urn:journey-mesh:materialisation:102cf9cb0d33297f",
+          "fallbacks": [],
+          "expectedStart": "the start of the document",
+          "actualPosition": "the document, where no object has focus",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:003:alice-enters-remote-bob",
+          "canonical": "urn:journey-mesh:materialisation:4da787c49fd4e475",
+          "fallbacks": [],
+          "expectedStart": "button \"Sharing options\"",
+          "actualPosition": "button \"Sharing options\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:005:alice-selects-remote-recipient",
+          "canonical": "urn:journey-mesh:materialisation:33cc795c33719608",
+          "fallbacks": [],
+          "expectedStart": "option \"B bob on http://host.docker.internal:18086\"",
+          "actualPosition": "option \"B bob on http://host.docker.internal:18086\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:007:alice-confirms-share",
+          "canonical": "urn:journey-mesh:materialisation:9bbc4b845b47f3e1",
+          "fallbacks": [],
+          "expectedStart": "radio \"Allow editing\"",
+          "actualPosition": "radio \"Allow editing\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:001:bob-opens-native-notifications",
+          "canonical": "urn:journey-mesh:materialisation:89b26d95df0c347f",
+          "fallbacks": [],
+          "expectedStart": "button \"Notifications\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:003:bob-accepts-share",
+          "canonical": "urn:journey-mesh:materialisation:8c0e7950d03d3623",
+          "fallbacks": [],
+          "expectedStart": "button \"Accept\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:006:bob-returns-to-files",
+          "canonical": "urn:journey-mesh:materialisation:8b052e3bcae8f815",
+          "fallbacks": [],
+          "expectedStart": "button \"Close\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:008:bob-refreshes-files",
+          "canonical": "urn:journey-mesh:materialisation:cca3233cd4cc4399",
+          "fallbacks": [],
+          "expectedStart": "list \"NCCollectionViewCommon\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "keyboard-only-web-touch-ios",
+      "fingerprints": [
+        {
+          "name": "the modality selector of journey alice-setup in input mode keyboard-only-web-touch-ios",
+          "digest": "51de873a02390fb88d2ac67cc810df9f13d1898c19fcfbd1117e229d76a06d0b"
+        },
+        {
+          "name": "the modality selector of journey bob-setup in input mode keyboard-only-web-touch-ios",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        },
+        {
+          "name": "the modality selector of journey alice-offers in input mode keyboard-only-web-touch-ios",
+          "digest": "51de873a02390fb88d2ac67cc810df9f13d1898c19fcfbd1117e229d76a06d0b"
+        },
+        {
+          "name": "the modality selector of journey bob-accepts in input mode keyboard-only-web-touch-ios",
+          "digest": "845872ccf6ccb2498c4afe8329eb4b698f3dfbc3acc9c6b922b06d729d2a352b"
+        }
+      ],
+      "operations": [
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:001:alice-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:003:alice-enters-password",
+          "canonical": "urn:journey-mesh:materialisation:9b5aa1f2c0da8557",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "textbox \"Account name or email\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-setup/urn:ujg:document:nextcloud-web-setup:operation:005:alice-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:9b46177ee96e772f",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "textbox \"Password\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:001:ios-opens-server-form",
+          "canonical": "urn:journey-mesh:materialisation:e1e12f2b6f4fd89f",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:003:ios-enters-server",
+          "fallbacks": [],
+          "expectedStart": "textbox \"serverAddress\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:005:ios-connects-server",
+          "canonical": "urn:journey-mesh:materialisation:e4769ee1d1d052f7",
+          "fallbacks": [],
+          "expectedStart": "button \"Right\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:007:ios-opens-login-form",
+          "canonical": "urn:journey-mesh:materialisation:84394c2e5c5a60e9",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:009:ios-enters-username",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Account name or email\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:011:ios-enters-password",
+          "fallbacks": [],
+          "expectedStart": "textbox \"Password\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:013:ios-submits-login",
+          "canonical": "urn:journey-mesh:materialisation:f4db4091f6ea2d20",
+          "fallbacks": [],
+          "expectedStart": "button \"Log in\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:015:ios-grants-access",
+          "canonical": "urn:journey-mesh:materialisation:4c1f2177f8f73507",
+          "fallbacks": [],
+          "expectedStart": "button \"Grant access\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-setup/urn:ujg:document:nextcloud-ios-setup:operation:017:ios-dismisses-account-tip",
+          "canonical": "urn:journey-mesh:materialisation:81ea6d4cdbaf7f7e",
+          "fallbacks": [],
+          "expectedStart": "text \"Touch here to change account or to add a new one\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:001:alice-opens-file-menu",
+          "canonical": "urn:journey-mesh:materialisation:1d50827e7b508607",
+          "fallbacks": [],
+          "expectedStart": "the start of the document",
+          "actualPosition": "the document, where no object has focus",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:003:alice-enters-remote-bob",
+          "canonical": "urn:journey-mesh:materialisation:4da787c49fd4e475",
+          "fallbacks": [],
+          "expectedStart": "button \"Sharing options\"",
+          "actualPosition": "button \"Sharing options\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:005:alice-selects-remote-recipient",
+          "canonical": "urn:journey-mesh:materialisation:de276d64dc3308db",
+          "fallbacks": [],
+          "expectedStart": "option \"B bob on http://host.docker.internal:18086\"",
+          "actualPosition": "option \"B bob on http://host.docker.internal:18086\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "alice-offers/urn:ujg:document:nextcloud-federated-sharing:operation:007:alice-confirms-share",
+          "canonical": "urn:journey-mesh:materialisation:85152ba021d879db",
+          "fallbacks": [],
+          "expectedStart": "radio \"Allow editing\"",
+          "actualPosition": "radio \"Allow editing\"",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:001:bob-opens-native-notifications",
+          "canonical": "urn:journey-mesh:materialisation:89b26d95df0c347f",
+          "fallbacks": [],
+          "expectedStart": "button \"Notifications\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:003:bob-accepts-share",
+          "canonical": "urn:journey-mesh:materialisation:8c0e7950d03d3623",
+          "fallbacks": [],
+          "expectedStart": "button \"Accept\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:006:bob-returns-to-files",
+          "canonical": "urn:journey-mesh:materialisation:8b052e3bcae8f815",
+          "fallbacks": [],
+          "expectedStart": "button \"Close\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        },
+        {
+          "operation": "bob-accepts/urn:ujg:document:nextcloud-federated-sharing-ios:operation:008:bob-refreshes-files",
+          "canonical": "urn:journey-mesh:materialisation:cca3233cd4cc4399",
+          "fallbacks": [],
+          "expectedStart": "list \"NCCollectionViewCommon\"",
+          "actualPosition": "none (no focused object observed)",
+          "result": {
+            "kind": "performed"
+          }
+        }
+      ]
+    }
+  ],
+  "representation": {}
+}

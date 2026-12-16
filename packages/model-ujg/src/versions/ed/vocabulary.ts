@@ -1,19 +1,43 @@
 // Reads an ED JSON-LD document into the flat, compact node form the rest of the binding uses: ED contexts only,
 // keyword aliases resolved, embedded node objects flattened by identifier and node IRIs made absolute. It implements
 // the subset of JSON-LD that UJG ED documents use; anything outside it is unsupported rather than guessed.
-import { canonicalNode, invalid, unsupported, UjgCompileError, type UjgDocument, type UjgNode } from "../../document.js";
+import { canonicalJson } from "@journey-mesh/core";
+import { type UjgDocument, type UjgNode } from "../../document.js";
+import { invalid, unsupported, UjgCompileError } from "../../errors.js";
 import { classes, contextRoot, modules, prefixes, terms, type EdModule, type Term } from "./terms.js";
 
 export { specCommit, specVersion } from "./terms.js";
 
-/** Standard individuals, by the compact ids that execution plans already use for them. */
-export const standardNodes: readonly UjgNode[] = [
-  { "@id": "observability:keyboard", "@type": "InputModality" },
-  { "@id": "observability:pointer", "@type": "InputModality" },
-  ...["nextStop", "previousStop", "nextItem", "previousItem", "firstItem", "lastItem"].map((name) => ({ "@id": `operability:${name}`, "@type": "FocusMoveKind" })),
-  ...["pointAt", "nextPage", "previousPage"].map((name) => ({ "@id": `operability:${name}`, "@type": "MoveKind" })),
-  ...["forward", "backward"].map((name) => ({ "@id": `operability:${name}`, "@type": "MaterializationDirection" }))
+type StandardModule = "observability" | "operability";
+
+const standardSpecs: readonly Readonly<{ module: StandardModule; name: string; type: string }>[] = [
+  { module: "observability", name: "keyboard", type: "InputModality" },
+  { module: "observability", name: "pointer", type: "InputModality" },
+  ...["nextStop", "previousStop", "nextItem", "previousItem", "firstItem", "lastItem"].map((name) => ({ module: "operability" as const, name, type: "FocusMoveKind" })),
+  ...["pointAt", "nextPage", "previousPage"].map((name) => ({ module: "operability" as const, name, type: "MoveKind" })),
+  ...["forward", "backward"].map((name) => ({ module: "operability" as const, name, type: "MaterializationDirection" }))
 ];
+
+/** Normative ED IRI of a standard Observability or Operability individual. */
+export const standardIri = (module: StandardModule, name: string): string => `${contextRoot}${module}#${name}`;
+
+/** Standard individuals under their normative ED IRIs, for document-graph indexing and structural validation. */
+export const standardNodes: readonly UjgNode[] = standardSpecs.map(({ module, name, type }) => ({
+  "@id": standardIri(module, name), "@type": type
+}));
+
+const internalStandardIds = new Map(standardSpecs.map(({ module, name }) => [standardIri(module, name), `${module}:${name}`]));
+const internalStandardIdSet = new Set(internalStandardIds.values());
+
+/** Normalize a normative ED standard individual IRI to the internal compact identifier used by execution plans. */
+export const internalStandardId = (iri: string): string => internalStandardIds.get(iri) ?? iri;
+
+/** Whether `iri` lies in a reserved ED standard individual namespace (`observability#` or `operability#`). */
+export const isReservedStandardIri = (iri: string): boolean =>
+  iri.startsWith(`${contextRoot}observability#`) || iri.startsWith(`${contextRoot}operability#`);
+
+/** Whether `iri` collides with an internal compact standard identifier. */
+export const isInternalStandardId = (iri: string): boolean => internalStandardIdSet.has(iri);
 
 /** The `@context` URL of one ED module. */
 const edContextPattern = /^https:\/\/ujg\.specs\.openuji\.org\/ed\/ns\/([^/?#]+)\.context\.jsonld$/;
@@ -103,22 +127,18 @@ function typeList(value: Record<string, unknown>, id: string): string[] {
   return [...new Set(list as string[])].sort();
 }
 
-/** An absolute IRI: compact IRIs with a context prefix are expanded, relative references resolve against `@base`. */
+/** An absolute IRI: compact IRIs with a declared ED context prefix are expanded, relative references resolve against `@base`. */
 function absolute(value: string, context: Context, where: string): string {
   const scheme = /^([a-z][a-z\d+.-]*):/i.exec(value)?.[1];
-  if (scheme !== undefined && Object.hasOwn(prefixes, scheme)) return compactStandard(`${contextRoot}${prefixes[scheme]}#${value.slice(scheme.length + 1)}`);
-  if (scheme !== undefined) return compactStandard(value);
+  if (scheme !== undefined && Object.hasOwn(prefixes, scheme)) {
+    const module = prefixes[scheme]!;
+    if (!context.modules.has(module)) invalid(`${where}: prefix ${scheme}: requires its ED ${module} context`);
+    return `${contextRoot}${module}#${value.slice(scheme.length + 1)}`;
+  }
+  if (scheme !== undefined) return value;
   if (context.base === undefined) unsupported(`${where}: relative IRI ${JSON.stringify(value)} requires an explicit @base`);
   if (!URL.canParse(value, context.base)) invalid(`${where}: invalid IRI ${JSON.stringify(value)}`);
   return new URL(value, context.base).href;
-}
-
-function compactStandard(iri: string): string {
-  for (const node of standardNodes) {
-    const [module, name] = node["@id"].split(":");
-    if (iri === `${contextRoot}${module}#${name}`) return node["@id"];
-  }
-  return iri;
 }
 
 /** Records a node object and the node objects embedded in it; returns its identifier. */
@@ -184,7 +204,7 @@ function importReferences(value: unknown, where: string): string[] {
 /** JSON-LD merges repeated node objects; this binding accepts a repeat only when it says the same thing. */
 function record(node: UjgNode, nodes: Flat): void {
   const previous = nodes.get(node["@id"]);
-  if (previous && canonicalNode(previous) !== canonicalNode(node)) unsupported(`${node["@id"]}: split or conflicting node definitions are not supported`);
+  if (previous && canonicalJson(previous) !== canonicalJson(node)) unsupported(`${node["@id"]}: split or conflicting node definitions are not supported`);
   nodes.set(node["@id"], node);
 }
 

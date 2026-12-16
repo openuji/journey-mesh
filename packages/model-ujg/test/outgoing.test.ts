@@ -1,24 +1,25 @@
-// Stage 9 OutgoingTransition: a Command-backed navigation through a fixed JourneyEntry leaves the whole enclosing root
+// OutgoingTransition: a Command-backed navigation through a fixed JourneyEntry leaves the whole enclosing root
 // scope of its source and enters the destination as a fresh root Journey occurrence (a binding restriction), cancels
 // an invocation it is taken inside of, and lowers through the shared entry-transition instruction. Every variant is one
-// edit of a real fixture: `outgoing-navigation.yamlld` or the Stage 6a `invocation.yamlld`.
+// edit of a real fixture: `outgoing-navigation.yamlld` or `invocation.yamlld`.
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { JourneyPlan, TransitionPlanOperation } from "@journey-mesh/execution-model";
 
 import { candidateRef, type ProposedStep } from "../src/extension.js";
+import { type Configuration, withJourney } from "../src/graph/configuration.js";
+import { verifyInvocations } from "../src/graph/invocation.js";
+import { movementOf } from "../src/graph/movement.js";
+import { activateRoot, removeJourney } from "../src/graph/scope.js";
+import { evaluateEligibility } from "../src/modules/condition.js";
+import { type Candidate, createKernel, type SemanticKernel } from "../src/planner/kernel.js";
+import { checkpoint } from "../src/planner/walk.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
-import { evaluateEligibility } from "../src/planner/conditions.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
-import type { Candidate } from "../src/semantics/candidates.js";
-import { withJourney, type Configuration } from "../src/semantics/configuration.js";
-import { createKernel, verifyInvocations, type SemanticKernel } from "../src/semantics/kernel.js";
-import { activateRoot, removeJourney } from "../src/semantics/scope.js";
-import { checkpoint } from "../src/semantics/walk.js";
 import { edContext, find } from "./ed-fixtures.js";
-import { statedMovement } from "./support/movement.js";
+import { footprintOn } from "./support/configurations.js";
 import { readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -89,7 +90,7 @@ test("an OutgoingTransition leaves its whole root Journey and enters the destina
   const start = kernel.open({ entry: "urn:entry:catalog" });
   const checkout = offered(kernel, start, "urn:out:checkout");
   assert.deepEqual([checkout.rule, checkout.supported, checkout.target, checkout.toEntry], ["entry-transition", true, "urn:state:checkout", "urn:entry:checkout"]);
-  assert.deepEqual([...kernel.footprint(start, checkout).writes].sort(), [...start.journeys.keys()].sort());
+  assert.deepEqual([...footprintOn(model, start, checkout).writes].sort(), [...start.journeys.keys()].sort());
 
   // CompositeState destination: the catalog root and its child go; the checkout root opens with its child.
   const after = kernel.apply(start, checkout);
@@ -101,7 +102,7 @@ test("an OutgoingTransition leaves its whole root Journey and enters the destina
   assert.deepEqual(shape(take(kernel, start, "urn:out:checkout-page")), ["urn:journey:checkout-pages urn:state:checkout-page active root"]);
 
   // An unrelated root occurrence stays exactly as it was.
-  const withChat = activateRoot(model, start, "urn:entry:chat");
+  const withChat = activateRoot(model.graph, start, "urn:entry:chat");
   const chat = withChat.configuration.journeys.get(withChat.occurrence)!;
   const kept = take(kernel, withChat.configuration, "urn:out:checkout");
   assert.deepEqual(kept.journeys.get(chat.id), chat);
@@ -131,7 +132,7 @@ test("leaving an unowned root CompositeState leaves every child, and replay reco
   const frame = kernel.open({ entry: "urn:state:frame" });
   const checkout = offered(kernel, frame, "urn:out:checkout");
   assert.equal(checkout.supported, true);
-  assert.deepEqual([...kernel.footprint(frame, checkout).writes].sort(), [...frame.journeys.keys()].sort());
+  assert.deepEqual([...footprintOn(model, frame, checkout).writes].sort(), [...frame.journeys.keys()].sort());
   const after = kernel.apply(frame, checkout);
   assert.deepEqual(shape(after), ["urn:journey:checkout-app urn:state:checkout active root", "urn:journey:checkout-pages urn:state:checkout-page active"]);
   assert.deepEqual([...after.composites.values()].map((item) => item.composite), ["urn:state:checkout"]);
@@ -142,13 +143,13 @@ test("leaving an unowned root CompositeState leaves every child, and replay reco
     [`frame: urn:t:menu at urn:journey:header (${header}) left by urn:out:checkout: its scope was left (available)`]);
 });
 
-test("unsupported OutgoingTransitions stay visible, name their edge and occurrence, and are refused by apply; replay is shown for the commandless one", async () => {
+test("OutgoingTransitions distinguish execution gaps from structural refusals in planning and replay", async () => {
   const { model, kernel } = await kernelOf(await extended());
   const start = kernel.open({ entry: "urn:entry:catalog" });
   const frame = kernel.open({ entry: "urn:state:frame" });
-  const twoRoots = activateRoot(model, start, "urn:entry:checkout").configuration;
+  const twoRoots = activateRoot(model.graph, start, "urn:entry:checkout").configuration;
   const cases: ReadonlyArray<readonly [Configuration, string, RegExp]> = [
-    [start, "urn:out:select", /^urn:out:select at o\d+: OutgoingTransition with EntrySelector is not supported$/],
+    [start, "urn:out:select", /^EntrySelector destination.*structurally possible but unresolved$/],
     [start, "urn:out:quiet", /^urn:out:quiet at o\d+: an OutgoingTransition without a Command is not supported$/],
     [start, "urn:out:sale", /^urn:out:sale at o\d+: urn:journey:catalog-pages already has occurrence o\d+; only a fresh root occurrence or re-entry of the departed root Journey is supported$/],
     [frame, "urn:out:sale", /^urn:out:sale at o\d+: urn:journey:catalog-pages already has occurrence o\d+;/],
@@ -159,15 +160,19 @@ test("unsupported OutgoingTransitions stay visible, name their edge and occurren
     const candidate = offered(kernel, configuration, edge);
     assert.equal(candidate.supported, false, edge);
     assert.match(candidate.reason!, reason);
-    assert.equal(kernel.denialFor(configuration, candidate)?.kind, "unsupported", edge);
-    assert.throws(() => kernel.apply(configuration, candidate), { message: new RegExp(`^Candidate ${edge} is not supported: `) });
+    if (candidate.resolvable) {
+      assert.equal(kernel.denialFor(configuration, candidate), undefined);
+      assert.ok(kernel.apply(configuration, candidate));
+    } else {
+      assert.equal(kernel.denialFor(configuration, candidate)?.kind, "unsupported", edge);
+      assert.throws(() => kernel.apply(configuration, candidate), { message: new RegExp(`^Candidate ${edge} is not supported: `) });
+    }
   }
   // In the unowned Frame, catalog-app has no occurrence, so the same edge opens it fresh instead of re-entering it.
   assert.equal(offered(kernel, frame, "urn:out:restart").supported, true);
 
   const quiet = offered(kernel, start, "urn:out:quiet");
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]),
-    unsupported(/Resolver probe proposal quiet: urn:out:quiet at o\d+ is not a current supported candidate/));
+  assert.throws(() => replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]), unsupported(/without a Command/));
 });
 
 test("a pending required exit continuation takes precedence over an OutgoingTransition", async () => {
@@ -257,7 +262,7 @@ test("the destination must belong to the session: another Touchpoint or none is 
   await assert.rejects(compile(nowhere, path), unsupported(/No persona\/touchpoint assignment for urn:out:checkout/));
 });
 
-/** The Stage 6a invocation fixture with OutgoingTransitions inside the invoked dialog and beside its suspended source. */
+/** The invocation fixture with OutgoingTransitions inside the invoked dialog and beside its suspended source. */
 const invocations = () => edited(invocationUrl, (document) => {
   offer(document, "urn:s:dlg-outgoing", outgoing("urn:out:dialog-again", "urn:e:dialog", "urn:c:escape"), outgoing("urn:out:same", "urn:e:dlg-outgoing", "urn:c:escape"));
   offer(document, "urn:s:step-nested", outgoing("urn:out:deep", "urn:e:other", "urn:c:escape"));
@@ -279,7 +284,7 @@ test("an OutgoingTransition cancels the invocation it is taken inside of, and is
     [dialog, "urn:out:same", "urn:j:dialog urn:s:dlg-outgoing"], [nested, "urn:out:deep", "urn:j:other urn:s:other"]
   ] as const) {
     const candidate = offered(kernel, configuration, edge);
-    assert.deepEqual([...kernel.footprint(configuration, candidate).writes].sort(), [...configuration.journeys.keys()].sort(), edge);
+    assert.deepEqual([...footprintOn(model, configuration, candidate).writes].sort(), [...configuration.journeys.keys()].sort(), edge);
     const after = kernel.apply(configuration, candidate);
     assert.deepEqual([shape(after), reused(configuration, after), after.composites.size], [[`${destination} active root`], [], 0], edge);
   }
@@ -306,7 +311,7 @@ test("an OutgoingTransition cancels the invocation it is taken inside of, and is
 test("invocation integrity verification rejects an invocation ended, altered or preserved against what the Graph gives its movement", async () => {
   const { model, kernel } = await kernelOf(await invocations());
   const verified = (before: Configuration, candidate: Candidate, after: Configuration) =>
-    verifyInvocations({ model, before, candidate }, statedMovement(model, before, candidate)!, after);
+    verifyInvocations({ model: model.graph, before, candidate }, movementOf(model.graph, candidate)!, after);
   const rejected = (before: Configuration, candidate: Candidate, corrupted: Configuration, breach: string) =>
     assert.throws(() => verified(before, candidate, corrupted),
       unsupported(new RegExp(`^unsupported-feature: ${candidate.edge} at ${candidate.source} would ${breach}`)));

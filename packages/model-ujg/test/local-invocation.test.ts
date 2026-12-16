@@ -6,16 +6,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
-import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
-import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
-import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { invokingSource, scopesOf, type Configuration, type JourneyOccurrence } from "../src/semantics/configuration.js";
-import { conflicts } from "../src/semantics/footprint.js";
-import { createKernel, type OpenRef, type SemanticKernel } from "../src/semantics/kernel.js";
-import { activateRoot, removeJourney, replaceVertex } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
-import { composites, departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
+import { type Configuration, invokingSource, type JourneyOccurrence, scopesOf } from "../src/graph/configuration.js";
+import { conflicts } from "../src/graph/footprint.js";
+import { activateRoot, type OpenRef, removeJourney, replaceVertex } from "../src/graph/scope.js";
+import { createKernel, type SemanticKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
+import { walkSubject } from "./support/resolution.js";
+import { withSelect } from "./support/resolvers.js";
+import { composites, departsWhole, driving, footprintOn, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { readFixture } from "./support/observable.js";
 
@@ -30,7 +29,6 @@ const kernelOf = async (source: URL | UjgDocument) => {
 const invocation = await kernelOf(semantics("invocation"));
 const nested = await kernelOf(semantics("nested-invocation"));
 const cancellation = await kernelOf(semantics("cancellation"));
-const defaults: WalkPolicies = { progression: occurrenceOnce, scheduling: roundRobin };
 
 const unsupported = (message: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message);
@@ -181,19 +179,26 @@ test("a sibling's exit conflicts with the sibling its future continuation would 
   (pageState.subjourneys as string[]).push("urn:j:other");
   const { model, kernel, reach } = await kernelOf(document as unknown as UjgDocument);
   const during = reach(page("urn:e:body"), "urn:inv:share");
-  const footprint = (edge: string) => kernel.footprint(during, kernel.candidates(during).find((item) => item.edge === edge)!);
+  const footprint = (edge: string) => footprintOn(model, during, kernel.candidates(during).find((item) => item.edge === edge)!);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:close")), false);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:other-close")), true);
   const scope = occurrenceOf(during, "urn:j:site").vertexOccurrence;
-  assert.throws(() => walk(model, during, scope, defaults), unsupported(/Unresolved schedule: urn:t:footer-exit .* and urn:t:other-close/));
+  assert.throws(() => walkSubject(model, during, scope), unsupported(/Ambiguous selection in urn:test:step: urn:t:close, urn:t:footer-exit, urn:t:other-close/));
+  const selected = walkSubject(model, during, scope, { select: [{ transition: "urn:t:footer-exit" }, { transition: "urn:t:close" }] });
+  assert.deepEqual(selected.moves.map((move) => move.candidate.edge), ["urn:t:footer-exit", "urn:t:close", "urn:t:footer-left"]);
 });
 
-test("the default Scenario walk completes an invocation with available sibling work and a continuation", async () => {
-  // The default progression takes no optional movement it cannot order: the document leaves Preferences out of Notifications.
+test("explicit Scenario selection completes an invocation with available sibling work and its released continuation", async () => {
   const document = await readFixture(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url)) as { nodes: Json[] };
-  delete find(document, "urn:state:inbox").toEntryTransitions;
-  document.nodes = document.nodes.filter((node) => !String(node.id).startsWith("urn:material:open-preferences"));
-  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, { journeyId: "urn:scenario:close" });
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, {
+    journeyId: "urn:scenario:close",
+    ...withSelect([
+      { command: "urn:command:open-settings" },
+      { command: "urn:command:close" },
+      { command: "urn:command:read" },
+      { command: "urn:command:dismiss" }
+    ])
+  });
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => operation.source!.references!.graphNodeId),
     ["urn:inv:settings", "urn:t:close", "urn:t:read", "urn:t:clear", "urn:t:all-clear"]);
 });
@@ -203,13 +208,13 @@ test("integrity verification rejects a sibling movement that ends the invocation
   const before = reach(page("urn:e:body", "urn:e:footer-active"), "urn:inv:share");
   const candidate = permitted(before, "urn:t:footer-step");
   const after = kernel.apply(before, candidate);
-  const situation = { model, before, candidate };
+  const situation = { model: model.graph, before, candidate };
   assert.equal(verified(situation, after), after);
   const scope = occurrenceOf(before, "urn:j:site").vertexOccurrence;
   const withoutScope = { ...after, composites: new Map([...after.composites].filter(([id]) => id !== scope)) };
 
   rejected(situation, removeJourney(after, occurrenceOf(before, "urn:j:dialog").id), /would end invocation urn:inv:share/);
-  rejected(situation, replaceVertex(model, after, occurrenceOf(before, "urn:j:body").id, { vertex: "urn:s:home" }), /would leave or replace the retained source/);
+  rejected(situation, replaceVertex(model.graph, after, occurrenceOf(before, "urn:j:body").id, { vertex: "urn:s:home" }), /would leave or replace the retained source/);
   rejected(situation, withoutScope, /would leave a CompositeState retained by invocation urn:inv:share \(o\d+\) without a departure from it$/);
 });
 
@@ -338,10 +343,10 @@ test("a departure that would leave another branch's suspended source is unsuppor
 });
 
 test("independent branches commute: their movements do not conflict, a whole-root departure conflicts with what it leaves", () => {
-  const { kernel } = branches;
+  const { model, kernel } = branches;
   const during = bothInvoked();
   const footprint = (edge: string, source: string) =>
-    kernel.footprint(during, kernel.candidates(during).find((item) => item.edge === edge && item.source === source)!);
+    footprintOn(model, during, kernel.candidates(during).find((item) => item.edge === edge && item.source === source)!);
   const [ha, hb] = ["urn:inv:ha", "urn:inv:hb"].map((invocation) => helpOf(during, invocation).id);
   const step = (id: string) => footprint("urn:t:help-step", id);
   assert.equal(conflicts(step(ha), step(hb)), false);
@@ -355,7 +360,7 @@ test("integrity verification rejects a completion that ends, alters or strands t
   const before = takeBy(during, helpOf(during, "urn:inv:ha"), "urn:t:help-step");
   const candidate = kernel.permittedMoves(before).find((item) => item.edge === "urn:t:help-close")!;
   const after = kernel.apply(before, candidate);
-  const situation = { model, before, candidate };
+  const situation = { model: model.graph, before, candidate };
   assert.equal(verified(situation, after), after);
   assert.deepEqual(resolveMove(model, candidate, before, after).invocationReturn,
     { edge: "urn:inv:ha", source: occurrenceOf(before, "urn:j:a").vertexOccurrence, exit: "urn:x:help" }, "return evidence is of this invocation only");
@@ -366,24 +371,30 @@ test("integrity verification rejects a completion that ends, alters or strands t
   const scope = occurrenceOf(before, "urn:j:root").vertexOccurrence;
   rejected(situation, removeJourney(after, other.id), /would end invocation urn:inv:hb/);
   rejected(situation, { ...after, journeys: new Map(after.journeys).set(other.id, reassigned) }, /would alter invocation urn:inv:hb/);
-  rejected(situation, replaceVertex(model, after, source.id, { vertex: "urn:s:b2" }), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
+  rejected(situation, replaceVertex(model.graph, after, source.id, { vertex: "urn:s:b2" }), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
   rejected(situation, removeJourney(after, source.id), /would leave or replace the retained source o\d+ of invocation urn:inv:hb/);
   rejected(situation, { ...after, composites: new Map([...after.composites].filter(([id]) => id !== scope)) },
     /would leave a CompositeState retained by invocation urn:inv:h[ab] \(o\d+\) without a departure from it$/);
 });
 
-test("the default Scenario walk schedules and completes independent invocations when each branch is unambiguous", async () => {
+test("explicit Scenario selection runs and completes independent invocations without deleting sibling transitions", async () => {
   const document = await readFixture(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url)) as { nodes: Json[] };
-  find(document, "urn:journey:notifications").transitions = [];
-  document.nodes = document.nodes.filter((node) => !["urn:material:read", "urn:material:dismiss"].some((prefix) => String(node.id).startsWith(prefix)));
-  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, { journeyId: "urn:scenario:close" });
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, {
+    journeyId: "urn:scenario:close",
+    ...withSelect([
+      { command: "urn:command:open-settings" },
+      { command: "urn:command:close" },
+      { command: "urn:command:open-preferences" },
+      { command: "urn:command:save" }
+    ])
+  });
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => operation.source!.references!.graphNodeId),
     ["urn:inv:settings", "urn:t:close", "urn:inv:preferences", "urn:t:save"]);
 });
 
 test("cancelling one invocation leaves an unaffected independent invocation in a separate retained root scope intact", () => {
   const { model, kernel } = branches;
-  const withOther = activateRoot(model, branches.take(kernel.open(rooted), "urn:inv:ha"), "urn:e:other").configuration;
+  const withOther = activateRoot(model.graph, branches.take(kernel.open(rooted), "urn:inv:ha"), "urn:e:other").configuration;
   const both = takeBy(withOther, occurrenceOf(withOther, "urn:j:other"), "urn:inv:other-inner");
   const departed = takeBy(both, helpOf(both, "urn:inv:ha"), "urn:out:away");
   assert.deepEqual(shape(departed), [

@@ -43,8 +43,8 @@ adb -s "$ANDROID_UDID" shell getprop > "$log_dir/device-properties.txt"
 # Clear that launcher before the journey, keeping Nextcloud errors visible.
 adb -s "$ANDROID_UDID" shell am force-stop com.google.android.apps.nexuslauncher
 pnpm --filter @journey-mesh/example-nextcloud-filesharing android:check
-journey_args=(test mesh.yaml)
+select_args=()
 if [ -n "${JOURNEY_MESH_TEST-native-recipient-sharing}" ]; then
-  journey_args+=(--test "${JOURNEY_MESH_TEST-native-recipient-sharing}")
+  select_args=(--test "${JOURNEY_MESH_TEST-native-recipient-sharing}")
 fi
-pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh "${journey_args[@]}"
+pnpm --filter @journey-mesh/example-nextcloud-filesharing exec journey-mesh test mesh.yaml "${select_args[@]}"

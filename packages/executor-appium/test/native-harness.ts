@@ -58,7 +58,7 @@ export type HarnessOptions = Readonly<{
   sessionFactory?: () => Promise<NativeSession>;
   executionObservers?: readonly AppiumExecutionObserverOf<NativeAppiumSession<unknown>>[];
   prepare?: (signal?: AbortSignal) => Promise<void>;
-  verifyInstallation?: (input: { udid: string; execution: JourneyExecutionDescriptor; signal?: AbortSignal }) => Promise<void>;
+  verifyInstallation?: (input: { udid: string; execution: Pick<JourneyExecutionDescriptor, "runId" | "executionId" | "inputMode">; signal?: AbortSignal }) => Promise<void>;
 }>;
 
 export type NativePlatform = Readonly<{

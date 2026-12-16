@@ -8,10 +8,21 @@ import { runRecordVersion, testRecordFormat, type TestRecord } from "@journey-me
  */
 export async function collectivesTest(): Promise<TestRecord> {
   const document = parseUjgDocument(await readFile(new URL("./fixtures/collective-own.ujg.yamlld", import.meta.url), "utf8"));
+  const materialisations = (document.nodes ?? [])
+    .filter((node) => node["@type"] === "Transition" && typeof node.command === "string")
+    .flatMap((node) => [
+      { "@id": `${node["@id"]}:mat`, "@type": "TransitionMaterialization", materializationTransition: node["@id"], materializationModality: "ujgobservability:keyboard", materializationSteps: [`${node["@id"]}:mat:step`] },
+      { "@id": `${node["@id"]}:mat:step`, "@type": "ActivationStep" }
+    ]);
+  const compiledDocument = {
+    ...document,
+    "@context": [...(Array.isArray(document["@context"]) ? document["@context"] : [document["@context"]]), "https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld"],
+    nodes: [...(document.nodes ?? []), ...materialisations]
+  };
   const segments = [["login", "urn:phase:setup"], ["sharing", "urn:phase:sharing"]].map(([id, journeyId]) => ({ id, journeyId, executor: "web", view: "collectives" }));
   const operations: Awaited<ReturnType<typeof compileUjgJourneyPlan>>["operations"][number][] = [];
   for (const segment of segments) {
-    const child = await compileUjgJourneyPlan(document, { journeyId: segment.journeyId });
+    const child = await compileUjgJourneyPlan(compiledDocument, { journeyId: segment.journeyId });
     for (const operation of child.operations) operations.push({ ...operation, id: `${segment.id}/${operation.id}`, segment: segment.id, sequence: operations.length });
   }
   const inputModes = ["default", "keyboard-only"];

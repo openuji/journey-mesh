@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { booleanOption, defineServicePlugin, knownOptions, requiredString, stringArray } from "@journey-mesh/plugin";
 import { composeStackContract } from "@journey-mesh/service-docker/compose";
 import { userToursService } from "./user-tours.js";
@@ -15,5 +16,6 @@ export const journeyMeshPlugin = defineServicePlugin({
       tours, disableOthers: booleanOption(options.disableOthers, true)
     };
   },
+  structureInputs: async ({ tours, disableOthers }) => ({ tours: await Promise.all(tours.map((path) => readFile(path, "utf8"))), disableOthers }),
   create(settings, _context, { inputs }) { return userToursService(settings, undefined, inputs); }
 });

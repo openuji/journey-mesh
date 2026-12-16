@@ -42,6 +42,14 @@ export type PlaywrightOperationObservation =
       | { readonly locator?: never; readonly expectedMatchCount?: never }
     ))
   | {
+      /** A transition that was ready before is tried once more, through a fallback. */
+      readonly stage: "transition-continued";
+      readonly execution: JourneyExecutionDescriptor;
+      readonly operation: TransitionPlanOperation;
+      readonly decision: InputModalityDecision;
+      readonly signal?: AbortSignal;
+    }
+  | {
       /** A no-input transition completed without resolving a UI target. */
       readonly stage: "transition-completed";
       readonly execution: JourneyExecutionDescriptor;

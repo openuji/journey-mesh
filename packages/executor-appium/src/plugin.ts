@@ -1,16 +1,23 @@
 import { verifyInstalledApk, verifyApkChecksum } from "@journey-mesh/toolkit-android/installation";
-import { androidApkContract, androidDevicesContract, androidClientContract, type AndroidApk, type AndroidDevices } from "@journey-mesh/platform-android";
-import { defineExecutorPlugin, knownOptions, optionsObject, positiveNumber, requiredString } from "@journey-mesh/plugin";
+import { androidApkContract, androidDevicesContract, androidClientContract, type AndroidApk } from "@journey-mesh/platform-android";
+import { defineExecutorPlugin, knownOptions, optionsObject, requiredString, type ExecutorDependencies, type JourneyPluginContext } from "@journey-mesh/plugin";
 import { ensureApk } from "./application.js";
 import { appiumAndroidObservationContract } from "./observation-contract.js";
-import { appiumExecutor, validateAppiumDecision, validateAppiumOperation } from "./index.js";
-import { appiumConnection, appiumEndpoint, assertLocalAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
-import { appiumServerContract, type AppiumServer } from "./server.js";
+import { appiumExecutor, appiumMaterialisingExecutor, validateAppiumDecision, validateAppiumOperation, validateAppiumRequirement, type AppiumExecutorOptions } from "./index.js";
+import { touchNavigationPolicy } from "./materialisation/policies/touch-navigation.js";
+import { describeNativeNode } from "./materialisation/recognition.js";
+import {
+  nativeMaterialisationInputs, nativePolicyMap, parseCommonAppiumOptions, resolveNativePolicy, resolveNativeRuntime, validateAppiumContext,
+  type AppiumPluginOptions, type CommonAppiumSettings
+} from "./plugin-options.js";
+import { appiumServerContract } from "./server.js";
+
+export type * from "./materialisation/policy.js";
+export { describeNativeNode, touchNavigationPolicy };
 
 const android = Object.freeze({ id: "android", artifactLabel: "APK" });
-
-/** A pinned download, or the `application` input (e.g. an APK built from a pull request). */
 type ApplicationSource = Readonly<{ kind: "pinned"; apk: string; url: string; sha256: string }> | Readonly<{ kind: "input" }>;
+type AndroidPluginSettings = CommonAppiumSettings & Readonly<{ application: Readonly<{ package: string; activity: string; source: ApplicationSource }> }>;
 
 function parseApplication(options: Record<string, unknown>, inputs: readonly string[], resolvePath: (path: string) => string) {
   const raw = optionsObject(options.application, "application");
@@ -28,50 +35,45 @@ function parseApplication(options: Record<string, unknown>, inputs: readonly str
   }) as ApplicationSource };
 }
 
-/**
- * Inputs are optional: `application` replaces the pinned APK download, `server` the endpoint, and
- * `devices` lets a touchpoint name a booted device instead of a UDID. All resolve when the first execution starts.
- */
-export const journeyMeshPlugin = defineExecutorPlugin({
-  kind: "executor", observationContract: appiumAndroidObservationContract, clientContract: androidClientContract,
-  optionalInputs: { application: androidApkContract, server: appiumServerContract, devices: androidDevicesContract },
-  parse(options, context, { names } = { names: [] }) {
-    knownOptions(options, ["endpoint", "assertionTimeoutMs", "pollIntervalMs", "application", "apkDirectory", "apk", "devices"]);
-    const application = parseApplication(options, names, context.resolvePath);
-    const devices = parseAppiumDevices(options, names);
-    for (const operation of context.operations) if (!devices[operation.touchpointId]) throw new Error(`Missing device for touchpoint ${operation.touchpointId}`);
-    if (names.includes("server") && options.endpoint !== undefined) throw new Error("endpoint conflicts with the server input");
-    return {
-      application, devices,
-      ...(names.includes("server") ? {} : { endpoint: appiumEndpoint(options.endpoint ?? "http://127.0.0.1:4723/").href }),
-      assertionTimeoutMs: positiveNumber(options.assertionTimeoutMs, 60_000),
-      pollIntervalMs: positiveNumber(options.pollIntervalMs, 200)
-    };
-  },
-  validateOperations(_settings, context, { client, selections }) {
-    if (!client) throw new Error("Appium requires a client");
-    for (const operation of context.operations) validateAppiumOperation(operation);
-    for (const { operation, decision } of selections ?? []) validateAppiumDecision(operation, decision);
-  },
-  create({ endpoint: url, application, devices, assertionTimeoutMs, pollIntervalMs }, context, { client, observers, inputs }) {
-    if (!client) throw new Error("Appium requires a client");
-    const { source } = application;
-    const built = source.kind === "input" ? inputs.application as AndroidApk : undefined;
-    if (source.kind === "input" && !built) throw new Error("Missing application input");
-    if (built && built.package !== application.package) throw new Error(`The application input is ${built.package}, not ${application.package}`);
-    const pool = inputs.devices as AndroidDevices | undefined;
-    const resolvedDevices = resolveAppiumDevices(devices, pool);
-    const serverUrl = appiumEndpoint((inputs.server as AppiumServer | undefined)?.url ?? url);
-    if (built) assertLocalAppiumDevices(android, serverUrl, resolvedDevices, pool);
-    const prepare = async (signal?: AbortSignal) => {
-      if (source.kind === "pinned") await ensureApk({ path: source.apk, url: source.url, sha256: source.sha256, signal });
-      else await verifyApkChecksum(built!);
-    };
-    return appiumExecutor({
-      client, executionObservers: observers, assertionTimeoutMs, pollIntervalMs, prepare,
-      application: { apk: built?.path ?? (source as Extract<ApplicationSource, { kind: "pinned" }>).apk, package: application.package, activity: application.activity },
-      devices: resolvedDevices, connection: appiumConnection(serverUrl), preserveApkSignature: !!built,
-      ...(built ? { verifyInstallation: installationEvidence(android, context, (udid, signal) => verifyInstalledApk(built, udid, { signal, env: { ...process.env, ...context.env } })) } : {})
-    });
-  }
-});
+function androidRuntimeOptions(
+  settings: AndroidPluginSettings, context: JourneyPluginContext,
+  dependencies: ExecutorDependencies<AppiumExecutorOptions["client"], NonNullable<AppiumExecutorOptions["executionObservers"]>[number]>
+): AppiumExecutorOptions {
+  const { application } = settings;
+  const { source } = application;
+  const { built, common } = resolveNativeRuntime<typeof dependencies.client, typeof dependencies.observers[number], AndroidApk>(
+    android, "Appium", settings, context, dependencies, source.kind === "input",
+    (apk) => { if (apk.package !== application.package) throw new Error(`The application input is ${apk.package}, not ${application.package}`); },
+    (apk, udid, signal) => verifyInstalledApk(apk, udid, { signal, env: { ...process.env, ...context.env } })
+  );
+  return {
+    ...common, preserveApkSignature: !!built,
+    application: { apk: built?.path ?? (source as Extract<ApplicationSource, { kind: "pinned" }>).apk, package: application.package, activity: application.activity },
+    prepare: async (signal) => source.kind === "pinned" ? ensureApk({ path: source.apk, url: source.url, sha256: source.sha256, signal }) : verifyApkChecksum(built!)
+  };
+}
+
+/** Android Appium executor plugin. Projects may supply additional native interaction policies via `policies`. */
+export function appiumAndroidExecutorPlugin({ policies: own = [] }: AppiumPluginOptions = {}) {
+  const policies = nativePolicyMap(own);
+  return defineExecutorPlugin({
+    kind: "executor", observationContract: appiumAndroidObservationContract, clientContract: androidClientContract,
+    optionalInputs: { application: androidApkContract, server: appiumServerContract, devices: androidDevicesContract },
+    parse: (options, context, { names } = { names: [] }): AndroidPluginSettings => ({
+      ...parseCommonAppiumOptions(options, context, names, "http://127.0.0.1:4723/", ["apkDirectory", "apk"], policies),
+      application: parseApplication(options, names, context.resolvePath)
+    }),
+    validateOperations: (_settings, context, { client, selections }) =>
+      validateAppiumContext("Appium", context, client, selections, validateAppiumOperation, validateAppiumRequirement, validateAppiumDecision),
+    create: (settings, context, dependencies) => appiumExecutor(androidRuntimeOptions(settings, context, dependencies)),
+    materialisation: {
+      inputs: ({ materialisation, application }) => nativeMaterialisationInputs(materialisation, policies, {
+        provider: "appium-android", package: application.package, activity: application.activity
+      }),
+      create: (settings, context, dependencies) =>
+        appiumMaterialisingExecutor(androidRuntimeOptions(settings, context, dependencies), resolveNativePolicy(settings.materialisation, policies))
+    }
+  });
+}
+
+export const journeyMeshPlugin = appiumAndroidExecutorPlugin();

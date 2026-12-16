@@ -20,6 +20,8 @@ export function axeObserver(options: AxeObserverOptions): AxeObserver {
     get evidence() { return journal.snapshot(); },
     onExecutionStarted({ execution }) { journal.append({ kind: "execution-started", execution }); },
     async observeOperation(observation) {
+      // The same State and target were audited when the transition was ready.
+      if (observation.stage === "transition-continued") return;
       observation.signal?.throwIfAborted();
       let evidence = await collectAxeEvidence(observation, config, config.auditRunner ?? runAxeAudit);
       observation.signal?.throwIfAborted();

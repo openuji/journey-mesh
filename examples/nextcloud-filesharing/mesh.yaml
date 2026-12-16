@@ -214,6 +214,7 @@ model:
   use: "@journey-mesh/model-ujg/plugin"
 tests:
   browser-sharing:
+    materialisation: ./generated/browser-sharing.ujg.yamlld
     services:
       - web-stack
     timeoutMs: ${UJG_EXAMPLE_TIMEOUT_MS:-900000}
@@ -269,6 +270,7 @@ tests:
           shareAccepted: urn:effect:bob-accept-share
         preserveFixtures: ${NEXTCLOUD_PRESERVE_FIXTURES:-false}
   native-recipient-sharing:
+    materialisation: ./generated/native-recipient-sharing.ujg.yamlld
     services:
       - android-stack
       - android-install
@@ -323,6 +325,7 @@ tests:
           alice-offers: keyboard
           bob-accepts: touch
   ios-recipient-sharing:
+    materialisation: ./generated/ios-recipient-sharing.ujg.yamlld
     services:
       - ios-stack
       - ios-install
@@ -377,12 +380,24 @@ tests:
           bob-accepts: touch
 executors:
   web:
-    use: "@journey-mesh/executor-playwright/plugin"
+    use: ./policies/web.mjs
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
       actionTimeoutMs: 30000
       navigationTimeoutMs: 30000
+      materialisation: &nextcloud-web-materialisation
+        policy: nextcloud-web
+        options:
+          wrapFromDocument: true
+          entryFocus:
+            role: textbox
+            name: Account name or email
+          comboboxActiveFirstOption: true
+          afterSelection:
+            role: radio
+            name: Allow editing
+          afterRemovedButton: document
       contextOptions: &sharing-browser-context
         recordHar:
           path: ./.tmp/diagnostics/alice-sharing.har
@@ -426,12 +441,13 @@ executors:
             - urn:scenario:alice-web-setup
             - urn:scenario:bob-web-setup
   web-native:
-    use: "@journey-mesh/executor-playwright/plugin"
+    use: ./policies/web.mjs
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
       actionTimeoutMs: 30000
       navigationTimeoutMs: 30000
+      materialisation: *nextcloud-web-materialisation
       contextOptions: *sharing-browser-context
     client:
       use: "@journey-mesh/vendor-nextcloud/web/plugin"
@@ -468,7 +484,7 @@ executors:
           excludedPhaseIds:
             - urn:scenario:alice-web-setup
   web-ios:
-    use: "@journey-mesh/executor-playwright/plugin"
+    use: ./policies/web.mjs
     options:
       browser: chromium
       headless: ${HEADLESS:-true}
@@ -476,6 +492,7 @@ executors:
       assertionTimeoutMs: 180000
       actionTimeoutMs: 180000
       navigationTimeoutMs: 180000
+      materialisation: *nextcloud-web-materialisation
       contextOptions: *sharing-browser-context
     client:
       use: "@journey-mesh/vendor-nextcloud/web/plugin"
@@ -519,6 +536,8 @@ executors:
       server: { service: appium, output: server }
     options:
       assertionTimeoutMs: 60000
+      materialisation:
+        policy: touch-navigation
       application:
         package: com.nextcloud.client
         activity: com.owncloud.android.ui.activity.FileDisplayActivity
@@ -553,7 +572,7 @@ executors:
           excludedPhaseIds:
             - urn:scenario:bob-android-setup
   ios:
-    use: "@journey-mesh/executor-appium/ios/plugin"
+    use: ./policies/ios.mjs
     inputs:
       application:
         service: ios-app
@@ -566,6 +585,8 @@ executors:
         output: devices
     options:
       assertionTimeoutMs: 1200000
+      materialisation:
+        policy: nextcloud-ios
       application:
         bundleId: it.twsweb.Nextcloud
       devices:
@@ -618,8 +639,6 @@ modalitySelectors:
     use: "@journey-mesh/modality-selectors/plugin"
     options:
       id: touch
-      # Unmaterialized touch-tap transitions tap the bound object; urn:openuji:input:touch transitions declare steps.
-      requireMaterialization: false
       modalityPreference:
         - urn:openuji:input-modality:keyboard-text-entry
         - urn:openuji:input:touch

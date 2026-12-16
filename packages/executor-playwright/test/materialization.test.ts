@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ResolvedMaterializationStep, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { ResolvedMaterializationStep, ResolvedTransitionMaterialization, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import { defaultPlaywrightKeyboard, parsePlaywrightKeyboard, playwrightExecutor, validatePlaywrightMaterializations } from "../src/index.js";
+import { playwrightEstablishesStart } from "../src/materialization.js";
+import { playwrightExecutorPlugin } from "../src/plugin.js";
 
 const client = Object.freeze({ name: "client", resolveEntry: () => Object.freeze({ kind: "url" as const, url: "https://example.test/" }), resolveTransitionValue: () => undefined });
 const tab = { id: "urn:locator:drafts", role: "tab", accessibleName: "Drafts", features: [], contexts: [] };
@@ -55,4 +57,44 @@ test("a producer move kind is performable once mesh.yaml names its key", () => {
 test("the executor runs materialization preflight in describeOperation", () => {
   const executor = playwrightExecutor({ client });
   assert.throws(() => executor.describeOperation!(operation("observability:keyboard", [{ id: "urn:step:1", kind: "move" }])), /without stepMoveKindRef/);
+});
+
+test("preflight validates sourceLocator, destinationLocator and fallbacks on operations and decisions, and removes open bypass", () => {
+  const badRole = { ...tab, id: "urn:loc:bad", role: "not-a-role" };
+  const badExt = { id: "urn:loc:ext", extensions: { "urn:unknown:ext": true }, features: [], contexts: [] };
+  const validMat = { id: "urn:m:ok", transitionId: "urn:t", modality: { id: "observability:keyboard" }, steps: [activation] };
+  const withMats = (materializations: readonly ResolvedTransitionMaterialization[], fallbacks?: readonly ResolvedTransitionMaterialization[]) => ({
+    kind: "transition", transition: { id: "urn:t" },
+    interaction: { kind: "input", requiredInputModalityProfiles: [], materializations, ...(fallbacks ? { fallbacks } : {}) }
+  }) as unknown as TransitionPlanOperation;
+
+  assert.throws(() => validatePlaywrightMaterializations(withMats([{ ...validMat, sourceLocator: badRole }]), defaultPlaywrightKeyboard), /Unsupported Playwright role/);
+  assert.throws(() => validatePlaywrightMaterializations(withMats([{ ...validMat, destinationLocator: badExt }]), defaultPlaywrightKeyboard), /css|extension|CustomLocator/i);
+  assert.throws(() => validatePlaywrightMaterializations(withMats([validMat], [{ ...validMat, id: "urn:fb", sourceLocator: badRole }]), defaultPlaywrightKeyboard), /Unsupported Playwright role/);
+
+  const executor = playwrightExecutor({ client });
+  assert.throws(
+    () => executor.validateTransitionDecision!(withMats([validMat], [{ ...validMat, id: "urn:fb", destinationLocator: badRole }]), {
+      inputModeId: "kb", modality: { id: "observability:keyboard" }, materialization: validMat,
+      fallbacks: [{ ...validMat, id: "urn:fb", destinationLocator: badRole }]
+    }),
+    /Unsupported Playwright role/
+  );
+
+  // Plugin validateOperations no longer skips unobserved unmaterialised transitions in materialise mode.
+  const plugin = playwrightExecutorPlugin();
+  const unobservedEmpty = withMats([]);
+  const ctx = { configPath: "/mesh.yaml", testId: "t", mode: "materialise" as const, operations: [unobservedEmpty], requirements: [], env: {}, resolvePath: (p: string) => p, resolveOperation() { throw new Error("none"); } };
+  assert.throws(() => plugin.validateOperations!(plugin.parse({}, ctx) as never, ctx, { client }), /performs none of its TransitionMaterializations without an observable target/);
+});
+
+test("playwrightEstablishesStart is fail-closed and accepts only startLocator or pointer pointAt with a locator", () => {
+  const mat = (modality: string, steps: readonly ResolvedMaterializationStep[], startLocator?: typeof tab): ResolvedTransitionMaterialization =>
+    ({ id: "m", transitionId: "t", modality: { id: modality }, steps, ...(startLocator ? { startLocator } : {}) });
+  assert.equal(playwrightEstablishesStart(mat("observability:keyboard", [activation], tab)), true);
+  assert.equal(playwrightEstablishesStart(mat("observability:keyboard", [move("1", "operability:nextStop", "focus", tab)])), false);
+  assert.equal(playwrightEstablishesStart(mat("observability:pointer", [move("1", "operability:pointAt", "move", tab), activation])), true);
+  assert.equal(playwrightEstablishesStart(mat("observability:pointer", [move("1", "operability:pointAt", "move"), activation])), false);
+  assert.equal(playwrightEstablishesStart(mat("observability:pointer", [move("1", "operability:other", "move", tab), activation])), false);
+  assert.equal(playwrightEstablishesStart(mat("urn:openuji:input:touch", [activation], tab)), false);
 });

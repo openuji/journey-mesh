@@ -1,16 +1,20 @@
-import { invalid, types, type ResolvedUjgDocumentGraph, type UjgNode } from "../../document.js";
+import { types, type ResolvedUjgDocumentGraph, type UjgNode } from "../../document.js";
+import { invalid } from "../../errors.js";
 import { superclasses } from "./terms.js";
-import { standardNodes } from "./vocabulary.js";
+import { isInternalStandardId, isReservedStandardIri, standardNodes } from "./vocabulary.js";
 
 export type EdIndex = ReadonlyMap<string, UjgNode>;
-export type Owners = ReadonlyMap<string, readonly string[]>;
+/** The nodes that list each node. */
+export type Listings = ReadonlyMap<string, readonly string[]>;
 /** A validated-so-far view of a document graph that the structural rules share. */
 export type EdGraph = Readonly<{
   index: EdIndex;
   nodes: readonly UjgNode[];
   ofType(type: string): UjgNode[];
   /** The Journeys whose `entries`, `states` or `exits` list each node. */
-  owners: Readonly<{ entries: Owners; states: Owners; exits: Owners }>;
+  owners: Readonly<{ entries: Listings; states: Listings; exits: Listings }>;
+  /** The States whose `toEntryTransitions` list each entry transition. */
+  offering: Listings;
 }>;
 export type NodeRule = (item: UjgNode, graph: EdGraph) => void;
 export type GraphRule = (graph: EdGraph) => void;
@@ -34,7 +38,8 @@ export function edGraph(graph: ResolvedUjgDocumentGraph): EdGraph {
   const journeys = ofType("Journey");
   return {
     index, nodes: graph.nodes, ofType,
-    owners: { entries: ownership(journeys, "entries"), states: ownership(journeys, "states"), exits: ownership(journeys, "exits") }
+    owners: { entries: listings(journeys, "entries"), states: listings(journeys, "states"), exits: listings(journeys, "exits") },
+    offering: listings(ofType("State"), "toEntryTransitions")
   };
 }
 
@@ -43,14 +48,15 @@ function indexGraph(graph: ResolvedUjgDocumentGraph): Map<string, UjgNode> {
   for (const item of graph.nodes) {
     const standard = index.get(item["@id"]);
     if (standard && !has(item, standard["@type"] as string)) invalid(`${item["@id"]} cannot redefine a standard individual`);
-    if (/^(observability|operability):/.test(item["@id"]) && !standard) invalid(`Unknown reserved standard individual ${item["@id"]}; use a producer IRI`);
+    if (isReservedStandardIri(item["@id"]) && !standard) invalid(`Unknown reserved standard individual ${item["@id"]}; use a producer IRI`);
+    if (isInternalStandardId(item["@id"])) invalid(`${item["@id"]} collides with an internal standard identifier; use ujg${item["@id"]} or a producer IRI`);
     index.set(item["@id"], item);
   }
   return index;
 }
 
-function ownership(journeys: readonly UjgNode[], key: string): Map<string, string[]> {
-  const owners = new Map<string, string[]>();
-  for (const journey of journeys) for (const ref of refs(journey[key])) owners.set(ref, [...owners.get(ref) ?? [], journey["@id"]]);
-  return owners;
+function listings(nodes: readonly UjgNode[], key: string): Listings {
+  const result = new Map<string, string[]>();
+  for (const item of nodes) for (const ref of refs(item[key])) result.set(ref, [...result.get(ref) ?? [], item["@id"]]);
+  return result;
 }

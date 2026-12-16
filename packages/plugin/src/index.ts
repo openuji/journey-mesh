@@ -5,12 +5,12 @@
  */
 export type * from "./artifacts.js";
 export type {
-  ExecutorDependencies, ExecutorDiscovery, ExecutorPlugin, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
-  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyService, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
+  ExecutorDependencies, ExecutorMaterialisation, ExecutorPlugin, MaterialisingExecutor, Contract, ClientPlugin, EnvironmentPlugin, InputDeclarations, InputMetadata, ResolvedInputs, ServiceDependencies, ServiceBinding, ServiceRequest, ServiceAcquisition, BindingService, ManagedService, JourneyConfigContext, JourneyMeshPlugin, JourneyModelCompiler, JourneyModelView,
+  JourneyObserverComponent, JourneyPluginContext, JourneyPluginKind, JourneyRunMode, JourneyService, ModelMaterialisation, ModelPlugin, ModelCompileRequest, ModelDependencies, ModelExtensionPlugin, ExecutorObserverPlugin,
   PluginOfKind, ModalitySelectorPlugin, ResolverSelection, ServicePlugin, RuntimeObserverPlugin, TransitionSelection
 } from "./plugins.js";
 export {
-  contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineModelExtensionPlugin, defineExecutorObserverPlugin,
+  contextSteps, contract, defineExecutorPlugin, defineClientPlugin, defineEnvironmentPlugin, defineModelPlugin, defineModelExtensionPlugin, defineExecutorObserverPlugin,
   defineModalitySelectorPlugin, defineServicePlugin, defineRuntimeObserverPlugin
 } from "./plugins.js";
 export { serviceBinding } from "./service-binding.js";
@@ -23,7 +23,9 @@ export { sourceCheckoutContract, sourceIdentityContract, sourceIdentity } from "
 export type { SourceIdentity, SourceCheckout } from "./services.js";
 export { serviceLifecycle } from "./runtime-observations.js";
 export type { ObservationPublisher, RuntimeObservation, RuntimeObservationSource, RuntimeObserver, ServiceLifecycleObservation } from "./runtime-observations.js";
+export { MaterialisationError } from "./materialisation.js";
 export type {
-  ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, DiscoveredMaterializationStep, DiscoveryFinding, DiscoveryFindings,
-  JourneyRunMode, MaterializationWrite
-} from "./discovery.js";
+  DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, Integrated, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
+  MaterialisedMovement, MemberRecognition, MovementCompletion, MovementModalities, PathFrontier, RecognizedMember, RecognizedMembers, RecognizedSelection, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep,
+  SelectionRecognition, Unrecognized
+} from "./materialisation.js";

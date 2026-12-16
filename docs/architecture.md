@@ -41,11 +41,11 @@ the boundary contract that reporting reads.
 | Model binding      | Turns a UJG document (YAML-LD or JSON-LD) into a `JourneyPlan`                                           |
 | Model extension    | Supplies resolvers and check providers to a model binding through the binding's extension contract       |
 | Runner             | Decides what runs and when: input modes, operation order, failure propagation                               |
-| Modality selector  | Selects the input modality that performs each transition                                                 |
+| Modality selector  | Selects the input modalities for materialisation and execution                                           |
 | Platform           | Defines the client contract that connects clients and executors of one platform; executes nothing        |
 | Vendor             | Groups one ecosystem's clients, environments and services; a distribution boundary                       |
 | Client             | Resolves an application's entry targets and transition values for one platform; holds no session         |
-| Executor           | Performs operations with one automation technology, owns its sessions, publishes an observation contract |
+| Executor           | Performs operations with one automation technology, owns its sessions and materialisation policies, and publishes an observation contract |
 | Toolkit            | Reusable infrastructure operations for a platform; no plugins                                            |
 | Service            | Resolves a binding or acquires infrastructure for the current invocation                                     |
 | Environment        | Sets up a test's fixtures and verifies modeled effects                                                   |
@@ -69,6 +69,9 @@ the boundary contract that reporting reads.
 - **Preflight:** Validate before causing side effects.
 - **Preparation:** Plugin construction and modality selection are pure.
 - **Model authority:** The model declares, the selector chooses, the executor performs.
+- **Preparation boundary:** Unresolved interaction requirements stay separate from complete execution plans and never enter normal execution.
+- **Derived materialisation:** Interactive tests perform only generated Operability documents owned per test, never authored materialisations or implicit execution-time derivation.
+- **Continuation safety:** Canonical interaction intent is independent of observed success, and fallback continuation proceeds only under confirmed source state, explicit modality permission and executor-established starting requirements.
 - **Sequencing:** The runner controls execution order and failure propagation.
 - **Verification:** Environments verify every modeled effect without mutating the application.
 - **Observation:** Observers observe; they never drive interaction.
@@ -83,12 +86,20 @@ the boundary contract that reporting reads.
 
 ### Model binding
 
-- **Resolution:** Resolvers propose paths, the Graph permits each movement, and configuration selects a resolver but never a path.
-- **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose paths over the structural Graph without consuming Scenario circumstances or asserting guard truth.
+- **Resolution:** Selection proposes semantic relationships, the Graph permits each movement, and configuration selects a resolver and its declared selection inputs without bypassing Graph or Scenario authority.
+- **Single semantic ownership:** Established occurrence state and validated concrete evidence are the only semantic authority, and nothing derived from them carries its own.
+- **Authorization before interaction:** Every movement, observation and recognition request is authorized against the Graph and any applicable Scenario authority before it can reach a physical interaction.
+- **Explicit completion:** An intended experience completes only when its declared completion condition holds and no un-deferred required continuation or unresolved obligation remains across its participating sessions.
+- **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose relationships over the structural Graph without consuming Scenario circumstances or asserting guard truth.
 - **Supported subset:** Binding limitations fail as unsupported and never redefine what the model permits.
 - **Co-presence:** Co-present Journeys imply no order, and composition retains both its source and its destination.
 - **Coverage:** Planned, verified and omitted work stay distinct, and one schedule never stands for all interleavings.
 - **Document edge:** Only the binding's document edge reads UJG documents; every layer beyond it works on the typed model.
+- **Domains:** Each specification domain depends only on the domains its specification depends on.
+- **Representation:** Structural expectations, recognition evidence and entry selections remain independent of authored definitions.
+- **Concrete identity:** Concrete members are scoped identities established only at authorized arrivals and movements.
+- **Acquisition:** Concrete information is acquired only at a frontier that resolution reports, and normal execution never acquires it.
+- **Execution support:** Structural reachability never establishes executable test-plan success.
 - **Model independence:** The runner executes plans without knowledge of the model that produced them.
 
 ### Records and reporting

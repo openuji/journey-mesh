@@ -4,7 +4,7 @@
 import type { ElementHandle, JSHandle, Locator, Page } from "playwright";
 import { pointerInputModalityId, type JourneyPlan } from "@journey-mesh/execution-model";
 import type { ResourceOwner } from "@journey-mesh/runner";
-import { describeElement, elementContainsNode, focusedObject, type PlaywrightTargetFocusStatus } from "./focus.js";
+import { describeElement, elementContainsNode, focusedObject, PlaywrightFocus, type PlaywrightTargetFocusStatus } from "./focus.js";
 import { toPlaywrightLocator } from "./locators.js";
 import type { PlaywrightRecordedCommand } from "./materialization.js";
 
@@ -41,7 +41,7 @@ export type ObserveActivationCommandInput = Readonly<{
 }>;
 
 export type PlaywrightActivationTrackerInput = Readonly<{
-  plan: Pick<JourneyPlan, "checks">;
+  checks: NonNullable<JourneyPlan["checks"]>;
   resources: ResourceOwner;
   signal?: AbortSignal;
 }>;
@@ -55,7 +55,7 @@ export class PlaywrightActivationTracker {
   private readonly targets = new Map<string, RecordedCheckTarget>();
 
   constructor(private readonly input: PlaywrightActivationTrackerInput) {
-    this.checkTargetIds = new Set((input.plan.checks ?? []).flatMap((check) => check.target ? [check.target] : []));
+    this.checkTargetIds = new Set(input.checks.flatMap((check) => check.target ? [check.target] : []));
   }
 
   recordNoInput(operationId: string): void {
@@ -141,14 +141,10 @@ export class PlaywrightActivationTracker {
 async function verifyRetainedHandleFocus(page: Page, handle: JSHandle<Element>): Promise<PlaywrightTargetFocusStatus> {
   const connected = await handle.evaluate((element) => element.isConnected);
   if (!connected) return { status: "unknown", reason: "the element that performed the target operation is no longer in the document" };
-  const focused = await page.evaluateHandle(focusedObject);
-  try {
+  return new PlaywrightFocus(page).withFocusedHandle("object", async (focused) => {
     if (await page.evaluate(elementContainsNode, [handle, focused] as const)) return { status: "focused" };
-    const description = await focused.evaluate(describeElement) ?? "the document (no object has focus)";
-    return { status: "not-focused", focused: description };
-  } finally {
-    await focused.dispose().catch(() => {});
-  }
+    return { status: "not-focused", focused: await focused.evaluate(describeElement) ?? "the document (no object has focus)" };
+  });
 }
 
 /**

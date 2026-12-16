@@ -1,11 +1,11 @@
-// Check providers (Amendment A1, Stage 6b): read a replayed path and declare checks tied to its moves.
+// Check providers: read a replayed path and declare checks tied to its moves.
 // Providers are pure and cannot alter the resolved path; the core validates every move reference.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { snapshot, UjgCompileError, unsupported } from "../document.js";
-import type { Id } from "../model/model.js";
-import type { OccurrenceId } from "../semantics/configuration.js";
-import type { InvocationReturn } from "../semantics/walk.js";
+import { isRecord, snapshot, UjgCompileError, unsupported } from "../errors.js";
+import type { OccurrenceId } from "../graph/configuration.js";
+import type { InvocationReturn } from "../graph/invocation.js";
+import type { Id } from "../modules/core.js";
 import type { ModelView, SessionKey } from "./resolver.js";
 
 /** Opaque reference to one replayed movement in a resolved path. */
@@ -28,9 +28,11 @@ export type ResolvedPathMove = Readonly<{
   /** The JourneyEntry context of the movement. */
   entry: Id;
   /**
-   * Present when this movement exited an invoked Journey and returned to its suspended source stay. `sourceCurrent` says
-   * whether that very stay is still current at the state checkpoint following this movement, where a check anchored after
-   * it runs. It is absent when no such checkpoint establishes it, which says nothing either way.
+   * Present when this movement exited an invoked Journey and returned to its suspended source stay. `sourceCurrent` is
+   * a Graph-lifecycle fact recording whether that very stay still exists at the first following stable configuration
+   * that has observable leaves — independent of whether an unrequested sibling `State` operation was emitted. It is
+   * absent when no observable stable configuration follows (for example, exiting a root Journey). Anchoring an emitted
+   * `ProposedCheck` separately requires a following emitted `State` checkpoint (`atInstruction`).
    */
   invocationReturn?: InvocationReturn & Readonly<{ sourceCurrent?: boolean }>;
   /** Step and resolver provenance for this movement. */
@@ -75,7 +77,6 @@ export type PlannedCheck = Readonly<{
 }>;
 
 const proposedCheckKeys = { kind: true, after: true, target: true, label: true } satisfies Record<keyof ProposedCheck, true>;
-const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 function pathViewOf(moves: readonly ReplayedMove[]): ResolvedPathView {
@@ -97,7 +98,7 @@ function invokeProvider(name: string, provider: CheckProvider, path: ResolvedPat
 }
 
 function validateCheckFields(name: string, raw: unknown, index: number): ProposedCheck {
-  if (!isPlainObject(raw)) unsupported(`Check provider ${name}: checks[${index}] must be an object`);
+  if (!isRecord(raw)) unsupported(`Check provider ${name}: checks[${index}] must be an object`);
   for (const key of Object.keys(raw)) {
     if (!Object.hasOwn(proposedCheckKeys, key)) unsupported(`Check provider ${name}: checks[${index}] has unknown property ${key}`);
   }

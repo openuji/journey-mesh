@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { compileUjgJourneyPlan, toJourneyMapDocument, type UjgDocument } from "../src/index.js";
+import { compileUjgJourneyPlan, resolveUjgJourneyPath, toJourneyMapDocument, type UjgDocument } from "../src/index.js";
 import { Registry } from "../../../vendor/journey-path/src/data/parser.js";
-import { edContext } from "./ed-fixtures.js";
+import { edContext, edFixture } from "./ed-fixtures.js";
+import { specDocument } from "./support/documents.js";
+import { withSelect } from "./support/resolvers.js";
 
 const document: UjgDocument & { nodes: NonNullable<UjgDocument["nodes"]> } = {
   "@context": ["core", "graph", "surface", "scenario", "entry-binding", "observability", "l10n"].map(edContext),
@@ -74,16 +76,17 @@ test("command surfaces supply activation without changing the UJG transition or 
     { "@id": "urn:effect", "@type": "Effect" },
     { "@id": "urn:transition", "@type": "Transition", from: "urn:state", to: "urn:done", command: "urn:command", effect: "urn:effect" }
   );
-  const plan = await compileUjgJourneyPlan(input);
-  assert.deepEqual(plan.operations.map((operation) => operation.kind), ["state", "transition", "state"]);
-  const transition = plan.operations[1];
-  assert.equal(transition.kind, "transition");
-  if (transition.kind !== "transition") throw new Error("Expected transition");
-  assert.equal(transition.observation?.surface.id, "urn:command-surface");
-  assert.equal(transition.observation?.event.id, "urn:invoke");
-  assert.deepEqual(transition.interaction, { kind: "none" });
-  assert.equal(transition.transition.id, "urn:transition");
-  assert.deepEqual(transition.effects.map((effect) => effect.id), ["urn:effect"]);
+  const resolved = await resolveUjgJourneyPath(input);
+  assert.deepEqual(resolved.steps.map((step) => step.kind), ["state", "required-movement", "state"]);
+  const movement = resolved.steps[1];
+  assert.equal(movement?.kind, "required-movement");
+  if (movement?.kind !== "required-movement") throw new Error("Expected required-movement");
+  assert.equal(movement.observation?.surface.id, "urn:command-surface");
+  assert.equal(movement.observation?.event.id, "urn:invoke");
+  assert.deepEqual(movement.requiredInputModalityProfiles, [], "a Command always requires user interaction");
+  assert.equal(movement.transition.id, "urn:transition");
+  assert.deepEqual(movement.effects.map((effect) => effect.id), ["urn:effect"]);
+  await assert.rejects(compileUjgJourneyPlan(input), /cannot complete without materialisations/);
 });
 
 test("a declared TransitionMaterialization lowers to interaction kind input even when its ObservationEvent has no required InputModalityProfiles", async () => {
@@ -115,7 +118,7 @@ test("a declared TransitionMaterialization lowers to interaction kind input even
   assert.deepEqual(transition.interaction.materializations.map((item) => item.id), ["urn:mat:keyboard"]);
 });
 
-test("Stage 8b enables materialized AdjacentTransition while commandless Transition and unmaterialized AdjacentTransition remain unsupported", async () => {
+test("an AdjacentTransition always takes user interaction, and a commandless Transition stays unsupported", async () => {
   const withCommandlessTransition = structuredClone(document);
   const commandlessJourney = withCommandlessTransition.nodes.find((node) => node["@id"] === "urn:journey")!;
   commandlessJourney.states = ["urn:state", "urn:done"];
@@ -144,7 +147,8 @@ test("Stage 8b enables materialized AdjacentTransition while commandless Transit
     { "@id": "urn:step:move", "@type": "MoveStep", stepMoveKind: "ujgoperability:nextStop" },
     { "@id": "urn:mat:forward", "@type": "TransitionMaterialization", materializationTransition: "urn:adj:pages", materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:step:move"] }
   );
-  const plan = await compileUjgJourneyPlan(withAdjacent);
+  const toPage2 = withSelect([{ target: "urn:page-2" }]);
+  const plan = await compileUjgJourneyPlan(withAdjacent, toPage2);
   assert.deepEqual(plan.operations.map((operation) => operation.kind), ["state", "transition", "state"]);
   const transition = plan.operations[1];
   assert.ok(transition?.kind === "transition");
@@ -157,7 +161,9 @@ test("Stage 8b enables materialized AdjacentTransition while commandless Transit
 
   const withoutMaterialization = structuredClone(withAdjacent);
   withoutMaterialization.nodes = withoutMaterialization.nodes.filter((node) => node["@id"] !== "urn:mat:forward" && node["@id"] !== "urn:step:move");
-  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization), /unsupported-feature.*AdjacentTransition.*no applicable TransitionMaterialization/i);
+  const [, undeclared] = (await resolveUjgJourneyPath(withoutMaterialization, toPage2)).steps;
+  assert.equal(undeclared?.kind, "required-movement");
+  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization, toPage2), /cannot complete without materialisations/);
 });
 
 test("the journey map is projected from the executed JSON-LD: nested journeys, surfaces, phases and steps", async () => {
@@ -184,4 +190,17 @@ test("the journey map is projected from the executed JSON-LD: nested journeys, s
   assert.equal(registry.getRootStartOptions()[0].stateRef, "urn:composite");
   assert.deepEqual(registry.getJourneyProperties("urn:composite").users, [{ id: "urn:persona", label: undefined }]);
   assert.throws(() => toJourneyMapDocument({ ...document, nodes: document.nodes.filter((node) => node["@id"] !== "urn:journey") }), /Missing UJG node urn:journey/);
+});
+
+test("ED compilation walks the Scenario and reports a State it cannot observe as unsupported, not invalid", async () => {
+  await assert.rejects(compileUjgJourneyPlan(edFixture() as unknown as UjgDocument), /unsupported-feature: occurrence o\d+, checkpoint 0: No state ObservationBinding found for surface urn:surface:start/);
+});
+
+test("an ObservableCondition document still requires a Persona/Touchpoint assignment", async () => {
+  const base = "https://example.com/ujg/observability/options#";
+  const document = await specDocument("observability-example-14.yamlld") as unknown as UjgDocument;
+  await assert.rejects(
+    compileUjgJourneyPlan(document, { journeyId: `${base}RenameManagement` }),
+    /^UjgCompileError: unsupported-feature: No persona\/touchpoint assignment for \S+#FileExperience$/
+  );
 });

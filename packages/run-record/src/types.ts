@@ -6,11 +6,11 @@ import type { JourneyArtifact, SourceIdentity } from "@journey-mesh/plugin";
 export const runRecordFormat = "journey-mesh/run";
 export const testRecordFormat = "journey-mesh/run/test";
 /**
- * The format version written and accepted today. Readers reject older, newer, or mixed-version records. Version 6:
- * transition operations separate Graph movement, `interaction` and optional `observation`, which version 5 readers
- * cannot represent.
+ * The format version written and accepted today. Readers reject older, newer, or mixed-version records. Version 7:
+ * a failed transition can record the fallback the journey went on with. A version 6 reader would drop it and show the
+ * operations after it as ordinary passes.
  */
-export const runRecordVersion = 6;
+export const runRecordVersion = 7;
 
 /** A file registered during a run. `href` is relative to the run directory. */
 export type EvidenceFile = JourneyArtifact;

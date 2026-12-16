@@ -192,7 +192,7 @@ test("a selector cannot alter a declared materialization: the executor gets the 
 
 test("validateTransitionDecision receives the exact original immutable operation through routedExecutor before input", async () => {
   const recording = recordingExecutor([byKeyboard.id]);
-  const byIdentity = new Map<JourneyPlanOperation, JourneyExecutor>([[materializedUnobserved, recording.executor]]);
+  const byIdentity = new Map<unknown, JourneyExecutor>([[materializedUnobserved, recording.executor]]);
   const routed = routedExecutor((operation) => {
     const found = byIdentity.get(operation);
     if (!found) throw new Error(`Routing failed: received a copied operation ${operation.id}`);

@@ -6,36 +6,33 @@ import { focusRestoreCheckKind } from "./kind.js";
 function isMatchingInvocation(
   candidate: ResolvedPathMove,
   returnMove: ResolvedPathMove,
-  matched: ReadonlySet<MoveRef>,
-  model: ModelView
+  matched: ReadonlySet<MoveRef>
 ): boolean {
   const returned = returnMove.invocationReturn!;
   return !matched.has(candidate.ref)
     && candidate.proposalIndex === returnMove.proposalIndex
     && candidate.sessionInstance === returnMove.sessionInstance
     && candidate.edge === returned.edge
-    && candidate.sourceVertex === returned.source
-    && model.entryTransitions.get(candidate.edge)?.kind === "invoking";
+    && candidate.sourceVertex === returned.source;
 }
 
 function findInvokingMove(
   moves: readonly ResolvedPathMove[],
   returnIndex: number,
-  matched: ReadonlySet<MoveRef>,
-  model: ModelView
+  matched: ReadonlySet<MoveRef>
 ): ResolvedPathMove {
   const returnMove = moves[returnIndex]!;
   for (let index = returnIndex - 1; index >= 0; index--) {
     const candidate = moves[index]!;
-    if (isMatchingInvocation(candidate, returnMove, matched, model)) return candidate;
+    if (isMatchingInvocation(candidate, returnMove, matched)) return candidate;
   }
   const returned = returnMove.invocationReturn!;
   throw new Error(`Invocation return ${returnMove.edge} (${returnMove.ref}) has no matching invoking move for ${returned.edge} at ${returned.source}`);
 }
 
 function checkLabel(returnMove: ResolvedPathMove, invoking: ResolvedPathMove, model: ModelView): string {
-  const returnName = model.transitions.get(returnMove.edge)?.label ?? returnMove.edge;
-  const invokeName = model.entryTransitions.get(invoking.edge)?.label ?? invoking.edge;
+  const returnName = model.graph.transitions.get(returnMove.edge)?.label ?? returnMove.edge;
+  const invokeName = model.graph.entryTransitions.get(invoking.edge)?.label ?? invoking.edge;
   return `Focus returns after ${returnName} to ${invokeName}`;
 }
 
@@ -47,10 +44,11 @@ export const focusRestoreCheckProvider: CheckProvider = Object.freeze({
     for (let index = 0; index < path.moves.length; index++) {
       const move = path.moves[index]!;
       if (!move.invocationReturn) continue;
-      const invoking = findInvokingMove(path.moves, index, matched, model);
+      const invoking = findInvokingMove(path.moves, index, matched);
       matched.add(invoking.ref);
-      // A resumed source known to be gone where the check would run leaves nothing to restore focus to: no check, hence
-      // no verdict. Where that is not established the check is declared, and compilation fails if it cannot be placed.
+      // A resumed source gone once the configuration settled after the return leaves nothing to restore focus to: no
+      // check, hence no verdict. Where that is not established the check is declared, and compilation fails if it cannot
+      // be placed.
       if (move.invocationReturn.sourceCurrent === false) continue;
       proposed.push(Object.freeze({
         kind: focusRestoreCheckKind,

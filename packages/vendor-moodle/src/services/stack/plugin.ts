@@ -33,6 +33,7 @@ export const journeyMeshPlugin = defineServicePlugin({
     validateMoodleStackOptions(settings);
     return settings;
   },
+  structureInputs: ({ site, config }) => ({ site, config }),
   create(settings, context, { inputs }) {
     const image = inputs.image as MoodleImage | undefined;
     if (!image?.identity.version) throw new Error("Missing built Moodle image or release");

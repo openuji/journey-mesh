@@ -45,9 +45,14 @@ function settings(options: Record<string, unknown>, resolvePath: (path: string) 
  * Provisions a two-instance Nextcloud stack with Docker Compose and records its identity. The source is either an exact
  * `sha` or a `pullRequest` number, which is resolved to the pull request's current head when the stack starts.
  */
+const stackStructureInputs = ({ enabledApps, systemConfig }: Omit<StackOptions, "image"> & { image?: string }) => ({
+  enabledApps, systemConfig: systemConfig ?? null
+});
+
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service", outputs: { stack: managedStackContract },
   parse(options, context) { return settings(options, context.resolvePath); },
+  structureInputs: stackStructureInputs,
   create(settings, context) { return nextcloudStackRuntime(settings as StackOptions, context); }
 });
 
@@ -58,6 +63,7 @@ export const builtStackPlugin = defineServicePlugin({
     if (options.image !== undefined || options.build !== undefined || options.expectedVersion !== undefined) throw new Error("A built stack takes its image and version from inputs.image");
     return settings(options, context.resolvePath, true);
   },
+  structureInputs: stackStructureInputs,
   create(config, context, { inputs }) {
     const image = inputs.image as ServerBuild;
     if (!image?.identity.version) throw new Error("Missing built server image or version");

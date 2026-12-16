@@ -12,6 +12,7 @@ export function externalAppiumPlugin(devices: Contract<unknown>) {
       const url = appiumEndpoint(requiredString(options.url ?? context.env.APPIUM_URL, "external Appium URL"));
       return { url: url.href };
     },
+    structureInputs: () => ({}),
     create(server) {
       return { name: "external-appium", async resolve({ signal }) {
         signal?.throwIfAborted();

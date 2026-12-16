@@ -5,7 +5,7 @@
  * platform or executor. Pure and resource-free, like the clients that use it.
  */
 import { immutableSnapshot } from "@journey-mesh/core";
-import type { JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { EntryTarget, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import { entryOpeningOf } from "@journey-mesh/execution-model";
 import { optionsObject, requiredString } from "./options.js";
 
@@ -61,7 +61,7 @@ export function clientBindings<TEntry>(
 }
 
 /** The touchpoint and user an operation acts as. */
-export function actorBindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: JourneyPlanOperation): Omit<OperationBinding<TEntry>, "entry"> {
+export function actorBindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: EntryTarget): Omit<OperationBinding<TEntry>, "entry"> {
   const { application } = bindings;
   const touchpoint = bindings.touchpoints[operation.touchpointId];
   if (!touchpoint) throw new Error(`No ${application} touchpoint for ${operation.touchpointId}`);
@@ -71,7 +71,7 @@ export function actorBindingForOperation<TEntry>(bindings: ClientBindings<TEntry
 }
 
 /** The entry target an operation opens, with its touchpoint and user. The target is the operation's opening entry. */
-export function bindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: JourneyPlanOperation): OperationBinding<TEntry> {
+export function bindingForOperation<TEntry>(bindings: ClientBindings<TEntry>, operation: EntryTarget): OperationBinding<TEntry> {
   const { application } = bindings;
   const entryId = entryOpeningOf(operation)?.entryBinding.value;
   if (!entryId) throw new Error(`Operation ${operation.id} has no entry binding`);
@@ -125,7 +125,7 @@ export function parseClientBindings(options: Record<string, unknown>): Readonly<
   return { touchpoints, users, transitionValues };
 }
 
-type ConfiguredOperation = Pick<JourneyPlanOperation, "id" | "actorId" | "touchpointId" | "entry" | "entryBinding" | "opensEntry" | "entryOpening">;
+type ConfiguredOperation = Pick<EntryTarget, "id" | "actorId" | "touchpointId" | "entry" | "entryBinding" | "opensEntry" | "entryOpening">;
 
 /** Before startup: every operation's actor, touchpoint and opened entry has a configured binding. */
 export function validateConfiguredOperations(

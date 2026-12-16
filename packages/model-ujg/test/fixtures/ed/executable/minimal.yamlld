@@ -78,7 +78,7 @@ nodes:
   - id: urn:profile
     type: InputModalityProfile
     inputModalities:
-      - observability:keyboard
+      - ujgobservability:keyboard
   - id: urn:locator
     type: AccessibleLocator
     role: tab
@@ -93,13 +93,13 @@ nodes:
   - id: urn:material
     type: TransitionMaterialization
     materializationTransition: urn:transition
-    materializationModality: observability:keyboard
+    materializationModality: ujgobservability:keyboard
     materializationSteps:
       - urn:activate
       - urn:move
   - id: urn:move
     type: MoveStep
-    stepMoveKind: operability:nextItem
+    stepMoveKind: ujgoperability:nextItem
     stepLocator: urn:locator
   - id: urn:activate
     type: ActivationStep

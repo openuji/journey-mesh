@@ -3,21 +3,21 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates } from "../src/semantics/kernel.js";
-import { activateRoot, exitJourney } from "../src/semantics/scope.js";
+import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { activateRoot, exitJourney } from "../src/graph/scope.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { readUjgText } from "../src/text.js";
 
 const fixture = new URL("./fixtures/ed/semantics/header.yamlld", import.meta.url);
 const model = buildUjgModel(await loadUjgDocumentGraph(fixture));
-const start = activateRoot(model, emptyConfiguration, "urn:entry:page").configuration;
+const start = activateRoot(model.graph, emptyConfiguration, "urn:entry:page").configuration;
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey);
 const header = occurrence(start, "urn:journey:header")!;
-const offeredByHeader = (configuration: Configuration) => candidates(model, configuration).filter((item) => item.source === header.id);
+const offeredByHeader = (configuration: Configuration) => createKernel(model).candidates(configuration).filter((item) => item.source === header.id);
 /** Applies each named CompositionTransition the header offers, in turn. */
 const choose = (...edges: string[]) =>
-  edges.reduce((configuration, edge) => apply(model, configuration, offeredByHeader(configuration).find((item) => item.edge === edge)!), start);
+  edges.reduce((configuration, edge) => createKernel(model).apply(configuration, offeredByHeader(configuration).find((item) => item.edge === edge)!), start);
 
 test("the sticky header selects a body category: source and destination Journeys stay, only the body vertex changes", () => {
   const after = choose("urn:ct:open-category");
@@ -50,12 +50,14 @@ test("a destination composite activates new nested children and drops the old on
   assert.equal(after.composites.get(tabs.parentScope!)!.composite, "urn:state:detail");
 });
 
-test("a commandless, inactive-target or misplaced CompositionTransition is never performed", async () => {
+test("commandless composition remains structural while inactive and misplaced targets are refused", async () => {
   const quietly = offeredByHeader(start).find((item) => item.edge === "urn:ct:open-quietly")!;
   assert.ok(!quietly.supported && /without a Command needs an execution instruction/.test(quietly.reason!));
-  assert.throws(() => choose("urn:ct:open-quietly"), /is not supported: .*without a Command needs an execution instruction/);
+  const structural = choose("urn:ct:open-quietly");
+  assert.equal(occurrence(structural, "urn:journey:body")!.vertex, "urn:state:category");
+  assert.deepEqual(occurrence(structural, "urn:journey:header"), occurrence(start, "urn:journey:header"));
   const exited = exitJourney(start, occurrence(start, "urn:journey:body")!.id, "urn:x:gone");
-  const offered = candidates(model, exited).filter((item) => item.rule === "composition");
+  const offered = createKernel(model).candidates(exited).filter((item) => item.rule === "composition");
   assert.ok(offered.length === 4 && offered.every((item) => !item.supported && /not active/.test(item.reason!)));
   const source = await readFile(fixture, "utf8");
   const edit = (change: (states: { id: string; toEntryTransitions?: Record<string, unknown>[] }[]) => void) => {

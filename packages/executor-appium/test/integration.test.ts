@@ -92,24 +92,35 @@ test("an executor without its APK or its package and activity is refused when co
   assert.throws(() => appiumExecutor({ ...options(new NativeSession()), application: { apk: "/a.apk", package: "p", activity: "" } }), /requires package and activity/);
 });
 
-test("declared materializations are refused, not tapped past", async () => {
+test("Android validates touch-tap activation materializations and refuses unsupported move, shortcut and text-entry materializations", async () => {
   const touch = { id: "urn:material:touch", transitionId: "username", modality: { id: touchTapInputModalityId }, steps: [{ id: "urn:step:tap", kind: "activation" as const }] };
   const executor = appiumExecutor(options(new NativeSession()));
-  const withMaterialization = (materializations: [typeof touch]): TransitionPlanOperation => ({
+  const withMaterialization = (materializations: readonly (typeof touch)[]): TransitionPlanOperation => ({
     ...transition,
     interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations }
   });
-  assert.throws(() => executor.describeOperation!(withMaterialization([touch])), /Appium does not perform TransitionMaterialization urn:material:touch \(urn:openuji:input:touch-tap\) yet/);
+  assert.doesNotThrow(() => executor.describeOperation!(withMaterialization([touch])));
   assert.throws(
     () => executor.describeOperation!({
       ...transition,
       interaction: { kind: "input", requiredInputModalityProfiles: [{ id: "touch", modalities: [{ id: touchInputModalityId }] }], materializations: [] }
     }),
-    /Appium does not perform urn:openuji:input:touch yet/
+    /urn:openuji:input:touch requires a TransitionMaterialization/
+  );
+  assert.throws(
+    () => executor.describeOperation!({
+      ...transition,
+      interaction: {
+        kind: "input",
+        requiredInputModalityProfiles: [{ id: "touch", modalities: [{ id: touchInputModalityId }] }],
+        materializations: [{ id: "urn:material:move", transitionId: "username", modality: { id: touchInputModalityId }, steps: [{ id: "urn:step:move", kind: "move", moveKind: { id: "urn:openuji:move:swipe-down", type: "move" } }] }]
+      }
+    }),
+    /Appium does not support urn:openuji:move:swipe-down through urn:openuji:input:touch/
   );
   assert.doesNotThrow(() => executor.describeOperation!(withMaterialization([{ ...touch, modality: { id: "observability:keyboard" } }])));
   const session = new NativeSession();
-  // Declared through the selected modality, so the runner passes it on and the executor is the one that refuses it.
+  // Text-entry materializations are refused by Appium; text entry runs directly on the observed field.
   const declared = { ...touch, modality: inputModalityProfile.modalities[0]! };
   const result = await runJourney({
     plan: { id: "plan", operations: [state, withMaterialization([declared])] },
@@ -117,6 +128,6 @@ test("declared materializations are refused, not tapped past", async () => {
     executor: appiumExecutor(options(session))
   });
   assert.equal(result.ok, false);
-  assert.match(result.errors[0]!.message, /Appium does not perform TransitionMaterialization urn:material:touch \(urn:openuji:input-modality:keyboard-text-entry\) yet/);
+  assert.match(result.errors[0]!.message, /Appium does not perform TransitionMaterialization urn:material:touch \(urn:openuji:input-modality:keyboard-text-entry\)/);
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
 });

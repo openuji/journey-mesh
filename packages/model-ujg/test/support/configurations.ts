@@ -4,13 +4,15 @@
 import assert from "node:assert/strict";
 
 import { UjgCompileError } from "../../src/index.js";
+import type { GraphCandidate } from "../../src/graph/candidates.js";
+import { type Configuration, invokingSource } from "../../src/graph/configuration.js";
+import { verifyInvocations } from "../../src/graph/invocation.js";
+import { evaluate, footprintOf } from "../../src/graph/kernel.js";
+import { movementOf, type Movement, type Situation } from "../../src/graph/movement.js";
+import type { OpenRef } from "../../src/graph/scope.js";
+import type { Candidate, SemanticKernel } from "../../src/planner/kernel.js";
+import { resolveMove } from "../../src/planner/walk.js";
 import type { UjgModel } from "../../src/model/model.js";
-import type { Candidate } from "../../src/semantics/candidates.js";
-import { invokingSource, type Configuration } from "../../src/semantics/configuration.js";
-import { verifyInvocations, type OpenRef, type SemanticKernel } from "../../src/semantics/kernel.js";
-import type { Movement, Situation } from "../../src/semantics/movement.js";
-import { resolveMove } from "../../src/semantics/walk.js";
-import { statedMovement } from "./movement.js";
 
 export function driving(kernel: SemanticKernel) {
   const offered = (configuration: Configuration, edge: string) => kernel.candidates(configuration).filter((item) => item.edge === edge);
@@ -39,10 +41,14 @@ export const composites = (configuration: Configuration) => [...configuration.co
 export const assertNoDanglingOrigin = (configuration: Configuration, message?: string) =>
   assert.ok([...configuration.journeys.values()].every((item) => !item.invokedFrom || invokingSource(configuration, item)), message);
 
+/** What a movement relies on and changes, as the Graph evaluates it. */
+export const footprintOn = (model: UjgModel, configuration: Configuration, candidate: GraphCandidate) =>
+  footprintOf(evaluate(model.graph, configuration), candidate);
+
 /** `edge` leaves the whole of `before` for exactly `expected`: fresh identities, no return and nothing pending. */
 export function departsWhole(model: UjgModel, kernel: SemanticKernel, before: Configuration, edge: string, expected: readonly string[]) {
   const candidate = driving(kernel).permitted(before, edge);
-  assert.deepEqual([...kernel.footprint(before, candidate).writes].sort(), [...before.journeys.keys()].sort());
+  assert.deepEqual([...footprintOn(model, before, candidate).writes].sort(), [...before.journeys.keys()].sort());
   const after = kernel.apply(before, candidate);
   assert.deepEqual([shape(after), composites(after), [...after.journeys.keys()].filter((id) => before.journeys.has(id))], [expected, [], []]);
   assert.equal(resolveMove(model, candidate, before, after).invocationReturn, undefined);
@@ -69,7 +75,7 @@ export function* movements(kernel: SemanticKernel, opens: readonly OpenRef[], de
 }
 
 /** Verification as application runs it, unless another movement is claimed for the candidate. */
-export const verified = ({ model, before, candidate }: Situation, after: Configuration, movement = statedMovement(model, before, candidate)!) =>
+export const verified = ({ model, before, candidate }: Situation, after: Configuration, movement = movementOf(model, candidate)!) =>
   verifyInvocations({ model, before, candidate }, movement, after);
 
 export const rejected = (situation: Situation, corrupted: Configuration, breach: RegExp, movement?: Movement) =>

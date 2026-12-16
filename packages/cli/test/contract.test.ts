@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import test from "node:test";
 import { stringify } from "yaml";
+import { materialisableProject, type Json } from "../../host/test/support/materialisable-project.js";
 import { cli, suiteFixture } from "./suite-fixture.js";
 
 const exec = promisify(execFile);
@@ -47,8 +48,7 @@ test("exit 2: argument errors name the problem on their first line", async () =>
   await fails(["test", "a.yaml", "b.yaml"], 2, /^Unexpected argument "b\.yaml" for test\./);
   await fails(["test", "a.yaml", "--tset", "x"], 2, /^Unknown option --tset for test\./);
   await fails(["test", "a.yaml", "--test"], 2, /^Missing value for --test\./);
-  await fails(["discover", "a.yaml", "--profile", "x"], 2, /^Unknown option --profile for discover\./);
-  await fails(["discover", "a.yaml", "--variant", "x"], 2, /^Unknown option --variant for discover\./);
+  await fails(["discover", "a.yaml"], 2, /^Unknown command "discover"\. Run journey-mesh --help for the commands\.\n$/);
   await fails(["test", join(tmpdir(), "missing-mesh.yaml")], 2, /^No such configuration file: .*missing-mesh\.yaml\n$/);
 });
 
@@ -77,6 +77,49 @@ test("validate: takes several configurations, prints Valid tests: <config>#<id>,
   const { stdout } = await run(["validate", first.path, second.path]);
   assert.equal(stdout, `Valid tests: ${first.path}#sharing, ${second.path}#sharing\n`);
   for (const suite of [first, second]) await assert.rejects(access(join(suite.directory, "events.jsonl")));
+});
+
+const lines = (text: string) => text.trimEnd().split("\n");
+
+test("materialise: prints MATERIALISED <id>: <path> and each intended way that failed; test and validate then accept the document", async () => {
+  const { config, path, configure, write } = await materialisableProject((raw) => { raw.tests.buy.inputModes.pop(); });
+  await fails(["test", config, "--no-report"], 2, /^Configuration error in test "buy":\nThere is no materialisation at .*; run journey-mesh materialise --test buy\n$/);
+  const broken = (raw: Json) => { raw.executors.web.options = { page: "page.txt", broken: ["first keyboard"], policy: { unused: ["No menu was found"] } }; };
+  await configure(broken);
+  const [materialised, ...failures] = lines((await run(["materialise", config])).stdout);
+  assert.equal(materialised, `MATERIALISED buy: ${path("generated/buy.yaml")}`);
+  assert.deepEqual(failures.map((line) => line.replace(/urn:\S+/, "<id>")), [
+    ...["Open", "Add", "Pay"].map((name) => `  Intended way failed: ${name} (keyboard): first keyboard is broken; continued with <id>`), "  Note: No menu was found"
+  ]);
+  assert.equal((await run(["validate", config])).stdout, "Valid tests: buy\n");
+  await assert.rejects(run(["test", config, "--no-report"]), (error: { code?: number; stdout?: string }) => error.code === 1 && /^FAIL buy$/m.test(error.stdout!));
+  await configure((raw) => { broken(raw); delete raw.executors.web.options.broken; });
+  assert.match((await run(["test", config, "--no-report"])).stdout, /^PASS buy$/m);
+
+  await write("items.txt", "pear");
+  for (const command of ["test", "validate"]) await fails([command, config], 2, /^Configuration error in test "buy":\nThe materialisation .* is outdated, because service shop changed; /);
+});
+
+test("--materialisation names another document, for one --test only", async () => {
+  const { config, path, generated } = await materialisableProject();
+  const other = path("generated/other.yaml");
+  for (const command of ["materialise", "test"]) await fails([command, config, "--materialisation", other], 2, /^--materialisation needs --test\n$/);
+  assert.equal((await run(["materialise", config, "--test", "buy", "--materialisation", other])).stdout, `MATERIALISED buy: ${other}\n`);
+  assert.deepEqual(await generated(), ["other.yaml", "other.yaml.<digest>.json"]);
+  assert.match((await run(["test", config, "--test", "buy", "--materialisation", other, "--no-report"])).stdout, /^PASS buy$/m);
+  await fails(["test", config, "--test", "buy", "--no-report"], 2, /There is no materialisation at .*buy\.yaml/);
+});
+
+test("materialise: exit 1 and FAIL <id> when a test was not materialised; exit 2 when preflight refuses one", async () => {
+  const { config, configure, generated } = await materialisableProject();
+  await configure((raw) => { raw.executors.web.options.unknown = "Pay"; });
+  await assert.rejects(run(["materialise", config]), (error: { code?: number; stdout?: string; stderr?: string }) => {
+    assert.deepEqual([error.code, error.stdout, error.stderr], [1, "FAIL buy\n", "  Error: nothing is known about Pay\n"]);
+    return true;
+  });
+  assert.deepEqual(await generated(), []);
+  await configure((raw) => { raw.services.shop.use = "./silent.mjs"; });
+  await fails(["materialise", config], 2, /^Configuration error in test "buy":\nThe plugin of service shop does not declare structureInputs/);
 });
 
 for (const [signal, mode] of [["SIGINT", "default"], ["SIGTERM", "selected"]] as const) {
@@ -174,19 +217,6 @@ test("manual bounds an uncooperative service resolver before starting the fixtur
   await suite.save();
   await fails(["manual", suite.path, "--test", "sharing"], 1, /Manual provisioning exceeded 200ms/);
   await assert.rejects(access(join(suite.directory, "events.jsonl")), { code: "ENOENT" });
-});
-
-test("discover: --input-mode runs only the named execution", async () => {
-  const suite = await suiteFixture();
-  const executor = fileURLToPath(new URL("../../host/test/fixtures/discovery-executor.mjs", import.meta.url));
-  for (const component of Object.values(suite.config.executors)) component.use = executor;
-  const task = suite.config.tests.sharing as { inputModes: { id: string; journeys: { alice: string; bob: string } }[] };
-  task.inputModes.push({ ...task.inputModes[0], id: "selected" });
-  await suite.save();
-  const { stdout } = await run(["discover", suite.path, "--input-mode", "selected"]);
-  assert.match(stdout, /^PASS sharing$/m);
-  const record = JSON.parse(await readFile(join(suite.output, "discover/run/tests/sharing/run.json"), "utf8"));
-  assert.deepEqual(record.result.executions.map((execution: { inputModeId: string }) => execution.inputModeId), ["selected"]);
 });
 
 test("report: exit 3 when the report cannot be built; without --config no interpreter runs", async () => {

@@ -8,6 +8,7 @@
   - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
 id: urn:alice-bob-alice
 type: UJGDocument
 nodes:
@@ -421,3 +422,35 @@ nodes:
     messageMeta: urn:c:bob-c-name
     locale: urn:locale:en
     messageValue: bob-c
+  - id: urn:m:alice-done
+    type: TransitionMaterialization
+    materializationTransition: urn:t:alice-done
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:m:alice-done:a]
+  - id: urn:m:alice-done:a
+    type: ActivationStep
+    stepLocator: urn:c:alice-done-locator
+  - id: urn:m:alice-c
+    type: TransitionMaterialization
+    materializationTransition: urn:t:alice-c
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:m:alice-c:a]
+  - id: urn:m:alice-c:a
+    type: ActivationStep
+    stepLocator: urn:c:alice-c-locator
+  - id: urn:m:bob-done
+    type: TransitionMaterialization
+    materializationTransition: urn:t:bob-done
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:m:bob-done:a]
+  - id: urn:m:bob-done:a
+    type: ActivationStep
+    stepLocator: urn:c:bob-done-locator
+  - id: urn:m:bob-c
+    type: TransitionMaterialization
+    materializationTransition: urn:t:bob-c
+    materializationModality: ujgobservability:keyboard
+    materializationSteps: [urn:m:bob-c:a]
+  - id: urn:m:bob-c:a
+    type: ActivationStep
+    stepLocator: urn:c:bob-c-locator

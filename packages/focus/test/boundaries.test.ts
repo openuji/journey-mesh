@@ -1,6 +1,6 @@
 // Enforce strict isolation inside @journey-mesh/focus:
 // - kind.ts and index.ts carry no runtime imports of UJG or Playwright
-// - extension / provider know UJG only, never Playwright or the observer
+// - extension / provider know UJG only, never Playwright or the observer, and ask the binding what its records mean
 // - observer / focus-observer know Playwright `/observation` only, never UJG or the extension
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -21,6 +21,12 @@ test("compile-side extension and provider never import Playwright or observer mo
       assert.ok(!target.includes("playwright"), `${file} imports ${target}`);
       assert.ok(!target.includes("observer"), `${file} imports ${target}`);
     }
+  }
+});
+
+test("the resolver asks the binding which edges exit a Journey, which a State offers and what opens an entry", async () => {
+  for (const file of ["provider.ts", "invocations.ts", "search.ts"]) {
+    assert.doesNotMatch(await read(file), /\.(?:entryBindings|exits|toEntryTransitions)\b/, file);
   }
 });
 
