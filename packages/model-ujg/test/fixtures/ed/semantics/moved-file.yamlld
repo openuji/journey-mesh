@@ -1,0 +1,37 @@
+# A folder lists files; a selected file is moved away, and the user is back at the list. Two declared relationships
+# lead back. Moving the file through `urn:t:move` reaches an exit of the listing, and `urn:t:return` re-enters the folder,
+# so the listing is a subsequent Journey occurrence. Moving it through `urn:t:move-in-place` and going `urn:t:back` stays
+# in the same Journey occurrence, at a new stay of the list. Which files there are is concrete information only.
+'@context':
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+id: urn:moved-file
+type: UJGDocument
+nodes:
+  - id: urn:j:app
+    type: Journey
+    entries: [{id: urn:e:app, type: JourneyEntry, state: urn:s:folder}]
+    states: [{id: urn:s:folder, type: CompositeState, label: Folder, subjourneys: [urn:j:files]}]
+    transitions: [{id: urn:t:return, type: Transition, from: urn:s:folder, fromExit: urn:x:moved, to: urn:s:folder}]
+  - id: urn:j:files
+    type: Journey
+    entries: [{id: urn:e:files, type: JourneyEntry, state: urn:s:list}]
+    states:
+      - {id: urn:s:list, type: State}
+      - {id: urn:s:file, type: State}
+      - {id: urn:s:moved, type: State}
+    exits: [{id: urn:x:moved, type: JourneyExit}]
+    transitions:
+      - {id: urn:t:select, type: Transition, from: urn:s:list, to: urn:s:file, command: urn:c:select}
+      - {id: urn:t:move, type: Transition, from: urn:s:file, to: urn:x:moved, command: urn:c:move}
+      - {id: urn:t:move-in-place, type: Transition, from: urn:s:file, to: urn:s:moved, command: urn:c:move-in-place}
+      - {id: urn:t:back, type: Transition, from: urn:s:moved, to: urn:s:list, command: urn:c:back}
+  - {id: urn:collection:files, type: StateCollection, memberState: urn:s:file, memberTransitions: []}
+  - {id: urn:c:select, type: Command}
+  - {id: urn:c:move, type: Command}
+  - {id: urn:c:move-in-place, type: Command}
+  - {id: urn:c:back, type: Command}
+  - {id: urn:p:tester, type: Persona, touchpoints: [urn:tp:test]}
+  - {id: urn:tp:test, type: Touchpoint, journeys: [urn:j:app]}
