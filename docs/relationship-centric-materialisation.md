@@ -1,296 +1,401 @@
 # Target Architecture — Relationship-Centric Materialisation
 
-> **Status: Draft design specification for review (no implementation approved or started).**
-> Grounded in Journey Mesh commit `36a2632` (`refactor/ujg-integration`), pinned UJG Editor's Draft `f5753905b1670fea667caded85dd304668841b4c`, and the concluded spike on `spike/intent-driven-resolution` (`spike-report.md`, Decision Gate **B**).
+> **Status: Finalized architecture specification (implementation not yet approved or started).**
+> Grounded in Journey Mesh `refactor/ujg-integration` (`d550da3`, code baseline `36a2632`), pinned UJG Editor's Draft `f5753905b1670fea667caded85dd304668841b4c`, and the concluded spike on `spike/intent-driven-resolution` (`spike-report.md`, Decision Gate **B**).
 >
-> - **Spike concluded:** The experimental files on `spike/intent-driven-resolution` (`packages/model-ujg/test/spike/*`) are **not** extended, promoted, or used as the foundation for production code.
-> - **Separate semantic track:** Replacing automatic progression and scheduling (`occurrenceOnce`, `roundRobin`, `quiescent`) is a separate semantic correction that may be justified and sequenced independently of this integration redesign.
-> - **Foundation retained:** The existing UJG Graph semantics and `Configuration` occurrence model are retained (not replaced with a Node–Reference–Frame engine).
+> - **Spike concluded:** Experimental files on `spike/intent-driven-resolution` (`packages/model-ujg/test/spike/*`) are **not** extended, promoted, or used as a production foundation.
+> - **Foundation retained:** Existing UJG Graph semantics and `Configuration` occurrence state are retained (no Node–Reference–Frame replacement), without claiming `Configuration`'s exact representation is optimal.
+> - **Primary acceptance criterion:** Architectural simplicity — not merely reduced resolution work.
 
 ---
 
 ## 1. Core Thesis
 
-Today, materialisation treats a **whole replayed prefix path** as its unit of work. On every missing concrete fact, `deriveItem()` calls stateless `ModelMaterialisation.resolvePath()`, which rebuilds the model, re-opens from an empty `Configuration`, re-runs the resolver from step 0, re-runs monolithic `replay()` (`644` raw / `542` code LOC), checks prefix continuity via `noContinuation()`, re-lowers the entire prefix, drops `awaitsMember` placeholders, diffs `performed` steps with `isDeepStrictEqual`, and slices `steps.slice(performed.length)` to find what to execute next.
+Today, materialisation treats a **whole replayed prefix path** as its unit of work. On every missing concrete fact, `deriveItem()` calls stateless `ModelMaterialisation.resolvePath()`, which rebuilds the model, re-opens from an empty `Configuration`, re-runs `Resolver.resolve()` from step 0, re-runs monolithic `replay()` (`644` raw / `542` code LOC), checks prefix continuity via `noContinuation()`, re-lowers the entire prefix, drops `awaitsMember` placeholders, diffs `performed` steps with `isDeepStrictEqual`, and slices `steps.slice(performed.length)` to find what to run next.
 
-This specification changes the fundamental unit of materialisation from a **replayed path prefix** to an **independently authorized, realized, and verified semantic relationship**:
+This specification makes an **independently authorized, realized, and verified semantic relationship** the fundamental unit of materialisation:
 
-1. **Enter** — arrive at an independent entry (`OpenRef`) for a `SessionKey`, or continue into a current Scenario subject `CompositeState`.
-2. **Move** — take one authorized Graph candidate (selected user transition, `AdjacentTransition`, `CompositionTransition`, `InvokingTransition`, `OutgoingTransition`, or immediate Graph-required `fromExit` continuation).
-3. **Establish** — supply the single typed concrete answer for the currently requested `Frontier` (`entering`, `arrival`, `selection`, or `objective`).
-4. **Finalize** — close the intended experience, enforce explicit completion and witness gates, attach checks and audit evidence, and produce the complete reproducible record.
+1. **Enter** — arrive independently at an `OpenRef` for a `SessionKey`, or continue into a current Scenario subject `CompositeState`.
+2. **Move** — take one authorized Graph candidate (selected transition, `AdjacentTransition`, `CompositionTransition`, `InvokingTransition`, `OutgoingTransition`, or immediate Graph-required `fromExit` continuation).
+3. **Observe** — explicitly observe a designated active `State` without taking a movement.
+4. **Establish** — supply the single typed concrete answer for the currently active `Frontier` (`entering`, `arrival`, `selection`, or `objective`).
+5. **Finalize** — close the intended experience, enforce explicit completion and witness gates across all participating sessions, attach checks and audit evidence, and produce the reproducible record.
 
-*(An explicit **Observe** of a designated active `State` is a direct form of step emission when an experience asks to inspect a state without taking a movement; it is not an implicit side effect of co-presence.)*
-
-A path is no longer the primary acquisition artifact. It is the **final compiled projection** (`JourneyPlan`) of the realized relationships, so `@journey-mesh/runner` and normal execution stay unchanged and model-independent.
+A path is no longer the primary acquisition or realization artifact. It is the **final compiled projection** (`JourneyPlan`) of the realized relationships, so `@journey-mesh/runner` and normal offline execution remain unchanged and model-independent.
 
 ```mermaid
 flowchart LR
-  sel["Selector (Scenario / intent / extension)"] -->|"proposes relationship or stop"| auth["Model binding: Semantic authority"]
-  auth -->|"returns immutable continuation + frontier or delta"| lower["Local lowering (instructionFor, lowerStep, lowerRecognition)"]
-  lower -->|"delta step or PathFrontier"| host["Host: deriveItem (owns live JourneySession)"]
-  host -->|"recognize / derive / run"| exec["Executor + Provider"]
-  exec -->|"recognized answer or derived ways"| host
-  host -->|"establish(continuation, answer) or complete()"| auth
-  auth -->|"finalize"| fin["One-shot compileTest + MaterialisationRecord"]
+  sel["Selector (step-level; batch adapter for focus)"] -->|"enter / move / observe / complete"| auth["Model binding: Semantic authority"]
+  auth -->|"authorized delta + expected continuation (or frontier)"| lower["Local lowering (instructionFor, lowerStep, lowerRecognition)"]
+  lower -->|"delta steps or PathFrontier"| host["Host: deriveItem (owns live JourneySession)"]
+  host -->|"recognize / derive / run / continueWith"| exec["Executor + Provider + JourneySession"]
+  exec -->|"accepted outcome or recognized answer"| host
+  host -->|"advance accepted continuation / establish / finalize"| auth
+  auth -->|"finalized trace"| fin["Single offline compileTest + MaterialisationRecord"]
 ```
 
-No new manager, engine, session protocol, or lowering intermediate representation is introduced.
+No new manager, engine, transaction subsystem, session protocol, intention language, generalized search engine, or lowering intermediate representation is introduced.
 
 ---
 
-## 2. Architectural Invariants
+## 2. Settled Design Decisions & Architectural Invariants
 
-All existing invariants in `docs/architecture.md` remain intact — in particular `Model authority`, `Preparation boundary`, `Derived materialisation`, `Continuation safety`, `Co-presence`, `Coverage`, `Document edge`, `Domains`, `Representation`, `Concrete identity`, `Acquisition`, `Execution support`, and `Model independence` — with **one** existing invariant refined when implementation begins:
+### 2.1 Settled Design Decisions
 
-- **Resolution** *(replaces `docs/architecture.md:89` when implemented)*: Selection proposes semantic relationships, the Graph permits each movement, and configuration selects a resolver or strategy but never bypasses Graph authority.
+| Topic | Final decision |
+| --- | --- |
+| **Observation scope** | Observe **selected and explicitly required** `State`s by default. Do **not** preserve automatic sibling observation solely for snapshot compatibility. Preserve legitimate accessibility coverage through explicit requirements (§3). |
+| **`ConcreteScope` non-monotonicity** | Retain the currently supported **monotonic evidence model**. Fail explicitly where later evidence would reinterpret an earlier committed experience. Do **not** introduce per-visit concrete identities, mutable collections, general temporal evidence management, or a generalized epistemic dependency tracker (§6–§7). |
+| **`ModelMaterialisation` cutover** | Replace the existing contract **coherently** once the replacement supports all existing consumers. Do **not** maintain two permanent materialisation architectures (§12, §14). |
+| **Completion** | Completion belongs to the **intended experience**. Active-invocation rejection may remain an explicit compatibility default, not a normative Graph rule. Preserve immediate required exit continuations, and ensure final Scenario completion accounts for obligations across **all participating sessions** (§4). |
+| **Sequencing** | Design the **selector contract alongside** relationship-centric materialisation — do not postpone it until after implementation, and do not hide automatic progression/scheduling behind an incremental interface (§5, §14). |
 
-The following single-sentence boundary rules govern relationship-centric materialisation (to be added to `docs/architecture.md` alongside their enforcing checks in the same commit, per `AGENTS.md`, only once implemented):
+### 2.2 Architectural Invariants
+
+Existing invariants in `docs/architecture.md` remain intact — including `Model authority`, `Preparation boundary`, `Derived materialisation`, `Continuation safety`, `Co-presence`, `Coverage`, `Conditions`, `Document edge`, `Domains`, `Representation`, `Concrete identity`, `Acquisition`, `Execution support`, and `Model independence` — with **one** existing invariant refined when implemented:
+
+- **Resolution** *(replaces `docs/architecture.md:89` when implemented)*: Selection proposes semantic relationships, the Graph permits each movement, and configuration selects a selector or resolver and its declared selection inputs without bypassing Graph authority.
+
+Seven single-sentence boundary rules govern relationship-centric materialisation (to be added to `docs/architecture.md` alongside their enforcing checks in the same implementation commit, per `AGENTS.md`):
 
 1. **Status separation:** Active, recognized, selected, and observed `State` occurrences are distinct; neither co-presence nor transition eligibility creates a progression, recognition, or observation obligation.
-2. **Explicit completion:** An intended experience ends when its declared completion condition holds and no un-deferred required continuation remains, never merely because no optional transitions remain.
-3. **Single semantic ownership:** Established occurrence state and validated concrete evidence travel together inside one immutable semantic value; derived views and caches never carry independent semantic authority.
-4. **Constrained establishment:** Concrete evidence enters an established semantic state only through a single operation scoped to the active requested frontier, leaving unrelated occurrences and prior evidence unmodifiable by construction.
-5. **Authorization before interaction:** Every movement, observation, and recognition request is independently authorized against the Graph and applicable Scenario authority before any physical interaction occurs.
-6. **Linear live binding:** Each immutable continuation value is used at most once against a given live automation session; resuming an earlier continuation requires a matching reset or newly verified live session.
-7. **Deterministic publication:** No generated materialisation document is published unless a single offline compilation over the complete accumulated evidence reproduces the exact realized operations and resolution digest.
+2. **Explicit completion:** An intended experience completes only when its declared completion condition holds and no un-deferred required continuation or unresolved obligation remains across its participating sessions.
+3. **Single semantic ownership:** Established occurrence state and validated concrete evidence travel together inside one immutable semantic state; derived views and caches never carry independent semantic authority.
+4. **Separated continuation concerns:** Fundamental semantic state, selection context, and experience trace remain distinct immutable records even when carried together inside one opaque continuation.
+5. **Constrained establishment:** Concrete evidence enters an established semantic state only through a single operation scoped to the active requested frontier, leaving unrelated occurrences and prior evidence unmodifiable by construction.
+6. **Authorization before interaction:** Every movement, observation, and recognition request is independently authorized against the Graph and applicable Scenario authority before any physical interaction occurs.
+7. **Accepted progression & deterministic publication:** A live session adopts a continuation's next state only after the emitted physical step is accepted, and no generated materialisation document is published unless a single offline compilation over the complete accumulated evidence reproduces the full realized experience.
 
 ---
 
-## 3. Four Distinct Statuses of a `State` Occurrence
+## 3. State Occurrence Statuses & Observation Semantics
 
-Today, `replay.ts:352, 587` observes every `observableLeaf` on every `open()` and `flush()`, collapsing *active* into *observed* (and, once `frontier` is absent, into *must be recognized*, causing `lowering/lower.ts:60` to throw on any skipped unidentified leaf). The target architecture keeps four statuses strictly separate (orthogonal to outgoing-transition **eligibility** and invocation **suspension**):
+Today, `replay.ts:352, 587` emits every `observableLeaf` on every `open()` and `flush()`, collapsing *active* into *observed* (and, once `frontier` is absent, into *must be recognized*, causing `lowering/lower.ts:60` to throw on any skipped unidentified leaf).
 
-| Status | Meaning | Obligations it creates | What it does **not** establish |
+### 3.1 Four Distinct Occurrence Statuses
+
+Orthogonal to outgoing-transition **eligibility** and invocation **suspension**:
+
+| Status | Meaning | Obligations created | What it does **not** establish |
 | --- | --- | --- | --- |
 | **Active** | Currently occupied in `Configuration` (`status === "active"`). | None on its own. | Not an obligation to progress, recognize, or observe. |
-| **Recognized** | Its `StateCollection` (and enclosing collection scopes) carries validated evidence (`member` key, locator matches, optional `MemberLocator`, `complete` flag). | None on its own; enables identity/guard lookup and scoped lowering. | Does not select the occurrence, trigger a move, or prove live presence on the current page. |
-| **Selected** | Designated as the target/source of the current realization step (or an explicit `Observe` request). | Requires its own missing concrete fact (if any) and identification of any unidentified `StateCollection` in its `ancestry()` (`ConcreteScope`). | Does not select co-present siblings or require observing unrelated subtrees. |
-| **Observed** | Emitted as a `StatePlanOperation` and physically checked by the executor at a defined point in the realization sequence. | Must be identified (along with its enclosing `StateCollection`s in `scope`) and backed by a `MemberLocator` before lowering. | Presence establishes locator match at that moment only — not stay continuity across checkpoints (`unverifiedRetention`) and not observation of unobserved siblings. |
+| **Recognized** | Its `StateCollection` (and enclosing collection scopes) holds validated evidence (`member` key, locator matches, optional `MemberLocator`, `complete` flag). | None on its own; enables identity/guard lookup and scoped lowering. | Does not select the occurrence, trigger a move, or prove live presence. |
+| **Selected** | Designated as the target/source of the current realization step (or an explicit `Observe` step). | Requires its own missing concrete fact (if any) and identification of any unidentified `StateCollection` in its `ancestry()` (`ConcreteScope`). | Does not select co-present siblings or require observing unrelated subtrees. |
+| **Observed** | Physically verified via a lowered `StatePlanOperation` at a concrete point in the realization sequence. | Must be identified (with all enclosing `StateCollection`s in `scope`) and have a `MemberLocator` before lowering. | Matches declared locators at that instant only — not stay continuity across checkpoints (`unverifiedRetention`) and not observation of unselected siblings. |
 
-### Resulting Rules for Co-Presence, Eligibility, and Observation
+### 3.2 Three Distinct Observation Concepts
 
-- **Unselected unidentified leaves stay out of the plan:** A co-present `StateCollection` leaf outside the selected relationship's `ancestry()` remains *active, unrecognized, unselected, unobserved*. It neither raises a global `arrival` frontier (replacing `frontier.ts:36-42` / `replay.ts:560`) nor emits an `awaitsMember` `State` instruction into the plan (eliminating the `compile.ts:130` stripping workaround and the `lower.ts:60` failure on skipped leaves).
-- **Observation attaches to realized relationships, not to all leaves:** By default, a `State` is observed only at: (a) the opened/entered stay of an `Enter` when already identified, (b) the settled source/destination stay of an authorized non-required `Move` (deferred across immediate `required` exit continuations, preserving `replay.ts:533`), (c) a stay explicitly named by an `Observe` selection, or (d) a stay explicitly required by a `CheckProvider` or `Step` contract. Co-present siblings that were not selected remain visibly absent from emitted steps and recorded in omitted/unobserved evidence. *(See §12.1 for the backward-compatibility option on non-collection siblings.)*
-- **Enclosing-scope completeness:** `awaitsMember()` (`instruction.ts:24-25`) is strengthened to check not only the leaf's own `member`, but also whether any enclosing `StateCollection` in `instruction.scope` (from `startOf()` at `observability.ts:97-98`) lacks a `member` (today `enclosingMembers()` at `graph/position.ts:40-41` silently skips `undefined` members).
-- **Eligible is not selected:** A permitted transition whose `Condition` holds (or is intended) creates no obligation unless the selector chooses it.
+| Concept | Definition | Owner |
+| --- | --- | --- |
+| **Required observation** | A `State` occurrence that must be verified because it is: (a) explicitly requested by an `Observe` step, (b) the identified settled stay opened by `Enter` or entered/resumed by a non-required `Move` (including a resumed invocation source stay), (c) the settled source `State` preceding an interactive `Move` (also supplying `JourneySession.confirmSource()`, `packages/runner/src/journey-session.ts:82-87`), or (d) explicitly required by a `CheckProvider` (e.g. `focus/restore`, `packages/model-ujg/src/planner/checks.ts:114`) or declared `Step` observation requirement. | Selector, semantic authority, and check/coverage declarations |
+| **Emitted observation instruction** | A `State` `Instruction` / lowered `StatePlanOperation` placed into the realized trace at a dense `sequence` index (deferred across immediate `required` exit continuations, preserving `replay.ts:533`). | Step-local emitter + `lowerStep()` |
+| **Successful physical verification** | The executor completes `session.run(state)` without error on the live application (matching its scoped `ObservationBinding`s). | Host + executor (`JourneySession`) |
+
+- **No automatic sibling dumps:** Co-present `State`s — whether inside an unidentified `StateCollection` or an ordinary already-identified sibling Journey — are **not** emitted unless they are required observations. Existing snapshot tests that depended on automatic sibling dumps are updated explicitly in Checkpoint 1 (dropping unrequested sibling assertions or declaring explicit observation requirements where coverage is intended).
+- **Accessibility coverage via explicit requirements:** Accessibility observers (such as `observer-axe`) and check providers (such as `focus/restore`) retain full coverage through explicit `Observe` steps, selected/entered/resumed `State`s, and `CheckProvider` anchors — never by accidental emission of unrelated co-present siblings. Unobserved active siblings remain transparently absent from emitted steps and recorded in omitted/unobserved evidence.
+- **Enclosing-scope completeness:** `awaitsMember()` (`instruction.ts:24-25`) is strengthened to check both the leaf's own `member` and every enclosing `StateCollection` in `instruction.scope` from `startOf()` (`observability.ts:97-98`), because `enclosingMembers()` (`graph/position.ts:40-41`) currently skips `undefined` members silently.
 
 ---
 
 ## 4. Explicit Completion Semantics
 
-Four concepts currently bundled into `walk()`'s `"quiescent"` endpoint and `replay.ts:566-575` are separated cleanly:
-
-1. **Intended-experience completion (selector-owned):** The experience finishes when the selector declares there is no further intended relationship — whether or not optional outgoing transitions remain available. Quiescence is at most one selector's private policy, never a universal completion condition.
-2. **Immediate Graph-required continuation (normative UJG):** An un-deferred `fromExit` continuation (`kind: "required"`) is an immediate Graph consequence (`graph/index.md:107-109, 345`) and **must** execute before `Finalize` or before the next optional move (failing if unresolved, conflicted, or ambiguous across multiple sources).
-3. **Active-invocation policy (explicit experience predicate):** Refusing to finish while an `InvokingTransition` is active (`kind: "constraint"`) is a Journey Mesh policy, not a normative UJG rule (`graph/index.md:327-373`). `Finalize` evaluates an explicit completion predicate on the experience:
-   - *Default:* reject if any invocation remains active in the session (standard end-to-end transaction journeys).
-   - *Explicit open-invocation completion:* permit stopping while an invocation is active (e.g. an open-dialog observation test), recording the still-active invocation transparently in evidence.
-   - Cross-session `assertNothingPending` (`replay.ts:246-257`) applies only within the active session unless cross-session synchronization is explicitly declared.
-4. **Domain evaluation & witness gates (finalization-owned):** Scenario `Step` exhaustion, `ObservableCondition` witnessing, fixture `memberWitnesses`, and `Environment` effect verification are checked explicitly at `Finalize` (and at execution), never conflated with Graph quiescence. A Scenario `Step` ends when its intended progression finishes and its required continuations drain, permitting zero-interaction observation, early exit, and re-experiencing a retained subject without forcing a Graph transition between them (`scenario/index.md:91-93`).
+1. **Experience-owned completion:** An intended experience finishes when its selector returns `complete`, independent of whether optional outgoing Graph transitions remain available. Quiescence (`"quiescent"`) is not a completion rule of this architecture.
+2. **Immediate Graph-required continuations:** An un-deferred `fromExit` continuation (`kind: "required"`) is an immediate normative UJG consequence (`graph/index.md:107-109, 345`) and **must** drain before `Finalize` or before any subsequent optional movement (failing if unresolved, conflicted, or ambiguous across multiple sources).
+3. **Active-invocation policy (compatibility default, not a Graph rule):** Refusing to finish while an `InvokingTransition` is active (`kind: "constraint"`) is a Journey Mesh policy, not a normative UJG rule (`graph/index.md:327-373`). The experience carries an explicit completion predicate checked at `Finalize`:
+   - *Compatibility default:* reject completion if any participating session has an active invocation.
+   - *Explicit open-invocation completion:* permit completing while an invocation remains active (e.g. an open-dialog inspection test), recording the still-active invocation explicitly in evidence.
+4. **All participating sessions at final Scenario completion:** During realization, co-present sessions do not create progression obligations for one another (while an un-deferred `required` continuation in a session must still drain before ending or leaving that step's obligation unresolved). At **final Scenario completion**, `Finalize` verifies obligations across **all participating sessions**: zero pending `required` exit continuations, satisfaction of the active-invocation completion predicate in every participating session, exhaustion of all expanded Scenario `Step`s (`nextStepIndex === steps.length`), witnessing of every required `ObservableCondition`, and witnessing of every fixture `MemberRequirement` (with `Environment` effect verification at execution). A Scenario `Step` ends when its intended progression completes and its required continuations drain, permitting zero-interaction observation, early exit, and re-experiencing a retained subject (`scenario/index.md:91-93`).
 
 ---
 
-## 5. Single Authoritative State, Continuation Values, and Live Consistency
+## 5. Selection Contract
 
-### 5.1 One Authoritative Value vs. Derived Artifacts
+### 5.1 Why `Resolver.resolve()` Cannot Stay the Fundamental Contract
 
-The spike exposed the hazard of holding three separately synchronized objects — `Configuration` (which embeds `structure?: ConcreteStructure` without `recognition`), raw `RepresentationInput`, and `KernelView` (which captures validated `Representation` plus a `WeakMap` cache for its lifetime, causing silent stale-recognition bugs whenever `Configuration` is updated alone).
+Today, `Resolver.resolve(input): readonly PathProposal[]` (`planner/resolver.ts:60-70`) returns complete `PathProposal`s (or frontier-ending prefixes) from scratch. On every acquisition, `resolveScenario()` (`scenario/resolve.ts:89-112`) re-opens every session, re-runs `walk()` over `occurrenceOnce` + `roundRobin`, and rebuilds the entire prefix just to advance one frontier.
 
-The target architecture replaces that 3-tuple with **one immutable, frozen value** (`RealizationState`), owned exclusively by the model binding's semantic authority. No caller or selector may mutate or assemble its internals.
+### 5.2 Step-Level `Selector` Contract
 
-| Component | Retained or derived? | Role & lifecycle |
+The fundamental contract is a **pure step-level selector**:
+
+`select(model, semanticView, selectionContext) → { context: nextSelectionContext, decision }`
+
+- **`semanticView`** is a read-only view of the current `SemanticState` (current per-session occurrence trees, validated evidence, and derived offered/permitted candidates — never mutable state and never exposing `perform()`/`take()`).
+- **`selectionContext`** is the selector's immutable, step-to-step cursor (carried inside the opaque continuation, §6).
+- **`decision`** is one of five exhaustive outcomes:
+  1. `enter(openOrArrive, provenance?)` — independent arrival (`OpenRef` + `SessionKey`) or continuation arrival at a current Scenario subject `CompositeState`.
+  2. `move(candidateRef, provenance?)` — one currently offered Graph candidate (including any `required` exit continuation, `AdjacentTransition` member step, `CompositionTransition`, `InvokingTransition`, or `OutgoingTransition`).
+  3. `observe(stayRef, provenance?)` — explicitly observe a designated active `State` without taking a movement.
+  4. `needs(frontier)` — request a single missing `arrival` or `objective` `Frontier` when the selector cannot name a `candidateRef` without first identifying an active stay or recognizing a collection for a declared `MemberRequirement`. *(The semantic verifier independently checks that `frontier` is genuinely missing and lies in the relevant `ancestry()`; a selector can never fabricate a frontier.)*
+  5. `complete(evidence?)` — declare that no further relationship is requested by the intended experience (with optional selector-owned planned evidence).
+
+**Why proposals are never reconstructed after acquisition:** After `Establish` updates `SemanticState` with the newly acquired fact, the host does **not** call `select()` from step 0. It calls `select(model, view(semanticState'), selectionContext)` with the retained `selectionContext`, resuming directly at the exact unresolved selection item, Scenario `Step`, or `StateCollection` objective.
+
+**How the default intended-experience selector picks the next relationship (no new intention language, no generalized search):**
+- Uses only existing UJG IRIs and existing Scenario/observability structures supplied via `ResolverSelection.options` (`packages/plugin/src/plugins.ts:80`):
+  - *Immediate required continuations:* selected deterministically whenever `candidate.required` is pending (narrowed only by declared `MemberRequirement`s when multiple concrete destinations exist); fails closed if unresolved, conflicted, or ambiguous.
+  - *Explicit selection items:* matches permitted candidates in scope using existing UJG IRIs (`Command`, `transition`, `journey`, `state`, `target`, `direction`, `effect`), filtered by `Condition` eligibility (within the selected candidate's `ConditionalTransitionSet` closure) and narrowed by `MemberRequirement`s (reusing `memberPath()` in `planner/members.ts:73-93` for bounded `StateCollection` adjacency traversal — no generalized graph search).
+  - *Explicit `observe` / end of list:* emits `observe(stayRef)` for an explicit inspection target or `complete()` once all selections (and Scenario `Step`s) are exhausted.
+  - *Fail-closed ambiguity:* if zero permitted eligible candidates match, reports why (`not-offered`, `held`, `excluded`, `unresolved-guard`, `condition-conflict`); if more than one matches (e.g. two siblings sharing a `Command`, or `publish` vs. `delete`), fails closed as ambiguous — never breaking ties by serialization order, alphabetical order, or round-robin.
+  - *No missing-evidence bypass:* if a candidate carries `candidate.unknown` (`entering`, `selection`, or the new structured `arrival` from `graph/candidates.ts:71`), or if narrowing/guard evaluation/member navigation depends on an unrecognized collection in `ancestry()`, `Frontier` is emitted *before* committing the move.
+
+**No hidden automatic progression or scheduling:**
+- The `Selector` contract has **no** `Progression` slot, **no** `Scheduling` slot, **no** `occurrenceOnce`, **no** `roundRobin`, **no** `incomingCrossings`, **no** `resolutionState` cycle hashing, and **no** `"quiescent"` endpoint. Automatic progression and scheduling (`scenario/{progression,scheduling}.ts`) are **not** hidden behind `select()` or stored inside `selectionContext`.
+- Suites that declare a `Scenario` without explicit selection disambiguation where multiple optional transitions exist (e.g. co-present `Search` + `Download` + `Open options`) fail closed as ambiguous rather than being scheduled automatically; existing suites are migrated explicitly in Checkpoint 1.
+
+### 5.3 Preserving Batch Proposals for Coverage Extensions (`@journey-mesh/focus`)
+
+Coverage extensions such as `@journey-mesh/focus` (`packages/focus/src/invocations.ts`, via `ujgModelExtension/v2`) legitimately compute **multiple** complete structural witness `PathProposal`s (one per `InvokingTransition → JourneyExit` return alternative) without consuming Scenario `Condition`s (`docs/architecture.md:90`). They remain supported through a **thin batch-to-step adapter** — a `Selector` whose `selectionContext` holds the remaining `(proposalIndex, stepIndex)` cursor and yields each `ProposedStep` one by one through the exact same step-local verifier, local lowering, and finalizer. Whole-path generation stays strictly an extension adapter, never the fundamental realization contract.
+
+---
+
+## 6. Retained State & Continuation Model
+
+### 6.1 Three Distinct Immutable Records Inside One Opaque Continuation
+
+Between realization calls, the opaque, frozen, data-only continuation crossing `@journey-mesh/plugin` carries **three distinct immutable records** — `(semantic, selection, trace)` — rather than one undifferentiated object. Fundamental Graph state stays strictly separate from selection progress and compilation bookkeeping:
+
+| Record | Ownership | Purpose |
 | --- | --- | --- |
-| **Occurrence tree** (`journeys`, `composites`, `next` from `Configuration`) | **Retained (primary)** | Established stay identities, containment, invocation origins, entries, and bound member keys. Reused as the demonstrated-sufficient foundation without embedding a duplicate `structure` field (and without claiming its exact layout is optimal). |
-| **Validated concrete evidence** (`ConcreteStructure` + `Recognition`) | **Retained (primary)** | Monotonically accumulated, schema-validated structural expectations, arrivals, selections, and recognitions — kept separate from authored UJG definitions and exported verbatim as `RecordedPath.representation` at finalization. |
-| **Authority & emission cursor** | **Retained (primary, outside Graph)** | Per-session `SessionKey`, pending one-shot `opening` (`frameOpening`), deferred-observation marker (`dirty` + `observed` stay IDs for `continuity`), monotonic dense `sequence` and `checkpoint` counters, optional active `pendingFrontier` (including its `stoppedAt` target), and (when Scenario authority applies) `nextStepIndex`, `subjectOccurrence`, `experienced`, `witnessed`. |
-| **Realized step log** | **Retained (append-only, outside Graph)** | Compact sequence of accepted semantic steps (plus minimal move/evidence metadata needed at `Finalize` for `CheckProvider`s, audit evidence, and `digestOf`). Lowered `ResolvedPathStep`s are **not** retained here; the host keeps only the `PreparedMovement`s it derived. |
-| **Epistemic dependencies** *(see §6.2)* | **Retained (compact set, outside Graph)** | Keys of `(entry, scope)` / `(collection, scope)` already consumed as `unknown` by an earlier committed decision, so retroactive invalidation is detected immediately at `Establish`. |
-| `UjgModel` | **Derived (immutable)** | Built once per `ResolvedUjgDocumentGraph` snapshot and cached on the model plugin alongside `graphs` (`plugin.ts:134`) rather than rebuilt on every call. |
-| `Evaluation` `WeakMap`, `concreteStructure` index `WeakMap`, `SemanticKernel` / `KernelView` | **Derived (ephemeral)** | Pure projections of `(model, occurrenceTree, evidence)`. Cached ephemerally in-process if desired, never stored inside `RealizationState` and never synchronized by callers. |
-| `Candidate`s, `Footprint`s, `disagreements`, `Frontier`, `ResolvedPathStep`s, `PathFrontier`s, `PlanCheck`s, `digestOf` | **Derived** | Computed strictly at the point of use. *(Upfront `RepresentationInput` passed to offline non-acquiring compilation may still report `representationDisagreements` in evidence as in `replay.ts:140`; live `Establish` rejects disagreements immediately.)* |
+| **`SemanticState`** | Semantic authority (Graph + evidence) | The authoritative meaning of the established experience right now. Zero selector cursors, zero `sequence` numbers, zero lowered steps, zero `WeakMap`s. |
+| **`SelectionContext`** | Selector (plus verifier-owned Scenario slice) | Where selection stands in the intended experience (selector cursor + explicit completion predicate + when Scenario authority is active, a separate verifier-updated Scenario progress slice that external selectors cannot write, preserving `docs/architecture.md:90`). |
+| **`ExperienceTrace`** | Emitter / finalizer (compilation bookkeeping) | Append-only semantic history, check metadata, emission counters, deferred-observation marker, and audit accumulators needed only for local lowering continuity, `CheckProvider`s, and `Finalize`. |
 
-### 5.2 Immutable Continuation Values vs. Mutable Semantic Services
+*(Note on naming: this opaque value is the model's realization continuation — distinct from `@journey-mesh/runner`'s fallback-attempt `Continuation` type in `packages/runner/src/continuation.ts:12`.)*
 
-Avoiding repeated whole-path re-resolution does **not** require a mutable semantic session manager.
+### 6.2 Field-by-Field Review (Including Dropped & Derived Items)
 
-- **Semantic model & plugin boundary:** Every operation (`start`, `establish`, `finalize`) is a pure function over an immutable `RealizationState`, passed across `@journey-mesh/plugin` as an **opaque, frozen, data-only continuation token** (no closures, no `WeakMap`s — directly analogous to `ResolvedPath.history` today). There is **no** semantic session handle to allocate, track, dispose, or clean up on abort, and no double-`establish` or use-after-`close` state corruption.
-- **Host boundary:** Mutability lives in exactly one place that already requires it — `deriveItem()` (`packages/host/src/materialisation/materialise.ts:177-215`), which owns the single live mutable `JourneySession` (browser/device) and reassigns one local `continuation` variable linearly after each accepted physical step.
+Every proposed field is accounted for explicitly:
 
-### 5.3 Why Immutability Does Not Eliminate Live-Application Consistency Requirements
+| Field | Owner | Justification |
+| --- | --- | --- |
+| `sessions`: `Map<SessionKey, Configuration>` *(occurrence tree only: `journeys`, `composites`, `next`)* | `SemanticState` | Established multi-session stay identities, containment, invocations, entries, and bound member keys. Embedded `structure` is **removed** from `Configuration` so it cannot duplicate or drift from `evidence`. |
+| `evidence`: validated `(ConcreteStructure, Recognition)` | `SemanticState` | Single monotonic concrete-evidence snapshot shared across sessions; exported verbatim as `RecordedPath.representation` at finalization. |
+| `pendingFrontier?`: semantic `ConcreteFrontier` identity (`{ session, kind, ... }`) | `SemanticState` | Names the single active missing fact awaiting `Establish` (without carrying lowered `stoppedAt` or `sequence`). |
+| `cursor`: selector's opaque immutable state | `SelectionContext` *(selector slice)* | Resumes `select()` after `Establish` or `Move` without reconstructing earlier proposals (e.g. selection index, or batch `(proposalIndex, stepIndex)`). |
+| `completion`: explicit completion predicate | `SelectionContext` *(verifier slice)* | Governs active-invocation acceptance at `Finalize` (default: reject active invocations). |
+| `scenario?`: `{ nextStepIndex, memberWitnesses, sessions: { stepIndex, subjectOccurrence, experienced, witnessed } }` | `SelectionContext` *(verifier slice, Scenario only)* | Updated **only** by the verifier; enforces Scenario `Step` order, subject scoping, and per-session and fixture-member witnessing without letting selectors spoof authority. |
+| `history`: canonical `HistoryRecord[]` *(session, instruction, occurrence, lifecycle, checkpoint/continuity, `opensEntry`/`entryOpening`)* | `ExperienceTrace` | Canonical semantic record of emitted steps; feeds `digestOf` (`resolution`) and complete-experience parity at `generate()` without retaining lowered `ResolvedPathStep`s. |
+| `moves`: `ReplayedMove[]` + `pendingMoves` indices | `ExperienceTrace` | Settled at each checkpoint (`atInstruction`, `invocationReturn.sourceCurrent`) and passed to `CheckProvider`s at `Finalize`. |
+| `emission`: `{ sequence, checkpoint, nextSessionInstance, bySession: { instance, opening?, pendingObservations, lastObservedStays, lastTarget? } }` | `ExperienceTrace` | Dense `sequence`/`checkpoint` counters, one-shot `opening` (`frameOpening`), required stays awaiting deferred flush, last-observed `vertexOccurrence`s (for `continuity`), and `lastTarget` (`EntryTarget`) for `stoppedAt`. |
+| `audit`: `{ discovered, conditionExcluded, seenExclusions, scopeLeft, unverifiedRetention, resolverEvidence }` | `ExperienceTrace` | Planned coverage and diagnostic evidence emitted at `Finalize` (`evidence.ts`). |
+| **Generalized `Epistemic dependencies` set** *(from earlier draft)* | **Dropped** | **Not introduced.** Avoids a new dependency-tracking subsystem; replaced by establish-before-commit, rejecting unsupported refinements, and deterministic final compilation (§7.2). |
+| `UjgModel`, static `ScenarioAuthority` | **Derived (cached per snapshot)** | Built once per `ResolvedUjgDocumentGraph` and cached on the plugin alongside `graphs` (`plugin.ts:134`). |
+| `Evaluation` `WeakMap`, `concreteStructure` index `WeakMap`, `SemanticKernel` / `KernelView` | **Derived (ephemeral)** | Pure projections of `(model, semantic.sessions, semantic.evidence)`; never stored in the continuation or synchronized by callers. |
+| `Candidate`s, `Footprint`s, `disagreements`, `ResolvedPathStep`s, `PathFrontier`s, `PlanCheck`s, `digestOf` | **Derived (on demand)** | Computed at the point of use. *(Offline non-acquiring compilation with upfront `RepresentationInput` may still surface `representationDisagreements` in evidence as in `replay.ts:140`; live `Establish` rejects disagreements immediately.)* |
 
-An immutable continuation prevents *in-memory* semantic drift; it does **not** freeze or roll back the live physical application. Six physical-consistency requirements remain and stay explicitly owned by the host and executor:
+### 6.3 Immutable Continuation Values vs. Mutable Semantic Services
 
-1. **Linear use per live session:** Because the live application mutates on every `session.run()`, branching or retrying an earlier continuation value against the same `JourneySession` is physically inconsistent. The host must bind each live session to at most one active continuation value (restarting or re-verifying the live session if backtracking).
-2. **Page drift between `recognize()` and `derive()` / `perform()`:** A row, option, or entry binding can change on the live application between recognition and interaction. `provider.derive()` and `State` verification still read the live page and fail explicitly (`MaterialisationError`) if the recognized member is gone or altered.
-3. **Arrival focus mismatch after an irreversible move:** An `arrival` frontier is read *after* the entering movement has already run on the live app. If focus lands elsewhere than `arrival.intended` (or nowhere, `acquisition.ts:90-94`), immutability cannot undo the move; the host's `requireArrival()` (`materialise.ts:211, 222-229`) remains mandatory to record the uncertain failure and run authorized continuation policy.
-4. **Failed canonical movements and fallback search:** `continueMovement()` and `provider.search()` (`materialise.ts:253-281`) mutate the live app before the continuation advances. The host advances to the next semantic step only once the physical movement succeeds (or explicitly records canonical failure plus an authorized fallback under `Continuation safety`).
-5. **Cross-input-mode divergence:** `materialise.ts:127-132` runs each applicable input mode in its own fresh `JourneySession`. Even with identical immutable starting continuations, two input modes can observe different concrete pages; `agreedRepresentations()` (`materialise.ts:287-296`) — plus verifying identical realized semantic step sequences — remains mandatory.
-6. **Presence vs. continuity & unobserved siblings:** Observing a `State` verifies locator presence, not that a stay was retained rather than recreated (`unverifiedRetention`). Live changes inside skipped unidentified sibling subtrees are invisible by design and are recorded as unobserved, never claimed intact.
+Every model-binding operation (`start`, `step`, `establish`, `finalize`) is a pure function returning frozen, data-only values (no closures, no `WeakMap`s, no handles). There is **no** mutable semantic session service to allocate, track, dispose, or guard against use-after-close. Mutability stays confined to the single component that already owns a mutable live application: `deriveItem()` (`packages/host/src/materialisation/materialise.ts:177-215`) and its `JourneySession` (§9).
 
 ---
 
-## 6. Constrained Evidence Establishment & Non-Monotonicity
+## 7. Constrained Evidence Establishment & Non-Monotonicity
 
-### 6.1 `Establish`: One Constrained Operation
+### 7.1 `Establish`: One Constrained Operation
 
-Instead of accepting an arbitrary replacement `RepresentationInput` and diffing afterwards (as the spike's `continue.ts` did), concrete evidence enters `RealizationState` exclusively via `establish(model, state, answer)`, which requires `state.pendingFrontier !== undefined` and translates `answer` (`RecognizedMembers` or `RecognizedSelection`) strictly for that single frontier (reusing `acquisition.ts`'s existing `keyed`, `adjacency`, `entryBoundTo`, and `mismatchOf` rules).
+Concrete evidence enters `SemanticState` exclusively through `establish(model, continuation, answer)`, requiring `semantic.pendingFrontier !== undefined` and translating `answer` (`RecognizedMembers` or `RecognizedSelection`) strictly for that single frontier (reusing `acquisition.ts`'s `keyed`, `adjacency`, `entryBoundTo`, and `mismatchOf` rules). `graph/candidates.ts:71` is updated to attach a structured `arrival` `Unknown` (instead of a plain `limit` string) when a `memberTransition` originates at an unidentified stay.
 
-To unify all four frontier kinds, `graph/candidates.ts:71` is updated to attach a structured `arrival` `Unknown` (instead of a plain `limit` string with `unknown: undefined`) when a `memberTransition` originates at an unidentified stay.
-
-- **Guaranteed by construction (no after-the-fact diffing needed):**
-  - Prior evidence entries cannot be dropped or rewritten (no full-representation `canonicalJson` monotonicity scan).
-  - No `arrival`, `movement`, `selection`, or `recognition` can be injected for a non-frontier stay (no unsolicited-arrival scan).
-  - `next`, `composites`, non-target `journeys`, `vertexOccurrence`, `entry`, `status`, and `invokedFrom` cannot change (no stay-by-stay preservation diff, and no `sealed()` map-copy workaround outside `graph/`).
-  - `structure`, `recognition`, and `Configuration` cannot drift out of sync (no paired-kernel pointer check).
-  - Full re-validation of previously accepted evidence is avoided; only the new delta is validated and indexed against existing keys (avoiding `O(K · |R|)` re-scans across `K` frontiers).
-- **Still validated on every `Establish` (because external evidence is untrusted):**
-  - *Delta structural validity:* scope validity, distinct non-empty keys, `selectableEntries` membership, `EntryBinding` uniqueness, duplicate-key rejection, and `AdjacentTransition` border symmetry (`validateBorders`, `graph/concrete.ts:126-135`) against existing borders.
-  - *Contradiction & disagreement checks:* no conflicting recognition for an already-recognized `(collection, scope)` (`acquisition.ts:106`), and no `disagreements` between the new delta and pre-supplied expected structure or currently occupied stays (`representation.ts:15-17`).
-  - *Multiplicity & arrival mismatch:* `entering` has ≥ 1 destination (empty `complete` recognition fails); `arrival` has exactly 1 intended member (0 = contradiction, > 1 = ambiguous) plus `focused` vs. `intended` `mismatch` reporting; `selection` has exactly 1 permitted entry; `objective` yields a recognition (with `incomplete` still rejected when evaluating a unique member requirement).
+- **Guaranteed by construction (no after-the-fact diffing):** prior evidence cannot be dropped or rewritten; no fact can be injected for a non-frontier stay; `next`, `composites`, non-target `journeys`, `vertexOccurrence`, `entry`, `status`, and `invokedFrom` cannot change; no `sealed()` map-copy workaround or paired-kernel pointer check is needed; and only the new delta is validated against existing `concreteStructure` / `recognitionInformation` indexes (avoiding `O(K · |R|)` full re-scans).
+- **Still validated on every `Establish` (untrusted external evidence):**
+  - *Delta structural validity:* scope, distinct non-empty keys, `selectableEntries`, `EntryBinding` uniqueness, duplicate-key rejection, and `AdjacentTransition` border symmetry (`validateBorders`, `graph/concrete.ts:126-135`).
+  - *Contradiction & disagreement checks:* no conflicting recognition for an already-recognized `(collection, scope)` (`acquisition.ts:106`), and no `disagreements` against pre-supplied expected structure or currently occupied stays (`representation.ts:15-17`).
+  - *Multiplicity & arrival mismatch:* `entering` ≥ 1 destination; `arrival` === 1 intended member plus `focused` vs. `intended` `mismatch` reporting (`acquisition.ts:90-94`); `selection` === 1 permitted entry; `objective` yields a recognition (`incomplete` fails when evaluating a unique member requirement).
   - *`arrival` waiting-stay precondition:* exactly 1 active unidentified stay matches `(entry, vertex, scope)`, and **no** descendant stay in its `withinScope` already holds a `member` (preventing silent rewriting of a bound descendant's `ConcreteScope`).
-  - *Retroactive-invalidation guard:* reject if the delta targets an entry/collection whose `unknown` status was already consumed by an earlier committed decision (§6.2).
+  - *Unsupported refinement rejection:* rejects `arrival` for an `(entry, scope)` that already appears in `ExperienceTrace` as previously entered-and-left unidentified, or any refinement that contradicts an already-committed history record — directly over the existing trace, without introducing a separate dependency-tracking subsystem.
 
-### 6.2 Why Append-Only Evidence Does Not Guarantee Preservation of Historical Decisions
+### 7.2 Monotonic Evidence & Non-Monotonic Decisions
 
-Even when evidence is strictly append-only (no prior fact is ever dropped or edited), **six** semantic mechanisms in the existing binding are non-monotonic when new evidence is added later:
+The architecture **retains the currently supported monotonic evidence model** (no per-visit concrete identities, no mutable collections, no temporal evidence management). Append-only evidence alone still does **not** guarantee preservation of all historical semantic decisions; six mechanisms remain non-monotonic:
 
-1. **`ConditionalTransitionSet` conflict via `unknown → true` (`condition.ts:95-107, 146-155, 173-189`):** Appending recognition for a collection can switch an `ObservableCondition` on a sibling transition from `unknown` to `positive`, turning a previously selected set into `competing-positive` (or tainting an overlapping set) when re-evaluated over the final representation.
-2. **Guard exclusion via `unknown → false` (`observability.ts:105-111`, `condition.ts:98, 159-168`):** Switching an `ObservableCondition` from `unknown` to `observed-false` alters `conditionExcluded` and can flip a `required` set to `all-false-required-set`.
-3. **Retroactive `arrival` binding on a shared `ConcreteScope` (`graph/arrivals.ts:24-33`, `graph/position.ts:43-45`):** Because `ConcreteScope` uses authored IRIs and ancestor member keys rather than `OccurrenceId`s, visiting `(entry, scope)` *without* identifying it, leaving, and later establishing its `arrival` on a *second* visit retroactively binds the *first* visit on full-representation compilation (changing earlier `ConcreteScope`s, `Instruction.member`, or arrival branching).
-4. **Member search, narrowing, and abandonment (`members.ts:58-63, 73-93, 103-106`):** Adding recognition or border movements for a previously unrecognized/partial `(collection, scope)` changes `status` from `unknown` to `complete` (possibly with `0` or `> 1` matches), can shorten `memberPath`, can disagree with an already-occupied member, or can flip `assertMemberProgress` / `witnessedRequirements`.
-5. **`knownMembers()` / `entryPositions()` expansion (`graph/concrete.ts:170-184`, `focus/src/invocations.ts:60`):** Adding concrete members expands the offering contexts discovered by coverage resolvers such as `@journey-mesh/focus`, changing the set of emitted proposals.
-6. **Audit-evidence reclassification (`evidence.ts:50-80`):** Even when the realized move sequence is identical, later arrivals or recognition can reclassify an unchosen sibling candidate in `scopeLeft` or `conditionExcluded`.
+1. **`ConditionalTransitionSet` conflict via `unknown → true` (`condition.ts:95-107, 146-155, 173-189`):** later recognition can flip a sibling `ObservableCondition` from `unknown` to `positive`, causing `competing-positive` or set taint on full-evidence compilation.
+2. **Guard exclusion via `unknown → false` (`observability.ts:105-111`, `condition.ts:98, 159-168`):** flips `unresolved` to `observed-false` (affecting `conditionExcluded` or turning a `required` set into `all-false-required-set`).
+3. **Retroactive `arrival` binding on a shared `ConcreteScope` (`graph/arrivals.ts:24-33`, `graph/position.ts:43-45`):** because `ConcreteScope` uses authored IRIs and ancestor member keys rather than `OccurrenceId`s, leaving `(entry, scope)` unidentified on visit 1 and establishing its `arrival` on visit 2 would retroactively bind visit 1 on offline compilation.
+4. **Member search, narrowing, and abandonment (`members.ts:58-63, 73-93, 103-106`):** new recognition or borders can shift `status` from `unknown` to `complete` (`0` or `> 1` matches), alter `memberPath`'s shortest path, disagree with an occupied member, or flip `assertMemberProgress` / `witnessedRequirements`.
+5. **`knownMembers()` / `entryPositions()` expansion (`graph/concrete.ts:170-184`, `focus/src/invocations.ts:60`):** expands offering contexts for coverage resolvers like `@journey-mesh/focus`.
+6. **Audit-evidence reclassification (`evidence.ts:50-80`):** later evidence can reclassify an unchosen sibling candidate in `scopeLeft` or `conditionExcluded`.
 
-**Architectural handling (two complementary rules, no hidden assumption):**
-- *Local guard:* evaluate guard eligibility over the selected candidate's `ConditionalTransitionSet` closure (not unrelated sets on the same state, resolving the spike's Case H divergence with `replay.ts:471`), and reject `Establish` when it writes an `arrival` for an `(entry, scope)` already entered-and-left unidentified or a `recognition` already depended on as `unknown` by an earlier committed decision.
-- *Global determinism gate:* retain mandatory single-pass offline compilation over the complete accumulated evidence before publication (§8). If any remaining non-monotonic interaction changes an operation or `resolution` digest, publication **fails explicitly** instead of emitting an irreproducible document.
+**Three-part handling (no epistemic dependency subsystem):**
+1. **Establish before committing:** never commit a movement whose target/selection/`ancestry()` arrival, or whose `ConditionalTransitionSet` closure's relevant `ObservableCondition`, is still `unknown` — emit the `Frontier` first (and scope eligibility to the selected candidate's `ConditionalTransitionSet` closure rather than unrelated sets on the same state, resolving the spike's Case H divergence with `replay.ts:471`).
+2. **Reject unsupported refinements:** fail closed at `Establish` on contradictions, disagreements, or unsupported retroactive `arrival` refinements (§7.1).
+3. **Deterministic final compilation:** run one offline `compileTest()` over the complete accumulated evidence before publication (§10.2). If any non-monotonic interaction causes the complete-evidence compilation to reinterpret an earlier committed step or fail complete-experience parity, publication **fails explicitly**.
 
 ---
 
-## 7. Local Production of Physical Requirements
+## 8. Local Production of Physical Requirements
 
-Existing lowering in `packages/model-ujg/src/lowering/` is already local and path-free: `instructionFor()` (`planner/instructions.ts:28-40`), `lowerStep()` (`lowering/lower.ts:59-159`), `entryTargetOf()` (`lower.ts:43-45`), `lowerRecognition()` / `lowerSelection()` (`lowering/recognition.ts:16-35`), `scopingOf()` (`lowering/resolvers/scope.ts:31-56`), and `placed()` (`compile.ts:240-247`) all read only a single `Instruction` or `Frontier`, `locatedAround()` over `Recognition`, static `UjgModel` lookups, and a tiny `LowerContext`. None reads the preceding path.
-
-They are reused verbatim:
+Existing lowering in `packages/model-ujg/src/lowering/` is already local and path-free — `instructionFor()` (`planner/instructions.ts:28-40`), `lowerStep()` (`lowering/lower.ts:59-159`), `entryTargetOf()` (`lower.ts:43-45`), `lowerRecognition()` / `lowerSelection()` (`lowering/recognition.ts:16-35`), `scopingOf()` (`lowering/resolvers/scope.ts:31-56`), and `placed()` (`compile.ts:240-247`) read only one `Instruction` or `Frontier`, `locatedAround()` over `Recognition`, static `UjgModel` lookups, and a `LowerContext`. They are reused verbatim:
 
 | Transition | Local emission (zero prior-step re-lowering) |
 | --- | --- |
-| **`Enter`** | Compute one-shot `opening = frameOpening(model, cfg)`. If the selected initial stay is identified (not awaiting an arrival), emit `StatePlanOperation` via `lowerState()` with `sequence++`, `checkpoint++`, consuming `opening`. Otherwise leave `dirty` deferred and derive `stoppedAt` via `entryTargetOf()` carrying `opening`. |
-| **`Move`** *(authorized `ResolvedMove`)* | If `!candidate.required` and `dirty`, flush the deferred selected/affected `StatePlanOperation` via `lowerState()` (`sequence++`, `checkpoint++`) and settle any prior `pendingMoves` (`atInstruction`, `invocationReturn.sourceCurrent`). Call `instructionFor(model.graph, resolvedMove)` → `lowerStep()` → `placed()`, consuming `opening` if still pending and incrementing `sequence++`. Emits `RequiredMovement` (`transition`) or `ControlFlowPlanOperation` (`control-flow`). |
-| **Missing `Frontier`** | Do **not** flush a stay awaiting `arrival` or the move's pre-selection checkpoint (preserving `frontier.test.ts:58-63`). Call `lowerRecognition()` or `lowerSelection()` with `locatedAround()` over `state.evidence.recognition`, paired with `stoppedAt: EntryTarget` (last emitted step or pending opening target). Record `pendingFrontier` in the returned `RealizationState`. |
-| **`Establish`** | Attach validated delta (and bind waiting stay on `arrival`), clear `pendingFrontier`, and return any arrival `mismatch`. On the next step, a previously deferred `arrival` stay is now identified and flushed in place at its exact `sequence` index — no earlier `operationId` shifts. |
-| **`Finalize`** | Flush any remaining deferred `StatePlanOperation` (`dirty`), collect `CheckProvider` checks over accumulated `ReplayedMove[]`, and build the final `ResolvedPath` / `JourneyPlan` outputs. |
+| **`Enter`** | Compute one-shot `opening = frameOpening(model, cfg)`. If the selected initial stay is identified (not awaiting `arrival`), emit its `StatePlanOperation` via `lowerState()` (`sequence++`, `checkpoint++`, consuming `opening`). Otherwise leave it in `pendingObservations` and store `lastTarget = entryTargetOf(...)` carrying `opening`. |
+| **`Move`** *(authorized `ResolvedMove`)* | If `!candidate.required` and `pendingObservations` is non-empty, flush those required `StatePlanOperation`s via `lowerState()` (`sequence++`, `checkpoint++`) and settle `pendingMoves` (`atInstruction`, `invocationReturn.sourceCurrent`). Call `instructionFor(model.graph, resolvedMove)` → `lowerStep()` → `placed()`, consuming `opening` if still pending and incrementing `sequence++`. Emits `RequiredMovement` (`transition`) or `ControlFlowPlanOperation` (`control-flow`). Enqueues the newly entered/resumed stay in `pendingObservations` when required (§3.2). |
+| **`Observe`** | Emit the designated active `StatePlanOperation` via `lowerState()` (`sequence++`, `checkpoint++`), consuming `opening` if still pending (must be identified; else emits `arrival` `Frontier`). |
+| **Missing `Frontier`** | Do **not** flush a stay awaiting `arrival` or the pre-selection stay of an un-established move (preserving `frontier.test.ts:58-63`). Call `lowerRecognition()` or `lowerSelection()` with `locatedAround()` over `semantic.evidence.recognition`, paired with `stoppedAt = lastTarget`. |
+| **`Establish`** | Attach validated delta (and bind waiting stay on `arrival`), clear `pendingFrontier`, and return any arrival `mismatch`. On the next step, a previously deferred `arrival` stay is now identified and flushed at its exact `sequence` index — no earlier `operationId` shifts. |
+| **`Finalize`** | Requires `pendingObservations` already empty (trailing required observations on `complete` are flushed first via `realize`, or directly in offline compile); verifies §4 completion and witness gates, collects `CheckProvider` checks over `trace.moves`, and emits the finalized summary. |
 
-Because skipped unidentified leaves are never emitted as `awaitsMember` placeholders, `sequence` (`lowering/refs.ts:14`) is always a **dense 0-based index** of emitted `ResolvedPathStep`s — matching `steps[check.atInstruction]!` (`compile.ts:215`) and final `compileTest()` identically (and eliminating the pre-filter vs. post-filter index coupling at `compile.ts:130, 215`).
+Because skipped unidentified leaves are never emitted as `awaitsMember` placeholders, `sequence` (`lowering/refs.ts:14`) is always a **dense 0-based index** of emitted `ResolvedPathStep`s — aligning `steps[check.atInstruction]!` (`compile.ts:215`) and final `compileTest()` identically and eliminating the `compile.ts:130` pre-filter stripping workaround.
 
 ---
 
-## 8. Independent Verification Before Interaction, and Deterministic Finalization
+## 9. Physical Realization Boundary & Live Consistency
 
-The trust boundary stays strict: **a selector/resolver never mutates `RealizationState` or supplies evidence directly.** Verification runs in two gates:
+### 9.1 Ordinary Movements Without Acquisition
 
-### Gate 1 — Pre-Interaction Authorization (per relationship, before physical I/O)
+Most movements require no acquisition (for example `open-options`, `option-border`, and `submit` in file–menu–form). The host runs a single tight loop in `deriveItem()` (`materialise.ts:177-215`) using one local variable `accepted` (initialized by `start()`) and the existing `JourneySession` (`packages/runner/src/journey-session.ts:26-37`):
 
-Inside the model binding's verifier, *before* returning any `RequiredMovement`, `StatePlanOperation`, `ControlFlowPlanOperation`, or `PathFrontier` to the host:
-- Structural Graph permission (`denialOf` / `perform`, which already runs `verifyLifecycle` and `verifyInvocations`, `graph/kernel.ts:165-190`), immediate `required` continuation precedence, and persona/touchpoint `assignmentFor` check.
-- Execution support (`executionProblem()`, `planner/support.ts:13-25`): unsupported-but-resolvable movements fail materialisation before any physical step runs.
-- Scenario authority (when active): Step order, `withinSubject`, guard eligibility over the candidate's `ConditionalTransitionSet` closure (`evaluateEligibility` + `recognizedContext`), `assertMemberProgress`, and anti-spoofing provenance key checks.
+1. Call `step(model, accepted)` → selects, authorizes (Gate 1), and locally lowers **one** semantic relationship (plus any required deferred `StatePlanOperation`s directly preceding it), returning:
+   - `{ kind: "realize", steps, expected }` — where `expected` is the **authorized expected post-state** continuation (never buffering a subsequent movement ahead of physical execution),
+   - `{ kind: "frontier", frontier, awaiting }` — where `awaiting` sets `pendingFrontier` and emits no movement, or
+   - `{ kind: "ready", continuation }` — selector returned `complete` and no `pendingObservations` remain (if trailing required observations remain on `complete`, `step()` first flushes and emits them via `realize` so the host executes and accepts them before calling `finalize()`).
+2. On `realize`, execute `steps` sequentially through `JourneySession` (`reach(step)` calls `session.open(step)` once per `id`; `StatePlanOperation` and `ControlFlowPlanOperation` run via `session.run(step)`; `RequiredMovement` runs via existing `prepareMovement()` at `materialise.ts:237-260`: `provider.modalitiesFor` → `inputMode.selectModalities` → `declaredMovementModalities` → `provider.derive` → `model.complete` → `selectDeclaredDecision` → `session.run`).
+
+### 9.2 Authorized Expected Post-State vs. Physically Accepted Outcome
+
+`expected` is **only** what semantic authority says will hold if the live interaction succeeds. The host replaces `accepted = expected` **strictly** after the outcome is physically accepted — reusing existing `JourneySession` and `packages/runner/src/continuation.ts` (`authorizeContinuation`, `continueAfter`) with **no** new manager or transaction engine:
+
+| Emitted outcome | Physically accepted when… | On failure / mismatch (when `accepted` is **not** consumed) |
+| --- | --- | --- |
+| `StatePlanOperation` | `session.run(state)` resolves. `JourneySession` appends `state` to its internal `source` list (`journey-session.ts:82-86`). | Throws `afterMovement(...)`; `accepted` stays unchanged; `withJourneySession` aborts and cleans up. |
+| `RequiredMovement` *(canonical succeeds)* | `session.run(first.operation, { ...decision, fallbacks: [] })` resolves (`JourneySession` verifies modeled `Effect`s and clears `source = []`). Recorded with `result: { kind: "performed" }`. | — |
+| `RequiredMovement` *(canonical fails)* | Existing `session.continueWith()` (or, if exhausted, `session.authorizeContinuation()` → `provider.search()` → `model.complete()` → `session.continueWith()`, `materialise.ts:253-281`) returns `{ kind: "continued", materializationId }`. Recorded with `result: { kind: "failed", message, continuedWith }` (canonical failure stays recorded). | If `refused` or `exhausted`, throws `MaterialisationError("unreachable-destination")`; `accepted` is **never** advanced; `withJourneySession` tears down. |
+| `ControlFlowPlanOperation` | `session.run(step)` resolves. | Throws; `accepted` is **never** advanced. |
+| `Frontier` → `Establish` | `reach(frontier.target)` + `provider.recognize()` / `recognizeSelection()` returns an answer, `establish(awaiting, answer)` returns `{ continuation, mismatch: undefined }`, → host sets `accepted = continuation`. | If `unrecognized`, throws `MaterialisationError("recognition")` without calling `establish()`. If `mismatch` is returned, host calls existing `requireArrival()` (`materialise.ts:211, 222-229`), which wraps `mismatch` as `TransitionAttemptError(..., { kind: "uncertain" })` and passes it to `session.continueWith()` on `movements.at(-1)` (`authorizeContinuation` refuses `uncertain` attempts unconditionally, `continuation.ts:38-39`); `accepted` is adopted only if `requireArrival()` does not throw. |
+
+**Direct reuse of `JourneySession.confirmSource()`:** `confirmStates()` (`journey-session.ts:101-105`) re-confirms every `StatePlanOperation` asserted since the previous movement and refuses continuation if `source` is empty (`"no State was asserted since the movement before it"`). Emitting the settled source `StatePlanOperation` as a required observation before an interactive `RequiredMovement` (§3.2) satisfies `confirmSource()` directly — without inventing a second confirmation or transaction mechanism.
+
+### 9.3 Live-Application Consistency Requirements That Remain
+
+An immutable continuation prevents *in-memory* semantic drift; it does **not** freeze or roll back the live physical application:
+
+1. **Linear use per live session:** Because every `session.run()` mutates the live application, branching or reusing an earlier continuation value against the same `JourneySession` is physically invalid unless the host restarts or re-verifies the live session.
+2. **Page drift between `recognize()` and `derive()` / `perform()`:** `provider.derive()` and `StatePlanOperation` checks still read the live page and fail explicitly if a recognized member changed or disappeared.
+3. **Irreversible live moves & arrival mismatch:** `arrival` is read after the entering move already ran; immutability cannot undo it, so `requireArrival()` remains mandatory.
+4. **Cross-input-mode divergence:** Each applicable input mode runs in its own fresh `JourneySession` (`materialise.ts:127-132`); cross-mode agreement (§10.2) remains mandatory.
+5. **Presence vs. continuity & unobserved siblings:** `StatePlanOperation` checks verify presence, not stay retention (`unverifiedRetention`), and live drift in unobserved siblings is invisible by design and recorded as unobserved.
+
+---
+
+## 10. Independent Verification & Deterministic Final Compilation
+
+### 10.1 Gate 1 — Fail-Fast Authorization Before Physical Interaction
+
+Final publication checks are **never** a substitute for pre-interaction verification. Inside `step()` and `establish()`, *before* returning any `RequiredMovement`, `StatePlanOperation`, `ControlFlowPlanOperation`, or `PathFrontier`:
+- Structural Graph permission (`denialOf` / `perform`, running `verifyLifecycle` and `verifyInvocations`, `graph/kernel.ts:165-190`), immediate `required` continuation precedence, and persona/touchpoint `assignmentFor`.
+- Execution support (`executionProblem()`, `planner/support.ts:13-25`): unsupported-but-resolvable movements fail immediately before physical I/O.
+- Scenario authority (when active): `Step` order, `withinSubject`, guard eligibility over the selected candidate's `ConditionalTransitionSet` closure (`evaluateEligibility` + `recognizedContext`), `assertMemberProgress`, and anti-spoofing provenance key checks.
 - Anti-spoofing evidence key ownership (`replayEvidenceKeys`, `derivedMoveKeys`).
-- On the host side, every derived movement still passes through `model.complete()` before `session.run()`, and every failure/mismatch passes through `JourneySession` continuation safety (`materialise.ts:211, 222-229, 253-281`).
+- On the host, every derived movement still passes through `model.complete()` before `session.run()`.
 
-### Gate 2 — Deterministic Final Compilation & Recording (once, after all input modes finish)
+### 10.2 Gate 2 — Replacing `resolveTest()` & Complete-Experience Final Parity
 
-1. **`Finalize` (per input mode):** drains deferred checkpoint, enforces the explicit completion predicate (§4) and Scenario witness/exhaustion gates, runs `CheckProvider`s over accumulated `ReplayedMove[]`, and emits the final `representation` and canonical `resolution` digest (`digestOf` over the realized semantic instructions and lifecycle records).
-2. **Cross-mode agreement (host):** `agreedRepresentations()` confirms every applicable input mode produced `isDeepStrictEqual` `representation` **and** identical realized semantic step IDs/sequences (no merging across modes).
-3. **One-shot offline `compileTest()` (host):** generates the Operability document (`model.write()`), then runs `compileTest()` **once** (`materialise.ts:309`) with `{ document, waysOf, representationOf }` — dropping the redundant extra `resolveTest()` at `materialise.ts:302`. Re-checks `requireEffectVerifier()` (`assemble.ts:425`) against the full compiled steps (since preflight only saw steps before the first frontier).
-4. **Reproducibility check & atomic publish:** verifies `isDeepStrictEqual` between every prepared `TransitionPlanOperation` and `planned.get(operation.id)` (`materialise.ts:312-315`) **and** verifies the offline-compiled `resolution` digest equals `Finalize`'s digest (catching any §6.2 non-monotonicity). Only then does `publication()` (`record.ts:77-88`) atomically publish the generated document and `MaterialisationRecord` (`{ journey, operations, representation, resolution }`, unchanged format).
-5. **Normal execution (unchanged):** `suite.ts:61-73` performs zero live acquisition, compiles offline with the recorded `representation`, and enforces `requireRecordedPath()` and `requireRecordedResolution()` (`compatibility.ts:135-146`).
+Today, `generate()` (`materialise.ts:302-308`) calls `resolveTest(test, compiler, loaded.path, loaded.env, representations)` solely to verify `incomplete.length === 0` and compute `path = pathOf(resolved.steps)` (ordered operation IDs per journey item) for `waysOf()`, and then `materialise.ts:312-315` checks `isDeepStrictEqual` on `TransitionPlanOperation`s only (while copying `resolution` from `compileTest()` at `L320` without comparing it to the live run).
 
----
+Under the target architecture:
 
-## 9. Reference Walkthrough: File–Menu–Form
-
-**Model:** `files-menu.yamlld` (`urn:j:app` → `urn:s:frame` → `urn:j:files` → `urn:s:row` / `urn:j:file` → `urn:s:menu` / `urn:j:options` → `urn:t:rename` [`InvokingTransition`, `urn:selector:rename`] → `urn:j:rename` [`urn:e:rename` → `urn:s:form` → `urn:t:submit` → `urn:x:submitted`]), **plus** an unrelated co-present sibling `urn:j:aside` (`urn:e:aside` → `urn:s:aside-item` in `urn:collection:aside`, never acquired). Fixture requirement: `urn:collection:files → urn:locator:notes-file`. Model option: `readingOrder: ["urn:t:option-border"]`.
-
-| # | Unit / call | `aside@aside-item` & target status | Semantic authority | Emitted delta (dense `seq`) / `Frontier` | Host + live app |
-| --: | --- | --- | --- | --- | --- |
-| 0 | `Enter` (`urn:e:app`) | `files@list`: active, sel., obs. `aside`: **active only** (unrec., unsel., unobs.) | Opens `app@frame`; sets `opening = urn:e:app`; consumes on `list`. | `seq 0`: `state urn:s:list` (`opensEntry: true`) | Opens app entry; runs `seq 0`. |
-| 1 | `Move` (`urn:t:select`) | `files` destinations unknown | Authorized candidate has `unknown: members`; records `pendingFrontier`. | `Frontier(entering, files)` at `stoppedAt = seq 0` | `recognize(seq 0)` → `[report, urn:locator:notes-file]`, `complete: true`. |
-| 2 | `Establish` (`entering files`) → `Move` (`select`) | `files`: rec.; `notes-file`: sel. | Validates & appends `movements(select)` + `recognition(files)`; narrows to `notes-file`; marks `file-item` `dirty`. | `seq 1`: `required-movement urn:t:select` | Derives, `complete()`, runs `select`. |
-| 3 | `Move` (`urn:t:open-options`) | `file-item`: obs.; then `options@option`: active, unidentified | Flushes `file-item`; authorizes `open-options`; leaves `options@option` deferred (`dirty`, no member yet). | `seq 2`: `state urn:s:file-item`; `seq 3`: `required-movement urn:t:open-options` | Runs `seq 2`; derives, `complete()`, runs `open-options`. |
-| 4 | `Move` (to `Rename` via `option-border`) | `options@option`: active, sel., unidentified. `aside`: **ignored** (not in `ancestry`) | Unidentified stay in `ancestry()` (and structured `arrival` `Unknown` if `option-border` chosen directly). | `Frontier(arrival, options)` at `stoppedAt = seq 3` | `recognize(seq 3, arrival: true)` → `[Open, Share, Rename, Delete]`, `{ intended: 0, focused: 0 }`. |
-| 5 | `Establish` (`arrival options`) | `options@option`: rec., bound to `Open` | Checks 1 waiting stay, no bound descendant, `focused === intended` *(else returns `mismatch` → `requireArrival` on `seq 3`)*; appends `arrival(Open)`, reading-order borders, `recognition(options)`; binds `member = Open`. | *(no step yet; `dirty` stays set)* | Continues with new immutable continuation. |
-| 6 | `Move` (`option-border`, `Open → Share`) | `option(Open)`: obs.; `Share`: active | Flushes `option(Open)` in `notes-file`; authorizes `Open → Share`. | `seq 4`: `state urn:s:option` (`Open`); `seq 5`: `required-movement option-border` | Runs `seq 4`; derives, `complete()`, runs `Open → Share`. |
-| 7 | `Move` (`option-border`, `Share → Rename`) | `option(Share)`: obs.; `Rename`: active (`dirty`) | Flushes `option(Share)` in `notes-file`; authorizes `Share → Rename`. | `seq 6`: `state urn:s:option` (`Share`); `seq 7`: `required-movement option-border` | Runs `seq 6`; derives, `complete()`, runs `Share → Rename`. |
-| 8 | `Move` (`urn:t:rename`) | `urn:selector:rename` unknown | `unknown: selection`; `option(Rename)` stays deferred (not flushed yet). | `Frontier(selection, urn:selector:rename)` at `stoppedAt = seq 7` | `recognizeSelection(seq 7)` → `{ value: "rename" }`. |
-| 9 | `Establish` (`selection`) → `Move` (`rename`) | `option(Rename)`: obs., **suspended**; `rename@form`: active (`dirty`) | Resolves `"rename"` → `urn:e:rename` via `EntryBinding`; appends selection; flushes `option(Rename)`; witnesses `urn:condition:rename`; authorizes `InvokingTransition`, allocates root `urn:j:rename` with `invokedFrom`. | `seq 8`: `state urn:s:option` (`Rename`); `seq 9`: `required-movement urn:t:rename` | Runs `seq 8`; derives, `complete()`, runs `rename`. |
-| 10 | `Move` (`urn:t:submit`) | `form`: obs. *(not scoped inside `notes-file` via `startOf()`)*; `option(Rename)`: **resumed** | Flushes `form`; exits `urn:x:submitted`; resumes exact original `option(Rename)` `vertexOccurrence`; records `invocationReturn`. | `seq 10`: `state urn:s:form`; `seq 11`: `required-movement urn:t:submit` | Runs `seq 10`; derives, `complete()`, runs `submit`. |
-| 11 | `Finalize` | `option(Rename)`: obs. (`retained` → `unverifiedRetention`); `aside`: **unobserved, omitted from plan** | Flushes `option(Rename)` (`invocationReturn.sourceCurrent = true`); checks 0 required blockers, 0 active invocations, Step/witness gates; runs `CheckProvider`s on dense `0..12`; computes `resolution = digestOf(...)`. | `seq 12`: `state urn:s:option` (`Rename`) + final `representation` & digest | Runs `seq 12`; closes input mode's `JourneySession`. |
-| 12 | `generate()` *(once after all input modes)* | — | Single offline `compileTest()` over saved `representation` + generated document (no extra `resolveTest()`). | Compiled `JourneyPlan` + `MaterialisationRecord` | Checks `agreedRepresentations()`, `isDeepStrictEqual` per operation ID, matching `resolution` digest, `requireEffectVerifier()`, then atomic `publication()`. |
-
-*(If the test intentionally stopped after step 9 to observe the open Rename dialog, `Finalize` would run there under the explicit open-invocation completion predicate; under the default predicate it would reject.)*
-
-Across the live derivation of one input mode, `open` runs **1** time (vs. 4 resolve + 4 replay = 8 today), **13** steps are lowered (`1 + 3 + 4 + 5`, vs. `1 + 4 + 8 + 13 = 26` today), `urn:j:aside` triggers **0** acquisitions and **0** `lower.ts:60` failures, and offline `compileTest()` runs **1** time to confirm determinism.
+1. **`Finalize` (per journey item, per input mode):** once all trailing `pendingObservations` have been realized and accepted, enforces §4 completion and witness gates across all participating sessions, runs `CheckProvider`s over `trace.moves`, and returns `{ representation, operations, checks, resolution, references }` (where `operations` is the ordered dense list of item operation IDs, and `resolution` is `digestOf(trace.history)`). In parallel, `deriveItem()` computes a canonical digest (or retains the lightweight array) of the non-movement `StatePlanOperation` and `ControlFlowPlanOperation` steps it **actually executed**, alongside its `PreparedMovement[]`.
+2. **Cross-mode agreement & replacing `resolveTest()`:** `generate()` verifies that every applicable input mode produced identical `representation`, `operations`, `resolution` digest, executed non-movement step digest, and `checks` (extending `agreedRepresentations()` so no differences are merged). It derives `path` (`RecordedPath[]` operation-ID lists) directly from the agreed finalized items — **eliminating the redundant `resolveTest()` call at `materialise.ts:302`**.
+3. **Single offline `compileTest()` (`materialise.ts:309`):** generates the Operability document (`model.write()`), then runs `compileTest()` **once** with `{ document, waysOf, representationOf }` (running the deterministic `Selector` + step-local verifier + local lowering + finalizer from scratch with zero physical I/O).
+4. **Complete-experience parity check (before publication):** `generate()` asserts exact equality between the agreed live realized experience and the offline-compiled `CompiledTest` across **every** dimension:
+   - *Ordering & IDs:* exact ordered `operation.id` list and dense `sequence` indices across all operations.
+   - *Observations:* every `StatePlanOperation` matches what `deriveItem()` executed (state IRI, surface, scoped target bindings/locators).
+   - *Scoped identities:* every operation's concrete `from`/`to` positions, member keys, selected entries, arrivals, and `occurrenceId` / `concrete` references match.
+   - *Entry openings:* `opensEntry` and `entryOpening` match on every operation (plus `entryOpeningProblem()`).
+   - *Movement & control-flow operations:* `isDeepStrictEqual` between `offeredIn(inputMode, itemId, planned.get(operation.id))` and each prepared `TransitionPlanOperation` across every input mode, plus exact `ControlFlowPlanOperation` equality (plus `planTransitionProblem()`).
+   - *Required checks:* `compiled.plan.checks` matches the finalized `PlanCheck[]` (`id`, `kind`, `at`, `target`, `label`, references), plus `stepCheckProblem()`.
+   - *Resolution digest & effects:* `segments.get(itemId).references.resolution` equals `Finalize`'s `resolution` digest, and `requireEffectVerifier()` (`assemble.ts:425`) passes over the complete compiled operations.
+5. **Atomic publication & offline execution (unchanged):** only if every check passes does `publication()` (`record.ts:77-88`) swap the generated document and `MaterialisationRecord` (`{ journey, operations, representation, resolution }`, unchanged format). Normal execution (`suite.ts:61-73`) compiles offline with the recorded `representation`, performs zero live acquisition, and enforces `requireRecordedPath()` and `requireRecordedResolution()` (`compatibility.ts:135-146`).
 
 ---
 
-## 10. Impact on Existing Abstractions, Modules, and Contracts
+## 11. Reference Walkthrough: File–Menu–Form
+
+**Model:** `files-menu.yamlld` (`urn:j:app` → `urn:s:frame` → `urn:j:files` → `urn:s:row` / `urn:j:file` → `urn:s:menu` / `urn:j:options` → `urn:t:rename` [`InvokingTransition`, `urn:selector:rename`] → `urn:j:rename` [`urn:e:rename` → `urn:s:form` → `urn:t:submit` → `urn:x:submitted`]), **plus** an unrelated co-present sibling `urn:j:aside` (`urn:e:aside` → `urn:s:aside-item` in `urn:collection:aside`, never acquired). Fixture requirement: `urn:collection:files → urn:locator:notes-file`. Reading order: `["urn:t:option-border"]`.
+
+| # | Call / decision | `aside` & target status | Authority + local emission (dense `seq`) | Host + `JourneySession` (adoption of `accepted`) |
+| --: | --- | --- | --- | --- |
+| 0 | `start()`, `step()` → `Enter(urn:e:app)` | `files@list`: active, sel., req. obs. `aside`: **active only** (unrec., unsel., unobs.) | Opens `app@frame`; sets `opening = urn:e:app`; emits `seq 0`: `state urn:s:list` (`opensEntry: true`). | Opens app; `session.run(seq 0)` passes (`source = [seq 0]`) → **accepts `expected`**. |
+| 1 | `step()` → `Move(urn:t:select)` | `files` destinations unknown | `select` has `unknown: members`; emits `Frontier(entering, files)` at `stoppedAt = seq 0`. | `recognize(seq 0)` → `[report, urn:locator:notes-file]`, `complete: true`. |
+| 2 | `establish()` → `step()` → `Move(select)` | `files`: rec.; `notes-file`: sel. | Appends `movements(select)` + `recognition(files)`; clears `pendingFrontier`; narrows to `notes-file`; emits `seq 1`: `required-movement select`; enqueues `file-item` in `pendingObservations`. | Adopts `established`; derives, `complete()`, `session.run(seq 1)` passes (`source = []`) → **accepts `expected`**. |
+| 3 | `step()` → `Move(urn:t:open-options)` *(ordinary, no acquisition)* | `file-item`: req. obs. → `options@option`: active, unidentified | Flushes `seq 2`: `state urn:s:file-item` (in `notes-file`); authorizes `open-options`; emits `seq 3`: `required-movement open-options`; enqueues `options@option` (deferred while unidentified). | `session.run(seq 2)` (`source = [seq 2]`); derives, `complete()`, `session.run(seq 3)` passes → **accepts `expected`**. |
+| 4 | `step()` → `Move` (toward `Rename`) | `options@option`: active, sel., unidentified. `aside`: **ignored** | Unidentified stay in `ancestry()` (and structured `arrival` `Unknown` if `option-border` selected directly); emits `Frontier(arrival, options)` at `stoppedAt = seq 3`. | `recognize(seq 3, arrival: true)` → `[Open, Share, Rename, Delete]`, `{ intended: 0, focused: 0 }`. |
+| 5 | `establish(arrival)` | `options@option`: rec., bound to `Open` | Checks 1 waiting stay, no bound descendant, `focused === intended` *(else `mismatch` → `requireArrival` on `seq 3`)*; appends `arrival(Open)`, reading-order borders, `recognition(options)`; binds `member = Open`. | No `mismatch` → **accepts `established`** (resumes `SelectionContext` at the same objective). |
+| 6 | `step()` → `Move(option-border, Open → Share)` *(ordinary)* | `option(Open)`: obs.; `Share`: active | Flushes `seq 4`: `state option(Open)`; emits `seq 5`: `required-movement option-border`. | `session.run(seq 4)` (`source = [seq 4]`); derives, `complete()`, `session.run(seq 5)` *(if canonical fails cleanly, `confirmSource()` re-checks `seq 4`)* → **accepts `expected`**. |
+| 7 | `step()` → `Move(option-border, Share → Rename)` *(ordinary)* | `option(Share)`: obs.; `Rename`: active (pending obs.) | Flushes `seq 6`: `state option(Share)`; emits `seq 7`: `required-movement option-border`. | `session.run(seq 6)`; derives, `complete()`, `session.run(seq 7)` → **accepts `expected`**. |
+| 8 | `step()` → `Move(urn:t:rename)` | `urn:selector:rename` unknown | `unknown: selection`; `option(Rename)` stays deferred; emits `Frontier(selection, urn:selector:rename)` at `stoppedAt = seq 7`. | `recognizeSelection(seq 7)` → `{ value: "rename" }`. |
+| 9 | `establish(selection)` → `step()` → `Move(rename)` | `option(Rename)`: obs., **suspended**; `rename@form`: active | Resolves `"rename"` → `urn:e:rename`; appends selection; flushes `seq 8`: `state option(Rename)` (witnessing `urn:condition:rename`); authorizes `InvokingTransition`, allocates root `urn:j:rename` with `invokedFrom`; emits `seq 9`: `required-movement rename`. | `session.run(seq 8)` (`source = [seq 8]`); derives, `complete()`, `session.run(seq 9)` → **accepts `expected`**. |
+| 10 | `step()` → `Move(urn:t:submit)` *(ordinary)* | `form`: obs. *(not scoped in `notes-file` via `startOf()`)*; `option(Rename)`: **resumed** | Flushes `seq 10`: `state urn:s:form`; exits `urn:x:submitted`; resumes exact `option(Rename)` `vertexOccurrence`; records `invocationReturn`; emits `seq 11`: `required-movement submit`; enqueues resumed `option(Rename)`. | `session.run(seq 10)`; derives, `complete()`, `session.run(seq 11)` → **accepts `expected`**. |
+| 11 | `step()` *(trailing flush)* → `step()` → `ready` → `finalize()` | `option(Rename)`: obs. (`retained` → `unverifiedRetention`); `aside`: **unobserved, omitted** | On `complete`, first `step()` flushes `seq 12`: `state option(Rename)` (`sourceCurrent = true`) via `realize`; after acceptance, next `step()` returns `ready`; `finalize()` checks all participating sessions (0 required blockers, 0 active invocations, Step/witness gates), runs `CheckProvider`s on dense `0..12`, and computes `resolution = digestOf(trace.history)`. | `session.run(seq 12)` passes → **accepts `expected`**; calls `finalize()`; records executed step summary; closes input mode's `JourneySession`. |
+| 12 | `generate()` *(once, all input modes)* | — | Cross-mode agreement; derives `path` from finalized items (no `resolveTest()`); `model.write()`; single offline `compileTest()` over saved `representation`. | Asserts 7-point complete-experience parity (§10.2), then atomic `publication()`. |
+
+*(If an experience stops after step 9 to inspect the open Rename dialog, `finalize()` runs there under the explicit open-invocation completion predicate; under the compatibility default it rejects.)*
+
+> **Projected estimates (not demonstrated implementation results):** For this walkthrough model, the target design projects `1` `open` per input mode during live derivation (vs. `8` today: `4` resolve + `4` replay), `13` lowered steps during derivation (`1 + 3 + 4 + 5`, vs. `1 + 4 + 8 + 13 = 26` today), `0` `urn:j:aside` acquisitions or `lower.ts:60` failures, and `1` offline `compileTest()` pass (plus removing `resolveTest()` at `materialise.ts:302`). Actual counts will be measured during implementation and are secondary to architectural simplicity.
+
+---
+
+## 12. Impact on Existing Abstractions, Modules & Contracts
 
 ### Retained Unchanged
-- `packages/model-ujg/src/graph/{model,edges,position,identity,movement,invocation,lifecycle}.ts` — core Graph semantics and occurrence transitions.
-- `packages/model-ujg/src/modules/{core,condition,scenario,effect,observability,entry-binding}.ts` — domain models, eligibility, and `locatedAround()` *(note: delta helpers may be added alongside `recognitionInformation()`)*.
-- `packages/model-ujg/src/surface/assignment.ts`, `versions/ed/*`, `lowering/{lower,recognition,refs}.ts`, `lowering/resolvers/*`.
-- `packages/model-ujg/src/planner/{instructions,checks,conditions,recognition,evidence,search,support}.ts`.
-- `packages/runner/*`, `packages/execution-model/*`, all executors, observers, reporters, and `apps/report-renderer`.
-- `packages/plugin/src/materialisation.ts` executor-facing types (`MaterialisationProvider`, `RecognizedMembers`, `RecognizedSelection`, `DerivedWays`, `RequiredMovement`, `PathFrontier`).
-- `packages/host/src/materialisation/{record,compatibility}.ts` and `packages/host/src/execute.ts` — record format, compatibility fingerprints, `requireRecordedPath`, `requireRecordedResolution`, and atomic publication stay intact.
-- `packages/focus/src/invocations.ts` and `ujgModelExtension/v2` — multi-proposal batch `Resolver`s stay supported by feeding their `ProposedStep`s through the exact same step verifier and finalizer in a thin wrapper (no separate replay engine).
+- `packages/model-ujg/src/graph/{model,edges,position,identity,movement,invocation,lifecycle}.ts`
+- `packages/model-ujg/src/modules/{core,condition,scenario,effect,observability,entry-binding}.ts` *(delta validation helpers may be added alongside `recognitionInformation()`)*
+- `packages/model-ujg/src/surface/assignment.ts`, `versions/ed/*`, `lowering/{lower,recognition,refs}.ts`, `lowering/resolvers/*`
+- `packages/model-ujg/src/planner/{instructions,checks,conditions,recognition,evidence,search,support}.ts`
+- `packages/runner/*` *(including `JourneySession`, `withJourneySession`, `authorizeContinuation`, `continueAfter`)*, `packages/execution-model/*`, all executors, observers, reporters, and `apps/report-renderer`
+- `packages/plugin/src/materialisation.ts` executor-facing types (`MaterialisationProvider`, `RecognizedMembers`, `RecognizedSelection`, `DerivedWays`, `RequiredMovement`, `PathFrontier`)
+- `packages/host/src/materialisation/{record,compatibility}.ts` and `packages/host/src/execute.ts`
+- `packages/focus/src/{invocations,provider}.ts` and `ujgModelExtension/v2` *(fed into the step pipeline via the thin batch-to-step adapter, §5.3)*
 
 ### Simplified or Decomposed
 
 | Module / contract | Change |
 | --- | --- |
-| `graph/configuration.ts`, `scope.ts`, `arrivals.ts`, `concrete.ts` | Keep occurrence tree and validation; move `structure` out of `Configuration` into the paired `RealizationState` evidence (eliminating duplication and map-copying on non-arrival evidence); support delta validation against existing `concreteStructure` indexes. |
-| `graph/candidates.ts:71` | Emit a structured `arrival` `Unknown` for a `memberTransition` originating at an unidentified stay (instead of a plain `limit` string). |
-| `graph/kernel.ts`, `planner/kernel.ts` | Treat `Evaluation` `WeakMap`s and `KernelView` / `SemanticKernel` strictly as internal derived projections of `(model, occurrenceTree, evidence)`, not as a lifetime-pinned holder of `representation`. |
-| `representation.ts`, `acquisition.ts` | Unify `integrate()` with constrained `establish(model, state, answer)` (delta validation + single-frontier `arrival` binding + mismatch reporting); keep `representationInformation()` for full-input offline compilation. |
-| `instruction.ts:24-25` | Extend `awaitsMember()` to also reject unidentified enclosing `StateCollection`s in `instruction.scope` (from `startOf()`). |
-| `planner/frontier.ts` | Keep the 4 `Frontier` shapes, `movementFrontier()`, `sameFrontier()`, and `describeFrontier()`; replace global `frontierOf()` scanning with `ancestry()`-scoped lookup for the selected relationship, and export `locatorsOf()`. |
-| `planner/replay.ts` *(644 raw / 542 code LOC)* | Decompose its 6 bundled roles into: (a) step-local verifier + emitter (structural/assignment checks, Scenario-local checks, deferred observation, `instructionFor` + `opening`), (b) end-of-experience finalizer (completion predicate, witnesses, `CheckProvider`s, evidence, `digestOf`), and (c) a tiny batch loop for offline `compile()` and multi-proposal extensions (`packages/focus`). |
-| `planner/authority.ts`, `planner/members.ts` | Keep as shared authority; scope requirement checks to selected/active requirements and support the selected candidate's `ConditionalTransitionSet` closure. |
-| `compile.ts`, `plugin.ts` | Cache derived `UjgModel` alongside `graphs` (`plugin.ts:134`); replace `resolveEdAcquisition()` (including its duplicate `representationInformation()` at `compile.ts:112`) and `pathOf()`'s per-frontier `replay()` / `requireContinuation()` / `awaitsMember`-stripping with the single `start` / `establish` / `finalize` pipeline. Offline `compileEdJourneyPlan` / `completeEdJourneyPlan` run the same pipeline over full `representation`. |
-| `packages/host/src/materialisation/materialise.ts` | `deriveItem()` holds one local immutable `continuation` and runs only newly emitted delta steps; `generate()` drops the redundant `resolveTest()` at `L302`, confirms the compiled `resolution` digest matches `Finalize`, and re-checks `requireEffectVerifier()`. |
-| `packages/host/src/compile.ts`, `manual.ts`, `suite.ts` | Emit/compose delta steps sequentially by dense offset; `resolveTest()` (serving `openTest`, `manual.ts:29`, `suite.ts:54, 81`) becomes a thin wrapper running `start` (advancing until frontier or completion with no acquisition). |
-| `docs/architecture.md` | Update `Resolution` (`L89`) and add the §2 invariants in the same commit as the implementation and its enforcing checks. |
+| `planner/resolver.ts` | Introduce the step-level `Selector` contract (§5.2) as the fundamental realization contract; keep batch `Resolver` strictly for coverage extensions via the batch-to-step adapter (§5.3). |
+| `graph/configuration.ts`, `scope.ts`, `arrivals.ts`, `concrete.ts` | Keep occurrence tree (`journeys`, `composites`, `next`); remove embedded `structure` from `Configuration` (passed alongside from `SemanticState.evidence`); support delta validation against existing `concreteStructure` indexes. |
+| `graph/candidates.ts:71` | Emit structured `arrival` `Unknown` for a `memberTransition` originating at an unidentified stay. |
+| `graph/kernel.ts`, `planner/kernel.ts` | Treat `Evaluation` `WeakMap`s and `KernelView` / `SemanticKernel` strictly as internal derived projections of `(model, semantic.sessions, semantic.evidence)`, not a lifetime-pinned holder of `representation`. |
+| `representation.ts`, `acquisition.ts` | Unify `integrate()` with constrained `establish(model, continuation, answer)` (delta validation + single-frontier `arrival` binding + mismatch reporting); keep `representationInformation()` for full-input offline compilation. |
+| `instruction.ts:24-25` | Extend `awaitsMember()` to check unidentified enclosing `StateCollection`s in `instruction.scope` from `startOf()`. |
+| `planner/frontier.ts` | Keep the 4 `Frontier` shapes, `movementFrontier()`, `sameFrontier()`, `describeFrontier()`; replace global `frontierOf()` scanning with `ancestry()`-scoped lookup; export `locatorsOf()`. |
+| `planner/replay.ts` *(644 raw / 542 code LOC)* | Decompose its 6 bundled roles into: (a) step-local verifier + emitter over `(SemanticState, SelectionContext, ExperienceTrace)`, (b) end-of-experience finalizer (multi-session obligations, witnesses, `CheckProvider`s, evidence, `digestOf`), and (c) a tiny driver running `start`/`step`/`finalize` offline for `compile()` and batch `Resolver`s. |
+| `planner/authority.ts`, `planner/members.ts` | Keep as shared authority; scope `Condition` eligibility to the selected candidate's `ConditionalTransitionSet` closure; reuse `memberPath()` for bounded collection navigation. |
+| `compile.ts`, `plugin.ts` | Cache derived `UjgModel` alongside `graphs` (`plugin.ts:134`); implement `start` / `step` / `establish` / `finalize` returning opaque `(semantic, selection, trace)` continuations; drive offline `compileEdJourneyPlan` / `completeEdJourneyPlan` through the same pipeline over full `representation`. |
+| `packages/host/src/materialisation/materialise.ts` | `deriveItem()` separates `accepted` from `expected` continuation, advances linearly only after `JourneySession` accepts each emitted delta step, and records executed non-movement step digests; `generate()` uses finalized items directly, drops `resolveTest()` at `L302`, and enforces 7-point complete-experience parity against offline `compileTest()`. |
+| `packages/host/src/compile.ts`, `manual.ts`, `suite.ts` | Compose delta steps sequentially by dense offset; update `resolveTest()` (`openTest`, `manual.ts:29`, `suite.ts:54, 81`) to a thin wrapper over `start` + `step` (no acquisition) until frontier or ready. |
+| `docs/architecture.md` | Refine `Resolution` (`L89`) and add the §2.2 invariants in the same commit as their enforcing checks. |
 
-### Replaced or Retired
+### Replaced or Retired (No Permanent Dual Architecture)
 
 | Module / contract | Disposition |
 | --- | --- |
-| `planner/history.ts` (`noContinuation`, `gainsOf`, `refines`, `Resolved`) | **Retired from live acquisition.** Only the canonical instruction/lifecycle record hashed by `digestOf` remains in finalization. |
-| `ModelMaterialisation.resolvePath(..., previous)` & paired whole-representation `integrate(...)` (`packages/plugin/src/plugins.ts:111-116`) and `ResolvedPath.history` (`materialisation.ts:26`) | **Replaced** by pure immutable-continuation operations (`start`, `establish`, `finalize` — conceptual names, returning delta steps + opaque `continuation` + `frontier` or final summary). |
-| `requireContinuation()` full-prefix `isDeepStrictEqual` (`materialise.ts:232-235`) | **Retired** (prior steps are never re-emitted during live derivation; offline reproducibility is still verified by `compileTest()` at `generate()`). |
-| `planner/resolvers/scenario/{progression,scheduling}.ts`, `resolutionState`, `"quiescent"`, `Footprint.conflicts` / `continuationWrites` | **Out of scope here (separate track):** retired or scoped only when the independent semantic-correction track introduces explicit intent selection. |
+| `planner/resolvers/scenario/{progression,scheduling}.ts` (`occurrenceOnce`, `roundRobin`, `incomingCrossings`), `resolutionState`, `"quiescent"` | **Retired from the default realization contract** (never hidden behind `Selector`). Replaced by explicit selection using existing UJG IRIs (§5.2). |
+| `graph/footprint.ts` (`conflicts`, `continuationWrites`, `Footprint`) | **Retired** once `roundRobin` has no callers *(retain `subtree`, used by `graph/lifecycle.ts`)*. |
+| `planner/history.ts` (`noContinuation`, `gainsOf`, `refines`, `Resolved`) | **Retired.** Only the canonical `HistoryRecord` shape hashed by `digestOf` remains in `ExperienceTrace` / finalization. |
+| `compile.ts:107-115` (`resolveEdAcquisition`) & `compile.ts:130` (`awaitsMember` stripping) | **Retired** (superseded by `step()` / `establish()` and required-only observation). |
+| `ModelMaterialisation.resolvePath(..., previous)`, separate `ModelMaterialisation.integrate(...)` (`packages/plugin/src/plugins.ts:111-116`), `ResolvedPath.history` (`materialisation.ts:26`) | **Replaced coherently** by pure immutable-continuation operations (`start`, `step`, `establish`, `finalize`) once all five host consumers cut over. |
+| `requireContinuation()` full-prefix `isDeepStrictEqual` (`materialise.ts:232-235`) | **Retired** (prior steps are never re-emitted; full parity is checked once against offline `compileTest()` in `generate()`). |
 
 ---
 
-## 11. Why This Architecture Is Simpler — Not Merely Faster
+## 13. Why This Architecture Is Simpler — Not Merely Faster
 
-1. **One verification pipeline instead of two:** Today a resolver walks the Graph to build a `PathProposal`, and `replay.ts` (`644` raw LOC) re-walks the entire Graph from step 0 with six bundled roles — and then `compile.ts` strips `awaitsMember` instructions and `materialise.ts` diffs the lowered prefix. Here, live materialisation *and* offline batch compilation both run the same small step-local verifier + finalizer, reusing `instructionFor()` and `lowerStep()` directly.
-2. **Invalid states removed by construction instead of patched after the fact:** Merging occurrence state and validated evidence into one immutable value removes the 3-tuple synchronization bug (`I4`). Restricting evidence intake to `establish(state, answer)` for the active frontier removes `noContinuation()` / `gainsOf()` / `refines()` (`history.ts`), removes `requireContinuation()` prefix diffing (`materialise.ts:232-235`), and avoids the spike `continue.ts`'s `~180`-LOC after-the-fact preservation diffing — without introducing a mutable session manager.
-3. **One clean rule for unidentified leaves instead of contradictory special cases:** Separating *active*, *recognized*, *selected*, and *observed* removes the conflict between global `assertFrontier()` (`replay.ts:560`) and `finishProposal()` (`replay.ts:566`), removes `compile.ts:130`'s frontier-only `awaitsMember` stripping, aligns dense `sequence` indices with `lowerCheck()` (`compile.ts:215`), and removes the `lower.ts:60` failure on skipped unidentified leaves.
-4. **Zero new infrastructure layers:** No semantic session manager, no new lowering IR, no change to `@journey-mesh/runner` or `MaterialisationRecord`, and no Node–Reference–Frame engine.
-5. **Honest accounting of what remains:** `replay.ts`'s six responsibilities are *separated*, not abolished; offline `compileTest()` remains mandatory because append-only evidence does not eliminate non-monotonicity (§6.2); live-application consistency stays in the host (§5.3); and authoring explicit intent remains on the separate semantic-correction track.
+1. **One verification pipeline instead of two:** Live materialisation, offline `compile()`, and batch coverage extensions (`@journey-mesh/focus`) all execute the exact same step-local verifier + local lowering + finalizer — eliminating the duplicated walk between `Resolver.resolve()` and `replay.ts`.
+2. **Invalid states eliminated by construction instead of diffed afterwards:** Pairing `sessions` and `evidence` in `SemanticState` eliminates 3-way synchronization; scoping evidence intake to `establish(continuation, answer)` eliminates `noContinuation()` / `gainsOf()` / `refines()` (`history.ts`), `requireContinuation()` (`materialise.ts:232-235`), and after-the-fact preservation diffing — without introducing a mutable session manager or an epistemic dependency tracker.
+3. **One observation rule instead of contradictory workarounds:** Separating *active*, *recognized*, *selected*, and *observed* removes the conflict between global `assertFrontier()` (`replay.ts:560`) and `finishProposal()` (`replay.ts:566`), removes frontier-only `awaitsMember` stripping (`compile.ts:130`), fixes the pre-filter vs. post-filter `lowerCheck()` index gap (`compile.ts:130, 215`), and eliminates `lower.ts:60` failures on skipped unidentified leaves.
+4. **Zero new runtime layers:** Reuses `Configuration`, `instructionFor()`, `lowerStep()`, `JourneySession`, `authorizeContinuation()`, `continueAfter()`, `MaterialisationRecord`, and `@journey-mesh/runner` directly.
+5. **Honest accounting of what stays:** `replay.ts`'s six responsibilities are *separated*, not abolished; explicit selection input replaces implicit automatic scheduling; offline `compileTest()` stays mandatory because append-only evidence does not eliminate non-monotonicity (§7.2); and live-application consistency stays in the host (§9.3).
 
 ---
 
-## 12. Open Design Questions for Review
+## 14. Implementation Plan — Bounded Replacement Checkpoints
 
-Before any implementation begins, please confirm:
+> **Not yet approved for execution.** Each checkpoint leaves the workspace passing `pnpm build && pnpm typecheck && pnpm lint && pnpm test` (noting the pre-existing `ios-recipient-sharing` failure on `36a2632` is addressed only if still present when Checkpoint 5 refreshes generated materialisations). Whenever a checkpoint introduces or updates a §2.2 invariant, it updates `docs/architecture.md` in the same commit as the enforcing check (per `AGENTS.md`). Do not proceed to the next checkpoint until the current checkpoint's exit evidence is satisfied.
 
-1. **Default observation scope for co-present leaves (§3):** Should checkpoints observe strictly selected/affected stays by default (leaving unselected siblings unobserved unless opted in), or should already-identified non-collection siblings remain observed on existing `Scenario` `Step`s to avoid churning snapshot tests?
-2. **Non-monotonicity on revisited `ConcreteScope`s (§6.2):** Is failing closed at `Establish` (via the consumed-`unknown` guard) plus failing at final `compileTest()` sufficient, or should `ConcreteScope` / `arrival` records ever be disambiguated per visit?
-3. **Transition of `ModelMaterialisation` (`packages/plugin`):** Since `@journey-mesh/model-ujg` is the sole model plugin in the workspace, replace `resolvePath` + `integrate` directly with the immutable-continuation operations (keeping a thin `resolveTest()` helper in `host` for `openTest`, `manual.ts`, and `suite.ts`)?
-4. **Active-invocation completion & cross-session blocking (§4):** Keep active-invocation rejection as the default with explicit opt-in for open-invocation observation tests, and scope pending-blocker checks to the active session unless declared otherwise?
-5. **Sequencing with the separate semantic-correction track:** Land this Option B integration contract first using the existing `scenario` resolver as the initial step selector (preserving all current suite definitions with zero new authoring input), and layer explicit intent selection afterward — or design the selector input contract alongside it?
+| # | Checkpoint | Scope | Existing mechanisms replaced | Invariants retained | Required exit evidence |
+| --: | --- | --- | --- | --- | --- |
+| **1** | **Selection & observation semantics** | Define step-level `Selector` (`enter` / `move` / `observe` / `needs` / `complete`) and explicit selection input using existing UJG IRIs (reusing `memberPath()`); add thin batch-to-step adapter for `Resolver` (`@journey-mesh/focus`); implement explicit completion predicate (active-invocation compatibility default, `required` exit continuations, multi-session Scenario completion); restrict default observation to selected and explicitly required `State`s; extend `awaitsMember()` to enclosing `StateCollection`s; preserve accessibility coverage via explicit requirements and update snapshot tests that relied solely on sibling dumps. | `Resolver.resolve()` as the sole selection contract; automatic progression/scheduling (`occurrenceOnce`, `roundRobin`, `incomingCrossings`, `resolutionState`, `"quiescent"`) removed from default intended-experience selection (never hidden behind `Selector`); automatic emission of unselected co-present `observableLeaves`. | `Resolution` (updated), `Conditions`, `Co-presence`, `Coverage`, `Execution support`, `Supported subset`, `Model authority`, `Status separation`, `Explicit completion`. | Tests proving: explicit selection without scheduling; fail-closed ambiguity invariant to serialization order; `focus/invocations` + `focus/restore` pass via batch adapter without Scenario `Condition`s; unselected siblings (identified & unidentified) are omitted from emitted `State` steps; `awaitsMember()` catches unidentified enclosing collections; completion covers open-invocation opt-in vs. default, required continuations, and multi-session obligations; explicit observation/check requirements preserve accessibility coverage. |
+| **2** | **Local semantic verification & instruction production** | Split continuation into `(SemanticState, SelectionContext, ExperienceTrace)` (no epistemic dependency tracker); remove embedded `structure` from `Configuration`; make `Evaluation` `WeakMap`s and `KernelView` strictly derived; decompose `replay.ts` into step-local verifier + emitter (Gate 1, deferred required observations, `instructionFor()`, `frameOpening()`, dense `sequence`), end-of-experience finalizer (Gate 2, `CheckProvider`s, evidence, `digestOf`), and thin batch driver for offline `compile()`; lower locally via existing `lowerStep()` and `placed()`; scope eligibility to the selected candidate's `ConditionalTransitionSet` closure. | Monolithic 6-role `replay.ts` loop; `Configuration.structure` duplication; lifetime-pinned `createKernel()` representation coupling; frontier-only `awaitsMember` stripping (`compile.ts:130`) and pre/post-filter `lowerCheck()` index gap (`compile.ts:215`). | `Preflight`, `Document edge`, `Domains`, `Representation`, `Concrete identity`, `Execution support`, `Model independence`, `Evidence`, `Verdicts`, `Single semantic ownership`, `Separated continuation concerns`, `Authorization before interaction`. | Offline compile parity tests across single- and multi-session scenarios (modulo Checkpoint 1 observation changes); fail-fast tests showing unsupported, unauthorized, unassigned, conflicted, or spoofed moves fail before returning any `RequiredMovement`; `focus/restore` dense-index anchoring tests; `pnpm lint` and `boundaries.test.ts` confirm no new monolith or cross-layer leakage. |
+| **3** | **Constrained evidence establishment** | Implement frontier-scoped `establish(model, continuation, answer)` unifying `acquisition.ts` rules with delta validation (`concreteStructure`, `validateBorders`, `recognitionInformation` without prior re-scans), contradiction/disagreement checks (including occupied stays), multiplicity checks, arrival mismatch reporting, waiting-stay precondition (1 active unidentified stay, no bound descendant), and trace check rejecting retroactive `arrival` on a previously exited unidentified `(entry, scope)`; emit structured `arrival` `Unknown` at `graph/candidates.ts:71`; replace global `frontierOf()` with `ancestry()`-scoped lookup. | Global `frontierOf()` (`frontier.ts:36-42`) and global `assertFrontier()` blocking (`replay.ts:560`); plain `limit` string at `graph/candidates.ts:71`; whole-`RepresentationInput` replacement between frontiers; duplicate `representationInformation()` at `compile.ts:112`. | `Representation`, `Concrete identity`, `Acquisition`, `Constrained establishment`, `Supported subset`, monotonic evidence model (no per-visit/mutable/temporal evidence). | Tests covering all 4 frontier kinds (`files-menu` with `readingOrder` + `EntryBinding`, `concrete-files` nested `arrival → arrival`, active invocation across refinement, direct `memberTransition` at unidentified stay, unrelated unidentified sibling isolation, arrival mismatch); negative tests rejecting contradictions, border-symmetry errors, empty/ambiguous answers, bound descendants, and non-monotonic reinterpretations (revisited `ConcreteScope`, late `ObservableCondition` conflict). |
+| **4** | **Plugin/host integration cutover** | Coherently replace `ModelMaterialisation.resolvePath` + `integrate` + `ResolvedPath.history` in `@journey-mesh/plugin` with pure immutable-continuation operations (`start`, `step`, `establish`, `finalize`); cache derived `UjgModel` alongside `graphs` (`plugin.ts:134`); update all five host consumers (`openTest`, `deriveItem`, `generate`, `manual.ts:29`, `suite.ts:54, 81`); in `deriveItem()`, separate `accepted` from `expected` continuation using existing `JourneySession` / `continueWith` / `authorizeContinuation` / `requireArrival`; in `generate()`, replace `resolveTest()` (`materialise.ts:302`) with agreed finalized trace and enforce 7-point complete-experience parity against single offline `compileTest()`. | `ModelMaterialisation.resolvePath`, separate `integrate`, `ResolvedPath.history`; `resolveEdAcquisition()` (`compile.ts:107-115`); `requireContinuation()` (`materialise.ts:232-235`); `steps.slice(performed.length)`; redundant `resolveTest()` (`materialise.ts:302`). | `Preparation`, `Preparation boundary`, `Derived materialisation`, `Continuation safety`, `Sequencing`, `Verification`, `Observation`, `Ownership`, `Lifecycle`, `Uncertainty`, `Reproducibility`, `Accepted progression & deterministic publication`, `Model independence`, `MaterialisationRecord` format. | All 5 host consumers pass; scripted `deriveItem()` tests prove ordinary non-acquisition moves advance 1-by-1, failed `State` or refused/exhausted fallback never consumes `expected`, valid fallback preserves `confirmSource()` and advances `accepted`, arrival mismatch stops via `requireArrival()`, cross-mode divergence fails before publish, and 7-point parity catches deliberate drift in observations, scoped identities, entry openings, movements, checks, or digest. |
+| **5** | **Consolidation & end-to-end acceptance** | Remove remaining retired code and temporary migration shims (`noContinuation`, `gainsOf`, `refines`, `Resolved` in `history.ts`; `Footprint.conflicts` / `continuationWrites` while keeping `subtree`; any legacy checkpoint adapter) so only one materialisation architecture exists; verify every `docs/architecture.md` invariant matches its enforcing check; refresh any affected generated example materialisations cleanly; run full verification and simplicity audit. | All leftover prefix-reconciliation code, unused `extension.ts` / `compile.ts` shims, unused `Footprint` policy exports, and stale generated artifacts. | All `docs/architecture.md` + §2.2 invariants enforced by code/lint/tests; CLI contracts intact; zero permanent dual architecture. | Full `pnpm build && pnpm typecheck && pnpm lint && pnpm test` pass (no unapproved `complexity-baseline.json` additions); **simplicity audit** confirming removal of dual pipelines, `noContinuation`/`gainsOf`, `requireContinuation`, `awaitsMember` stripping, and 3-tuple state sync with no new managers/engines/IRs; measured `files-menu` counts recorded alongside §11 estimates; zero remaining references to retired contracts; offline `journey-mesh run` executes generated materialisations with zero live acquisition. |
