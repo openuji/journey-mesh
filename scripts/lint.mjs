@@ -29,6 +29,9 @@
  *
  * Vocabulary:
  * 14. Profile means only UJG InputModalityProfile; executions are input modes and their input selectors are modality selectors.
+ *
+ * Regression CI:
+ * 15. Automated regression workflows (and scripts they invoke) never invoke `materialise`; explicit `workflow_dispatch`-only workflows are allowed.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -36,6 +39,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkComplexity, complexityLimits } from "./complexity.mjs";
 import { vocabularyViolations } from "./vocabulary.mjs";
+import { checkWorkflows } from "./workflows.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const scope = "@journey-mesh/";
@@ -179,6 +183,7 @@ for (const appSource of appSources) {
 
 const { violations: complexityViolations, warnings: complexityWarnings } = await checkComplexity(root, join(root, "scripts/complexity-baseline.json"));
 for (const violation of complexityViolations) errors.push(`rule 13 (complexity): ${violation}`);
+for (const { file, line, message } of await checkWorkflows(join(root, ".github/workflows"))) fail(file, `rule 15: line ${line}: ${message}`);
 
 if (errors.length) {
   console.error(`Architecture boundaries violated (${errors.length}):\n${errors.map((error) => `  - ${error}`).join("\n")}`);

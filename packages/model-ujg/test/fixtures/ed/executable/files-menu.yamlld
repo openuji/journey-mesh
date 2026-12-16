@@ -1,0 +1,149 @@
+# A list of files, each with a menu of options, one of which renames the file in a dialog. Nothing but the Graph is fixed:
+# which files there are, which options a file's menu offers, and which entry of the dialog its Rename option selects, is
+# what a page shows: the option declares the value of the EntryBinding of the entry. Every State and Command can be
+# observed, so what the path needs of a page is the members the Graph names, and the path itself can be lowered.
+# The dialog is left by cancelling, by saving, or by entering a new name and then saving, which has an Effect of its own.
+'@context':
+  - https://ujg.specs.openuji.org/ed/ns/core.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/graph.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/effect.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/artifact.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/surface.context.jsonld
+id: urn:files-menu
+type: UJGDocument
+nodes:
+  - id: urn:j:app
+    type: Journey
+    entries: [{id: urn:e:app, type: JourneyEntry, state: urn:s:frame}]
+    states: [{id: urn:s:frame, type: CompositeState, label: Files, subjourneys: [urn:j:files]}]
+  - id: urn:j:files
+    type: Journey
+    entries: [{id: urn:e:files, type: JourneyEntry, state: urn:s:list}]
+    states:
+      - {id: urn:s:list, type: State, label: File list}
+      - {id: urn:s:row, type: CompositeState, label: File, subjourneys: [urn:j:file]}
+    transitions: [{id: urn:t:select, type: Transition, label: Select file, from: urn:s:list, to: urn:s:row, command: urn:c:select}]
+  - {id: urn:collection:files, type: StateCollection, memberState: urn:s:row, memberTransitions: []}
+  - id: urn:j:file
+    type: Journey
+    entries: [{id: urn:e:file, type: JourneyEntry, state: urn:s:file-item}]
+    states:
+      - {id: urn:s:file-item, type: State, label: File}
+      - {id: urn:s:menu, type: CompositeState, label: Options, subjourneys: [urn:j:options]}
+    transitions: [{id: urn:t:open-options, type: Transition, label: Open options, from: urn:s:file-item, to: urn:s:menu, command: urn:c:open-options}]
+  - id: urn:j:options
+    type: Journey
+    entries: [{id: urn:e:options, type: JourneyEntry, state: urn:s:option}]
+    states:
+      - id: urn:s:option
+        type: State
+        label: Option
+        toEntryTransitions:
+          - {id: urn:t:rename, type: InvokingTransition, label: Rename, entrySelector: urn:selector:rename, command: urn:c:rename, condition: urn:condition:rename}
+  - id: urn:collection:options
+    type: StateCollection
+    memberState: urn:s:option
+    memberTransitions: [{id: urn:t:option-border, type: AdjacentTransition, from: urn:s:option, to: urn:s:option}]
+  - id: urn:j:rename
+    type: Journey
+    entries:
+      - {id: urn:e:rename, type: JourneyEntry, state: urn:s:form}
+      - {id: urn:e:rename-bulk, type: JourneyEntry, state: urn:s:form}
+    states: [{id: urn:s:form, type: State, label: Rename dialog}, {id: urn:s:named, type: State, label: Rename dialog with a new name}]
+    exits: [{id: urn:x:submitted, type: JourneyExit}, {id: urn:x:cancelled, type: JourneyExit}]
+    transitions:
+      - {id: urn:t:submit, type: Transition, label: Save, from: urn:s:form, to: urn:x:submitted, command: urn:c:submit, condition: urn:condition:submit}
+      - {id: urn:t:cancel, type: Transition, label: Cancel, from: urn:s:form, to: urn:x:cancelled, command: urn:c:cancel, condition: urn:condition:cancel}
+      - {id: urn:t:enter-name, type: Transition, label: Enter name, from: urn:s:form, to: urn:s:named, command: urn:c:enter-name, condition: urn:condition:enter-name}
+      - {id: urn:t:save-named, type: Transition, label: Save the new name, from: urn:s:named, to: urn:x:submitted, command: urn:c:submit, condition: urn:condition:save-named, effect: urn:effect:rename}
+      - {id: urn:t:cancel-named, type: Transition, label: Cancel the new name, from: urn:s:named, to: urn:x:cancelled, command: urn:c:cancel, condition: urn:condition:cancel-named}
+  - {id: urn:selector:rename, type: EntrySelector, candidateJourneys: [urn:j:rename]}
+  - {id: urn:c:select, type: Command, label: Select}
+  - {id: urn:c:open-options, type: Command, label: Open options}
+  - {id: urn:c:rename, type: Command, label: Rename}
+  - {id: urn:c:submit, type: Command, label: Save}
+  - {id: urn:c:cancel, type: Command, label: Cancel}
+  - {id: urn:c:enter-name, type: Command, label: Enter name}
+  - {id: urn:condition:submit, type: Condition}
+  - {id: urn:condition:cancel, type: Condition}
+  - {id: urn:condition:outcome, type: ConditionalTransitionSet, conditionTransitions: [urn:t:submit, urn:t:cancel, urn:t:enter-name]}
+  - {id: urn:condition:enter-name, type: Condition}
+  - {id: urn:condition:save-named, type: Condition}
+  - {id: urn:condition:cancel-named, type: Condition}
+  - {id: urn:condition:named-outcome, type: ConditionalTransitionSet, conditionTransitions: [urn:t:save-named, urn:t:cancel-named]}
+  - {id: urn:effect:rename, type: Effect, label: The file is renamed, producedResources: [urn:artifact:renamed]}
+  - {id: urn:artifact:renamed, type: Artifact, label: Renamed file, name: urn:name:renamed}
+  - {id: urn:condition:rename, type: ObservableCondition, collection: urn:collection:options, locators: [urn:locator:rename]}
+  - {id: urn:scenario:rename, type: Scenario}
+  - {id: urn:step:rename, type: Step, scenario: urn:scenario:rename, subject: urn:s:frame, conditions: [urn:condition:rename, urn:condition:submit]}
+  - {id: urn:scenario:cancel, type: Scenario}
+  - {id: urn:step:cancel, type: Step, scenario: urn:scenario:cancel, subject: urn:s:frame, conditions: [urn:condition:rename, urn:condition:cancel]}
+  - {id: urn:scenario:save, type: Scenario}
+  - {id: urn:step:save, type: Step, scenario: urn:scenario:save, subject: urn:s:frame, conditions: [urn:condition:rename, urn:condition:enter-name, urn:condition:save-named]}
+  - {id: urn:persona, type: Persona, touchpoints: [urn:touchpoint]}
+  - {id: urn:touchpoint, type: Touchpoint, journeys: [urn:j:app]}
+  - {id: urn:e:app:binding, type: EntryBinding, entry: urn:e:app, bindingValue: start}
+  - {id: urn:e:rename:binding, type: EntryBinding, entry: urn:e:rename, bindingValue: rename}
+  - {id: urn:e:rename-bulk:binding, type: EntryBinding, entry: urn:e:rename-bulk, bindingValue: rename-bulk}
+
+  # What is observed, and how: a locator for each, which is looked for inside the members around the observation.
+  - {id: urn:locale:en, type: Locale, localeCode: en}
+  - {id: urn:observation-event:presence, type: ObservationEvent}
+  - {id: urn:observation-event:activate, type: ObservationEvent}
+  - {id: urn:observation-event:text-entry, type: ObservationEvent, requiredInputModalityProfiles: [urn:profile:text-entry]}
+  - {id: urn:profile:text-entry, type: InputModalityProfile, inputModalities: [urn:openuji:input-modality:keyboard-text-entry]}
+  - {id: urn:openuji:input-modality:keyboard-text-entry, type: InputModality, label: Keyboard text entry}
+  - {id: urn:locator:notes-file, type: CustomLocator, extensions: {'urn:openuji:playwright:css': {selector: '[data-file-id="notes"]'}}}
+  - {id: urn:locator:report-file, type: CustomLocator, extensions: {'urn:openuji:playwright:css': {selector: '[data-file-id="report"]'}}}
+  - {id: urn:locator:rename, type: AccessibleLocator, role: menuitem, accessibleName: urn:name:rename}
+  - {id: urn:locator:list, type: AccessibleLocator, role: list}
+  - {id: urn:locator:row, type: AccessibleLocator, role: listitem}
+  - {id: urn:locator:actions, type: AccessibleLocator, role: button, accessibleName: urn:name:actions}
+  - {id: urn:locator:option, type: AccessibleLocator, role: menuitem}
+  - {id: urn:locator:form, type: AccessibleLocator, role: dialog, accessibleName: urn:name:form}
+  - {id: urn:locator:name-field, type: AccessibleLocator, role: textbox, accessibleName: urn:name:field}
+  - {id: urn:locator:save, type: AccessibleLocator, role: button, accessibleName: urn:name:save}
+  - {id: urn:locator:cancel, type: AccessibleLocator, role: button, accessibleName: urn:name:cancel}
+  - {id: urn:name:rename, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:rename:en, type: Message, messageMeta: urn:name:rename, locale: urn:locale:en, messageValue: Rename}
+  - {id: urn:name:actions, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:actions:en, type: Message, messageMeta: urn:name:actions, locale: urn:locale:en, messageValue: File actions}
+  - {id: urn:name:form, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:form:en, type: Message, messageMeta: urn:name:form, locale: urn:locale:en, messageValue: Rename file}
+  - {id: urn:name:field, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:field:en, type: Message, messageMeta: urn:name:field, locale: urn:locale:en, messageValue: Name}
+  - {id: urn:name:renamed, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:renamed:en, type: Message, messageMeta: urn:name:renamed, locale: urn:locale:en, messageValue: Renamed file}
+  - {id: urn:name:save, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:save:en, type: Message, messageMeta: urn:name:save, locale: urn:locale:en, messageValue: Save}
+  - {id: urn:name:cancel, type: MessageMeta, defaultLocale: urn:locale:en}
+  - {id: urn:name:cancel:en, type: Message, messageMeta: urn:name:cancel, locale: urn:locale:en, messageValue: Cancel}
+  - {id: urn:surface:list, type: Surface, graphNode: urn:s:list}
+  - {id: urn:surface:row, type: Surface, graphNode: urn:s:row}
+  - {id: urn:surface:file-item, type: Surface, graphNode: urn:s:file-item}
+  - {id: urn:surface:option, type: Surface, graphNode: urn:s:option}
+  - {id: urn:surface:form, type: Surface, graphNode: urn:s:form}
+  - {id: urn:surface:named, type: Surface, graphNode: urn:s:named}
+  - {id: urn:surface:enter-name, type: Surface, graphNode: urn:c:enter-name}
+  - {id: urn:surface:select, type: Surface, graphNode: urn:c:select}
+  - {id: urn:surface:open-options, type: Surface, graphNode: urn:c:open-options}
+  - {id: urn:surface:rename, type: Surface, graphNode: urn:c:rename}
+  - {id: urn:surface:submit, type: Surface, graphNode: urn:c:submit}
+  - {id: urn:surface:cancel, type: Surface, graphNode: urn:c:cancel}
+  - {id: urn:binding:list, type: ObservationBinding, observeSurface: urn:surface:list, observationEvent: urn:observation-event:presence, locators: [urn:locator:list], expectedMatchCount: 1}
+  - {id: urn:binding:row, type: ObservationBinding, observeSurface: urn:surface:row, observationEvent: urn:observation-event:presence, locators: [urn:locator:row], expectedMatchCount: 1}
+  - {id: urn:binding:file-item, type: ObservationBinding, observeSurface: urn:surface:file-item, observationEvent: urn:observation-event:presence, locators: [urn:locator:actions], expectedMatchCount: 1}
+  - {id: urn:binding:option, type: ObservationBinding, observeSurface: urn:surface:option, observationEvent: urn:observation-event:presence, locators: [urn:locator:option], expectedMatchCount: 1}
+  - {id: urn:binding:form, type: ObservationBinding, observeSurface: urn:surface:form, observationEvent: urn:observation-event:presence, locators: [urn:locator:form], expectedMatchCount: 1}
+  - {id: urn:binding:named, type: ObservationBinding, observeSurface: urn:surface:named, observationEvent: urn:observation-event:presence, locators: [urn:locator:form], expectedMatchCount: 1}
+  - {id: urn:binding:enter-name, type: ObservationBinding, observeSurface: urn:surface:enter-name, observationEvent: urn:observation-event:text-entry, locators: [urn:locator:name-field], expectedMatchCount: 1}
+  - {id: urn:binding:select, type: ObservationBinding, observeSurface: urn:surface:select, observationEvent: urn:observation-event:activate, locators: [urn:locator:row], expectedMatchCount: 1}
+  - {id: urn:binding:open-options, type: ObservationBinding, observeSurface: urn:surface:open-options, observationEvent: urn:observation-event:activate, locators: [urn:locator:actions], expectedMatchCount: 1}
+  - {id: urn:binding:rename, type: ObservationBinding, observeSurface: urn:surface:rename, observationEvent: urn:observation-event:activate, locators: [urn:locator:option], expectedMatchCount: 1}
+  - {id: urn:binding:submit, type: ObservationBinding, observeSurface: urn:surface:submit, observationEvent: urn:observation-event:activate, locators: [urn:locator:save], expectedMatchCount: 1}
+  - {id: urn:binding:cancel, type: ObservationBinding, observeSurface: urn:surface:cancel, observationEvent: urn:observation-event:activate, locators: [urn:locator:cancel], expectedMatchCount: 1}

@@ -109,8 +109,10 @@ test("focusRestoreCheckProvider pairs nested and recursive returns each with the
 test("focusRestoreCheckProvider fails closed on an unmatched invocation return (including across reopenings or double-return)", async () => {
   const session = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
   const fakeModel = {
-    entryTransitions: new Map([["urn:inv:open-share", { id: "urn:inv:open-share", kind: "invoking", label: "Open" }]]),
-    transitions: new Map([["urn:t:close", { id: "urn:t:close", label: "Close" }]])
+    graph: {
+      entryTransitions: new Map([["urn:inv:open-share", { id: "urn:inv:open-share", kind: "invoking", label: "Open" }]]),
+      transitions: new Map([["urn:t:close", { id: "urn:t:close", label: "Close" }]])
+    }
   } as unknown as ModelView;
   const invokeMove = (overrides: Partial<ResolvedPathView["moves"][number]> = {}): ResolvedPathView["moves"][number] => ({
     ref: "m0", proposalIndex: 0, proposal: "p", sessionInstance: 1, session,

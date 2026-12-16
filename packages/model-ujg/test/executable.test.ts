@@ -4,12 +4,14 @@ import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
+import { createKernel } from "../src/planner/kernel.js";
 import { replay } from "../src/planner/replay.js";
 import type { PathProposal, SessionKey } from "../src/planner/resolver.js";
 import { readUjgText } from "../src/text.js";
 import { exampleDocument } from "./ed-fixtures.js";
+import { refAt } from "./support/graph.js";
 import { followEdges, headerPage, website } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -162,6 +164,10 @@ test("arrival errors: a subject reached only by movement, and a subject without 
 test("branch policy: an unresolved branch fails with its Step; a custom resolver chooses one of its alternatives", async () => {
   const document = await read("continuation.yamlld");
   (find(document, "urn:j:wizard").transitions as Json[]).push({ id: "urn:t:skip", type: "Transition", from: "urn:s:step-two", to: "urn:s:done", command: "urn:c:finish" });
+  document.nodes.push(
+    { id: "urn:m:skip", type: "TransitionMaterialization", materializationTransition: "urn:t:skip", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:m:skip:a"] },
+    { id: "urn:m:skip:a", type: "ActivationStep", stepLocator: "urn:c:finish-locator" }
+  );
   await rejects(compileDocument(document), "unsupported-feature", /Unresolved branch at urn:j:wizard \(o\d+\): urn:t:finish, urn:t:skip; a custom resolver can choose/);
   const session = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
   const chosen = await compileDocument(document, followEdges({ entry: "urn:e:app", session }, ["urn:t:go", "urn:t:to-wizard", "urn:t:skip"]));
@@ -173,13 +179,15 @@ test("replay rejects an illegal move or an untaken required continuation, naming
   const session: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
   const proposal = (steps: PathProposal["steps"]): PathProposal[] => [{ name: "custom-path", steps }];
   const open = { open: { entry: "urn:e:app", session } } as const;
-  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:finish", source: "o3" }, session }])),
+  const opened = createKernel(model).open(open.open);
+  const going = { move: refAt(opened, "o3", { rule: "transition", edge: "urn:t:go" }), session };
+  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: refAt(opened, "o3", { rule: "transition", edge: "urn:t:finish" }), session }])),
     /unsupported-feature: Resolver probe proposal custom-path: urn:t:finish at o3 is not a current supported candidate in urn:p:ann urn:tp:web$/);
-  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:go", source: "o3" }, session }])),
+  assert.throws(() => replay(model, { name: "probe" }, proposal([open, going])),
     /Resolver probe proposal custom-path: ends before the required exit continuation urn:t:to-wizard/);
   assert.throws(() => replay(model, { name: "probe" }, proposal([{ open: { entry: "urn:e:app", session: { personaId: "urn:p:bob", touchpointId: "urn:tp:web" } } }])),
     /opens urn:e:app for urn:p:bob urn:tp:web, but it is assigned to urn:p:ann urn:tp:web/);
-  const replayed = replay(model, { name: "probe" }, proposal([open, { move: { rule: "transition", edge: "urn:t:go", source: "o3" }, session }, { move: { rule: "exit-continuation", edge: "urn:t:to-wizard", source: "o1", child: "o3" }, session }]));
+  const replayed = replay(model, { name: "probe" }, proposal([open, going, { move: refAt(opened, "o1", { rule: "exit-continuation", edge: "urn:t:to-wizard", child: "o3", toEntry: "urn:e:step-two" }), session }]));
   assert.deepEqual(replayed.instructions.map((item) => item.instruction.kind), ["state", "transition", "control-flow", "state"]);
 });
 
@@ -205,5 +213,5 @@ test("permuting nodes, subjourneys and Conditions leaves the plan unchanged", as
   }
   const filesharing = exampleDocument("nextcloud-filesharing/ujg/filesharing.ujg.yamlld");
   const document = readUjgText(await readFile(filesharing, "utf8")) as Document;
-  assert.deepEqual(await compileDocument(shuffle(document)), await compileDocument(document));
+  assert.deepEqual(await resolveUjgJourneyPath(shuffle(document) as unknown as UjgDocument), await resolveUjgJourneyPath(document as unknown as UjgDocument));
 });

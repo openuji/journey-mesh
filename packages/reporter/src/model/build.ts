@@ -1,4 +1,5 @@
 import type { JourneyPlanOperation } from "@journey-mesh/execution-model";
+import { fallbackLabel } from "@journey-mesh/runner";
 import { planCheckFailures, testDirectory, type EvidenceFile, type SuiteRun, type TestRecord } from "@journey-mesh/run-record";
 import { selectJourneyMaps } from "../journey-maps.js";
 import type { NodeSummary } from "../interpreter.js";
@@ -39,7 +40,8 @@ function buildInputMode(test: TestRecord, inputModeId: string, interpreted: read
   const scoped = (file: EvidenceFile) => !!execution && file.scope?.runId === result.runId && file.scope.executionId === execution.executionId;
   const nodes = execution ? interpreted.flatMap((item) => item.nodes).filter((node) => node.executionId === execution.executionId) : [];
   const steps = test.plan.operations.map((operation): StepModel => {
-    const outcome = recorded?.operations.find((item) => item.operationId === operation.id)?.outcome;
+    const performed = recorded?.operations.find((item) => item.operationId === operation.id);
+    const outcome = performed?.outcome;
     const files = test.files.filter((file) => scoped(file) && file.scope?.operationId === operation.id);
     const metrics = pickMetrics(nodes.filter((node) => node.operationId === operation.id));
     const phaseId = phaseOf(operation);
@@ -51,6 +53,8 @@ function buildInputMode(test: TestRecord, inputModeId: string, interpreted: read
       ...(operation.kind === "state" ? { stateId: operation.state.id } : { from: operation.transition.from, to: operation.transition.to }),
       outcome: (outcome?.kind ?? "not-executed") as StepOutcome,
       ...(outcome?.kind === "failed" ? { error: outcome.error.message } : {}),
+      ...(performed?.continuedWith ? { continuedWith: fallbackLabel(operation, performed.continuedWith) } : {}),
+      ...(performed?.notContinued ? { notContinued: performed.notContinued } : {}),
       ...(metrics ? { metrics } : {}),
       screenshots: files.filter(isImage).map(fileRef), files: files.filter((file) => !isImage(file)).map(fileRef)
     };

@@ -4,13 +4,13 @@
 import assert from "node:assert/strict";
 
 import { UjgCompileError } from "../../src/index.js";
+import { type Configuration, invokingSource } from "../../src/graph/configuration.js";
+import { verifyInvocations } from "../../src/graph/invocation.js";
+import { movementOf, type Movement, type Situation } from "../../src/graph/movement.js";
+import type { OpenRef } from "../../src/graph/scope.js";
+import type { Candidate, SemanticKernel } from "../../src/planner/kernel.js";
+import { resolveMove } from "../../src/planner/walk.js";
 import type { UjgModel } from "../../src/model/model.js";
-import type { Candidate } from "../../src/semantics/candidates.js";
-import { invokingSource, type Configuration } from "../../src/semantics/configuration.js";
-import { verifyInvocations, type OpenRef, type SemanticKernel } from "../../src/semantics/kernel.js";
-import type { Movement, Situation } from "../../src/semantics/movement.js";
-import { resolveMove } from "../../src/semantics/walk.js";
-import { statedMovement } from "./movement.js";
 
 export function driving(kernel: SemanticKernel) {
   const offered = (configuration: Configuration, edge: string) => kernel.candidates(configuration).filter((item) => item.edge === edge);
@@ -69,7 +69,7 @@ export function* movements(kernel: SemanticKernel, opens: readonly OpenRef[], de
 }
 
 /** Verification as application runs it, unless another movement is claimed for the candidate. */
-export const verified = ({ model, before, candidate }: Situation, after: Configuration, movement = statedMovement(model, before, candidate)!) =>
+export const verified = ({ model, before, candidate }: Situation, after: Configuration, movement = movementOf(model, candidate)!) =>
   verifyInvocations({ model, before, candidate }, movement, after);
 
 export const rejected = (situation: Situation, corrupted: Configuration, breach: RegExp, movement?: Movement) =>

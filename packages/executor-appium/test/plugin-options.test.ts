@@ -12,7 +12,7 @@ test("installation evidence is recorded per execution and device, and a differin
   t.after(() => rm(directory, { recursive: true, force: true }));
   const context: JourneyPluginContext = {
     artifacts: fileEvidenceStore(directory), observations: { async publish() {} }, configPath: join(directory, "mesh.yaml"), testId: "test", componentId: "executor",
-    operations: [], env: {}, resolveOperation() { throw new Error("No operations"); }, resolvePath: (value) => join(directory, value)
+    operations: [], requirements: [], env: {}, resolveOperation() { throw new Error("No operations"); }, resolvePath: (value) => join(directory, value)
   };
   const execution = { runId: "run", executionId: "mode/01", inputMode: { id: "mode" } };
   const verify = (matches: boolean) => installationEvidence({ id: "android", artifactLabel: "APK" }, context, async (udid) => ({ udid, matches }));

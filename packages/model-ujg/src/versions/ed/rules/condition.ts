@@ -1,16 +1,12 @@
-// Condition module structural rules. Predicates are never interpreted here.
-import { invalid, type UjgNode } from "../../../document.js";
-import { has, node, refs, type EdGraph, type GraphRule } from "../graph.js";
+// Condition structural rules. Predicates are never interpreted here.
+import type { UjgNode } from "../../../document.js";
+import { invalid } from "../../../errors.js";
+import { node, refs, type EdGraph, type GraphRule, type NodeRule } from "../graph.js";
+import { requires } from "./core.js";
 
-const entryTransitionClasses = ["CompositionTransition", "OutgoingTransition", "InvokingTransition"] as const;
-
-/** The States a transition leaves from: a Transition's `from`, or the States listing an entry transition. */
-export function sourcesOf(graph: EdGraph, transition: UjgNode): string[] {
-  if (entryTransitionClasses.some((type) => has(transition, type))) {
-    return graph.ofType("State").filter((state) => refs(state.toEntryTransitions).includes(transition["@id"])).map((state) => state["@id"]);
-  }
-  return refs(transition.from);
-}
+/** The vertices a transition leaves from: its own `from`, or the States that offer it as an entry transition. */
+const sourcesOf = (graph: EdGraph, transition: UjgNode): readonly string[] =>
+  [...refs(transition.from), ...graph.offering.get(transition["@id"]) ?? []];
 
 /** Condition rules: every member has exactly one `condition`, and all members share a common source State. */
 const checkConditionalSets: GraphRule = (graph) => {
@@ -22,4 +18,5 @@ const checkConditionalSets: GraphRule = (graph) => {
   }
 };
 
+export const conditionNodeRules: readonly NodeRule[] = [requires({ ConditionalTransitionSet: ["conditionTransitions"] })];
 export const conditionRules: readonly GraphRule[] = [checkConditionalSets];

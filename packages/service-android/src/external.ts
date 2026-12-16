@@ -10,9 +10,15 @@ export const journeyMeshPlugin = defineServicePlugin({
     knownOptions(pins, ["api", "locale", "requiredPackages", "avd", "deviceProfile", "image", "localImages"]);
     const api = pins.api;
     if (api !== undefined && (typeof api !== "number" || !Number.isSafeInteger(api) || api <= 0)) throw new Error("Android API must be a positive integer");
-    const target = { api, locale: optionalString(pins.locale, "locale"), packages: stringArray(pins.requiredPackages ?? [], "requiredPackages") };
+    const target = {
+      api, deviceProfile: optionalString(pins.deviceProfile, "deviceProfile"),
+      locale: optionalString(pins.locale, "locale"), packages: stringArray(pins.requiredPackages ?? [], "requiredPackages")
+    };
     return { target, udid: requiredString(udid ?? context.env.ANDROID_UDID, "external Android UDID") };
   },
+  structureInputs: ({ target }) => ({
+    default: { api: target.api ?? null, deviceProfile: target.deviceProfile ?? null, locale: target.locale ?? null, requiredPackages: target.packages }
+  }),
   create({ target, udid }, context) {
     return { name: "external-android", async resolve({ signal }) {
       const env = { ...process.env, ...context.env };

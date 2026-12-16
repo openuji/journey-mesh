@@ -1,5 +1,5 @@
 import type { Locator, Page } from "playwright";
-import { isPlaywrightRole } from "./locators.js";
+import { isPlaywrightRole, pollUntil } from "./locators.js";
 
 /**
  * Interface that removes itself on a timer: toasts, snackbars, banners that fade. While it is
@@ -41,6 +41,14 @@ function parseObject(value: unknown, label: string): PlaywrightTransientObject {
   if (typeof entry.role !== "string" || !isPlaywrightRole(entry.role)) throw new Error(`${label} must name css or an ARIA role Playwright supports`);
   if (entry.name !== undefined && (typeof entry.name !== "string" || !entry.name.trim())) throw new Error(`${label}.name must be a nonempty accessible name`);
   return Object.freeze({ role: entry.role, ...(entry.name === undefined ? {} : { name: entry.name }) });
+}
+
+/** Focus is walked only once the declared objects are gone, because their controls would count as stops. */
+export async function awaitTransientUiGone(
+  page: Page, transientUi: PlaywrightTransientUi = noPlaywrightTransientUi, what: string, options: Readonly<{ timeoutMs: number; signal?: AbortSignal }>
+): Promise<void> {
+  if (!transientUi.length) return;
+  await pollUntil(() => playwrightTransientUiPresent(page, transientUi), { message: `${what} once the transientUi declared for this executor has expired`, ...options });
 }
 
 /** `"ok"` when none of the declared objects is on the page, otherwise what is still there. */

@@ -5,8 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
+import { loadSuiteModel } from "../src/assemble.js";
+import { loadSuiteConfig } from "../src/config/load.js";
 import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { suiteRecipe } from "../src/execute.js";
+import { inputModeFingerprints, testFingerprints } from "../src/materialisation/compatibility.js";
+import { openTest } from "../src/materialisation/materialise.js";
+import { newRecord, pathOf, publication } from "../src/materialisation/record.js";
+import { pluginLoader } from "../src/plugins/loader.js";
 
 const fixture = (name: string) => fileURLToPath(new URL(`./fixtures/${name}.mjs`, import.meta.url));
 
@@ -273,25 +279,34 @@ test("a modality selector that chooses an undeclared TransitionMaterialization f
   await writeFile(join(directory, "materialized-model.mjs"), `
 const vertex = { id: "task", type: "State" };
 const modality = { id: "observability:pointer" };
+const op = {
+  id: "open", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
+  entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
+  transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex,
+  interaction: {
+    kind: "input",
+    requiredInputModalityProfiles: [{ id: "profile", modalities: [modality] }],
+    materializations: [{ id: "declared", transitionId: "open", modality, steps: [] }]
+  },
+  observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
+  effects: []
+};
 export const journeyMeshPlugin = {
   kind: "model",
   parse() {},
   create() {
     return {
-      resolveOperation(plan, selector) { return plan.operations.find((op) => op.id === selector); },
-      async compile() {
-        return { id: "selector-plan", operations: [{
-          id: "open", sequence: 0, kind: "transition", actorId: "actor", touchpointId: "touchpoint",
-          entry: { id: "entry", stateId: vertex.id }, entryBinding: { id: "binding", value: "value" },
-          transition: { id: "open", from: vertex.id, to: vertex.id }, from: vertex, to: vertex,
-          interaction: {
-            kind: "input",
-            requiredInputModalityProfiles: [{ id: "profile", modalities: [modality] }],
-            materializations: [{ id: "declared", transitionId: "open", modality, steps: [] }]
-          },
-          observation: { surface: { id: "surface" }, event: { id: "event" }, bindings: [] },
-          effects: []
-        }] };
+      resolveOperation(plan, selector) { return plan.operations.find((item) => item.id === selector); },
+      async compile() { return { id: "selector-plan", operations: [op] }; },
+      materialisation: {
+        version: "selector-model/1",
+        async resolvePath() {
+          const { interaction, ...rest } = op;
+          return { id: "selector-plan", steps: [{ ...rest, kind: "required-movement", requiredInputModalityProfiles: interaction.requiredInputModalityProfiles, sourceStates: [vertex.id] }] };
+        },
+        async complete() { return op; },
+        async write() { return "{}"; },
+        async digest() { return "fixed-digest"; }
       }
     };
   }
@@ -300,7 +315,7 @@ export const journeyMeshPlugin = {
   await writeFile(join(directory, "inventing-selector.mjs"), `
 const modality = { id: "observability:pointer" };
 export const journeyMeshPlugin = {
-  kind: "modality-selector", parse() {},
+  kind: "modality-selector", parse() { return {}; },
   create() {
     return {
       id: "inventing",
@@ -315,16 +330,33 @@ export const journeyMeshPlugin = {
     kind: "suite",
     model: { use: join(directory, "materialized-model.mjs") },
     services: { stack: { use: fixture("service"), options: { name: "stack", log: "events.jsonl" } } },
-    executors: { web: { use: fixture("executor"), options: { name: "web", log: "events.jsonl" } } },
+    executors: { web: { use: fixture("materialising-executor"), options: { name: "web", log: "events.jsonl" } } },
     modalitySelectors: { inventing: { use: join(directory, "inventing-selector.mjs") } },
     tests: {
       task: {
         services: ["stack"],
+        materialisation: "generated/task.json",
         journeys: [{ id: "task", source: "model.json", select: "task", executor: "web" }],
         inputModes: [{ id: "default", journeys: { task: "inventing" } }]
       }
     }
   }));
+  const loaded = await loadSuiteConfig(path);
+  const plugins = pluginLoader(loaded.path, loaded.env);
+  const compiler = await loadSuiteModel(loaded, plugins, "materialise");
+  const open = await openTest(loaded.config.tests[0]!, loaded, plugins, compiler);
+  const record = newRecord({
+    test: "task",
+    fingerprints: await testFingerprints(open),
+    policies: open.executors.map(({ name, component }) => ({ executor: name, ...component.materialisation!.inputs.policy })),
+    path: pathOf(open.steps),
+    inputModes: [{
+      id: "default",
+      fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, open.test.inputModes[0]!),
+      operations: [{ operation: "task/open", canonical: "declared", fallbacks: [], expectedStart: "start", actualPosition: "start", result: { kind: "performed" } }]
+    }]
+  });
+  for (const write of publication(join(directory, "generated/task.json"), "{}", record)) await write();
   const expected = /TransitionMaterialization invented, which the transition does not declare/;
   await assert.rejects(validateSuite(path), expected);
   await assert.rejects(runSuite(path), expected);

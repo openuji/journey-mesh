@@ -8,6 +8,9 @@ import { iosUp, parseIosPool, releaseIosDevice } from "@journey-mesh/toolkit-ios
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service", outputs: { devices: iosDevicesContract },
   parse(options) { return parseIosPool(options).targets; },
+  structureInputs: (targets) => Object.fromEntries(Object.entries(targets).map(([name, target]) => [name, {
+    deviceType: target.deviceType, runtime: target.runtime, locale: target.locale ?? null
+  }])),
   create(targets, context) {
     const root = dirname(context.configPath);
     return { name: "ios", async acquire({ signal, cleanupTimeoutMs = 30_000 }) {

@@ -25,6 +25,14 @@ export type JourneyOperationEvidence = Readonly<{
   source?: JourneyOperationSource;
   executor?: JourneyComponentDescriptor;
   outcome: JourneyOutcome;
+}> & ContinuationEvidence;
+
+/** What followed a failed transition that had fallbacks. The outcome stays failed. */
+export type ContinuationEvidence = Readonly<{
+  /** The fallback the journey went on with. */
+  continuedWith?: string;
+  /** Why the journey did not go on. */
+  notContinued?: string;
 }>;
 
 export type JourneyExecutionEvidence = Readonly<{

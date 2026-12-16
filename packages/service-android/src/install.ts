@@ -8,6 +8,7 @@ import { verifyInstalledApk, verifyApkChecksum } from "@journey-mesh/toolkit-and
 export const journeyMeshPlugin = defineServicePlugin({
   kind: "service", inputs: { application: androidApkContract, devices: androidDevicesContract },
   parse: noOptions,
+  structureInputs: () => ({}),
   create(_settings, context, { inputs: { application, devices } }) {
     return { name: "android-installation", async resolve({ signal }) {
       await verifyApkChecksum(application);

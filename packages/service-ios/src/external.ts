@@ -11,6 +11,9 @@ export const journeyMeshPlugin = defineServicePlugin({
       deviceType: optionalString(options.deviceType, "deviceType"), runtime: optionalString(options.runtime, "runtime"),
       locale: optionalString(options.locale, "locale") };
   },
+  structureInputs: (pins) => ({
+    default: { deviceType: pins.deviceType ?? null, runtime: pins.runtime ?? null, locale: pins.locale ?? null }
+  }),
   create(pins, context) {
     return { name: "external-ios", async resolve({ signal }) {
       const simctl = (...args: string[]) => runOwnedProcess("xcrun", ["simctl", ...args], { signal, env: { ...process.env, ...context.env }, stdoutOnly: true, timeoutMs: 30_000 });

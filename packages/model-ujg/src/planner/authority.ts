@@ -1,30 +1,33 @@
-// Scenario Step authority shared by the built-in Scenario resolver and Scenario replay (Stage 7, D19): what the compiler
+// Scenario Step authority shared by the built-in Scenario resolver and Scenario replay: what the compiler
 // builds, the provenance a Step owns, where a Step subject is current, and which candidates a Step's Conditions are
 // judged over. It resolves nothing: the resolver proposes with it and replay verifies independently with it.
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
-import type { Id, UjgModel } from "../model/model.js";
-import { expandScenario, selectScenario, type ExperienceStep } from "../model/scenario.js";
-import type { Candidate } from "../semantics/candidates.js";
-import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
+import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../graph/configuration.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
+import { expandScenario, selectScenario, type ExperienceStep } from "../modules/scenario.js";
 import { normalizeConditionAssumptions, type ConditionAssumptions, type NormalizedConditionAssumptions } from "./conditions.js";
+import type { MemberRequirement } from "./members.js";
+import type { Candidate } from "./kernel.js";
 
 /** The selected Scenario, its expanded Steps and its premises, built by the compiler; never derived from proposal names. */
 export type ScenarioAuthority = Readonly<{
   scenario: Id;
   steps: readonly ExperienceStep[];
   assumptions?: NormalizedConditionAssumptions;
+  members?: readonly MemberRequirement[];
 }>;
 
 /** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */
-export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions): ScenarioAuthority {
+export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions, members: readonly MemberRequirement[] = []): ScenarioAuthority {
   const scenario = selectScenario(model, selection);
-  const steps = expandScenario(model, scenario);
+  const steps = expandScenario(model.scenario, scenario);
   const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
-  return Object.freeze({ scenario, steps, ...(assumptions ? { assumptions } : {}) });
+  return Object.freeze({ scenario, steps, members, ...(assumptions ? { assumptions } : {}) });
 }
 
 /**
- * Decision 8 provenance of one expanded Step. `phaseId` repeats `scenarioId` (D3) for consumers that still read it.
+ * The provenance of one expanded Step. `phaseId` repeats `scenarioId` for consumers that still read it.
  * Known limitation: excluding a Scenario by `phaseId` excludes only the Steps it directly contains, not Steps of
  * Scenarios it references.
  */
@@ -35,6 +38,10 @@ export type ScenarioProvenance = Readonly<{
   stepId: Id;
   effectiveConditions: readonly Id[];
 }>;
+
+/** What a Step asks of the StateCollections it meets: the members of its fixture, and those its intended ObservableConditions describe. */
+export const stepRequirements = (model: UjgModel, step: ExperienceStep, fixtures: readonly MemberRequirement[] = []): readonly MemberRequirement[] =>
+  [...fixtures, ...step.effectiveConditions.flatMap((id) => model.observability.observableConditions.get(id) ?? [])];
 
 /** The keys Scenario authority owns; forbidden on the proposals of every other resolver. */
 export const scenarioProvenanceKeys = {
@@ -62,4 +69,15 @@ export function subjectArrivals<S extends Readonly<{ configuration: Configuratio
  * the kernel permits and all at one source, otherwise the permitted work within the Step subject.
  */
 export const stepCandidates = (configuration: Configuration, permitted: readonly Candidate[], subject: OccurrenceId): readonly Candidate[] =>
-  permitted.filter((candidate) => candidate.required || withinScope(configuration, candidate.source, subject));
+  permitted.filter((candidate) => candidate.required || withinSubject(configuration, candidate, subject));
+
+/** A vertex is the member State of one StateCollection at most: entering a member at the same vertex stays in the collection. */
+const changesSubjectMember = ({ from, target, targetMember }: Candidate, subject: OccurrenceId) =>
+  from.vertexOccurrence === subject && targetMember !== undefined && target === from.vertex;
+
+export const withinSubject = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): boolean =>
+  withinScope(configuration, candidate.source, subject) || changesSubjectMember(candidate, subject);
+
+/** Member traversal retains the authored Step subject while entering its next concrete occurrence. */
+export const subjectAfter = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): OccurrenceId =>
+  changesSubjectMember(candidate, subject) ? configuration.journeys.get(candidate.source)!.vertexOccurrence : subject;

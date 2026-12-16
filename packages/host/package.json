@@ -29,6 +29,7 @@
     "@journey-mesh/plugin": "workspace:*"
   },
   "devDependencies": {
+    "playwright": "^1.61.1",
     "tsx": "^4.20.3"
   },
   "scripts": {

@@ -1,6 +1,6 @@
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { sourceIdentity } from "@journey-mesh/plugin";
-import { ServiceUsage, startServices } from "./services.js";
+import { scopeErrors, ServiceUsage, startServices, unknownDispositionMessage } from "./services.js";
 import type { ServiceOutputRef } from "./config/schema.js";
 import { checkResultKey, checkResultProblem, immutableSnapshot, type JourneyCheckResult, type JourneyObserverOutput } from "@journey-mesh/core";
 import type { JourneyArtifactStore, JourneyObserverComponent } from "@journey-mesh/plugin";
@@ -255,8 +255,7 @@ async function executeTests(
       const record = await executeTest(test, deadlines, options, diagnosticDelivery, onLateCompensationError);
       tests.push(record);
       if (record.result.resourceDisposition.kind === "unknown") {
-        errors.push(Object.freeze({ name: "CleanupQuarantineError",
-          message: `Suite stopped after test ${test.id}: resource disposal is unknown; shared resources cannot be reused` }));
+        errors.push(Object.freeze({ name: "CleanupQuarantineError", message: unknownDispositionMessage("Suite", test.id) }));
         break;
       }
     }
@@ -317,8 +316,7 @@ async function runSuiteInWorkspace(
     tests.push(...completed.tests);
     errors.push(...completed.errors);
   });
-  if (suite.kind === "failed") errors.push(errorToJourneyRunError(suite.error));
-  if (suite.disposition.kind === "unknown") errors.push(...suite.disposition.errors);
+  errors.push(...scopeErrors(suite));
   try { await observation.close(); } catch (error) { errors.push(errorToJourneyRunError(error)); }
 
   await workspace.seal();

@@ -41,5 +41,6 @@ export const journeyMeshPlugin = defineServicePlugin({
     validateIosAppBuild(settings);
     return settings;
   },
+  structureInputs: ({ scheme }) => ({ scheme }),
   create(settings, _context, { inputs }) { return iosAppBuildService(settings, undefined, inputs); }
 });

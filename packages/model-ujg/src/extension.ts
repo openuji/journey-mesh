@@ -1,4 +1,4 @@
-// The model-extension contract of this binding (D13): what a host-loaded `model-extension` plugin adds to the UJG
+// The model-extension contract of this binding: what a host-loaded `model-extension` plugin adds to the UJG
 // model, and the resolver and check-provider interfaces its components implement. A resolver only proposes; a check
 // provider only declares checks; the core replays every path and validates every reference.
 import { contract } from "@journey-mesh/plugin";
@@ -49,19 +49,33 @@ function parseExtension(value: unknown): UjgModelExtension {
   });
 }
 
-export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v1", parseExtension);
+export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v2", parseExtension);
 
-export type {
-  CandidateRef, CompletionBlocker, Footprint, KernelView, ModelView, OpenRef, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey
-} from "./planner/resolver.js";
+export type { CandidateRef, ConcreteFrontier, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey } from "./planner/resolver.js";
+export type { Frontier } from "./planner/frontier.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
-export type { Candidate } from "./semantics/candidates.js";
-export type { Configuration } from "./semantics/configuration.js";
-export type { InvocationReturn, ResolvedMove } from "./semantics/walk.js";
-export { candidateRef } from "./planner/resolver.js";
+export type { Candidate, CompletionBlocker, KernelView } from "./planner/kernel.js";
+export type { Configuration } from "./graph/configuration.js";
+export type { Footprint } from "./graph/footprint.js";
+export type { InvocationReturn } from "./graph/invocation.js";
+export type { OpenRef } from "./graph/scope.js";
+export type { ResolvedMove } from "./planner/walk.js";
 // The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. Replay
 // still recomputes and validates everything a resolver proposes.
-export { assignmentFor } from "./semantics/assignment.js";
-export { candidateKey } from "./semantics/candidates.js";
-export { journeyPath } from "./semantics/configuration.js";
-export { resolveMove } from "./semantics/walk.js";
+export { candidateKey, candidateRef } from "./graph/candidates.js";
+export { journeyPath } from "./graph/configuration.js";
+export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
+export { entryBindingsOf } from "./modules/entry-binding.js";
+export { resolveMove } from "./planner/walk.js";
+export { frontierOf, movementFrontier } from "./planner/frontier.js";
+export { assignmentFor } from "./surface/assignment.js";
+
+export type { ConcreteStructure } from "./graph/concrete.js";
+export type { ConcreteMember, ConcretePosition, ConcreteScope } from "./graph/position.js";
+
+export { configurationKey } from "./graph/identity.js";
+export { permittedEntries } from "./graph/model.js";
+export { entryAlternatives, entryPositions } from "./graph/concrete.js";
+export { memberKey, positionKey } from "./graph/position.js";
+export { breadthFirst, type SearchLimits, type SearchLimit } from "./planner/search.js";
+export { currentRequirements, fixtureMembers, memberPath, qualifyingDestinations, type CurrentRequirement, type MemberRequirement, type MemberSearch } from "./planner/members.js";

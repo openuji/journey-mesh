@@ -10,6 +10,7 @@
   - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
   - "@base": https://example.com/ujg/multichild
 id: ""
 type: UJGDocument
@@ -382,3 +383,15 @@ nodes:
     expectedMatchCount: 1
     locators:
       - { id: "#cmd-sync-loc", type: AccessibleLocator, role: button }
+  - { id: "#m-open-editor", type: TransitionMaterialization, materializationTransition: "#ct-open-editor", materializationModality: "ujgobservability:keyboard", materializationSteps: ["#m-open-editor-a"] }
+  - { id: "#m-open-editor-a", type: ActivationStep, stepLocator: "#cmd-editor-loc" }
+  - { id: "#m-open-preview", type: TransitionMaterialization, materializationTransition: "#ct-open-preview", materializationModality: "ujgobservability:keyboard", materializationSteps: ["#m-open-preview-a"] }
+  - { id: "#m-open-preview-a", type: ActivationStep, stepLocator: "#cmd-preview-loc" }
+  - { id: "#m-finish-ok", type: TransitionMaterialization, materializationTransition: "#finish-ok", materializationModality: "ujgobservability:keyboard", materializationSteps: ["#m-finish-ok-a"] }
+  - { id: "#m-finish-ok-a", type: ActivationStep, stepLocator: "#cmd-finish-loc" }
+  - { id: "#m-finish-fail", type: TransitionMaterialization, materializationTransition: "#finish-fail", materializationModality: "ujgobservability:keyboard", materializationSteps: ["#m-finish-fail-a"] }
+  - { id: "#m-finish-fail-a", type: ActivationStep, stepLocator: "#cmd-finish-loc" }
+  - { id: "#m-draft-auto", type: TransitionMaterialization, materializationTransition: "#draft-auto", materializationModality: "ujgobservability:keyboard", materializationSteps: ["#m-draft-auto-a"] }
+  - { id: "#m-draft-auto-a", type: ActivationStep, stepLocator: "#cmd-autosave-loc" }
+  - { id: "#m-side-sync", type: TransitionMaterialization, materializationTransition: "#side-sync", materializationModality: "ujgobservability:keyboard", materializationSteps: ["#m-side-sync-a"] }
+  - { id: "#m-side-sync-a", type: ActivationStep, stepLocator: "#cmd-sync-loc" }

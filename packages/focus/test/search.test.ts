@@ -4,8 +4,8 @@ import test from "node:test";
 import { loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "@journey-mesh/model-ujg";
 import { journeyPath, type Configuration, type KernelView, type ModelView, type OpenRef, type ResolvedMove } from "@journey-mesh/model-ujg/extension";
 
-import { buildUjgModel } from "../../model-ujg/src/model/build.js";
-import { asKernelView, createKernel } from "../../model-ujg/src/semantics/kernel.js";
+import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
+import { asKernelView, createKernel } from "../../model-ujg/src/planner/kernel.js";
 import { findPath, searchKey, type PathResult, type SearchLimits } from "../src/search.js";
 
 type Frame = Readonly<{ model: ModelView; kernel: KernelView }>;
@@ -23,7 +23,7 @@ async function frameOf(source: URL | UjgDocument): Promise<Frame> {
 const session = Object.freeze({ personaId: "urn:persona:test", touchpointId: "urn:touchpoint:test" });
 const roomy: SearchLimits = { maxDepth: 32, maxConfigurations: 512 };
 const search = (frame: Frame, open: OpenRef, isTarget: (step: ResolvedMove) => boolean, limits = roomy) =>
-  findPath(frame, { open, session }, isTarget, limits);
+  findPath(frame, { open, session, opened: frame.kernel.open(open) }, isTarget, limits);
 
 const takes = (edge: string) => (step: ResolvedMove) => step.candidate.edge === edge;
 const enters = (vertex: string) => (step: ResolvedMove) => step.candidate.target === vertex;
@@ -197,13 +197,13 @@ test("an exhausted search through the Advanced/Back cycle reports no limit", () 
   assert.deepEqual(search(dialogs, app, returns("urn:inv:share", "urn:t:settings-done")), { blocked: [], truncated: [] });
 });
 
-test("blockers name unsupported candidates with the kernel's reason and denied ones by canonical identity", async () => {
+test("search distinguishes execution gaps from structural blockers by canonical identity", async () => {
   const frame = await frameOf(new URL("semantics/invocation.yamlld", fixtures));
   const commandless = { entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-commandless" } };
   const reason = frame.kernel.candidates(frame.kernel.open(commandless)).find((item) => item.edge === "urn:inv:quiet")!.reason;
   assert.ok(reason);
-  assert.deepEqual(missOf(search(frame, commandless, takes("urn:t:none"))).blocked,
-    [{ edge: "urn:inv:quiet", source: "urn:j:site / urn:j:body", kind: "unsupported", detail: reason }]);
+  assert.deepEqual(witnessOf(search(frame, commandless, takes("urn:t:close"))), ["urn:inv:quiet", "urn:t:close"]);
+  assert.ok(missOf(search(frame, commandless, takes("urn:t:none"))).blocked.every((item) => item.edge !== "urn:inv:quiet"));
 
   // Footer's exit makes the Page continuation required, which defers what Body and Site offer meanwhile.
   const busy = missOf(search(frame, { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-exit" } }, takes("urn:t:none")));
@@ -214,14 +214,14 @@ test("blockers name unsupported candidates with the kernel's reason and denied o
   assert.ok(denied.every((item) => /^not permitted in this configuration \(pending: .+\)$/.test(item.detail)));
 });
 
-test("structural path search traverses AdjacentTransitions in both directions, including across invocations, and reports unmaterialized directions as blockers", async () => {
+test("structural search traverses adjacencies in both directions without requiring applicable materializations", async () => {
   const mat = (id: string, transition: string, direction: "ujgoperability:forward" | "ujgoperability:backward"): Node => ({
     id, type: "TransitionMaterialization", materializationTransition: transition, materializationDirection: direction,
     materializationModality: "ujgobservability:keyboard",
     materializationSteps: [{ id: `${id}:step`, type: "MoveStep", stepMoveKind: direction === "ujgoperability:forward" ? "ujgoperability:nextStop" : "ujgoperability:previousStop" }]
   });
   const doc = {
-    "@context": ["core", "graph", "operability"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
+    "@context": ["core", "graph", "observability", "operability"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
     id: "urn:search:adj",
     type: "UJGDocument",
     nodes: [
@@ -255,7 +255,7 @@ test("structural path search traverses AdjacentTransitions in both directions, i
         ]
       },
       command("urn:c:go"),
-      // urn:adj:ab materialized in both directions; urn:adj:bc materialized backward-only (forward B -> C unsupported); urn:adj:dlg forward-only.
+      // urn:adj:ab materialized in both directions; urn:adj:bc materialized backward-only (nothing declared for forward B -> C); urn:adj:dlg forward-only.
       mat("urn:mat:ab:fwd", "urn:adj:ab", "ujgoperability:forward"),
       mat("urn:mat:ab:bwd", "urn:adj:ab", "ujgoperability:backward"),
       mat("urn:mat:bc:bwd", "urn:adj:bc", "ujgoperability:backward"),
@@ -271,13 +271,11 @@ test("structural path search traverses AdjacentTransitions in both directions, i
   const firstMove = found.found[1];
   assert.ok(firstMove && "move" in firstMove && firstMove.move.direction === "backward");
 
-  // Starting at B: trying to reach C fails because adj:bc has no forward materialization, reported as an unsupported blocker.
-  const missed = missOf(search(frame, { entry: "urn:e:page-b" }, enters("urn:s:c")));
-  assert.deepEqual(missed.truncated, []);
-  assert.ok(missed.blocked.some((item) => item.edge === "urn:adj:bc" && item.kind === "unsupported" && /operability:forward/.test(item.detail)));
+  // Starting at B: reaching C crosses adj:bc forward, which nothing declares a materialization for.
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:page-b" }, enters("urn:s:c"))), ["urn:adj:bc"]);
 });
 
-test("structural path search takes supported and guarded OutgoingTransitions as fresh roots and reports unsupported ones as blockers", async () => {
+test("structural search traverses OutgoingTransitions independently of execution support", async () => {
   const outgoing = (id: string, toEntry: string, extra: Node = {}) => ({ id, type: "OutgoingTransition", toEntry, command: "urn:c:go", ...extra });
   const frame = await frameOf({
     "@context": ["core", "graph", "condition"].map((module) => `https://ujg.specs.openuji.org/ed/ns/${module}.context.jsonld`),
@@ -300,14 +298,13 @@ test("structural path search takes supported and guarded OutgoingTransitions as 
 
   const reason = frame.kernel.candidates(frame.kernel.open({ entry: "urn:e:shop" })).find((item) => item.edge === "urn:out:help")!.reason;
   assert.match(reason ?? "", /^urn:out:help at o\d+: an OutgoingTransition without a Command is not supported$/);
-  const missed = missOf(search(frame, { entry: "urn:e:shop" }, enters("urn:s:help")));
-  assert.deepEqual(missed.blocked, [{ edge: "urn:out:help", source: "urn:j:shop", kind: "unsupported", detail: reason }]);
+  assert.deepEqual(witnessOf(search(frame, { entry: "urn:e:shop" }, enters("urn:s:help"))), ["urn:out:help"]);
 });
 
 test("structural path search crosses an invocation cancellation and goes on in the destination", async () => {
   const frame = await frameOf(new URL("semantics/cancellation.yamlld", fixtures));
   const open: OpenRef = { entry: "urn:e:signed-in" };
-  assert.deepEqual(witnessOf(search(frame, open, enters("urn:s:signed-out"))), ["urn:inv:settings", "urn:out:sign-out"]);
+  assert.deepEqual(witnessOf(search(frame, open, enters("urn:s:signed-out"))), ["urn:inv:settings", "urn:out:quiet-sign-out"]);
   // Save taken in the Settings a departure opened is an exit, not a return.
   const saveWithoutReturn = (step: ResolvedMove) => step.candidate.edge === "urn:t:save" && step.invocationReturn === undefined;
   assert.deepEqual(witnessOf(search(frame, open, saveWithoutReturn)), ["urn:inv:settings", "urn:t:privacy", "urn:out:restart-settings", "urn:t:save"]);

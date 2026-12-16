@@ -1,9 +1,12 @@
 import type { JourneyObserverOutput } from "@journey-mesh/core";
-import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, TransitionPlanOperation } from "@journey-mesh/execution-model";
+import type { InputModalityDecision, JourneyPlan, JourneyPlanOperation, JourneyStep, RequiredMovement, TransitionPlanOperation } from "@journey-mesh/execution-model";
 import type { JourneyExecutor, JourneyEnvironment, JourneyInputMode, RunResult } from "@journey-mesh/runner";
 import type { JourneyArtifactStore } from "./artifacts.js";
-import type { ExecutorDiscoveryInput, DeclaredMaterializations, DiscoveredMaterialization, JourneyRunMode } from "./discovery.js";
+import type { Integrated, MaterialisationInputs, MaterialisationProvider, MaterialisedMovement, MovementCompletion, PathFrontier, RecognizedMembers, RecognizedSelection, ResolvedPath } from "./materialisation.js";
 import type { ObservationPublisher, RuntimeObserver } from "./runtime-observations.js";
+
+/** The mode the host is preparing or running in. */
+export type JourneyRunMode = "test" | "manual" | "materialise";
 
 /**
  * A named compatibility contract between plugins. Preflight checks `id` equality;
@@ -20,16 +23,21 @@ export function contract<T>(id: string, parse?: (value: unknown) => T): Contract
 export type JourneyConfigContext = {
   readonly configPath: string;
   readonly testId: string;
+  /** Executable operations projected from the authoritative ordered path, preserving sequence, segment and provenance. */
   readonly operations: readonly JourneyPlanOperation[];
+  /** Unresolved interaction requirements projected from the same ordered path; empty in normal `test` execution. */
+  readonly requirements: readonly RequiredMovement[];
   readonly env: Readonly<Record<string, string | undefined>>;
-  /**
-   * `discovery` in a run of `journey-mesh discover`, where transitions may lack declared steps
-   * because the executor finds them. A manual walkthrough uses `manual` during preparation and setup.
-   */
+  /** `materialise` during `journey-mesh materialise`; `manual` during a manual walkthrough; `test` otherwise. */
   readonly mode?: JourneyRunMode;
   resolvePath(path: string): string;
   resolveOperation(reference: string): JourneyPlanOperation;
 };
+
+/** Reconstruct the authoritative ordered path from its executable-operation and requirement projections. */
+export function contextSteps(context: Pick<JourneyConfigContext, "operations"> & Partial<Pick<JourneyConfigContext, "requirements">>): readonly JourneyStep[] {
+  return Object.freeze([...context.operations, ...(context.requirements ?? [])].sort((a, b) => a.sequence - b.sequence));
+}
 
 /** Runtime ports belong to the component being constructed, never to input lookup. */
 export type JourneyPluginContext = JourneyConfigContext & {
@@ -67,9 +75,9 @@ export type JourneyModelView = Readonly<{ format: string; document: unknown }>;
 
 /**
  * A journey item's resolver: the model's name for the component that proposes its paths, and that component's named
- * policies by slot. The model validates both; the host forwards them unchanged.
+ * policies by slot and structured options. The selected resolver validates them; the host forwards them unchanged.
  */
-export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
+export type ResolverSelection = Readonly<{ use: string; policies?: Readonly<Record<string, string>>; options?: Readonly<Record<string, unknown>> }>;
 /** What a journey item asks of compilation besides its source and selection. */
 export type ModelCompileRequest = Readonly<{
   resolver?: ResolverSelection;
@@ -78,18 +86,49 @@ export type ModelCompileRequest = Readonly<{
   testId?: string;
   /** Configured journey item identifier within the test; optional for standalone callers. */
   segment?: string;
+  /** The text of a document that `ModelMaterialisation.write` returned: the only materializations to plan with. */
+  materialisation?: string;
+  /**
+   * The IDs of the materializations in that document that this journey item performs, as the document's record names
+   * them for its operations in every input mode. Each is planned with and no other is read; omitted, all are.
+   */
+  ways?: readonly string[];
+  /**
+   * What the model was given of the application's concrete members, as `ModelMaterialisation.integrate` returned it. The
+   * model resolves and plans with it and never reads an application.
+   */
+  representation?: unknown;
+}>;
+
+/** How a model takes ways of performing its movements that were derived outside its authored documents. */
+export type ModelMaterialisation = Readonly<{
+  /** Changes whenever the same document can give another path. */
+  version: string;
+  /**
+   * What `compile` plans, with each movement that takes user interaction still open. Where concrete information is
+   * missing it stops at a frontier. `previous` is the `history` of the path before it, which this one has to continue.
+   */
+  resolvePath(source: string, selection: string, request?: ModelCompileRequest, previous?: unknown): Promise<ResolvedPath>;
+  /**
+   * `representation` with what was recognized at `frontier`. It adds and never redefines: what disagrees with what the
+   * representation holds already is refused, so that nothing depends on it.
+   */
+  integrate(source: string, frontier: PathFrontier, recognized: RecognizedMembers | RecognizedSelection, representation: unknown): Promise<Integrated>;
+  /** The operation of the plan that `compile` returns for a document with these ways, or for producer text entry needing no steps. */
+  complete(materialised: MovementCompletion): Promise<TransitionPlanOperation>;
+  /** One document with every way derived for a test. Fails when two intended ways differ but the model cannot tell them apart. */
+  write(testId: string, materialised: readonly MaterialisedMovement[]): Promise<string>;
+  /** Identifies the content of `source` and of everything it imports. */
+  digest(source: string): Promise<string>;
 }>;
 
 export type JourneyModelCompiler = {
   compile(source: string, selection: string, request?: ModelCompileRequest): Promise<JourneyPlan>;
-  resolveOperation(plan: Pick<JourneyPlan, "id" | "operations">, selector: string): JourneyPlanOperation;
+  resolveOperation<S extends JourneyStep = JourneyPlanOperation>(plan: Readonly<{ id: string; operations: readonly S[] }>, selector: string): S;
   /** The model document behind `source`, if the model has one, so consumers need no model sources. Read-only; called during preparation. */
   view?(source: string): Promise<JourneyModelView | undefined>;
-  /**
-   * Declare reviewed discovery findings in the model document at `source` (`journey-mesh discover --apply`).
-   * Returns the rewritten document instead of writing it. A model without it cannot take discovered steps.
-   */
-  declareMaterializations?(source: string, found: readonly DiscoveredMaterialization[]): Promise<DeclaredMaterializations>;
+  /** Omitted by a model that cannot plan with derived materialisations. */
+  readonly materialisation?: ModelMaterialisation;
 };
 
 export type JourneyObserverComponent<O = unknown> = {
@@ -109,14 +148,13 @@ type Plugin<K extends string, S, T, D = undefined> = {
   create: D extends undefined ? (settings: S, context: JourneyPluginContext) => T | Promise<T> : (settings: S, context: JourneyPluginContext, dependencies: D) => T | Promise<T>;
 };
 
-/**
- * An executor's discovery mode, built only in a run of `journey-mesh discover` and never in a test run.
- * It takes the executor's own settings, so a suite's executor options apply unchanged; executor observers
- * are not attached. Only executors that can find paths declare one: today the Playwright (Web) executor.
- */
-export type ExecutorDiscovery<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{
-  create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>, discovery: ExecutorDiscoveryInput): JourneyExecutor | Promise<JourneyExecutor>;
+/** How an executor derives the ways of taking movements, for `journey-mesh materialise` only. */
+export type ExecutorMaterialisation<S = unknown, C = unknown, O = unknown, I = ResolvedInputs> = Readonly<{
+  inputs(settings: S): MaterialisationInputs;
+  /** The executor that a test run uses, and a provider for its live session. Executor observers are not attached. */
+  create(settings: S, context: JourneyPluginContext, dependencies: ExecutorDependencies<C, O, I>): Promise<MaterialisingExecutor> | MaterialisingExecutor;
 }>;
+export type MaterialisingExecutor = Readonly<{ executor: JourneyExecutor; provider: MaterialisationProvider }>;
 
 /** One canonical transition decision chosen by an applicable input mode during preflight. */
 export type TransitionSelection = Readonly<{
@@ -140,10 +178,16 @@ export type ExecutorPlugin<S = unknown, C = unknown, O = unknown, I = ResolvedIn
   ): void;
   /** Clients must declare the same contract; omitted when the executor needs no client. */
   readonly clientContract?: Contract<C>;
-  /** Omitted by executors that cannot find paths; `journey-mesh discover` rejects tests that use them. */
-  readonly discovery?: ExecutorDiscovery<S, C, O, I>;
+  /** Omitted by executors that cannot derive materialisations; a test with a `materialisation` path is refused on them. */
+  readonly materialisation?: ExecutorMaterialisation<S, C, O, I>;
 };
-export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & { readonly clientContract: Contract<C> };
+/**
+ * What a component's settings say about the objects that users meet: which there are, what they are called and in which
+ * order they come. `{}` when nothing does. It is read to notice that a generated materialisation is outdated, and only
+ * digests of it are stored. Omitted, a test with a `materialisation` path is refused (fail closed).
+ */
+type StructureInputs<S> = { structureInputs?(settings: S): unknown };
+export type ClientPlugin<S = unknown, C = unknown> = Plugin<"client", S, C> & StructureInputs<S> & { readonly clientContract: Contract<C> };
 /** Attached to an executor; implements the observation contract that executor publishes. */
 export type ExecutorObserverPlugin<S = unknown, O = unknown> = Plugin<"executor-observer", S, JourneyObserverComponent<O>> & {
   readonly observationContract: Contract<O>;
@@ -164,11 +208,11 @@ export type ModelExtensionPlugin<S = unknown, E = unknown> = Plugin<"model-exten
  * Selectors must be pure and deterministic; the host constructs fresh instances per input mode assignment.
  */
 export type ModalitySelectorPlugin<S = unknown> = Plugin<"modality-selector", S, JourneyInputMode>;
-export type EnvironmentPlugin<S = unknown, I = ResolvedInputs> = Plugin<"environment", S, JourneyEnvironment, ServiceDependencies<I>> & InputDeclarations & {
+export type EnvironmentPlugin<S = unknown, I = ResolvedInputs> = Plugin<"environment", S, JourneyEnvironment, ServiceDependencies<I>> & InputDeclarations & StructureInputs<S> & {
   /** Modeled effect IDs this environment verifies for the parsed settings. Omitted means none (fail closed). */
   verifiedEffects?(settings: S): Iterable<string>;
 };
-export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & {
+export type ServicePlugin<S = unknown, I = ResolvedInputs> = Plugin<"service", S, JourneyService, ServiceDependencies<I>> & InputDeclarations & StructureInputs<S> & {
   readonly outputs?: Readonly<Record<string, Contract<unknown>>>;
 };
 

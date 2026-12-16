@@ -134,7 +134,7 @@ test("an executor without its app bundle or its bundleId is refused when constru
   assert.throws(() => appiumIosExecutor({ ...options(new NativeSession()), application: { app: "/Nextcloud.app", bundleId: "" } }), /requires bundleId/);
 });
 
-test("declared materializations are refused for unmaterialized modalities on iOS, while urn:openuji:input:touch validates and performs declared steps", async () => {
+test("iOS validates touch and touch-tap materializations while refusing unsupported moves, shortcuts and text-entry materializations", async () => {
   const touchTapMaterialization = {
     id: "urn:material:touch-tap",
     transitionId: "username",
@@ -146,9 +146,14 @@ test("declared materializations are refused for unmaterialized modalities on iOS
     ...transition,
     interaction: { kind: "input", requiredInputModalityProfiles: [inputModalityProfile], materializations }
   });
+  assert.doesNotThrow(() => executor.describeOperation!(withMaterials([touchTapMaterialization])));
   assert.throws(
-    () => executor.describeOperation!(withMaterials([touchTapMaterialization])),
-    /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(urn:openuji:input:touch-tap\) yet/
+    () => executor.describeOperation!(withMaterials([{ ...touchTapMaterialization, steps: [{ id: "urn:step:move", kind: "move", moveKind: { id: swipeDownMoveKindId, type: "move" } }] }])),
+    /Appium iOS does not support urn:openuji:move:swipe-down through urn:openuji:input:touch-tap/
+  );
+  assert.throws(
+    () => executor.describeOperation!(withMaterials([{ ...touchTapMaterialization, modality: { id: keyboardTextEntryInputModalityId } }])),
+    /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(urn:openuji:input-modality:keyboard-text-entry\)/
   );
   assert.doesNotThrow(() =>
     executor.describeOperation!(withMaterials([{ ...touchTapMaterialization, modality: { id: "observability:keyboard" } }]))
@@ -163,9 +168,8 @@ test("declared materializations are refused for unmaterialized modalities on iOS
     }),
     /urn:openuji:input:touch requires a TransitionMaterialization/
   );
-  assert.throws(
-    () => executor.describeOperation!(withMaterials([{ id: "urn:material:start", transitionId: "username", modality: touchModality, startLocator: locator, steps: [{ id: "urn:step:1", kind: "activation" }] }])),
-    /does not support materializationStartLocatorRef/
+  assert.doesNotThrow(
+    () => executor.describeOperation!(withMaterials([{ id: "urn:material:start", transitionId: "username", modality: touchModality, startLocator: locator, steps: [{ id: "urn:step:1", kind: "activation" }] }]))
   );
   assert.throws(
     () => executor.describeOperation!(withMaterials([{ id: "urn:material:shortcut", transitionId: "username", modality: touchModality, steps: [{ id: "urn:step:1", kind: "shortcut" }] }])),
@@ -242,6 +246,6 @@ test("declared materializations are refused for unmaterialized modalities on iOS
     executor: appiumIosExecutor(options(session))
   });
   assert.equal(result.ok, false);
-  assert.match(result.errors[0]!.message, /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(.+\) yet/);
+  assert.match(result.errors[0]!.message, /Appium iOS does not perform TransitionMaterialization urn:material:touch-tap \(.+\)/);
   assert.equal(session.calls.some((call) => call.startsWith("type:")), false, session.calls.join(","));
 });

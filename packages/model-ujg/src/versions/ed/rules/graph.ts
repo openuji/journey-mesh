@@ -1,50 +1,22 @@
-// Graph, Core and Surface structural rules, with the cross-module term checks every node gets.
-import { invalid, unsupported, types, type UjgNode } from "../../../document.js";
-import { terms } from "../terms.js";
-import { has, node, refs, type EdGraph, type GraphRule, type NodeRule, type Owners } from "../graph.js";
+// Graph structural rules: what makes Journeys, their vertices and their transitions well-formed.
+import type { UjgNode } from "../../../document.js";
+import { invalid } from "../../../errors.js";
+import { has, node, refs, type EdGraph, type GraphRule, type Listings, type NodeRule } from "../graph.js";
+import { classes } from "../terms.js";
+import { requires } from "./core.js";
 
-/** Properties a node of a class must declare. */
-const required: Readonly<Record<string, readonly string[]>> = {
+const checkRequired = requires({
   Journey: ["entries", "states"], JourneyEntry: ["state"], CompositeState: ["subjourneys", "label"], JourneyEntryIndex: ["entries"],
-  Transition: ["from", "to"], AdjacentTransition: ["from", "to"], CompositionTransition: ["toEntry"], StateCollection: ["memberState"],
-  Surface: ["graphNode"], ObservationBinding: ["observeSurface", "observationEvent", "locators"], InputModalityProfile: ["inputModalities"],
-  SurfaceInstanceResolver: ["instanceKeyFeature"], EntryBinding: ["entry"], Step: ["scenario", "subject"],
-  TransitionMaterialization: ["materializationTransition", "materializationModality", "materializationSteps"], ConditionalTransitionSet: ["conditionTransitions"]
-};
-/** Reference properties that may hold several values although their context declares no set. */
-const plural = new Set(["conditions"]);
+  Transition: ["from", "to"], AdjacentTransition: ["from", "to"], CompositionTransition: ["toEntry"], StateCollection: ["memberState"]
+});
 
-/** Every property sits on a class in its domain and references nodes of its range. */
-const checkTerms: NodeRule = (item, graph) => {
-  for (const [key, value] of Object.entries(item)) {
-    const term = Object.hasOwn(terms, key) ? terms[key] : undefined;
-    if (!term) continue;
-    if (term.domain && !term.domain.some((type) => has(item, type))) invalid(`${item["@id"]}.${key} is on the wrong node type`);
-    if (term.kind !== "reference") continue;
-    if (!term.set && !plural.has(key) && refs(value).length !== 1) invalid(`${item["@id"]}.${key} must be one IRI reference`);
-    for (const ref of refs(value)) node(graph.index, ref, term.range);
-  }
-};
-
-const checkRequired: NodeRule = (item) => {
-  for (const type of types(item)) for (const key of required[type] ?? []) {
-    if (item[key] === undefined || (Array.isArray(item[key]) && !(item[key] as unknown[]).length)) invalid(`${item["@id"]}.${key} is required`);
-  }
-};
-
-const checkLiterals: NodeRule = (item) => {
-  if (item.label !== undefined && typeof item.label !== "string") invalid(`${item["@id"]}.label must be one string`);
-  if (item.expectedMatchCount !== undefined && (!Number.isInteger(item.expectedMatchCount) || Number(item.expectedMatchCount) < 0)) invalid(`${item["@id"]}.expectedMatchCount must be a non-negative integer`);
-  if (has(item, "EntryBinding") && typeof item.bindingValue !== "string") invalid(`${item["@id"]}.bindingValue must be a string`);
-};
+const graphClasses = Object.keys(classes).filter((type) => classes[type] === "graph");
 
 /** Graph CompositeState rule 2, JourneyExit rule 6 and CompositionTransition rule 9: classes that exclude each other. */
 const checkExclusiveClasses: NodeRule = (item) => {
   const vertex = ["State", "CompositeState", "JourneyExit"].filter((type) => has(item, type));
   if (vertex.length > 1) invalid(`${item["@id"]} has incompatible vertex types`);
-  const graphClasses = ["Journey", "JourneyEntry", "JourneyEntryIndex", "State", "CompositeState", "Transition", "AdjacentTransition", "Command", "JourneyExit", "OutgoingTransition", "InvokingTransition", "StateCollection", "EntrySelector", "CompositionTransition"];
   if (has(item, "CompositionTransition") && graphClasses.filter((type) => has(item, type)).length > 1) invalid(`${item["@id"]}: a CompositionTransition cannot also have another Graph class`);
-  if (has(item, "FallbackTransitionMaterialization")) unsupported(`${item["@id"]}: FallbackTransitionMaterialization is not supported by this binding`);
 };
 
 /** Graph AdjacentTransition: no command, condition, effect or entry/exit selection, and never into an exit. */
@@ -60,7 +32,7 @@ const checkEntryTransition: NodeRule = (item) => {
   if (Number(item.toEntry !== undefined) + Number(item.entrySelector !== undefined) !== 1) invalid(`${item["@id"]}: entry transition requires exactly one destination`);
 };
 
-export const graphNodeRules: readonly NodeRule[] = [checkTerms, checkRequired, checkLiterals, checkExclusiveClasses, checkAdjacency, checkEntryTransition];
+export const graphNodeRules: readonly NodeRule[] = [checkRequired, checkExclusiveClasses, checkAdjacency, checkEntryTransition];
 
 /** Graph Journey rules 2-3 and JourneyEntry rule 2: entries, defaults and local transitions stay inside the Journey. */
 const checkJourneys: GraphRule = (graph) => {
@@ -77,7 +49,7 @@ const checkJourneys: GraphRule = (graph) => {
 
 /** Graph Journey rule 7, JourneyEntry rule 3, JourneyExit rule 1 and JourneyEntryIndex rule 2. */
 const checkOwnership: GraphRule = (graph) => {
-  const exactlyOne = (owners: Owners, type: string, what: string) => {
+  const exactlyOne = (owners: Listings, type: string, what: string) => {
     for (const item of graph.ofType(type)) if ((owners.get(item["@id"]) ?? []).length !== 1) invalid(`${item["@id"]} must be listed in exactly one Journey's ${what}`);
   };
   exactlyOne(graph.owners.entries, "JourneyEntry", "entries");
@@ -109,20 +81,19 @@ const checkInvokedExits: GraphRule = (graph) => {
 
 /** Graph CompositionTransition rules 2 and 8 and reference resolution rule 11. */
 const checkCompositionTransitions: GraphRule = (graph) => {
-  const sources = graph.ofType("State");
   for (const item of graph.ofType("CompositionTransition")) {
-    const offering = sources.filter((state) => refs(state.toEntryTransitions).includes(item["@id"]));
-    if (!offering.length) invalid(`${item["@id"]} must be listed in toEntryTransitions of a State`);
+    const offering = graph.offering.get(item["@id"]);
+    if (!offering) invalid(`${item["@id"]} must be listed in toEntryTransitions of a State`);
     const owning = new Set(offering.map((state) => owningComposite(graph, item, state)));
     if (owning.size !== 1) invalid(`${item["@id"]} must have exactly one owning CompositeState`);
   }
 };
 
-function owningComposite(graph: EdGraph, transition: UjgNode, source: UjgNode): string {
-  const sourceJourneys = graph.owners.states.get(source["@id"]) ?? [];
-  if (sourceJourneys.length !== 1) invalid(`${transition["@id"]}: source ${source["@id"]} must belong to one Journey`);
+function owningComposite(graph: EdGraph, transition: UjgNode, source: string): string {
+  const sourceJourneys = graph.owners.states.get(source) ?? [];
+  if (sourceJourneys.length !== 1) invalid(`${transition["@id"]}: source ${source} must belong to one Journey`);
   const composites = graph.ofType("CompositeState").filter((composite) => refs(composite.subjourneys).includes(sourceJourneys[0]));
-  if (composites.length !== 1) invalid(`${transition["@id"]}: the Journey of ${source["@id"]} must be a child of exactly one CompositeState`);
+  if (composites.length !== 1) invalid(`${transition["@id"]}: the Journey of ${source} must be a child of exactly one CompositeState`);
   const target = graph.owners.entries.get(transition.toEntry as string) ?? [];
   const children = refs(composites[0].subjourneys);
   if (target.length !== 1 || target[0] === sourceJourneys[0] || !children.includes(target[0])) invalid(`${transition["@id"]}.toEntry must belong to a distinct direct child Journey of ${composites[0]["@id"]}`);
@@ -146,14 +117,6 @@ const checkStateCollections: GraphRule = (graph) => {
   for (const item of graph.ofType("AdjacentTransition")) if (item.from === item.to && !members.has(item["@id"])) invalid(`${item["@id"]}: a self adjacency must be a member transition`);
 };
 
-/** Observability: an AccessibleLocator constrains at least one property of the object it finds. */
-const checkObservability: GraphRule = (graph) => {
-  const constraints = ["role", "accessibleName", "accessibleDescription", "accessibleFeatures", "accessibleRelations", "contextLocators"];
-  for (const item of graph.ofType("AccessibleLocator")) {
-    if (!constraints.some((key) => refs(item[key]).length)) invalid(`${item["@id"]} must constrain an accessible object`);
-  }
-};
-
 export const graphRules: readonly GraphRule[] = [
-  checkJourneys, checkOwnership, checkChildSelection, checkInvokedExits, checkCompositionTransitions, checkStateCollections, checkObservability
+  checkJourneys, checkOwnership, checkChildSelection, checkInvokedExits, checkCompositionTransitions, checkStateCollections
 ];

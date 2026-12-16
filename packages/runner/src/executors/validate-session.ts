@@ -8,6 +8,8 @@ const requiredSessionMethods = [
   "recordControlFlow"
 ] as const;
 
+const optionalSessionMethods = ["confirmState", "close"] as const satisfies readonly (keyof JourneyExecutorSession)[];
+
 /** Enforce the executor session protocol at runtime before registering cleanup or starting execution. */
 export function assertExecutorSession(value: unknown, executorName: string): JourneyExecutorSession {
   if (!value || typeof value !== "object") {
@@ -19,8 +21,10 @@ export function assertExecutorSession(value: unknown, executorName: string): Jou
       throw new Error(`Executor ${executorName} session is missing required method ${method}()`);
     }
   }
-  if (record.close !== undefined && typeof record.close !== "function") {
-    throw new Error(`Executor ${executorName} session close property must be a function`);
+  for (const method of optionalSessionMethods) {
+    if (record[method] !== undefined && typeof record[method] !== "function") {
+      throw new Error(`Executor ${executorName} session ${method} property must be a function`);
+    }
   }
   return value as JourneyExecutorSession;
 }

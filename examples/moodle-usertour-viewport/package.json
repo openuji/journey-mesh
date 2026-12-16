@@ -20,6 +20,7 @@
   },
   "scripts": {
     "validate": "journey-mesh validate mesh.yaml",
+    "materialise": "journey-mesh materialise mesh.yaml",
     "e2e": "journey-mesh test mesh.yaml",
     "e2e:fix": "MOODLE_SOURCE_SHA=b5b1675c7967fea1df5f1bd4961710c33a74ea43 journey-mesh test mesh.yaml --output test-results/fix",
     "e2e:baseline": "MOODLE_SOURCE_SHA=46c042e7da65f8cb2ec7dc19f46566ce61a393e1 journey-mesh test mesh.yaml --output test-results/baseline",

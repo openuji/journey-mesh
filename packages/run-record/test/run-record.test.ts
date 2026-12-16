@@ -81,15 +81,15 @@ test("readers reject other formats and unsupported or mixed run-record versions"
   await writeFile(join(directory, "run.json"), JSON.stringify({ format: "journey-mesh/report", version: 1 }));
   await assert.rejects(openRunRecord(runReader(directory)), /Expected a Journey Mesh run record/);
 
-  for (const version of [1, 2, 3, 4, 5, 7, undefined]) {
+  for (const version of [1, 2, 3, 4, 5, 6, 8, undefined]) {
     const dir = await temporary(t);
     const payload: Record<string, unknown> = { format: "journey-mesh/run", tests: [] };
     if (version !== undefined) payload.version = version;
     await writeFile(join(dir, "run.json"), JSON.stringify(payload));
-    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 6/);
+    await assert.rejects(openRunRecord(runReader(dir)), /Unsupported Journey Mesh run record version .*expected version 7/);
   }
 
-  for (const testVersion of [1, 2, 3, 4, 5, 7, undefined]) {
+  for (const testVersion of [1, 2, 3, 4, 5, 6, 8, undefined]) {
     const dir = await temporary(t);
     await writeRunRecord(dir, run([record("mixed")]));
     const testPath = join(dir, testRecordHref("mixed"));
@@ -97,7 +97,7 @@ test("readers reject other formats and unsupported or mixed run-record versions"
     if (testVersion === undefined) delete savedTest.version;
     else savedTest.version = testVersion;
     await writeFile(testPath, JSON.stringify(savedTest));
-    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 6\)/);
+    await assert.rejects(readRunRecord(dir), /Unsupported test record version .*for mixed \(expected version 7\)/);
   }
 });
 
@@ -309,4 +309,27 @@ test("publishRun seals workspace evidence stores so late detached callbacks cann
     /Evidence store is sealed/
   );
   await assert.rejects(access(capturedWorkDir), "late write must not recreate the deleted workspace");
+});
+
+test("a continuation is accepted only for a failed transition with a declared fallback", async () => {
+  const way = (id: string) => ({ id, transitionId: "t", modality: { id: "pointer" }, steps: [{ id: `${id}:step`, kind: "activation" as const }] });
+  const operation = {
+    id: "t", sequence: 0, kind: "transition" as const, actorId: "user", touchpointId: "web", entry: { id: "entry", stateId: "a" }, effects: [],
+    transition: { id: "t", from: "a", to: "b" }, from: { id: "a", type: "State" as const }, to: { id: "b", type: "State" as const },
+    interaction: { kind: "input" as const, requiredInputModalityProfiles: [], materializations: [way("canonical")], fallbacks: [way("by-pointer")] }
+  };
+  const error = { name: "Error", message: "focus did not move" };
+  const write = async (continuedWith: string, outcome: { kind: "passed" } | { kind: "failed"; error: typeof error }) => {
+    const result = {
+      ...record("a").result, ok: false, errors: [error], executions: [{ executionId: "e", inputModeId: "m", outcome: { kind: "failed" as const, error } }],
+      evidence: { executions: [{ executionId: "e", inputModeId: "m", operations: [{ operationId: "t", operationKind: "transition" as const, outcome, continuedWith }] }] }
+    };
+    const directory = await temporary();
+    await writeRunRecord(directory, { ...run([record("a", { ok: false, plan: { id: "plan", operations: [operation] }, result })]), ok: false });
+    return readRunRecord(directory);
+  };
+  const read = await write("by-pointer", { kind: "failed", error });
+  assert.equal(read.tests[0]!.result.evidence.executions[0]!.operations[0]!.continuedWith, "by-pointer");
+  await assert.rejects(write("canonical", { kind: "failed", error }), /continued with canonical, which the plan does not declare as a fallback/);
+  await assert.rejects(write("by-pointer", { kind: "passed" }), /continued with by-pointer but did not fail/);
 });

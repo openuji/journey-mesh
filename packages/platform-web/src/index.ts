@@ -1,5 +1,5 @@
 import type {
-  JourneyPlanOperation,
+  EntryTarget,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 
@@ -20,7 +20,7 @@ export type WebEntryTarget = Readonly<{
 export type WebJourneyClient = Readonly<{
   name: string;
   version?: string;
-  resolveEntry(operation: JourneyPlanOperation): WebEntryTarget;
+  resolveEntry(operation: EntryTarget): WebEntryTarget;
   resolveTransitionValue(operation: TransitionPlanOperation): string | undefined;
 }>;
 

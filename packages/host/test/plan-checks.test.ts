@@ -9,8 +9,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { stringify } from "yaml";
 import { readRunRecord } from "@journey-mesh/run-record/node";
-import { executeSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
+import { executeSuite, materialiseSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { preparedSuite, suiteRecipe } from "../src/execute.js";
+import { copyWithoutMaterializations, stubMaterialisationSource } from "./support/derived-ujg.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const ujgModel = join(packages, "model-ujg/src/plugin.ts");
@@ -54,14 +55,7 @@ export const journeyMeshPlugin = {
       }
     };
   },
-  discovery: {
-    create() {
-      return {
-        name: "check-executor-discovery",
-        createSession() { return { start() {}, openEntry() {}, assertState() {}, performTransition() {}, recordControlFlow() {}, close() {} }; }
-      };
-    }
-  }
+  ${stubMaterialisationSource("journeyMeshPlugin.create(settings, context, deps)")}
 };
 `);
   await writeFile(observerPath, `
@@ -107,6 +101,8 @@ export const journeyMeshPlugin = {
 test("multi-journey composition prefixes check IDs, at, and target; items without checks produce byte-identical plans", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "host-plan-checks-prefix-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
+  const dialog = await copyWithoutMaterializations(dialogFixture, dir);
+  const website = await copyWithoutMaterializations(websiteFixture, dir);
   const { executorPath, observerPath } = await writeCheckModules(dir);
   const configPath = join(dir, "mesh.yaml");
   await writeFile(configPath, suiteConfig({
@@ -118,18 +114,22 @@ test("multi-journey composition prefixes check IDs, at, and target; items withou
     },
     tests: {
       composed: {
+        materialisation: "generated/composed.ujg.yamlld",
         journeys: [
-          { id: "first", source: dialogFixture, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" },
-          { id: "second", source: dialogFixture, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }
+          { id: "first", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" },
+          { id: "second", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }
         ],
         inputModes: [{ id: "kb", journeys: { first: "keyboard", second: "keyboard" } }]
       },
       unchecked: {
-        journeys: [{ id: "site", source: websiteFixture, select: "urn:scenario:website", executor: "web" }],
+        materialisation: "generated/unchecked.ujg.yamlld",
+        journeys: [{ id: "site", source: website, select: "urn:scenario:website", executor: "web" }],
         inputModes: [{ id: "kb", journeys: { site: "keyboard" } }]
       }
     }
   }));
+  const mat = await materialiseSuite(configPath);
+  assert.ok(mat.tests.every((item) => item.kind === "materialised"), JSON.stringify(mat));
   const prepared = await prepareSuite(configPath);
   const recipe = suiteRecipe(prepared);
   const composedPlan = recipe.tests.find((item) => item.id === "composed")!.compiled.plan;
@@ -150,22 +150,29 @@ test("multi-journey composition prefixes check IDs, at, and target; items withou
 test("unclaimed or doubly claimed check kinds fail preflight before any service starts, scoped per segment executor", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "host-plan-checks-preflight-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
+  const dialog = await copyWithoutMaterializations(dialogFixture, dir);
   const { executorPath, observerPath } = await writeCheckModules(dir);
-  const writeConfig = async (executors: Record<string, unknown>, extraChecks?: unknown) => {
+  const writeConfig = async (executors: Record<string, unknown>, extraChecks?: unknown, services: Record<string, unknown> = { stack: { use: serviceFixture, options: { name: "stack", log: "events.jsonl" } } }) => {
     const path = join(dir, "mesh.yaml");
     await writeFile(path, suiteConfig({
-      services: { stack: { use: serviceFixture, options: { name: "stack", log: "events.jsonl" } } },
+      services,
       executors,
       tests: {
         dialog: {
-          services: ["stack"],
-          journeys: [{ id: "pages", source: dialogFixture, select: "urn:scenario:share", checks: extraChecks ?? ["focus/restore"], executor: "webA" }],
+          materialisation: "generated/dialog.ujg.yamlld",
+          services: Object.keys(services),
+          journeys: [{ id: "pages", source: dialog, select: "urn:scenario:share", checks: extraChecks ?? ["focus/restore"], executor: "webA" }],
           inputModes: [{ id: "kb", journeys: { pages: "keyboard" } }]
         }
       }
     }));
     return path;
   };
+  // Materialise once without starting the test's assertion service.
+  const prepPath = await writeConfig({ webA: { use: executorPath, observers: [] } });
+  const prepRes = await materialiseSuite(prepPath);
+  assert.equal(prepRes.tests[0]!.kind, "materialised", JSON.stringify(prepRes));
+  await rm(join(dir, "events.jsonl"), { force: true });
 
   // 1. Unclaimed on segment's executor (even when claimed on a DIFFERENT executor webB!).
   const unclaimed = await writeConfig({
@@ -199,6 +206,7 @@ test("unclaimed or doubly claimed check kinds fail preflight before any service 
 test("host run verdicts enforce passing checks across input modes, reject unauthorized/missing results, and report preflight observer diagnostics (F7)", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "host-plan-checks-run-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
+  const dialog = await copyWithoutMaterializations(dialogFixture, dir);
   const { executorPath, observerPath } = await writeCheckModules(dir);
 
   const runCase = async (name: string, observers: readonly Record<string, unknown>[], inputModes = [{ id: "kb", journeys: { pages: "keyboard" } }]) => {
@@ -209,11 +217,14 @@ test("host run verdicts enforce passing checks across input modes, reject unauth
       executors: { web: { use: executorPath, observers } },
       tests: {
         dialog: {
-          journeys: [{ id: "pages", source: dialogFixture, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }],
+          materialisation: `generated/${name}.ujg.yamlld`,
+          journeys: [{ id: "pages", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }],
           inputModes
         }
       }
     }));
+    const mat = await materialiseSuite(configPath);
+    assert.equal(mat.tests[0]!.kind, "materialised", JSON.stringify(mat));
     const run = await runSuite(configPath);
     const saved = await readRunRecord(outputDir);
     assert.equal(saved.ok, run.ok);
@@ -253,43 +264,6 @@ test("host run verdicts enforce passing checks across input modes, reject unauth
   assert.equal(crashed.run.ok, false);
   assert.equal(crashed.saved.tests[0]!.checkObservers?.[checkId], undefined);
   assert.ok(crashed.saved.tests[0]!.observerErrors.some((err) => /executors\.web\.observers\[0\] \(focus-obs\) did not produce a valid output/.test(err.message)));
-});
-
-test("discovery mode omits checks from discovery execution without claiming verification, while still validating check providers", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "host-plan-checks-discovery-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const { executorPath } = await writeCheckModules(dir);
-  const configPath = join(dir, "mesh.yaml");
-  await writeFile(configPath, suiteConfig({
-    // Executor has NO observers: normal preflight fails, discovery succeeds (without checks on the discovery plan).
-    executors: { web: { use: executorPath, observers: [] } },
-    tests: {
-      dialog: {
-        journeys: [{ id: "pages", source: dialogFixture, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }],
-        inputModes: [{ id: "kb", journeys: { pages: "keyboard" } }]
-      }
-    }
-  }));
-
-  await assert.rejects(validateSuite(configPath), /no observer on executor web verifies plan check/);
-  const prepared = await prepareSuite(configPath, { discovery: { rediscover: false, record() {} } });
-  const run = await executeSuite(prepared, { outputDir: join(dir, "discover-out") });
-  assert.equal(run.ok, true, JSON.stringify(run.errors));
-  assert.equal("checks" in run.tests[0]!.plan, false, "discovery run must not claim unverified checks");
-  assert.equal("checkObservers" in run.tests[0]!, false);
-
-  // Unknown check provider name is still rejected in discovery mode at compile time.
-  const badPath = join(dir, "bad.yaml");
-  await writeFile(badPath, suiteConfig({
-    executors: { web: { use: executorPath, observers: [] } },
-    tests: {
-      dialog: {
-        journeys: [{ id: "pages", source: dialogFixture, select: "urn:scenario:share", checks: ["focus/nonexistent"], executor: "web" }],
-        inputModes: [{ id: "kb", journeys: { pages: "keyboard" } }]
-      }
-    }
-  }));
-  await assert.rejects(prepareSuite(badPath, { discovery: { rediscover: false, record() {} } }), /Unknown check provider focus\/nonexistent/);
 });
 
 test("host constructs checkObservers with Object.fromEntries so prototype-key check IDs remain own data properties (M1)", async (t) => {

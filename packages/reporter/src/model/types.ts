@@ -118,6 +118,9 @@ export type StepModel = Readonly<{
   to?: string;
   outcome: StepOutcome;
   error?: string;
+  /** The label of the fallback the journey went on with after this step failed, or why it did not go on. */
+  continuedWith?: string;
+  notContinued?: string;
   metrics?: NodeMetrics;
   screenshots: readonly FileRef[];
   files: readonly FileRef[];

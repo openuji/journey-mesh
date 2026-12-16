@@ -1,6 +1,6 @@
-// ED context term mappings, generated from the contexts of openuji/spec-ujg at 2a54cc532112a6953c473a17b128ed9458b3d735
+// ED context term mappings, generated from the contexts of openuji/spec-ujg at f5753905b1670fea667caded85dd304668841b4c
 // (specs/ed/**/<module>.context.jsonld). No remote context is fetched while compiling a document.
-export const specCommit = "2a54cc532112a6953c473a17b128ed9458b3d735";
+export const specCommit = "f5753905b1670fea667caded85dd304668841b4c";
 export const specVersion = "ed";
 export const contextRoot = "https://ujg.specs.openuji.org/ed/ns/";
 export type TermKind = "reference" | "literal" | "json" | "nodes";
@@ -10,10 +10,9 @@ export type EdModule = (typeof modules)[number];
 /** Compact IRI prefixes the contexts define, by the module that defines them. */
 export const prefixes: Readonly<Record<string, EdModule>> = {"ujg": "core", "ujgartifact": "artifact", "ujgcond": "condition", "ujgeffect": "effect", "ujgentrybinding": "entry-binding", "ujggraph": "graph", "ujgl10n": "l10n", "ujgobservability": "observability", "ujgoperability": "operability", "ujgscenario": "scenario", "ujgsurface": "surface"};
 /** Each class with the module whose context defines it. */
-export const classes: Readonly<Record<string, EdModule>> = {"AccessibleFeature": "observability", "AccessibleLocator": "observability", "AccessibleRelation": "observability", "ActivationStep": "operability", "AdjacentTransition": "graph", "Artifact": "artifact", "Command": "graph", "CompositeState": "graph", "CompositionTransition": "graph", "Condition": "condition", "ConditionalTransitionSet": "condition", "CustomLocator": "observability", "Effect": "effect", "EffectResource": "effect", "EntryBinding": "entry-binding", "EntrySelector": "graph", "FallbackTransitionMaterialization": "operability", "FocusMoveKind": "operability", "InputModality": "observability", "InputModalityProfile": "observability", "InvokingTransition": "graph", "Journey": "graph", "JourneyEntry": "graph", "JourneyEntryIndex": "graph", "JourneyExit": "graph", "Locale": "l10n", "MaterializationDirection": "operability", "Message": "l10n", "MessageMeta": "l10n", "MoveKind": "operability", "MoveStep": "operability", "Node": "core", "ObservationBinding": "observability", "ObservationEvent": "observability", "OutgoingTransition": "graph", "Persona": "surface", "Scenario": "scenario", "ShortcutStep": "operability", "State": "graph", "StateCollection": "graph", "Step": "scenario", "Surface": "surface", "SurfaceInstance": "surface", "SurfaceInstanceResolver": "observability", "Touchpoint": "surface", "Transition": "graph", "TransitionMaterialization": "operability", "UJGDocument": "core"};
-/** Each property with the module whose context defines it and how its values are read. */
+export const classes: Readonly<Record<string, EdModule>> = {"AccessibleFeature": "observability", "AccessibleLocator": "observability", "AccessibleRelation": "observability", "ActivationStep": "operability", "AdjacentTransition": "graph", "Artifact": "artifact", "Command": "graph", "CompositeState": "graph", "CompositionTransition": "graph", "Condition": "condition", "ConditionalTransitionSet": "condition", "CustomLocator": "observability", "Effect": "effect", "EffectResource": "effect", "EntryBinding": "entry-binding", "EntrySelector": "graph", "FallbackTransitionMaterialization": "operability", "FocusMoveKind": "operability", "InputModality": "observability", "InputModalityProfile": "observability", "InvokingTransition": "graph", "Journey": "graph", "JourneyEntry": "graph", "JourneyEntryIndex": "graph", "JourneyExit": "graph", "Locale": "l10n", "MaterializationDirection": "operability", "Message": "l10n", "MessageMeta": "l10n", "MoveKind": "operability", "MoveStep": "operability", "Node": "core", "ObservableCondition": "observability", "ObservationBinding": "observability", "ObservationEvent": "observability", "OutgoingTransition": "graph", "Persona": "surface", "Scenario": "scenario", "ShortcutStep": "operability", "State": "graph", "StateCollection": "graph", "Step": "scenario", "Surface": "surface", "SurfaceInstance": "surface", "SurfaceInstanceResolver": "observability", "Touchpoint": "surface", "Transition": "graph", "TransitionMaterialization": "operability", "UJGDocument": "core"};
 /** Classes whose instances also satisfy a range of another class. */
-export const superclasses: Readonly<Record<string, readonly string[]>> = { "Artifact": ["EffectResource"] };
+export const superclasses: Readonly<Record<string, readonly string[]>> = { "Artifact": ["EffectResource"], "ObservableCondition": ["Condition"] };
 export type Term = Readonly<{ module: EdModule; kind: TermKind; set: boolean; domain?: readonly string[]; range?: readonly string[] }>;
 /**
  * Each property with the module whose context defines it, how its values are read, whether the context declares
@@ -31,6 +30,7 @@ export const terms: Readonly<Record<string, Term>> = {
   "bindingValue": { module: "entry-binding", kind: "literal", set: false, domain: ["EntryBinding"] },
   "candidateJourneys": { module: "graph", kind: "reference", set: true, domain: ["EntrySelector"], range: ["Journey"] },
   "channel": { module: "surface", kind: "literal", set: false, domain: ["Touchpoint"] },
+  "collection": { module: "observability", kind: "reference", set: false, domain: ["ObservableCondition"], range: ["StateCollection"] },
   "command": { module: "graph", kind: "reference", set: false, domain: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"], range: ["Command"] },
   "condition": { module: "condition", kind: "reference", set: false, domain: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"], range: ["Condition"] },
   "conditionTransitions": { module: "condition", kind: "reference", set: true, domain: ["ConditionalTransitionSet"], range: ["CompositionTransition", "InvokingTransition", "OutgoingTransition", "Transition"] },
@@ -58,9 +58,11 @@ export const terms: Readonly<Record<string, Term>> = {
   "label": { module: "graph", kind: "literal", set: false },
   "locale": { module: "l10n", kind: "reference", set: false, domain: ["Message"], range: ["Locale"] },
   "localeCode": { module: "l10n", kind: "literal", set: false, domain: ["Locale"] },
-  "locators": { module: "observability", kind: "reference", set: true, domain: ["ObservationBinding"], range: ["AccessibleLocator", "CustomLocator"] },
+  "locators": { module: "observability", kind: "reference", set: true, domain: ["ObservableCondition", "ObservationBinding"], range: ["AccessibleLocator", "CustomLocator"] },
+  "materializationDestinationLocator": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["AccessibleLocator", "CustomLocator"] },
   "materializationDirection": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["MaterializationDirection"] },
   "materializationModality": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["InputModality"] },
+  "materializationSourceLocator": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["AccessibleLocator", "CustomLocator"] },
   "materializationSourceState": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["State"] },
   "materializationStartLocator": { module: "operability", kind: "reference", set: false, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["AccessibleLocator", "CustomLocator"] },
   "materializationSteps": { module: "operability", kind: "reference", set: true, domain: ["FallbackTransitionMaterialization", "TransitionMaterialization"], range: ["ActivationStep", "MoveStep", "ShortcutStep"] },

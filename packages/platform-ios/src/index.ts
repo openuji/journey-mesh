@@ -1,5 +1,5 @@
 import type {
-  JourneyPlanOperation,
+  EntryTarget,
   TransitionPlanOperation
 } from "@journey-mesh/execution-model";
 
@@ -47,7 +47,7 @@ export type IosEntryTarget = IosApplicationEntryTarget | IosDeepLinkEntryTarget;
 export type IosJourneyClient = Readonly<{
   name: string;
   version?: string;
-  resolveEntry(operation: JourneyPlanOperation): IosEntryTarget;
+  resolveEntry(operation: EntryTarget): IosEntryTarget;
   resolveTransitionValue(operation: TransitionPlanOperation): string | undefined;
 }>;
 

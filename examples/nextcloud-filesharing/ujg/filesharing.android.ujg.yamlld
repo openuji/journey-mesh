@@ -490,12 +490,12 @@ nodes:
     type: InputModalityProfile
     label: Keyboard interaction
     inputModalities:
-      - observability:keyboard
+      - ujgobservability:keyboard
   - id: urn:input-modality-profile:pointer
     type: InputModalityProfile
     label: Pointer interaction
     inputModalities:
-      - observability:pointer
+      - ujgobservability:pointer
   - id: urn:observation-event:button-activation
     type: ObservationEvent
     label: Button activation

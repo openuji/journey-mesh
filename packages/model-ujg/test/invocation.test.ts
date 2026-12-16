@@ -7,19 +7,21 @@ import test from "node:test";
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
 import { scenarioAuthority } from "../src/planner/authority.js";
-import { compileUjgJourneyPlan, declareDiscoveredMaterializations, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { observableLeaves } from "../src/graph/invocation.js";
+import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/graph/scope.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import type { ProposedStep, SessionKey } from "../src/planner/resolver.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { scenarioResolver, walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, createKernel, kernelView, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
-import { activateRoot, exitJourney, removeJourney, replaceVertex } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
 import { readUjgText } from "../src/text.js";
 import { edContext, find } from "./ed-fixtures.js";
+import { refAt } from "./support/graph.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -38,15 +40,15 @@ const refs = (operation: JourneyPlanOperation) => operation.source!.references!;
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey);
 const leaves = (configuration: Configuration) => observableLeaves(configuration).map((item) => item.vertex).sort();
 const take = (configuration: Configuration, edge: string) => {
-  const candidate = candidates(semantics, configuration).find((item) => item.edge === edge);
+  const candidate = createKernel(semantics).candidates(configuration).find((item) => item.edge === edge);
   assert.ok(candidate, `expected candidate ${edge}`);
-  return { candidate, after: apply(semantics, configuration, candidate) };
+  return { candidate, after: createKernel(semantics).apply(configuration, candidate) };
 };
 
 function page(entries: Record<string, string> = {}) {
-  const { configuration: initial, occurrence: site } = activateRoot(semantics, emptyConfiguration, "urn:e:site");
+  const { configuration: initial, occurrence: site } = activateRoot(semantics.graph, emptyConfiguration, "urn:e:site");
   const configuration = Object.keys(entries).length
-    ? replaceVertex(semantics, initial, site, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) })
+    ? replaceVertex(semantics.graph, initial, site, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) })
     : initial;
   return { configuration, site, pageScope: occurrence(configuration, "urn:j:site")!.vertexOccurrence };
 }
@@ -54,14 +56,14 @@ function page(entries: Record<string, string> = {}) {
 test("open and close a dialog: source suspends, offers nothing, returns to original stay with return metadata, and is observed again", async () => {
   const { configuration: start } = page({ "urn:j:body": "urn:e:body-with-local" });
   const bodyBefore = occurrence(start, "urn:j:body")!;
-  assert.deepEqual(candidates(semantics, start).filter((item) => item.source === bodyBefore.id).map((item) => item.edge).sort(), ["urn:inv:share", "urn:t:local"]);
+  assert.deepEqual(createKernel(semantics).candidates(start).filter((item) => item.source === bodyBefore.id).map((item) => item.edge).sort(), ["urn:inv:share", "urn:t:local"]);
 
   // Invoke: creates invoked occurrence with invokedFrom; source stays suspended and offers nothing.
   const { after: opened } = take(start, "urn:inv:share");
   const dialog = occurrence(opened, "urn:j:dialog")!;
   assert.deepEqual(dialog.invokedFrom, { edge: "urn:inv:share", source: bodyBefore.vertexOccurrence });
   assert.deepEqual(occurrence(opened, "urn:j:body"), bodyBefore);
-  assert.deepEqual(candidates(semantics, opened).filter((item) => item.source === bodyBefore.id), []);
+  assert.deepEqual(createKernel(semantics).candidates(opened).filter((item) => item.source === bodyBefore.id), []);
   assert.deepEqual(leaves(opened), ["urn:s:dialog", "urn:s:footer"]);
 
   // Return: closing removes dialog and makes source current again with its original stay; move records edge, source and exit.
@@ -75,7 +77,7 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
   assert.deepEqual(resolved.entered, []);
 
   // Full compile + replay of executable dialog fixture.
-  const proposals = scenarioResolver().resolve({ model: dialogModel, kernel: kernelView(dialogModel) });
+  const proposals = scenarioResolver().resolve({ model: dialogModel, kernel: createKernel(dialogModel) });
   const replayed = replay(dialogModel, { name: "scenario" }, proposals, undefined, scenarioAuthority(dialogModel));
   const closeMove = replayed.moves.find((item) => item.edge === "urn:t:close")!;
   const initialPage = replayed.instructions[0]!;
@@ -167,20 +169,22 @@ test("a departure that cancels the invocation ends the Step walk by leaving its 
   assert.deepEqual(leaves(walked.configuration), ["urn:s:other"]);
 });
 
-test("unsupported invocation cases fail explicitly as unsupported-feature naming edge and occurrence", () => {
+test("structural invocations expose execution gaps and preserve scope constraints", () => {
   // 1. Commandless InvokingTransition.
   const { configuration: quietStart, pageScope: quietScope } = page({ "urn:j:body": "urn:e:body-commandless" });
-  const quiet = candidates(semantics, quietStart).find((item) => item.edge === "urn:inv:quiet")!;
+  const quiet = createKernel(semantics).candidates(quietStart).find((item) => item.edge === "urn:inv:quiet")!;
   assert.equal(quiet.supported, false);
   assert.match(quiet.reason!, /urn:inv:quiet at o\d+: an InvokingTransition without a Command is not supported/);
-  assert.throws(() => walkWith(semantics, quietStart, quietScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:quiet:.*without a Command/));
+  assert.ok(walkWith(semantics, quietStart, quietScope, defaults).moves.some((move) => move.candidate.edge === "urn:inv:quiet"));
 
   // 2. EntrySelector InvokingTransition.
   const { configuration: selStart, pageScope: selScope } = page({ "urn:j:body": "urn:e:body-selector" });
-  const sel = candidates(semantics, selStart).find((item) => item.edge === "urn:inv:select")!;
+  const sel = createKernel(semantics).candidates(selStart).find((item) => item.edge === "urn:inv:select")!;
   assert.equal(sel.supported, false);
-  assert.match(sel.reason!, /urn:inv:select at o\d+: InvokingTransition with EntrySelector is not supported/);
-  assert.throws(() => walkWith(semantics, selStart, selScope, defaults), unsupported(/urn:j:body \(o\d+\): urn:inv:select:.*EntrySelector/));
+  assert.match(sel.reason!, /EntrySelector destination.*structurally possible but unresolved/);
+  // Its alternatives are one movement whose entry nothing has selected: the walk reports the missing selection, never a branch.
+  const selecting = walkWith(semantics, selStart, selScope, defaults);
+  assert.deepEqual([selecting.endpoint, selecting.frontier?.kind, selecting.frontier?.kind === "selection" && selecting.frontier.selector], ["frontier", "selection", "urn:sel:dialog"]);
 
   // 3. Step ending inside an invocation.
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
@@ -190,16 +194,16 @@ test("unsupported invocation cases fail explicitly as unsupported-feature naming
   // support; the retained CompositeState's own Transition and exit continuation are supported but not permitted.
   const kernel = createKernel(semantics);
   const held = (configuration: Configuration, edge: string) => {
-    const candidate = candidates(semantics, configuration).find((item) => item.edge === edge)!;
+    const candidate = createKernel(semantics).candidates(configuration).find((item) => item.edge === edge)!;
     return [candidate.supported, kernel.denialFor(configuration, candidate)?.kind];
   };
   const { configuration: compStart } = page({ "urn:j:footer": "urn:e:footer-comp" });
   const { after: compOpen } = take(compStart, "urn:inv:share");
-  assert.deepEqual(held(compOpen, "urn:t:leave-page"), [true, "constraint"]);
-  const replaceBody = candidates(semantics, compOpen).find((item) => item.edge === "urn:ct:replace-body")!;
+  assert.deepEqual(held(compOpen, "urn:t:leave-page"), [false, "constraint"]);
+  const replaceBody = createKernel(semantics).candidates(compOpen).find((item) => item.edge === "urn:ct:replace-body")!;
   assert.equal(replaceBody.supported, false);
   assert.match(replaceBody.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
-  const keepBody = candidates(semantics, compOpen).find((item) => item.edge === "urn:ct:keep-body")!;
+  const keepBody = createKernel(semantics).candidates(compOpen).find((item) => item.edge === "urn:ct:keep-body")!;
   assert.equal(keepBody.supported, false);
   assert.match(keepBody.reason!, /leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported/);
 
@@ -218,23 +222,24 @@ test("a nested invocation is performed, directly and from a nested composite; oc
   for (const [entry, outer, inner] of nested) {
     const { configuration: start, pageScope } = page({ "urn:j:body": entry });
     const { after: opened } = take(start, outer);
-    assert.equal(candidates(semantics, opened).find((item) => item.edge === inner)!.supported, true);
-    assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), [inner]);
+    assert.equal(createKernel(semantics).candidates(opened).find((item) => item.edge === inner)!.supported, true);
+    assert.deepEqual(createKernel(semantics).permittedMoves(opened).map((item) => item.edge), [inner]);
     assert.throws(() => walkWith(semantics, start, pageScope, defaults), unsupported(new RegExp(`Step ends with unfinished invocation ${outer} \\(o\\d+\\)`)));
   }
 });
 
-test("guarded and Effect-bearing InvokingTransitions are valid UJG at the pinned ED but stay unsupported for execution", async () => {
+test("an Effect-bearing InvokingTransition is valid UJG at the pinned ED but stays unsupported for execution; a guard is no reason to refuse one", async () => {
   const example = readUjgText(await readFile(new URL("./fixtures/ed/spec/condition-example-07.yamlld", import.meta.url), "utf8")) as Document;
   const invokingAt = async (document: Document) => {
     const model = buildUjgModel(await loadUjgDocumentGraph(structuredClone(document) as UjgDocument));
-    const { configuration } = activateRoot(model, emptyConfiguration, "urn:ujg:entry:article");
-    return candidates(model, configuration).find((item) => item.edge === "urn:ujg:it:adjust-privacy-settings")!;
+    const { configuration } = activateRoot(model.graph, emptyConfiguration, "urn:ujg:entry:article");
+    return createKernel(model).candidates(configuration).find((item) => item.edge === "urn:ujg:it:adjust-privacy-settings")!;
   };
 
+  // Its Condition judges its eligibility like any other transition's: what is left to refuse is the missing Command.
   const guarded = await invokingAt(example);
-  assert.equal(guarded.supported, false);
-  assert.equal(guarded.reason, "guarded movement selection needs Condition resolution");
+  assert.ok(guarded.guard !== undefined);
+  assert.match(guarded.reason!, /an InvokingTransition without a Command is not supported$/);
 
   const effectful = structuredClone(example);
   (effectful["@context"] as string[]).push(edContext("effect"));
@@ -252,20 +257,20 @@ test("replay accepts sibling movement during an invocation and rejects retained 
   const document = withActor(observable(await readFixture(semanticsUrl)), "urn:j:site");
   const model = buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument));
   const openPage = { open: { entry: "urn:e:site", select: { "urn:j:footer": "urn:e:footer-active" }, session: tester } } as const;
-  const started = kernelView(model).open(openPage.open);
+  const started = createKernel(model).open(openPage.open);
   const body = occurrence(started, "urn:j:body")!.id;
   const footer = occurrence(started, "urn:j:footer")!.id;
   const site = occurrence(started, "urn:j:site")!.id;
-  const invokeStep: ProposedStep = { move: { rule: "invocation", edge: "urn:inv:share", source: body }, session: tester };
+  const invokeStep: ProposedStep = { move: refAt(started, body, { rule: "invocation", edge: "urn:inv:share", toEntry: "urn:e:dialog" }), session: tester };
 
   const probe = (steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom", steps }]);
 
   // An available sibling moves during the invocation, which still has to complete before the proposal can end.
-  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:footer-step", source: footer }, session: tester }]),
+  assert.throws(() => probe([openPage, invokeStep, { move: refAt(started, footer, { rule: "transition", edge: "urn:t:footer-step" }), session: tester }]),
     unsupported(/Resolver probe proposal custom: ends while invocation urn:inv:share \(o\d+\) is active in urn:p:tester urn:tp:test$/));
 
   // Attempting to leave the source first via parent Transition is rejected.
-  assert.throws(() => probe([openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:leave-page", source: site }, session: tester }]),
+  assert.throws(() => probe([openPage, invokeStep, { move: refAt(started, site, { rule: "transition", edge: "urn:t:leave-page" }), session: tester }]),
     unsupported(/Resolver probe proposal custom: urn:t:leave-page at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/));
 
   // Reopening a session, arriving at a subject, or ending while an invocation is active is rejected.
@@ -285,9 +290,10 @@ test("replay accepts sibling movement during an invocation and rejects retained 
   const multiModel = buildUjgModel(await loadUjgDocumentGraph(multiDoc as unknown as UjgDocument));
   const bob: SessionKey = { personaId: "urn:p:bob", touchpointId: "urn:tp:other" };
   const openBob = { open: { entry: "urn:e:other", session: bob } } as const;
-  const bobOcc = occurrence(kernelView(multiModel).open(openBob.open), "urn:j:other")!.id;
+  const openedBob = createKernel(multiModel).open(openBob.open);
+  const bobOcc = occurrence(openedBob, "urn:j:other")!.id;
   assert.throws(
-    () => replay(multiModel, { name: "probe" }, [{ name: "custom", steps: [openBob, openPage, invokeStep, { move: { rule: "transition", edge: "urn:t:other-close", source: bobOcc }, session: bob }] }]),
+    () => replay(multiModel, { name: "probe" }, [{ name: "custom", steps: [openBob, openPage, invokeStep, { move: refAt(openedBob, bobOcc, { rule: "transition", edge: "urn:t:other-close" }), session: bob }] }]),
     unsupported(/Resolver probe proposal custom: urn:t:other-close at o\d+ is proposed while invocation urn:inv:share \(o\d+\) is active$/)
   );
 
@@ -301,11 +307,12 @@ test("a sibling moves while the invocation is active, the retained CompositeStat
   const { configuration: start } = page({ "urn:j:footer": "urn:e:footer-active" });
   const { after: opened } = take(start, "urn:inv:share");
 
-  const all = candidates(semantics, opened);
+  const all = createKernel(semantics).candidates(opened);
   const leavePage = all.find((item) => item.edge === "urn:t:leave-page")!;
-  assert.equal(leavePage.supported, true, "retention denies permission, not support");
-  assert.deepEqual(permittedMoves(semantics, opened).map((item) => item.edge), ["urn:t:footer-step", "urn:t:close"]);
-  assert.throws(() => apply(semantics, opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
+  assert.equal(leavePage.resolvable, true, "retention denies structural permission");
+  assert.equal(leavePage.supported, false, "Command-backed CompositeState departure is unsupported");
+  assert.deepEqual(createKernel(semantics).permittedMoves(opened).map((item) => item.edge), ["urn:t:footer-step", "urn:t:close"]);
+  assert.throws(() => createKernel(semantics).apply(opened, leavePage), /not permitted while invocation urn:inv:share \(o\d+\) is active/);
 
   // The sibling advances while the dialog stays open and the source stays suspended; the return does not undo it.
   const { after: stepped } = take(opened, "urn:t:footer-step");
@@ -390,18 +397,4 @@ test("invoking a Journey assigned to a conflicting Persona or Touchpoint fails a
     compileUjgJourneyPlan(nestedDoc as unknown as UjgDocument, followEdges({ entry: "urn:e:site", select: { "urn:j:body": "urn:e:body-wizard-exit" }, session: tester }, ["urn:inv:wizard-exit", "urn:t:step-done", "urn:t:dlg-to-exit"])),
     unsupported(/Conflicting persona\/touchpoint assignment for urn:inv:wizard-exit/)
   );
-});
-
-test("discovered materializations can be written for an InvokingTransition", async () => {
-  const document = readUjgText(await readFile(dialogUrl, "utf8")) as Document;
-  const { document: written, writes } = declareDiscoveredMaterializations(document, [{
-    testId: "test", inputModeId: "pointer", operationId: "op", transitionId: "urn:inv:open-share",
-    modalityId: "observability:pointer", status: "found",
-    steps: [{ kind: "move", moveKindId: "operability:pointAt", locatorId: "urn:command:share-locator" }, { kind: "activation" }]
-  }]);
-  assert.deepEqual(writes, [{ transitionId: "urn:inv:open-share", modalityId: "observability:pointer", outcome: "added", materializationId: "urn:materialization:inv:open-share:pointer" }]);
-  const plan = await compileUjgJourneyPlan(written as unknown as UjgDocument);
-  const invokeOp = plan.operations.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:inv:open-share");
-  assert.ok(invokeOp?.kind === "transition" && invokeOp.interaction.kind === "input");
-  assert.deepEqual(invokeOp.interaction.materializations.map((item) => item.id).sort(), ["urn:material:open-share", "urn:materialization:inv:open-share:pointer"]);
 });

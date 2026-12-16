@@ -194,6 +194,18 @@ function sameUniqueIds(left: readonly string[], right: readonly string[]): boole
 
 type TestVerdict = Verdict & Pick<TestRecord, "id" | "ok">;
 
+/** A continuation is recorded only for a failed transition, with a fallback that the plan declares for it. */
+function continuationProblem({ plan, result }: Pick<Verdict, "plan" | "result">): string | undefined {
+  for (const { operationId, outcome, continuedWith } of result.evidence.executions.flatMap(({ operations }) => operations)) {
+    if (continuedWith === undefined) continue;
+    const operation = plan.operations.find(({ id }) => id === operationId);
+    const fallbacks = operation?.kind === "transition" && operation.interaction.kind === "input" ? operation.interaction.fallbacks ?? [] : [];
+    if (outcome.kind !== "failed") return `operation ${operationId} continued with ${continuedWith} but did not fail`;
+    if (!fallbacks.some(({ id }) => id === continuedWith)) return `operation ${operationId} continued with ${continuedWith}, which the plan does not declare as a fallback`;
+  }
+  return undefined;
+}
+
 /** Throws unless a test record's structure and stored verdicts are valid and consistent. Both writer and reader call it. */
 export function checkTestVerdict(test: TestVerdict): void {
   const invalidPlan = planProblem(test.plan);
@@ -201,6 +213,7 @@ export function checkTestVerdict(test: TestVerdict): void {
     ?? planEntryProblem(test.plan)
     ?? planTransitionProblem(test.plan)
     ?? inspectCheckObservers(test.checkObservers, new Set((test.plan.checks ?? []).map((check) => check.id))).problems[0]
+    ?? continuationProblem(test)
     ?? observerStructureProblem(test.observers);
   if (structureProblem) throw new Error(`Test record ${test.id}: ${structureProblem}`);
   rejectRepeated(test.observers.map((output) => output.id), `Test record ${test.id} records observer`);

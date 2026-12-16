@@ -1,18 +1,18 @@
-import { unsupported, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph, type CompileUjgJourneyPlanOptions } from "./document.js";
-import { compileEdJourneyPlan } from "./compile.js";
+import { compileEdJourneyPlan, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions } from "./compile.js";
+import type { UjgDocument, UjgInput, ResolvedUjgDocumentGraph } from "./document.js";
+import { unsupported } from "./errors.js";
 import { documentLocation, readDocument, loadUjgDocumentGraph, assertResolvedGraph } from "./imports.js";
-import { buildUjgModel } from "./model/build.js";
 import { toEdJourneyMap } from "./projections/journey-map.js";
 import { readUjgText } from "./text.js";
+import { buildUjgModel } from "./versions/ed/build.js";
 import { validateEdGraph } from "./versions/ed/validation.js";
 import { parseEdDocument, specVersion } from "./versions/ed/vocabulary.js";
 
-export type { UjgNode, UjgDocument, UjgInput, ResolvedUjgDocumentGraph, CompileUjgJourneyPlanOptions } from "./document.js";
+export type { UjgNode, UjgDocument, UjgInput, UjgJsonDocument, ResolvedUjgDocumentGraph } from "./document.js";
+export type { CompileUjgJourneyPlanOptions } from "./compile.js";
 export type { ConditionAssumptions, StepConditionAssumption } from "./planner/conditions.js";
-export { UjgCompileError } from "./document.js";
+export { UjgCompileError } from "./errors.js";
 export { loadUjgDocumentGraph } from "./imports.js";
-export { declareEdMaterializations as declareDiscoveredMaterializations } from "./versions/ed/materializations.js";
-export type { UjgJsonDocument } from "./document.js";
 export type { JourneyMapDocument } from "./projections/journey-map.js";
 
 /** Parse a single YAML-LD or JSON-LD document; reference validation requires its import closure. */
@@ -27,6 +27,10 @@ export async function loadUjgDocument(input: URL | string): Promise<UjgDocument>
 
 export async function compileUjgJourneyPlan(input: UjgInput, options: CompileUjgJourneyPlanOptions = {}) {
   return compileEdJourneyPlan(await loadUjgDocumentGraph(input, options), options);
+}
+
+export async function resolveUjgJourneyPath(input: UjgInput, options: CompileUjgJourneyPlanOptions = {}) {
+  return resolveEdJourneyPath(await loadUjgDocumentGraph(input, options), options);
 }
 
 /** Project the same validated import snapshot that supplies compilation. */
@@ -44,3 +48,8 @@ function view(graph: ResolvedUjgDocumentGraph) {
   validateEdGraph(graph);
   return toEdJourneyMap(buildUjgModel(graph));
 }
+
+export type { RepresentationInput } from "./representation.js";
+export type { ConcreteStructure } from "./graph/concrete.js";
+export type { ConcreteMember, ConcreteScope } from "./graph/position.js";
+export type { Recognition } from "./modules/observability.js";

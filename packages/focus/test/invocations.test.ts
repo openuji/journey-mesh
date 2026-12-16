@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "@journey-mesh/model-ujg";
 import { assignmentFor, type CheckProvider, type PathProposal, type ResolvedPathMove, type Resolver } from "@journey-mesh/model-ujg/extension";
 
-import { buildUjgModel } from "../../model-ujg/src/model/build.js";
+import { buildUjgModel } from "../../model-ujg/src/versions/ed/build.js";
+import { observableLeaves } from "../../model-ujg/src/graph/invocation.js";
+import { createKernel } from "../../model-ujg/src/planner/kernel.js";
 import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
-import { createKernel, observableLeaves } from "../../model-ujg/src/semantics/kernel.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
 import { followEdges } from "../../model-ujg/test/support/resolvers.js";
 import { focusRestoreCheckKind } from "../src/index.js";
@@ -45,7 +46,10 @@ const transitions = (operations: readonly JourneyPlanOperation[]) =>
 async function replayedMoves(source: URL | UjgDocument, options: CompileUjgJourneyPlanOptions = {}): Promise<readonly ResolvedPathMove[]> {
   const moves: ResolvedPathMove[] = [];
   const capture: CheckProvider = { checks(path) { moves.push(...path.moves); return []; } };
-  await compile(source, { ...options, checks: ["capture"], checkProviders: { capture } });
+  await resolveUjgJourneyPath(source, {
+    resolver: { use: "focus/invocations" }, resolvers: { "focus/invocations": focusInvocationsResolver }, journeyId: "urn:journey:app",
+    ...options, checks: ["capture"], checkProviders: { capture }
+  });
   return moves;
 }
 
@@ -159,11 +163,11 @@ test("focus/invocations fails closed outside its coverage contract", async () =>
     delete invocation.toEntry;
     invocation.entrySelector = "urn:sel:share";
     document.nodes.push({ id: "urn:sel:share", type: "EntrySelector", candidateJourneys: ["urn:journey:share"] });
-  })), /urn:inv:share selects its entry by an EntrySelector; it has no invoked Journey whose returns can be listed$/);
+  })), /EntrySelector destination.*structurally possible but unresolved$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:settings-done").to = "urn:state:settings"; })),
-    /urn:inv:settings has no return target: urn:journey:settings has no Transition to one of its own JourneyExits$/);
+    /urn:inv:settings has no return target: no permitted destination has a Transition to one of its own JourneyExits$/);
   await rejects(compile(dialogsWith((_, node) => { delete node("urn:inv:settings").command; })),
-    /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app; blockers: urn:inv:settings at urn:journey:app \/ urn:journey:page \(unsupported: .+\)$/);
+    /urn:inv:settings at o\d+: an InvokingTransition without a Command is not supported$/);
   await rejects(compile(dialogsWith((_, node) => { node("urn:t:open-details").to = "urn:state:page"; })),
     /the return urn:inv:settings -> urn:t:settings-done has no supported structural witness from urn:entry:app$/);
   await rejects(compile(dialogsWith((document, node) => {

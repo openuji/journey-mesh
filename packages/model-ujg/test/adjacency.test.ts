@@ -1,4 +1,4 @@
-// Stage 8b AdjacentTransition: direction-specific discovery, support and lowering; State and CompositeState
+// AdjacentTransition: direction-specific discovery, support and lowering; State and CompositeState
 // entry/departure with active nested sourceState filtering; fail-closed lowering; invocation protection; Scenario-local
 // non-backtracking and cycle detection; and deliberate custom-resolver reversal.
 import assert from "node:assert/strict";
@@ -6,21 +6,23 @@ import test from "node:test";
 
 import type { TransitionPlanOperation } from "@journey-mesh/execution-model";
 
-import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { lowerStep } from "../src/lowering/lower.js";
-import { buildUjgModel } from "../src/model/build.js";
-import { matchingMaterializations, type UjgModel } from "../src/model/model.js";
+import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type UjgDocument } from "../src/index.js";
+import { type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { observableLeaves } from "../src/graph/invocation.js";
+import { activateRoot, exitJourney } from "../src/graph/scope.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { resolveMove } from "../src/planner/walk.js";
+import { instructionFor } from "../src/planner/instructions.js";
+import { completeMovement, lowerStep } from "../src/lowering/lower.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
+import { type UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
-import { candidateRef } from "../src/planner/resolver.js";
+import { candidateRef } from "../src/graph/candidates.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, createKernel, observableLeaves, permittedMoves } from "../src/semantics/kernel.js";
-import { activateRoot, exitJourney } from "../src/semantics/scope.js";
-import { resolveMove } from "../src/semantics/walk.js";
 import { edContext } from "./ed-fixtures.js";
-import { observable, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
+import { materializationsOf, movementOf, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -67,7 +69,7 @@ const bothDirections = (edge: string, prefix = edge): Json[] => [
 ];
 
 const graphDoc = (nodes: Json[], extraContexts: readonly string[] = []): JsonDocument => ({
-  "@context": ["core", "graph", "operability", "scenario", ...extraContexts].map(edContext),
+  "@context": ["core", "graph", "observability", "operability", "scenario", ...extraContexts].map(edContext),
   id: "urn:doc:adj",
   type: "UJGDocument",
   nodes
@@ -165,7 +167,7 @@ test("executable adjacent-pages fixture compiles forward cleanly under Scenario 
   assert.deepEqual(roundTrip.operations.map((op) => op.opensEntry), [true, false, false, false, false]);
 });
 
-test("a direction lacking an applicable materialization remains unsupported and never reuses the opposite direction", async () => {
+test("a direction without an applicable materialization is planned, and never performed by the one of the opposite direction", async () => {
   const doc = singleJourneyDoc(
     ["urn:s:a", "urn:s:b"],
     [adj("urn:adj:ab", "urn:s:a", "urn:s:b")],
@@ -178,40 +180,24 @@ test("a direction lacking an applicable materialization remains unsupported and 
   assert.equal(backward?.rule, "adjacent");
   assert.equal(backward?.direction, "backward");
   assert.equal(backward?.target, "urn:s:a");
-  assert.equal(backward?.supported, false);
-  assert.match(backward?.reason ?? "", /operability:backward.*no applicable TransitionMaterialization/);
-  assert.throws(() => kernel.apply(atB, backward!), /not supported/);
+  assert.equal(backward?.supported, true);
+  assert.equal(kernel.apply(atB, backward!).journeys.get(backward!.source)!.vertex, "urn:s:a");
 
-  // Starting at B under Scenario fails blocked because backward has no materialization.
-  await assert.rejects(compileDoc(doc), unsupported(/Blocked at urn:j:flow \(o\d+\): urn:adj:ab:.*operability:backward/));
+  // Starting at B under Scenario resolves backward, and refuses compilation because the forward materialization does not apply.
+  const backwardPath = await resolveUjgJourneyPath(withActor(observable(doc), "urn:j:root") as unknown as UjgDocument);
+  assert.deepEqual(backwardPath.steps.map((step) => step.kind), ["state", "required-movement", "state"]);
+  assert.equal(movementOf(backwardPath.steps[1]!).direction, "backward");
+  await assert.rejects(compileDoc(doc), unsupported(/urn:adj:ab: cannot complete without materialisations/));
 
-  // Starting at A with only forward materialization: Scenario crosses A -> B and omits the unsupported immediate reverse.
+  // Starting at A, Scenario crosses A -> B and leaves out the immediate reverse.
   const fromA = structuredClone(doc);
   fromA.nodes.find((node) => node.id === "urn:j:flow")!.defaultEntry = "urn:e:a";
   const plan = await compileDoc(fromA);
   assert.deepEqual(plan.operations.map((op) => op.source!.references!.graphNodeId), ["urn:s:a", "urn:adj:ab", "urn:s:b"]);
-
-  // Custom resolver attempting the unmaterialized backward crossing after A -> B is rejected by replay.
-  const modelFromA = await buildDoc(withActor(observable(fromA), "urn:j:root"));
-  const kernelFromA = createKernel(modelFromA);
-  const openedA = kernelFromA.open({ entry: "urn:e:root" });
-  const fwd = kernelFromA.candidates(openedA)[0]!;
-  const bwd = kernelFromA.candidates(kernelFromA.apply(openedA, fwd))[0]!;
-  assert.equal(bwd.supported, false);
-  assert.throws(
-    () => replay(modelFromA, { name: "reverse-probe" }, [{
-      name: "try-bwd",
-      steps: [
-        { open: { entry: "urn:e:root", session: tester } },
-        { move: candidateRef(fwd), session: tester },
-        { move: candidateRef(bwd), session: tester }
-      ]
-    }]),
-    unsupported(/Resolver reverse-probe proposal try-bwd: urn:adj:ab at o\d+ is not a current supported candidate/)
-  );
+  assert.deepEqual(performedWith(plan, "urn:adj:ab"), [["urn:mat:fwd"], []]);
 });
 
-test("fail-closed materialization matching and malformed/incomplete lowering instructions are rejected", async () => {
+test("malformed and incomplete lowering instructions are rejected", async () => {
   const doc = withActor(observable(graphDoc([
     {
       id: "urn:j:root", type: "Journey", defaultEntry: "urn:e:root",
@@ -238,36 +224,27 @@ test("fail-closed materialization matching and malformed/incomplete lowering ins
   const model = await buildDoc(doc);
   const ctx = { sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: "urn:e:root", references: {} };
 
-  // Missing sourceStates fails closed and never authorizes source-specific materializations.
-  assert.deepEqual(matchingMaterializations(model, "urn:adj:comp-other", { direction: "operability:forward" }), []);
-  assert.deepEqual(matchingMaterializations(model, "urn:adj:comp-other", { direction: "operability:forward", sourceStates: [] }), []);
-  assert.deepEqual(
-    matchingMaterializations(model, "urn:adj:comp-other", { direction: "operability:forward", sourceStates: ["urn:s:c1"] }).map((m) => m.id),
-    ["urn:mat:from-c1"]
-  );
-
+  const scope = [{ journey: "urn:j:root" }];
+  const crossing = { kind: "transition", transition: "urn:adj:comp-other", from: { scope, vertex: "urn:s:comp", vertexOccurrence: "o2" }, to: { scope, vertex: "urn:s:other" }, sourceStates: ["urn:s:c1"] } as const;
   const rejectedInstructions: readonly [string, Parameters<typeof lowerStep>[1], (error: unknown) => boolean][] = [
-    ["missing adjacency direction", { kind: "transition", transition: "urn:adj:comp-other" }, invalidDoc(/requires direction operability:forward or operability:backward/)],
-    ["invalid adjacency direction", { kind: "transition", transition: "urn:adj:comp-other", direction: "sideways" as never }, invalidDoc(/requires direction operability:forward or operability:backward/)],
-    ["unprefixed candidate direction", { kind: "transition", transition: "urn:adj:comp-other", direction: "forward" as never }, invalidDoc(/requires direction operability:forward or operability:backward/)],
-    ["CompositeState departure missing sourceStates", { kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward" }, invalidDoc(/leaving CompositeState urn:s:comp requires active sourceStates/)],
-    ["CompositeState departure empty sourceStates", { kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward", sourceStates: [] }, unsupported(/no applicable TransitionMaterialization/)],
-    ["ordinary Transition from CompositeState", { kind: "transition", transition: "urn:t:comp-cmd" }, invalidDoc(/Expected urn:s:comp to be State/)],
-    ["ordinary Transition with direction", { kind: "transition", transition: "urn:t:other-cmd", direction: "operability:forward" }, invalidDoc(/Transition instruction cannot specify adjacency direction or sourceStates/)],
-    ["ordinary Transition with sourceStates", { kind: "transition", transition: "urn:t:other-cmd", sourceStates: ["urn:s:other"] }, invalidDoc(/Transition instruction cannot specify adjacency direction or sourceStates/)]
+    ["missing adjacency direction", crossing, unsupported(/urn:adj:comp-other has no Command, and is not crossed as an AdjacentTransition/)],
+    ["a Command taken at a CompositeState", { ...crossing, transition: "urn:t:comp-cmd" }, unsupported(/Command-backed Transition leaving a CompositeState is not supported/)],
+    ["an undeclared transition", { ...crossing, transition: "urn:t:none" }, invalidDoc(/Expected urn:t:none to be a transition/)]
   ];
   for (const [label, instruction, matcher] of rejectedInstructions) {
     assert.throws(() => lowerStep(model, instruction, ctx), matcher, label);
   }
 
-  // Valid sourceStates lowers cleanly with CompositeState from ref.
-  const loweredComp = lowerStep(model, {
-    kind: "transition", transition: "urn:adj:comp-other", direction: "operability:forward", sourceStates: ["urn:s:c1"]
-  }, ctx);
-  assert.ok(loweredComp.kind === "transition");
-  assert.deepEqual([loweredComp.from.id, loweredComp.from.type, loweredComp.to.id, loweredComp.to.type], [
-    "urn:s:comp", "CompositeState", "urn:s:other", "State"
-  ]);
+  // The crossing is lowered from its CompositeState, with only what is declared for where it is taken.
+  const declaredFrom = (sourceStates: readonly string[]) => {
+    const lowered = movementOf(lowerStep(model, { ...crossing, direction: "forward", sourceStates }, ctx));
+    assert.deepEqual([lowered.from.id, lowered.from.type, lowered.to.id, lowered.to.type], ["urn:s:comp", "CompositeState", "urn:s:other", "State"]);
+    return materializationsOf(completeMovement(model, lowered));
+  };
+  assert.deepEqual(declaredFrom(["urn:s:c1"]), ["urn:mat:from-c1"]);
+  for (const empty of [[], ["urn:s:other"]]) {
+    assert.throws(() => declaredFrom(empty), unsupported(/urn:adj:comp-other: cannot complete without materialisations/));
+  }
 });
 
 test("CompositeState entry and departure follow lifecycle semantics, active nested sourceState filtering, and preserve modality ambiguity", async () => {
@@ -330,10 +307,6 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   const inComp = kernel.apply(atIntro, enterComp);
   assert.deepEqual(leaves(inComp), ["urn:s:l1", "urn:s:r1"]);
 
-  // At (l1, r1): backward leaving Comp is supported (both l1 and r1 match); to-ambig (requires l2) is unsupported.
-  assert.equal(kernel.candidates(inComp).find((c) => c.edge === "urn:adj:intro-comp" && c.direction === "backward")?.supported, true);
-  assert.equal(kernel.candidates(inComp).find((c) => c.edge === "urn:adj:comp-ambig")?.supported, false);
-
   // Lowering departure at (l1, r1) retains BOTH keyboard materializations so modality ambiguity handling stays intact.
   const leavePlan = await compileUjgJourneyPlan(
     doc as unknown as UjgDocument,
@@ -344,23 +317,20 @@ test("CompositeState entry and departure follow lifecycle semantics, active nest
   assert.deepEqual(leaveOp.interaction.materializations.map((m) => m.id).sort(), ["urn:mat:leave-from-l1", "urn:mat:leave-from-r1"]);
   assert.ok((leavePlan.source?.references?.scopeLeft as string[]).some((line) => line.includes("urn:t:l-move") && line.includes("left by urn:adj:intro-comp")));
 
-  // 2. Moving left to l2 enables to-ambig (entering ambig fails unsupported because ambig has 2 entries & no defaultEntry).
+  // 2. Entering ambig fails because it has 2 entries & no defaultEntry.
   const atL2 = kernel.apply(inComp, kernel.candidates(inComp).find((c) => c.edge === "urn:t:l-move")!);
   const toAmbigAtL2 = kernel.candidates(atL2).find((c) => c.edge === "urn:adj:comp-ambig")!;
-  assert.equal(toAmbigAtL2.supported, true);
   assert.throws(() => kernel.apply(atL2, toAmbigAtL2), unsupported(/urn:j:ambig: no entry is selected/));
 
-  // 3. Exiting left excludes it from activeSourceStates: to-ambig becomes unsupported, while backward via r1 lowers ONLY r1's materialization.
+  // 3. Exiting left excludes it from the active source States: backward via r1 has ONLY r1's materialization.
   const leftExited = exitJourney(atL2, occurrence(atL2, "urn:j:left")!.id, "urn:x:left-done");
-  assert.equal(kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:comp-ambig")?.supported, false);
   const leaveAfterExit = kernel.candidates(leftExited).find((c) => c.edge === "urn:adj:intro-comp" && c.direction === "backward")!;
   assert.equal(leaveAfterExit.supported, true);
-  const leaveInst = kernel.instruction(leftExited, leaveAfterExit);
+  const leaveInst = instructionFor(model.graph, kernel.take(leftExited, leaveAfterExit));
   const lowered = lowerStep(model, leaveInst.instruction, {
     sequence: 0, actorId: tester.personaId, touchpointId: tester.touchpointId, entry: leaveInst.entry, references: {}
   });
-  assert.ok(lowered.kind === "transition" && lowered.interaction.kind === "input");
-  assert.deepEqual(lowered.interaction.materializations.map((m) => m.id), ["urn:mat:leave-from-r1"]);
+  assert.deepEqual(materializationsOf(completeMovement(model, movementOf(lowered))), ["urn:mat:leave-from-r1"]);
   const backAtIntro = kernel.apply(leftExited, leaveAfterExit);
   assert.deepEqual(leaves(backAtIntro), ["urn:s:intro"]);
   assert.equal(backAtIntro.composites.size, 0);
@@ -452,17 +422,21 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
   assert.ok(kernel.permittedMoves(returned).some((c) => c.edge === "urn:adj:sibling"));
 });
 
-test("StateCollection member AdjacentTransition remains outside the supported subset (discovery-only)", async () => {
+test("StateCollection member adjacency remains unresolved without concrete source identity", async () => {
+  const endpoints = { materializationSourceLocator: "urn:loc:item-a", materializationDestinationLocator: "urn:loc:item-b" };
   const doc = singleJourneyDoc(["urn:s:item"], [], [
     { id: "urn:col:items", type: "StateCollection", memberState: "urn:s:item", memberTransitions: ["urn:adj:neighbors"] },
     adj("urn:adj:neighbors", "urn:s:item", "urn:s:item"),
-    ...bothDirections("urn:adj:neighbors")
+    { id: "urn:loc:item-a", type: "AccessibleLocator", role: "listitem" },
+    { id: "urn:loc:item-b", type: "AccessibleLocator", role: "listitem" },
+    ...bothDirections("urn:adj:neighbors").map((mat) => ({ ...mat, ...endpoints }))
   ]);
+  (doc["@context"] as string[]).push(edContext("observability"));
   const model = await buildDoc(doc);
-  const started = activateRoot(model, emptyConfiguration, "urn:e:root").configuration;
-  const list = candidates(model, started);
-  assert.deepEqual(list.map((c) => [c.rule, c.edge, c.supported]), [["state-collection", "urn:adj:neighbors", false]]);
-  assert.throws(() => apply(model, started, list[0]!), /not supported/);
+  const started = activateRoot(model.graph, emptyConfiguration, "urn:e:root").configuration;
+  const list = createKernel(model).candidates(started);
+  assert.deepEqual(list.map((c) => [c.rule, c.edge, c.supported]), [["state-collection", "urn:adj:neighbors", false], ["state-collection", "urn:adj:neighbors", false]]);
+  assert.throws(() => createKernel(model).apply(started, list[0]!), /not supported/);
 });
 
 test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminates; unresolved alternatives, cycles and fresh self-loops fail accurately", async () => {
@@ -480,7 +454,7 @@ test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminate
 
   // 2. Standalone A <-> B reaches B and terminates as quiescent.
   const pairModel = await buildDoc(singleJourneyDoc(["urn:s:a", "urn:s:b"], [adj("urn:adj:ab", "urn:s:a", "urn:s:b")], bothDirections("urn:adj:ab")));
-  const { configuration: pairStart } = activateRoot(pairModel, emptyConfiguration, "urn:e:root");
+  const { configuration: pairStart } = activateRoot(pairModel.graph, emptyConfiguration, "urn:e:root");
   const walkedPair = walkWith(pairModel, pairStart, occurrence(pairStart, "urn:j:root")!.vertexOccurrence, defaults);
   assert.deepEqual(walkedPair.moves.map((m) => [m.candidate.edge, m.candidate.direction]), [["urn:adj:ab", "forward"]]);
   assert.equal(walkedPair.endpoint, "quiescent");
@@ -538,7 +512,7 @@ test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminate
 
 test("pending required exit-continuation defers a supported AdjacentTransition with a required denial", async () => {
   const pendingDoc = await readFixture(movesSemanticsUrl);
-  pendingDoc["@context"].push(edContext("operability"));
+  pendingDoc["@context"].push(edContext("observability"), edContext("operability"));
   (pendingDoc.nodes.find((node) => node.id === "urn:j:header")!.transitions as Json[]).push(adj("urn:adj:header", "urn:s:home", "urn:s:menu"));
   pendingDoc.nodes.push(...bothDirections("urn:adj:header"));
 
@@ -602,18 +576,18 @@ test("sibling progression preserves incoming-crossing history and fresh sibling-
     goCommand,
     ...bothDirections("urn:adj:ab")
   ]));
-  let current = activateRoot(freshModel, emptyConfiguration, "urn:e:root").configuration;
+  let current = activateRoot(freshModel.graph, emptyConfiguration, "urn:e:root").configuration;
   const history = [];
   for (const edge of ["urn:adj:ab", "urn:ct:to-c", "urn:t:cb"]) {
-    const candidate = candidates(freshModel, current).find((c) => c.edge === edge)!;
+    const candidate = createKernel(freshModel).candidates(current).find((c) => c.edge === edge)!;
     history.push({ candidate, before: current, required: false });
-    current = apply(freshModel, current, candidate);
+    current = createKernel(freshModel).apply(current, candidate);
   }
-  const progress = occurrenceOnce(current, permittedMoves(freshModel, current), history);
+  const progress = occurrenceOnce(current, createKernel(freshModel).permittedMoves(current), history);
   assert.deepEqual(progress.selected.map((c) => [c.edge, c.direction]), [["urn:adj:ab", "backward"]]);
 });
 
-test("Stage 7 Scenario guard eligibility composes unchanged after an AdjacentTransition", async () => {
+test("Scenario guard eligibility composes unchanged after an AdjacentTransition", async () => {
   const plan = await compileDoc(singleJourneyDoc(
     ["urn:s:a", "urn:s:b", "urn:s:ok", "urn:s:err"],
     [

@@ -5,7 +5,6 @@
   - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
-  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/scenario.context.jsonld
 id: urn:ujg:document:moodle-usertour-viewport
 type: UJGDocument
@@ -27,6 +26,7 @@ nodes:
       - urn:journey:scrolled-tour
   - id: urn:touchpoint:moodle
     type: Touchpoint
+    label: Moodle
     journeys:
       - urn:journey:admin-login
       - urn:journey:scrolled-tour
@@ -176,7 +176,7 @@ nodes:
   - id: urn:input-profile:pointer
     type: InputModalityProfile
     inputModalities:
-      - observability:pointer
+      - ujgobservability:pointer
   - id: urn:observation-event:presence
     type: ObservationEvent
     label: Presence
@@ -320,21 +320,6 @@ nodes:
     observationEvent: urn:observation-event:activation
     locators:
       - urn:locator:log-in
-  - id: urn:materialization:admin-submits-login:pointer
-    type: TransitionMaterialization
-    label: Point at Log in and press
-    materializationTransition: urn:transition:admin-submits-login
-    materializationModality: observability:pointer
-    materializationSteps:
-      - urn:step:admin-submits-login:pointer:1
-      - urn:step:admin-submits-login:pointer:2
-  - id: urn:step:admin-submits-login:pointer:1
-    type: MoveStep
-    stepMoveKind: operability:pointAt
-    stepLocator: urn:locator:log-in
-  - id: urn:step:admin-submits-login:pointer:2
-    type: ActivationStep
-    previousStep: urn:step:admin-submits-login:pointer:1
   - id: urn:journey:scrolled-tour
     type: Journey
     defaultEntry: urn:entry:scrolled-tour
@@ -411,21 +396,6 @@ nodes:
     observationEvent: urn:observation-event:activation
     locators:
       - urn:locator:next
-  - id: urn:materialization:tour-next:pointer
-    type: TransitionMaterialization
-    label: Point at Next (1/2) and press
-    materializationTransition: urn:transition:tour-next
-    materializationModality: observability:pointer
-    materializationSteps:
-      - urn:step:tour-next:pointer:1
-      - urn:step:tour-next:pointer:2
-  - id: urn:step:tour-next:pointer:1
-    type: MoveStep
-    stepMoveKind: operability:pointAt
-    stepLocator: urn:locator:next
-  - id: urn:step:tour-next:pointer:2
-    type: ActivationStep
-    previousStep: urn:step:tour-next:pointer:1
   - id: urn:transition:tour-end
     type: Transition
     label: End the tour
@@ -444,48 +414,6 @@ nodes:
     observationEvent: urn:observation-event:activation
     locators:
       - urn:locator:end-tour
-  - id: urn:materialization:tour-end:pointer
-    type: TransitionMaterialization
-    label: Point at End tour and press
-    materializationTransition: urn:transition:tour-end
-    materializationModality: observability:pointer
-    materializationSteps:
-      - urn:step:tour-end:pointer:1
-      - urn:step:tour-end:pointer:2
-  - id: urn:step:tour-end:pointer:1
-    type: MoveStep
-    stepMoveKind: operability:pointAt
-    stepLocator: urn:locator:end-tour
-  - id: urn:step:tour-end:pointer:2
-    type: ActivationStep
-    previousStep: urn:step:tour-end:pointer:1
-  - id: urn:step:admin-enters-username:text-entry:1
-    type: MoveStep
-    stepMoveKind: operability:nextStop
-  - id: urn:step:admin-enters-username:text-entry:2
-    type: MoveStep
-    stepMoveKind: operability:nextStop
-    previousStep: urn:step:admin-enters-username:text-entry:1
-    stepLocator: urn:locator:username
-  - id: urn:materialization:admin-enters-username:text-entry
-    type: TransitionMaterialization
-    label: Focus moves to the field
-    materializationTransition: urn:transition:admin-enters-username
-    materializationModality: urn:openuji:input-modality:keyboard-text-entry
-    materializationSteps:
-      - urn:step:admin-enters-username:text-entry:1
-      - urn:step:admin-enters-username:text-entry:2
-  - id: urn:step:admin-enters-password:text-entry:1
-    type: MoveStep
-    stepMoveKind: operability:nextStop
-    stepLocator: urn:locator:password
-  - id: urn:materialization:admin-enters-password:text-entry
-    type: TransitionMaterialization
-    label: Focus moves to the field
-    materializationTransition: urn:transition:admin-enters-password
-    materializationModality: urn:openuji:input-modality:keyboard-text-entry
-    materializationSteps:
-      - urn:step:admin-enters-password:text-entry:1
   - id: urn:scenario:admin-login
     type: Scenario
     label: Admin signs in

@@ -197,3 +197,39 @@ test("a version 2 decision without an InputModalityProfile shows the materializa
   assert.deepEqual(crossed!.input, { modalityId: keyboard.id, materialization: { id: arrow.id, label: arrow.label } });
   assert.deepEqual(crossed!.steps.map((step) => [step.kind, step.moveKindId, step.gesture, step.status]), [["move", "operability:nextItem", "ArrowRight", "completed"]]);
 });
+
+test("a fallback is shown next to the failed way, never in its place", () => {
+  const [byKeyboard, byPointer] = ((plan as { operations: { interaction: { materializations: { id: string }[] } }[] }).operations[2]!).interaction.materializations;
+  const menu = { ...transition("open-menu", 0, "urn:phase:pages"), interaction: { kind: "input", requiredInputModalityProfiles: [], materializations: [byKeyboard], fallbacks: [byPointer] } };
+  const run = (continuation: object) => ({
+    resourceDisposition: { kind: "released" }, runId: "run", executions: [{ executionId: "e", inputModeId: "keyboard-only" }],
+    evidence: { executions: [{ executionId: "e", inputModeId: "keyboard-only", operations: [
+      { operationId: "open-menu", operationKind: "transition", outcome: { kind: "failed", error: { name: "Error", message: "focus did not move" } }, ...continuation }
+    ] }] }
+  }) as never;
+  const decision = (modalityId: string, materializationId: string) => ({ runId: "run", executionId: "e", inputModeId: "keyboard-only", operationId: "open-menu", modalityId, materializationId });
+  const recorded = {
+    format: operabilityEvidenceFormat as typeof operabilityEvidenceFormat, version: 2 as const,
+    decisions: [decision(keyboard.id, "urn:material:keyboard"), decision(pointer.id, "urn:material:pointer")],
+    actions: [
+      action("e", "open-menu", "0", "failed", { materializationId: "urn:material:keyboard", stepId: "urn:step:k1", gesture: "Tab" }),
+      action("e", "open-menu", "1", "completed", { materializationId: "urn:material:pointer", stepId: "urn:step:p1", gesture: "pointer-move" }),
+      action("e", "open-menu", "2", "completed", { materializationId: "urn:material:pointer", stepId: "urn:step:p2", gesture: "pointer-press", command: "activate" })
+    ]
+  };
+  const build = (continuation: object, evidence = recorded) =>
+    buildOperabilityReport({ observerId: "steps", test: { plan: { id: "plan", operations: [menu] } as never, result: run(continuation) }, evidence, excludedPhaseIds: [] });
+  const report = build({ continuedWith: "urn:material:pointer" });
+  const [shown] = report.executions[0]!.transitions;
+  assert.equal(shown!.outcome, "failed");
+  assert.equal(shown!.input?.materialization?.id, "urn:material:keyboard");
+  assert.deepEqual(shown!.steps.map(({ status }) => status), ["failed", "not-performed", "not-performed"]);
+  assert.equal(shown!.continuedWith, "urn:material:pointer");
+  assert.deepEqual(shown!.fallbacks?.map(({ input, steps }) => [input.materialization?.id, steps.map(({ gesture, status }) => [gesture, status])]), [
+    ["urn:material:pointer", [["pointer-move", "completed"], ["pointer-press", "completed"]]]
+  ]);
+  assert.deepEqual([report.summary.materialized, report.summary.failedSteps], [1, 1], "the summary counts the selected way");
+  const stopped = build({ notContinued: "the application may have changed" }, { ...recorded, decisions: recorded.decisions.slice(0, 1), actions: recorded.actions.slice(0, 1) });
+  assert.equal(stopped.executions[0]!.transitions[0]!.fallbacks, undefined);
+  assert.equal(stopped.executions[0]!.transitions[0]!.notContinued, "the application may have changed");
+});

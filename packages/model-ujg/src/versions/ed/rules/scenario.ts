@@ -1,8 +1,10 @@
-// Scenario module structural rules. A Scenario's Steps are the Steps whose `scenario` references it.
-import { invalid, type UjgNode } from "../../../document.js";
-import { has, node, type EdGraph, type GraphRule } from "../graph.js";
+// Scenario structural rules. A Scenario's Steps are the Steps whose `scenario` references it.
+import type { UjgNode } from "../../../document.js";
+import { invalid } from "../../../errors.js";
+import { has, node, type EdGraph, type GraphRule, type NodeRule } from "../graph.js";
+import { requires } from "./core.js";
 
-export function stepsOf(graph: EdGraph, scenario: string): UjgNode[] {
+function stepsOf(graph: EdGraph, scenario: string): UjgNode[] {
   return graph.ofType("Step").filter((step) => step.scenario === scenario);
 }
 
@@ -43,4 +45,5 @@ const checkScenarioCycles: GraphRule = (graph) => {
   for (const scenario of graph.ofType("Scenario")) visit(scenario["@id"], []);
 };
 
+export const scenarioNodeRules: readonly NodeRule[] = [requires({ Step: ["scenario", "subject"] })];
 export const scenarioRules: readonly GraphRule[] = [checkSequences, checkScenarioCycles];

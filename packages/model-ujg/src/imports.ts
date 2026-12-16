@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
-
+import { canonicalJson } from "@journey-mesh/core";
 import { readUjgText } from "./text.js";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { canonicalNode, snapshot, unsupported, UjgCompileError, type UjgNode, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph } from "./document.js";
+import { type UjgNode, type UjgDocument, type UjgInput, type ResolvedUjgDocumentGraph } from "./document.js";
+import { snapshot, unsupported, UjgCompileError } from "./errors.js";
 import { validateEdGraph } from "./versions/ed/validation.js";
 import { parseEdDocument, specVersion } from "./versions/ed/vocabulary.js";
 
@@ -97,11 +98,35 @@ async function loadGraph(rootInput: UjgDocument, rootLocation?: string, cached =
       } catch (error) { throw importFailure(chain, error); }
     }
   }
+  return resolvedGraph(root, documents);
+}
+
+/** Add validated definitions without changing the authored snapshot. Shared merging rejects overlapping definitions. */
+export function combineUjgDocumentGraphs(root: ResolvedUjgDocumentGraph, available: readonly ResolvedUjgDocumentGraph[] = []): ResolvedUjgDocumentGraph {
+  for (const graph of [root, ...available]) assertResolvedGraph(graph);
+  if (!available.length) return root;
+  const documents = new Map<string, ResolvedUjgDocumentGraph["documents"][number]>();
+  for (const graph of [root, ...available]) for (const item of graph.documents) {
+    const id = item.document["@id"];
+    const previous = documents.get(id);
+    if (previous && canonicalJson(previous.document) !== canonicalJson(item.document)) unsupported(`Overlapping documents ${id}`);
+    documents.set(id, item);
+  }
+  return resolvedGraph(root.root, [...documents.values()]);
+}
+
+/** Add a document that refers to the graph, such as one generated for it, and is valid only as part of it. */
+export function extendUjgDocumentGraph(graph: ResolvedUjgDocumentGraph, document: UjgDocument): ResolvedUjgDocumentGraph {
+  assertResolvedGraph(graph);
+  return resolvedGraph(graph.root, [...graph.documents, { document }]);
+}
+
+function resolvedGraph(root: UjgDocument, documents: ResolvedUjgDocumentGraph["documents"]): ResolvedUjgDocumentGraph {
   const nodes = new Map<string, UjgNode>();
   const nodeSources: Record<string, string[]> = {};
   for (const { document } of documents) for (const node of document.nodes ?? []) {
     const previous = nodes.get(node["@id"]);
-    if (previous && canonicalNode(previous) !== canonicalNode(node)) {
+    if (previous && canonicalJson(previous) !== canonicalJson(node)) {
       unsupported(`Overlapping definitions of ${node["@id"]} in ${nodeSources[node["@id"]].join(", ")} and ${document["@id"]}`);
     }
     nodes.set(node["@id"], node);

@@ -18,7 +18,7 @@ const step: JourneyPlanOperation = {
   state: { id: "orphaned-step" }, surface: { id: "tour" },
   target: { expectedMatchCount: 1, bindings: dialog, observation: { stateId: "orphaned-step", surfaceId: "tour", expectedMatchCount: 1, bindings: dialog } }
 } as unknown as JourneyPlanOperation;
-const result: RunResult = { ok: true, runId: "run", plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", inputModeId: "pointer", outcome: { kind: "passed" } }],
+const result: RunResult = { ok: true, runId: "run", resourceDisposition: { kind: "released" }, plan: { id: "plan" }, errors: [], assessments: [], executions: [{ executionId: "pointer-01", inputModeId: "pointer", outcome: { kind: "passed" } }],
   evidence: { executions: [{ executionId: "pointer-01", inputModeId: "pointer", operations: [{ operationId: step.id, operationKind: "state", outcome: { kind: "passed" } }] }] } };
 
 function memoryStore(): JourneyArtifactStore & { contents: Map<string, string | Uint8Array> } {

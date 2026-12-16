@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
-import { compileUjgJourneyPlan } from "@journey-mesh/model-ujg";
+import { loadUjgDocumentGraph, resolveUjgJourneyPath } from "@journey-mesh/model-ujg";
+import { journeyMeshPlugin as ujgModelPlugin } from "@journey-mesh/model-ujg/plugin";
 import { interpolate, loadSuiteConfig, validateSuite } from "@journey-mesh/host";
 
 const example = new URL("../", import.meta.url);
@@ -32,29 +33,34 @@ test("native Android and iOS scenarios enter Files explicitly and model notifica
     ["../ujg/filesharing.android.ujg.yamlld", "nextcloud.android.files"],
     ["../ujg/filesharing.ios.ujg.yamlld", "nextcloud.ios.files"]
   ] as const) {
-    const plan = await compileUjgJourneyPlan(new URL(file, import.meta.url), {
+    const resolved = await resolveUjgJourneyPath(new URL(file, import.meta.url), {
       journeyId: "urn:scenario:bob-remote-share"
     });
     assert.deepEqual(
-      [...new Set(plan.operations.flatMap((operation) => (operation.entryBinding ? [operation.entryBinding.value] : [])))],
+      [...new Set(resolved.steps.flatMap((step) => (step.entryBinding ? [step.entryBinding.value] : [])))],
       [binding]
     );
-    assert.ok(plan.operations.some((operation) => operation.source?.references?.graphNodeId === "urn:transition:bob-opens-native-notifications"));
-    assert.ok(Object.isFrozen(plan.operations));
+    assert.ok(resolved.steps.some((step) => step.source?.references?.graphNodeId === "urn:transition:bob-opens-native-notifications"));
+    assert.ok(Object.isFrozen(resolved.steps));
   }
-  const iosPlan = await compileUjgJourneyPlan(new URL("../ujg/filesharing.ios.ujg.yamlld", import.meta.url), {
+  const iosPath = await resolveUjgJourneyPath(new URL("../ujg/filesharing.ios.ujg.yamlld", import.meta.url), {
     journeyId: "urn:scenario:bob-remote-share"
   });
-  const iosNodes = iosPlan.operations.map((operation) => operation.source?.references?.graphNodeId);
+  const iosNodes = iosPath.steps.map((step) => step.source?.references?.graphNodeId);
   assert.equal(iosNodes.includes("urn:state:bob-shares-navigation-open"), false);
   assert.equal(iosNodes.includes("urn:transition:bob-opens-favorites"), false);
   assert.ok(iosNodes.includes("urn:transition:bob-refreshes-files"));
-  const refresh = iosPlan.operations.find((operation) => operation.kind === "transition" && operation.transition.id === "urn:transition:bob-refreshes-files");
-  assert.ok(refresh?.kind === "transition" && refresh.interaction.kind === "input");
-  assert.equal(refresh.interaction.materializations[0]?.modality.id, "urn:openuji:input:touch");
-  assert.equal(refresh.interaction.materializations[0]?.steps[0]?.moveKind?.id, "urn:openuji:move:swipe-down");
-  assert.equal(refresh.observation?.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab");
-  assert.equal(refresh.interaction.materializations[0]?.steps[0]?.locator?.id, "urn:locator:ios-files-collection");
+  const refresh = iosPath.steps.find((step) => step.kind === "required-movement" && step.transition.id === "urn:transition:bob-refreshes-files");
+  assert.ok(refresh?.kind === "required-movement", "authored iOS UJG document resolves to an open required-movement with no authored materialisations");
+  assert.equal(refresh.observation?.bindings[0]?.locators[0]?.id, "urn:locator:ios-files-tab", "authored Command ObservationBinding stays on the Files tab");
+  const { config } = await loadSuiteConfig(new URL("mesh.yaml", example).pathname, {});
+  assert.equal(config.executors.ios?.use, "./policies/ios.mjs");
+  const iosMaterialisation = (config.executors.ios?.options as Record<string, unknown>)?.materialisation as {
+    policy?: string;
+    options?: unknown;
+  };
+  assert.equal(iosMaterialisation?.policy, "nextcloud-ios");
+  assert.equal(iosMaterialisation?.options, undefined, "iOS policy must not encode transition-IRI gesture overrides in mesh.yaml");
 });
 
 test("browser selection validates without Android or iOS device or app configuration", async () => {
@@ -109,7 +115,18 @@ test("native Android and iOS selections require hosts and share overridden URLs 
     NEXTCLOUD_BOB_PASSWORD: "custom-password",
     ANDROID_UDID: "emulator-5554"
   });
-  assert.deepEqual((await validateSuite(path, { test: "native-recipient-sharing", env: { ...env } })).tests, ["native-recipient-sharing"]);
+  // Regression workflows never generate documents, so each native test must have a current committed one.
+  const checkNativePreflight = async (testId: string, env: Record<string, string | undefined>) => {
+    assert.deepEqual((await validateSuite(path, { test: testId, env })).tests, [testId]);
+  };
+  await checkNativePreflight("native-recipient-sharing", { ...env });
+  // CI binds an already running emulator and Appium server. They must accept the document the managed providers made.
+  await checkNativePreflight("native-recipient-sharing", {
+    ...env,
+    ANDROID_DEVICE_PROVIDER: "@journey-mesh/service-android/external",
+    ANDROID_APPIUM_PROVIDER: "@journey-mesh/executor-appium/external",
+    APPIUM_URL: "http://127.0.0.1:4723/"
+  });
   const stack = interpolate(config.services["android-stack"].options, env, "android-stack") as {
     environment: Record<string, string>;
     services: Record<string, { baseURL: string; username: string; password: string }>;
@@ -149,7 +166,11 @@ test("native Android and iOS selections require hosts and share overridden URLs 
   };
   assert.equal(defaultIosStack.environment.NEXTCLOUD_ALICE_URL, "http://host.docker.internal:18085");
   assert.equal(defaultIosStack.environment.NEXTCLOUD_BOB_URL, "http://host.docker.internal:18086");
-  assert.deepEqual((await validateSuite(path, { test: "ios-recipient-sharing", env: {} })).tests, ["ios-recipient-sharing"]);
+  await checkNativePreflight("ios-recipient-sharing", {});
+  await checkNativePreflight("ios-recipient-sharing", {
+    IOS_DEVICE_PROVIDER: "@journey-mesh/service-ios/external",
+    IOS_UDID: "00000000-0000-0000-0000-000000000000"
+  });
   const { env: iosEnv } = await loadSuiteConfig(path, {
     NEXTCLOUD_IOS_STACK_HOST: "192.0.2.50",
     NEXTCLOUD_IOS_ALICE_PORT: "19085",
@@ -157,7 +178,7 @@ test("native Android and iOS selections require hosts and share overridden URLs 
     NEXTCLOUD_BOB_USER: "custom-bob",
     NEXTCLOUD_BOB_PASSWORD: "custom-password"
   });
-  assert.deepEqual((await validateSuite(path, { test: "ios-recipient-sharing", env: { ...iosEnv } })).tests, ["ios-recipient-sharing"]);
+  await checkNativePreflight("ios-recipient-sharing", { ...iosEnv });
   const iosStack = interpolate(config.services["ios-stack"].options, iosEnv, "ios-stack") as {
     environment: Record<string, string>;
     services: Record<string, { baseURL: string; username: string; password: string }>;
@@ -243,25 +264,40 @@ test("every journey a mesh runs is drawn on the report's journey map from the St
   const path = new URL("mesh.yaml", example).pathname;
   for (const item of (await loadSuiteConfig(path, {})).config.tests.flatMap((test) => test.journeys)) {
     const graph = await loadUjgDocumentGraph(resolve(dirname(path), item.source));
-    const plan = await compileUjgJourneyPlan(graph, { journeyId: item.select });
+    const resolved = await resolveUjgJourneyPath(graph, { journeyId: item.select });
     const selection = selectJourneyMaps({
       segments: [{ id: item.id, journeyId: item.select, executor: item.executor, view: "map" }],
       views: { map: { format: "journey-map", document: toJourneyMapDocument(graph) } },
-      plan: { ...plan, operations: plan.operations.map((operation) => ({ ...operation, segment: item.id })) }
+      plan: { id: resolved.id, operations: resolved.steps.filter((step) => step.kind === "state").map((operation) => ({ ...operation, segment: item.id })) }
     });
     assert.deepEqual(selection.errors, [], item.id);
     assert.equal(selection.maps.length, 1, `${item.id} is drawn`);
   }
 });
 
-test("every bundled UJG document compiles its root Scenario without requiring execution support", async () => {
-  const { loadUjgDocumentGraph } = await import("@journey-mesh/model-ujg");
+test("every bundled UJG document contains no authored materialisations and committed generated documents conform to UJG Operability constraints", async () => {
+  const compiler = await ujgModelPlugin.create(undefined, {} as never, { extensions: {} });
   const files = (await readdir(new URL("ujg/", example), { recursive: true })).filter((file) => file.endsWith(".ujg.yamlld"));
   assert.ok(files.includes("comparison/nc34.ujg.yamlld"));
   for (const file of files) {
     const graph = await loadUjgDocumentGraph(new URL(`ujg/${file}`, example));
-    const plan = await compileUjgJourneyPlan(graph);
-    assert.ok(plan.operations.length, file);
-    assert.equal(plan.source?.references?.specVersion, "ed");
+    const hasAuthored = graph.nodes.some((node) => {
+      const types = Array.isArray(node["@type"]) ? node["@type"] : [node["@type"]];
+      return types.some((t) => /Materialization/.test(String(t)));
+    });
+    assert.equal(hasAuthored, false, `${file} must not declare authored materialisations`);
+    const resolved = await resolveUjgJourneyPath(graph);
+    assert.ok(resolved.steps.length, file);
+    assert.equal(resolved.source?.references?.specVersion, "ed");
+  }
+  const generatedBrowser = await readFile(new URL("generated/browser-sharing.ujg.yamlld", example), "utf8");
+  for (const [file, select] of [
+    ["ujg/setup.web.ujg.yamlld", "urn:scenario:alice-web-setup"],
+    ["ujg/setup.web.ujg.yamlld", "urn:scenario:bob-web-setup"],
+    ["ujg/filesharing.ujg.yamlld", "urn:scenario:alice-federated-sharing"],
+    ["ujg/filesharing.ujg.yamlld", "urn:scenario:bob-remote-share"]
+  ] as const) {
+    const plan = await compiler.compile(new URL(file, example).pathname, select, { materialisation: generatedBrowser });
+    assert.ok(plan.operations.length > 0, `${file} ${select}`);
   }
 });

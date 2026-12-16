@@ -15,5 +15,6 @@ export const journeyMeshPlugin = defineServicePlugin({
     };
     validateGitSource(settings); return settings;
   },
+  structureInputs: () => ({}),
   create: (settings) => gitSource(settings)
 });

@@ -5,16 +5,19 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { buildUjgModel } from "../src/model/build.js";
+import { compositeOccurrences, type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { observableLeaves } from "../src/graph/invocation.js";
+import { activateRoot, openConfiguration, replaceVertex } from "../src/graph/scope.js";
+import { type Candidate, createKernel } from "../src/planner/kernel.js";
+import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
 import { walk as walkWith, type Walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
 import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
-import type { Candidate } from "../src/semantics/candidates.js";
-import { emptyConfiguration, type Configuration } from "../src/semantics/configuration.js";
-import { apply, candidates, kernelView, observableLeaves } from "../src/semantics/kernel.js";
-import { activateRoot, replaceVertex } from "../src/semantics/scope.js";
 import { readUjgText } from "../src/text.js";
+import { borders } from "./support/concrete.js";
+import { graphOf, occurrenceIn } from "./support/graph.js";
+import { modelWith } from "./support/model.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -32,9 +35,9 @@ const unsupported = (run: () => unknown, message: RegExp) =>
 
 /** The page with each named child at the given entry, the others at their defaults. */
 function page(on: UjgModel, entries: Record<string, string> = {}, root = "urn:e:site") {
-  const { configuration, occurrence } = activateRoot(on, emptyConfiguration, root);
+  const { configuration, occurrence } = activateRoot(on.graph, emptyConfiguration, root);
   if (!Object.keys(entries).length) return { configuration, site: occurrence };
-  return { configuration: replaceVertex(on, configuration, occurrence, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) }), site: occurrence };
+  return { configuration: replaceVertex(on.graph, configuration, occurrence, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) }), site: occurrence };
 }
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!;
 const walkPage = (entries: Record<string, string>, on = model, maxMoves?: number) => {
@@ -80,8 +83,8 @@ test("a scope-leaving exit competing with sibling work is an unresolved conflict
 
 test("a scheduling-dependent conflict: A first progresses to a scope-leaving exit while B still has selected work; B first is a legal order", async () => {
   const { configuration } = page(model, { "urn:j:a": "urn:e:a-pre" });
-  const offered = candidates(model, configuration);
-  assert.equal(roundRobin(configuration, occurrenceOnce(configuration, offered, []).selected, [], kernelView(model).footprint)?.edge, "urn:t:a-pre");
+  const offered = createKernel(model).candidates(configuration);
+  assert.equal(roundRobin(configuration, occurrenceOnce(configuration, offered, []).selected, [], createKernel(model).footprint)?.edge, "urn:t:a-pre");
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-pre" }), /Unresolved schedule: urn:t:a-leave at urn:j:a .* and urn:t:b1 at urn:j:b .*; a custom resolver can order them$/);
   const plan = await compileOrder({ "urn:j:a": "urn:e:a-pre" }, ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
   assert.deepEqual(await movements(Promise.resolve(plan)), ["urn:t:b1", "urn:t:a-pre", "urn:t:a-leave", "urn:t:after-a"]);
@@ -156,8 +159,8 @@ test("a loop is a cycle the default fails, whatever moved in between; a custom r
 });
 
 test("nested required continuations are taken in a chain before anything else", () => {
-  const { configuration, occurrence: site } = activateRoot(moves, emptyConfiguration, "urn:e:site");
-  const wizard = replaceVertex(moves, configuration, site, { vertex: "urn:s:page", selection: new Map([["urn:j:body", "urn:e:body-wizard"]]) });
+  const { configuration, occurrence: site } = activateRoot(moves.graph, emptyConfiguration, "urn:e:site");
+  const wizard = replaceVertex(moves.graph, configuration, site, { vertex: "urn:s:page", selection: new Map([["urn:j:body", "urn:e:body-wizard"]]) });
   const result = walk(moves, wizard, occurrence(wizard, "urn:j:body").id);
   assert.deepEqual(edges(result), ["urn:t:step-done", "urn:t:wizard-done", "urn:t:leave-on-done"]);
   assert.deepEqual(result.moves.map((move) => move.required), [false, true, true]);
@@ -168,15 +171,15 @@ test("nested required continuations are taken in a chain before anything else", 
 
 test("occurrence-once: undecided occurrences with one candidate each are not a branch, two at one are; a retained decided one owes nothing", () => {
   const { configuration } = page(moves);
-  const transitions = candidates(moves, configuration).filter((item) => item.rule === "transition");
+  const transitions = createKernel(moves).candidates(configuration).filter((item) => item.rule === "transition");
   assert.deepEqual(occurrenceOnce(configuration, transitions, []).selected.map((item) => item.edge).sort(), ["urn:t:close", "urn:t:finish", "urn:t:open-menu"]);
   const { configuration: choose } = page(moves, { "urn:j:body": "urn:e:body-choose" });
-  const body = candidates(moves, choose).filter((item) => item.source === occurrence(choose, "urn:j:body").id);
+  const body = createKernel(moves).candidates(choose).filter((item) => item.source === occurrence(choose, "urn:j:body").id);
   unsupported(() => occurrenceOnce(choose, body, []), /Unresolved branch at urn:j:body \(o\d+\): urn:t:choose-a, urn:t:choose-b/);
   const start = page(progression).configuration;
-  const showDetail = candidates(progression, start).find((item) => item.edge === "urn:ct:show-detail")!;
-  const after = apply(progression, start, showDetail);
-  const progress = occurrenceOnce(after, candidates(progression, after), [{ candidate: showDetail, before: start, required: false }]);
+  const showDetail = createKernel(progression).candidates(start).find((item) => item.edge === "urn:ct:show-detail")!;
+  const after = createKernel(progression).apply(start, showDetail);
+  const progress = occurrenceOnce(after, createKernel(progression).candidates(after), [{ candidate: showDetail, before: start, required: false }]);
   assert.deepEqual(progress.selected.map((item: Candidate) => item.edge), ["urn:ct:done"]);
   assert.deepEqual(progress.omitted, ["urn:ct:show-detail at urn:j:site / urn:j:left: urn:s:l0 decided earlier in this Step"]);
 });
@@ -189,6 +192,120 @@ test("a cycle is a resolution state met again, scheduling included: after A move
   unsupported(() => walkPage({ "urn:j:a": "urn:e:a-self" }), /Cycle: urn:t:a-self at urn:j:a \(o\d+\) returns to a resolution state this Step already had/);
 });
 
+test("the same Journey invoked by another edge is another resolution state: returning to its State is no cycle", () => {
+  const on = modelWith({ graph: graphOf({
+    site: { entries: { site: "home" }, states: { home: { ask: { kind: "invoking", toEntry: "help" }, hint: { kind: "invoking", toEntry: "help" } } } },
+    help: { entries: { help: "shown" }, states: { shown: { away: { kind: "outgoing", toEntry: "other" } } }, exits: ["closed"], transitions: { close: { from: "shown", to: "closed" } } },
+    other: { entries: { other: "elsewhere" }, states: { elsewhere: {} } }
+  }) });
+  const start = openConfiguration(on.graph, { entry: "site" });
+  const along = (...order: readonly string[]) => walkWith(on, start, occurrenceIn(start, "site").id, {
+    progression: (_configuration, offered, history) => ({ selected: offered.filter((item) => item.edge === order[history.length]), omitted: [] }), scheduling: roundRobin
+  });
+  const result = along("ask", "close", "hint", "away");
+  assert.deepEqual([edges(result), result.endpoint], [["ask", "close", "hint", "away"], "exit"]);
+  unsupported(() => along("ask", "close", "ask", "away"), /Cycle: ask at site/);
+});
+
+test("a member objective is reached by the Step's own moves and within its budget, or fails saying which it was", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["files", "side"] } },
+    files: { entries: { files: "row" }, states: { row: {} } },
+    side: { entries: { side: "panel" }, composites: { panel: ["note"] } },
+    note: { entries: { note: "text" }, states: { text: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: { border: { kind: "adjacent", from: "row", to: "row" } } } } }),
+  observability: { locators: new Map([["is-c", { id: "is-c", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "files", via: "frame" }];
+  const [a, b, c] = ["a", "b", "c"].map((key) => ({ collection: "rows", scope, key }));
+  const resolving = (order: NonNullable<typeof a>[], subject: string, maxMoves?: number) => {
+    const kernel = createKernel(on, {
+      structure: { movements: borders("row", order, "border"), arrivals: [{ entry: "files", scope, members: [a!] }] },
+      recognition: [{ collection: "rows", scope, complete: true, members: [a!, b!, c!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
+    });
+    const start = kernel.open({ entry: "app" });
+    return walkWith(on, start, compositeOccurrences(start, subject)[0]!.id, defaults, maxMoves, kernel, undefined, [{ id: "want-c", collection: "rows", locators: ["is-c"] }]);
+  };
+  const reached = resolving([a!, b!, c!], "frame", 2);
+  assert.deepEqual([edges(reached), occurrenceIn(reached.configuration, "files").member], [["border", "border"], { collection: "rows", key: "c" }]);
+  unsupported(() => resolving([a!, b!, c!], "frame", 1), /Unresolved member requirement want-c: the search for c stopped at its limit of depth$/);
+  // Files is beside the panel: its member can be reached in the session, but not by this Step.
+  unsupported(() => resolving([a!, b!, c!], "panel"), /Unreachable member requirement want-c: no authorized movement within the Step reaches c$/);
+  // Every member the budget admits is seen: nothing was cut off, so this is no limit.
+  unsupported(() => resolving([a!, b!], "frame", 1), /Unreachable member requirement want-c: no authorized movement within the Step reaches c$/);
+});
+
+test("a required continuation enters the one member the requirements ask for, and is refused when they leave none or several", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
+    list: { entries: { list: "intro" }, states: { row: {} }, composites: { intro: ["form"] }, transitions: { next: { from: "intro", fromExit: "done", to: "row" } } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} } } }),
+  observability: { locators: new Map([["wanted", { id: "wanted", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
+  const rows = ["a", "b", "c"].map((key) => ({ collection: "rows", scope, key }));
+  const entering = (...wanted: readonly string[]) => {
+    const kernel = createKernel(on, {
+      structure: { movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }] },
+      recognition: [{ collection: "rows", scope, complete: true, members: rows.map(({ key }) => ({ key, matches: { wanted: wanted.includes(key) } })) }]
+    });
+    const start = kernel.open({ entry: "app" });
+    const { configuration } = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, [{ id: "rows", collection: "rows", locators: ["wanted"] }]);
+    return occurrenceIn(configuration, "list").member?.key;
+  };
+  assert.equal(entering("c"), "c");
+  for (const wanted of [[], ["b", "c"]]) unsupported(() => entering(...wanted), /Unresolved required destination of next: concrete alternatives require further resolution/);
+});
+
+test("a required continuation is chosen by every member it enters, the only one of a nested collection included", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
+    list: { entries: { list: "intro" }, composites: { intro: ["form"], row: ["card"] }, transitions: { next: { from: "intro", fromExit: "done", to: "row" } } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } },
+    card: { entries: { card: "item" }, states: { item: {} } }
+  }, { collections: { rows: { member: "row", memberTransitions: {} }, items: { member: "item", memberTransitions: {} } } }),
+  observability: { locators: new Map([["wanted", { id: "wanted", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
+  const rows = ["a", "b"].map((key) => ({ collection: "rows", scope, key }));
+  const card = (row: string) => [scope[0]!, { ...scope[1]!, member: { collection: "rows", key: row } }, { journey: "card", via: "row" }];
+  /** Each row has one item; the Step wants item y, and row b only where it `names` the rows too. */
+  const entering = (items: Readonly<Record<string, string>>, ...names: readonly string[]) => {
+    const recognizing = (collection: string, within: typeof scope, wanted: string, keys: readonly string[]) => ({ collection, scope: within, complete: true, members: keys.map((key) => ({ key, matches: { wanted: key === wanted } })) });
+    const kernel = createKernel(on, {
+      structure: {
+        movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }],
+        arrivals: Object.entries(items).map(([row, key]) => ({ entry: "card", scope: card(row), members: [{ collection: "items", scope: card(row), key }] }))
+      },
+      recognition: [recognizing("rows", scope, "b", ["a", "b"]), ...["a", "b"].map((row) => recognizing("items", card(row), "y", ["x", "y"]))]
+    });
+    const start = kernel.open({ entry: "app" });
+    const requirements = ["items", ...names].map((collection) => ({ id: collection, collection, locators: ["wanted"] }));
+    const { configuration } = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, requirements);
+    return ["list", "card"].map((journey) => occurrenceIn(configuration, journey).member?.key);
+  };
+  assert.deepEqual(entering({ a: "x", b: "y" }), ["b", "y"]);
+  assert.deepEqual(entering({ a: "x", b: "y" }, "rows"), ["b", "y"]);
+  unsupported(() => entering({ a: "y", b: "x" }, "rows"), /Unresolved required destination of next: concrete alternatives require further resolution/);
+});
+
+test("the path to a member is taken whole, through a required continuation whose destinations are only on the way", () => {
+  const on = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
+    list: { entries: { list: "row" }, composites: { row: ["form"] } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } }
+  }, { collections: { rows: { member: "row", memberTransitions: { next: { from: "row", fromExit: "done", to: "row" } } } } }),
+  observability: { locators: new Map([["is-c", { id: "is-c", kind: "custom" as const }]]) } });
+  const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
+  const [a, b, c, d] = ["a", "b", "c", "d"].map((key) => ({ collection: "rows", scope, key }));
+  const leading = (from: string, ...destinations: readonly (typeof a)[]) => ({ source: { scope, vertex: "row", member: from }, transition: "next", destinations: destinations.map((item) => item!) });
+  const kernel = createKernel(on, {
+    structure: { arrivals: [{ entry: "list", scope, members: [a!] }], movements: [leading("a", b, d), leading("b", c), leading("c"), leading("d")] },
+    recognition: [{ collection: "rows", scope, complete: true, members: [a!, b!, c!, d!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
+  });
+  const start = kernel.open({ entry: "app" });
+  const result = walkWith(on, start, compositeOccurrences(start, "frame")[0]!.id, defaults, undefined, kernel, undefined, [{ id: "rows", collection: "rows", locators: ["is-c"] }]);
+  assert.deepEqual(result.moves.slice(0, 4).map(({ candidate, required }) => [candidate.edge, candidate.targetMember?.key, required]), [["finish", undefined, false], ["next", "b", true], ["finish", undefined, false], ["next", "c", true]]);
+});
+
 test("unsupported relevant work blocks or makes a branch; it is never quiescence", () => {
   const atBody = (entry: string) => {
     const { configuration } = page(moves, { "urn:j:body": entry });
@@ -198,6 +315,4 @@ test("unsupported relevant work blocks or makes a branch; it is never quiescence
   unsupported(() => walk(moves, second.configuration, second.body), /Blocked at urn:j:body \(o\d+\): urn:t:guarded: .*/);
   const help = atBody("urn:e:body-help");
   unsupported(() => walk(moves, help.configuration, help.body), /Unresolved branch at urn:j:body \(o\d+\): urn:t:adjacent, urn:t:retry/);
-  const adjacency = candidates(moves, help.configuration).filter((item) => item.rule === "adjacent");
-  unsupported(() => occurrenceOnce(help.configuration, adjacency, []), /Blocked at urn:j:body \(o\d+\): urn:t:adjacent: /);
 });

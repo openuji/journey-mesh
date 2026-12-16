@@ -1,27 +1,33 @@
-// The core every resolver goes through (A1, D9): replay each proposal from an empty configuration per session, accept
-// only current supported candidates, take required exit continuations at once, observe every current leaf at each
-// stable configuration (D7), and decide the one physical entry opening of each independent arrival (decision 5).
+// The core every resolver goes through: replay each proposal from an empty configuration per session, accept
+// only current structurally permitted candidates, take required exit continuations at once, observe every current leaf at each
+// stable configuration, and decide the one physical entry opening of each independent arrival.
 // Scenario-specific Step authority, Condition eligibility and conditional coverage run only when the compiler supplies
-// explicit Scenario authority; non-Scenario resolvers replay strictly over structural Graph semantics (D19).
+// explicit Scenario authority; non-Scenario resolvers replay strictly over structural Graph semantics.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { unsupported } from "../document.js";
-import type { Id, UjgModel } from "../model/model.js";
-import type { ExperienceStep } from "../model/scenario.js";
-import { assignmentFor } from "../semantics/assignment.js";
-import { candidateKey, type Candidate } from "../semantics/candidates.js";
-import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../semantics/configuration.js";
-import { createKernel, type SemanticKernel } from "../semantics/kernel.js";
-import { checkpoint, resolveMove, type ResolvedMove } from "../semantics/walk.js";
+import { unsupported } from "../errors.js";
+import { collectionOf } from "../graph/model.js";
+import { candidateKey } from "../graph/candidates.js";
+import { activeJourneys, compositeOccurrences, journeyOccurrence, nestedIn, withinScope, type CompositeOccurrence, type Configuration, type OccurrenceId } from "../graph/configuration.js";
+import type { UjgModel } from "../model/model.js";
+import { eligibilityOf, evaluateEligibility, type ConditionContext, type EligibilityBasis, type EligibilityResult } from "../modules/condition.js";
+import type { Id } from "../modules/core.js";
+import type { Instruction } from "../instruction.js";
+import { entryBindingsOf } from "../modules/entry-binding.js";
+import type { ExperienceStep } from "../modules/scenario.js";
+import { assignmentFor } from "../surface/assignment.js";
 import type { ReplayedMove } from "./checks.js";
-import {
-  conditionContextFor, eligibilityOf, evaluateEligibility, formatPremises,
-  type ConditionContext, type EligibilityBasis, type EligibilityResult
-} from "./conditions.js";
+import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, describeOmitted, notReached, scopeLeftBy, unverifiedRetention, type ScopeClassification } from "./evidence.js";
-import { refersTo, sessionId, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
-import { scenarioProvenanceKeys, stepCandidates, stepProvenance, subjectArrivals, type ScenarioAuthority } from "./authority.js";
-import type { PlannedInstruction } from "./walk.js";
+import { describeFrontier, frontierOf, movementFrontier, sameFrontier } from "./frontier.js";
+import type { HistoryRecord, ResolutionHistory } from "./history.js";
+import { createKernel, type Candidate, type SemanticKernel } from "./kernel.js";
+import { sessionId, type ConcreteFrontier, type PathProposal, type ProposedStep, type Resolver, type SessionKey } from "./resolver.js";
+import { scenarioProvenanceKeys, stepCandidates, stepProvenance, stepRequirements, subjectAfter, withinSubject, subjectArrivals, type ScenarioAuthority } from "./authority.js";
+import { witnessedRequirements, assertMemberProgress } from "./members.js";
+import { recognizedContext } from "./recognition.js";
+import { instructionFor } from "./instructions.js";
+import { checkpoint, type PlannedInstruction, type ResolvedMove } from "./walk.js";
 
 export type { ReplayedMove } from "./checks.js";
 
@@ -37,15 +43,20 @@ export type Replay = Readonly<{
   instructions: readonly ReplayedInstruction[];
   moves: readonly ReplayedMove[];
   evidence: JourneySourceReferences;
+  executionProblems: readonly string[];
+  /** What each instruction did, kept so that a later resolution can show it continues this one. */
+  history: ResolutionHistory;
+  /** Present when the resolution ended where concrete information is missing: the path is a prefix, not a plan. */
+  frontier?: ConcreteFrontier;
 }>;
 
 /** The most proposals plus proposed steps one replay accepts. It bounds the work returned, not the time to return it. */
 export const replayLimit = 4096;
 
 /** Replay-owned plan evidence keys; rejected from resolver proposals even when omitted from emitted output. */
-const replayEvidenceKeys = { scopeLeft: true, conditionExcluded: true, unverifiedRetention: true, notReached: true } as const;
-/** Replay-derived Condition provenance keys; never accepted from any resolver's step provenance. */
-const derivedConditionKeys = { conditionPremises: true, guardCondition: true, conditionSets: true, eligibilityBasis: true } as const;
+const replayEvidenceKeys = { scopeLeft: true, conditionExcluded: true, unverifiedRetention: true, notReached: true, representationDisagreements: true } as const;
+/** Replay-derived movement provenance keys; never accepted from any resolver's step provenance. */
+const derivedMoveKeys = { executionProblem: true, concrete: true, conditionPremises: true, guardCondition: true, conditionSets: true, eligibilityBasis: true } as const;
 
 type MutableReplayedMove = { -readonly [K in keyof ReplayedMove]: ReplayedMove[K] };
 
@@ -55,6 +66,7 @@ type SessionScenarioState = {
   context: ConditionContext;
   provenance: JourneySourceReferences;
   experienced: Set<OccurrenceId>;
+  witnessed: Set<Id>;
 };
 
 type Session = {
@@ -88,6 +100,7 @@ type Replayer = {
   nextSessionInstance: number;
   sessions: Map<string, Session>;
   instructions: ReplayedInstruction[];
+  history: HistoryRecord[];
   moves: MutableReplayedMove[];
   checkpoints: number;
   scopeLeft: string[];
@@ -95,6 +108,8 @@ type Replayer = {
   seenExclusions: Set<string>;
   unverified: string[];
   discovered: Set<Id>;
+  memberWitnesses: Set<Id>;
+  executionProblems: string[];
 };
 
 export function replay(
@@ -108,24 +123,31 @@ export function replay(
   if (proposals.length + steps > replayLimit) unsupported(`Resolver ${resolver.name}: ${proposals.length} proposals with ${steps} steps exceed the replay limit of ${replayLimit}`);
   const state: Replayer = {
     model, kernel, resolver: resolver.name, stamp: stampOf(resolver), scenario, nextStepIndex: 0,
-    proposalIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], moves: [],
-    checkpoints: 0, scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverified: [], discovered: new Set()
+    proposalIndex: 0, proposal: "", nextSessionInstance: 0, sessions: new Map(), instructions: [], history: [], moves: [],
+    checkpoints: 0, scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverified: [], discovered: new Set(), memberWitnesses: new Set(), executionProblems: []
   };
   if (scenario) assertScenarioProposalShape(state, proposals, scenario);
   for (const [index, proposal] of proposals.entries()) {
     state.proposalIndex = index;
     state.proposal = proposal.name;
     for (const step of proposal.steps) replayStep(state, step);
-    finishProposal(state);
+    if (proposal.frontier && index < proposals.length - 1) reject(state, "a frontier ends the resolution, but another proposal follows it");
+    if (proposal.frontier) assertFrontier(state, proposal.frontier);
+    else finishProposal(state);
   }
   const own = {
     scopeLeft: state.scopeLeft,
+    ...(kernel.representation.disagreements.length ? { representationDisagreements: kernel.representation.disagreements } : {}),
     ...(state.conditionExcluded.length ? { conditionExcluded: state.conditionExcluded } : {}),
     unverifiedRetention: state.unverified,
     notReached: notReached(model, state.discovered)
   };
   const moves = Object.freeze(state.moves.map((item) => Object.freeze({ ...item })));
-  return Object.freeze({ instructions: Object.freeze(state.instructions), moves, evidence: { ...resolverEvidence(state, proposals), ...own } });
+  const frontier = proposals.at(-1)?.frontier;
+  return Object.freeze({
+    instructions: Object.freeze(state.instructions), moves, executionProblems: Object.freeze(state.executionProblems), history: Object.freeze(state.history),
+    evidence: { ...resolverEvidence(state, proposals), ...own }, ...(frontier ? { frontier } : {})
+  });
 }
 
 function assertScenarioProposalShape(state: Replayer, proposals: readonly PathProposal[], scenario: ScenarioAuthority): void {
@@ -172,7 +194,7 @@ function sameStringList(actual: unknown, expected: readonly string[]): boolean {
 function assertNoDerivedKeys(state: Replayer, provenance: JourneySourceReferences | undefined): void {
   if (!provenance) return;
   for (const key of Object.keys(provenance)) {
-    if (Object.hasOwn(derivedConditionKeys, key)) reject(state, `provenance ${key} is replay-derived, not a resolver's`);
+    if (Object.hasOwn(derivedMoveKeys, key)) reject(state, `provenance ${key} is replay-derived, not a resolver's`);
   }
 }
 
@@ -263,7 +285,7 @@ function harvestScopedExclusions(
   const scoped = stepCandidates(session.configuration, state.kernel.permittedMoves(session.configuration), active.subjectOccurrence)
     .filter((item) => excludeScope === undefined || !withinScope(session.configuration, item.source, excludeScope));
   if (!scoped.length) return;
-  const eligibility = evaluateEligibility(scoped, active.context);
+  const eligibility = evaluateEligibility(scoped, recognizedContext(state.model, state.kernel.representation.recognition, session.configuration, scoped, active.context));
   if (eligibility.diagnostics.length) reject(state, eligibility.diagnostics[0]!.message);
   recordExclusions(state, session, session.configuration, active, eligibility);
 }
@@ -274,6 +296,9 @@ function harvestActiveScenarioStep(state: Replayer, excludeSession?: Session, ex
   const currentStep = state.scenario.steps[state.nextStepIndex - 1];
   const session = [...state.sessions.values()].find((item) => item.scenario?.step === currentStep);
   if (!session?.scenario) return;
+  for (const id of session.scenario.step.effectiveConditions) {
+    if (state.model.observability.observableConditions.has(id) && !session.scenario.witnessed.has(id)) reject(state, `unresolved ObservableCondition ${id}: no qualifying member was established`);
+  }
   harvestScopedExclusions(state, session, session.scenario, session === excludeSession ? excludeScope : undefined);
 }
 
@@ -301,7 +326,7 @@ function bindScenarioOpen(
   const matches = compositeOccurrences(configuration, expected.subject);
   if (matches.length !== 1) reject(state, `opens ${entry}, making ${expected.subject} current ${matches.length} times`);
   const subjectOccurrence = matches[0]!.id;
-  return { step: expected, subjectOccurrence, ...stepAuthority(state, expected), experienced: new Set([subjectOccurrence]) };
+  return { step: expected, subjectOccurrence, ...stepAuthority(state, expected), experienced: new Set([subjectOccurrence]), witnessed: new Set() };
 }
 
 function open(state: Replayer, step: Extract<ProposedStep, { open: unknown }>): void {
@@ -347,7 +372,7 @@ function bindScenarioArrival(
   if (step.arrive.subject !== expected.subject) reject(state, `arrives at ${step.arrive.subject}, expected ${expected.subject}`);
   assertScenarioArrivalProvenance(state, step.provenance, expected);
   const subjectOccurrence = resolveFreshScenarioSubject(state, session, expected);
-  return { step: expected, subjectOccurrence, ...stepAuthority(state, expected), experienced: session.scenario?.experienced ?? new Set<OccurrenceId>() };
+  return { step: expected, subjectOccurrence, ...stepAuthority(state, expected), experienced: session.scenario?.experienced ?? new Set<OccurrenceId>(), witnessed: new Set() };
 }
 
 function commitScenarioArrival(state: Replayer, session: Session, next: SessionScenarioState): void {
@@ -434,13 +459,24 @@ function prepareScenarioMove(
 ): Readonly<{ active: SessionScenarioState; basis: EligibilityBasis; classification: ScopeClassification }> {
   const active = activeScenarioState(state, session, step.move.edge);
   assertScenarioMoveProvenance(state, step.provenance, active.step);
-  if (!candidate.required && !withinScope(before, candidate.source, active.subjectOccurrence)) {
+  return { active, ...eligibleMove(state, before, candidate, active) };
+}
+
+/** Whether the Step's subject holds the candidate, and the Conditions of its circumstances make it eligible. */
+function eligibleMove(state: Replayer, before: Configuration, candidate: Candidate, active: SessionScenarioState): Readonly<{ basis: EligibilityBasis; classification: ScopeClassification }> {
+  if (!candidate.required && !withinSubject(before, candidate, active.subjectOccurrence)) {
     reject(state, `${candidate.edge} at ${candidate.source} is outside the active Scenario subject ${active.step.subject} (${active.subjectOccurrence})`);
   }
   const permitted = state.kernel.permittedMoves(before);
-  const eligibility = evaluateEligibility(stepCandidates(before, permitted, active.subjectOccurrence), active.context);
+  const eligibility = evaluateEligibility(stepCandidates(before, permitted, active.subjectOccurrence), recognizedContext(state.model, state.kernel.representation.recognition, before, permitted, active.context));
   const basis = scenarioMoveBasis(state, eligibility, candidate);
-  return { active, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
+  return { basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
+}
+
+/** The published provenance of a member crossing or an entry selection. */
+function concreteProvenance({ from, targetMember: destination, toEntry: selectedEntry, arrivals, established }: Candidate): JourneySourceReferences {
+  return from.member || destination || arrivals || established !== undefined
+    ? { concrete: JSON.stringify({ from, destination, selectedEntry, arrivals }) } : {};
 }
 
 function recordReplayedMove(
@@ -452,20 +488,31 @@ function recordReplayedMove(
 ): void {
   const { candidate, after } = resolved;
   if (resolved.entered.length) assertSessionAssignment(state, session, after, candidate.edge);
-  const planned = state.kernel.instruction(resolved.before, candidate);
+  const planned = instructionFor(state.model.graph, resolved);
   const instructionIndex = state.instructions.length;
   const references: JourneySourceReferences = Object.freeze({
-    ...baseProvenance, ...guardProvenance(candidate, basis), ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence
+    ...baseProvenance, ...(candidate.supported ? {} : { executionProblem: candidate.reason ?? "unsupported movement" }), ...guardProvenance(candidate, basis), ...state.stamp, proposal: state.proposal, occurrenceId: planned.occurrence
   });
-  state.instructions.push({ ...planned, session: session.key, references, ...opening(session, planned.entry) });
+  state.instructions.push({ ...planned, session: session.key, references: { ...references, ...concreteProvenance(candidate) }, ...opening(session, planned.entry) });
+  const { entered, retained, removed, invocationReturn } = resolved;
+  state.history.push({ session: sessionId(session.key), instruction: planned.instruction, occurrence: planned.occurrence, lifecycle: { entered, retained, removed, ...(invocationReturn ? { invocationReturn } : {}) } });
   session.pendingMoves.push(state.moves.length);
   state.moves.push({
     ref: `m${state.moves.length}`, proposalIndex: state.proposalIndex, proposal: state.proposal,
     sessionInstance: session.instance, session: session.key, edge: candidate.edge, source: candidate.source,
-    sourceVertex: candidate.sourceVertex, entry: planned.entry, instructionIndex, references,
+    sourceVertex: candidate.from.vertexOccurrence, entry: planned.entry, instructionIndex, references,
     ...(resolved.invocationReturn ? { invocationReturn: resolved.invocationReturn } : {})
   });
   Object.assign(session, { configuration: after, dirty: true, provenance: baseProvenance });
+}
+
+function validateMemberMovement(state: Replayer, session: Session, { candidate, before, after }: ResolvedMove): void {
+  if (session.scenario) {
+    assertMemberProgress(state.model, state.kernel.representation.recognition, before, after, stepRequirements(state.model, session.scenario.step, state.scenario?.members));
+    session.scenario.subjectOccurrence = subjectAfter(after, candidate, session.scenario.subjectOccurrence);
+    session.scenario.experienced.add(session.scenario.subjectOccurrence);
+  }
+  if (!candidate.supported) state.executionProblems.push(session.scenario ? `Blocked at ${before.journeys.get(candidate.source)!.journey} (${candidate.source}): ${candidate.edge}: ${candidate.reason}` : candidate.reason ?? "unsupported movement");
 }
 
 function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): void {
@@ -474,7 +521,9 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   if (!state.scenario) assertExtensionProvenance(state, step.provenance);
   const before = session.configuration;
   const offered = state.kernel.candidates(before);
-  const checked = assertStructuralPermission(state, session, step, offered.find((item) => refersTo(step.move, item)));
+  // An untyped extension can leave out the stay a move is taken from; such a reference names no candidate.
+  const key = step.move.from?.scope && candidateKey(step.move);
+  const checked = assertStructuralPermission(state, session, step, offered.find((item) => candidateKey(item) === key));
   const scenarioMove = state.scenario ? prepareScenarioMove(state, session, step, before, checked.candidate) : undefined;
   if (checked.unsupportedReason !== undefined) {
     reject(state, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${sessionId(session.key)}`);
@@ -483,12 +532,35 @@ function move(state: Replayer, step: Extract<ProposedStep, { move: unknown }>): 
   // A required exit continuation follows its exit with no stable configuration between them to observe.
   flush(state, candidate.required ? session : undefined);
   if (scenarioMove) recordExclusions(state, session, before, scenarioMove.active, scenarioMove.classification.eligibility);
-  const resolved = resolveMove(state.model, candidate, before, state.kernel.apply(before, candidate));
+  const resolved = state.kernel.take(before, candidate);
+  validateMemberMovement(state, session, resolved);
   for (const item of offered) state.discovered.add(item.edge);
   const scopePrefix = scenarioMove ? scenarioMove.active.step.step : state.proposal;
   state.scopeLeft.push(...scopeLeftBy(resolved, offered, scenarioMove?.classification).map((entry) => `${scopePrefix}: ${describeOmitted(entry)}`));
   const baseProvenance = scenarioMove ? scenarioMove.active.provenance : (step.provenance ?? {});
   recordReplayedMove(state, session, resolved, baseProvenance, scenarioMove?.basis);
+}
+
+/**
+ * A frontier ends a proposal where concrete information is missing, and replay recomputes it from the session it
+ * names: the information must be missing there, nothing else may be missing before it, and a movement that lacks
+ * information must be one the session is permitted, and a Scenario Step eligible, to take. The proposal is then
+ * unfinished: its observations, Steps and requirements wait for the resolution that continues it.
+ */
+function assertFrontier(state: Replayer, { session: key, ...claimed }: ConcreteFrontier): void {
+  const session = state.sessions.get(sessionId(key));
+  if (!session) return reject(state, `ends at a ${claimed.kind} frontier in ${sessionId(key)}, which was never opened`);
+  const { configuration } = session;
+  const requirements = session.scenario ? stepRequirements(state.model, session.scenario.step, state.scenario?.members) : claimed.kind === "selection" ? [] : [{ id: claimed.collection, collection: claimed.collection, locators: claimed.locators }];
+  const first = frontierOf(state.model, state.kernel, configuration, requirements);
+  if (claimed.kind === "arrival" || claimed.kind === "objective") {
+    if (!sameFrontier(first, claimed)) reject(state, `ends at a ${claimed.kind} frontier of ${describeFrontier(claimed)}, but ${first ? `${first.kind} information of ${describeFrontier(first)} is missing first` : "nothing is missing"}`);
+    return;
+  }
+  if (first) reject(state, `ends at a ${claimed.kind} frontier while ${first.kind} information of ${describeFrontier(first)} is missing first`);
+  const candidate = state.kernel.permittedMoves(configuration).find((item) => sameFrontier(movementFrontier(state.model, requirements, item), claimed));
+  if (!candidate) return reject(state, `ends at a ${claimed.kind} frontier, but no permitted movement of ${sessionId(key)} lacks that information`);
+  if (session.scenario) eligibleMove(state, configuration, candidate, activeScenarioState(state, session, candidate.edge));
 }
 
 function finishProposal(state: Replayer): void {
@@ -497,6 +569,7 @@ function finishProposal(state: Replayer): void {
     reject(state, `ends after ${state.nextStepIndex} of ${state.scenario.steps.length} expanded Scenario Steps`);
   }
   harvestActiveScenarioStep(state);
+  for (const requirement of state.scenario?.members ?? []) if (!state.memberWitnesses.has(requirement.id)) reject(state, `unreachable fixture member requirement ${requirement.id}`);
   for (const session of state.sessions.values()) recordDiscovered(state, session.configuration);
   flush(state);
 }
@@ -507,12 +580,18 @@ function flush(state: Replayer, except?: Session): void {
 }
 
 function observe(state: Replayer, session: Session, provenance: JourneySourceReferences): void {
+  if (session.scenario) {
+    const requirements = stepRequirements(state.model, session.scenario.step, state.scenario?.members);
+    for (const id of witnessedRequirements(state.model, state.kernel.representation.recognition, session.configuration, requirements)) { session.scenario.witnessed.add(id); state.memberWitnesses.add(id); }
+  }
   const point = checkpoint(session.configuration, state.checkpoints++, state.kernel.observableLeaves(session.configuration), session.observed);
-  for (const item of point.observations) {
+  for (const { occurrence, entry, journey: _journey, continuity, ...stay } of point.observations) {
+    const instruction: Instruction = { kind: "state", ...stay };
     state.instructions.push({
-      instruction: { kind: "state", vertex: item.vertex }, occurrence: item.occurrence, entry: item.entry, checkpoint: point.index, session: session.key,
-      references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: item.occurrence, checkpoint: String(point.index) }, ...opening(session, item.entry)
+      instruction, occurrence, entry, checkpoint: point.index, session: session.key,
+      references: { ...provenance, ...state.stamp, proposal: state.proposal, occurrenceId: occurrence, checkpoint: String(point.index) }, ...opening(session, entry)
     });
+    state.history.push({ session: sessionId(session.key), instruction, occurrence, observed: { checkpoint: point.index, continuity } });
   }
   if (point.observations.length) settlePendingMoves(state, session, state.instructions.length - 1);
   session.pendingMoves.length = 0;
@@ -537,7 +616,7 @@ function opening(session: Session, entry: Id): Pick<ReplayedInstruction, "opensE
   return { opensEntry: true, ...(pending.entry === entry ? {} : { entryOpening: pending.entry }) };
 }
 
-const hasBinding = (model: UjgModel, entry: Id) => [...model.entryBindings.values()].some((binding) => binding.entry === entry);
+const hasBinding = (model: UjgModel, entry: Id) => entryBindingsOf(model.entryBinding, entry).length > 0;
 
 /**
  * The entry an independent arrival opens: the outermost bound entry, descending only through CompositeStates with a

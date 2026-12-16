@@ -9,6 +9,7 @@
   - https://ujg.specs.openuji.org/ed/ns/observability.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/l10n.context.jsonld
   - https://ujg.specs.openuji.org/ed/ns/entry-binding.context.jsonld
+  - https://ujg.specs.openuji.org/ed/ns/operability.context.jsonld
   - "@base": https://example.com/ujg/scenario/reuse
 id: ""
 type: UJGDocument
@@ -155,3 +156,12 @@ nodes:
     messageMeta: "#save-address-name"
     locale: urn:locale:en
     messageValue: Save address
+  - id: "#save-mat"
+    type: TransitionMaterialization
+    materializationTransition: "#save"
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - "#save-mat-activate"
+  - id: "#save-mat-activate"
+    type: ActivationStep
+    stepLocator: "#save-address-locator"

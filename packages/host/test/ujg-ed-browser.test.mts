@@ -12,23 +12,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { entryOpeningOf, pointAtMoveKindId, pointerInputModalityId, type JourneyPlan, type TransitionPlanOperation } from "@journey-mesh/execution-model";
+import { entryOpeningOf, keyboardInputModalityId, pointAtMoveKindId, pointerInputModalityId, type JourneyPlan, type TransitionPlanOperation } from "@journey-mesh/execution-model";
 import { testPassed } from "@journey-mesh/run-record";
 import { readRunRecord } from "@journey-mesh/run-record/node";
 import { runJourney, type JourneyEnvironment, type RunResult } from "@journey-mesh/runner";
 import type { Browser } from "playwright";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import { defaultPlaywrightKeyboard, playwrightExecutor, playwrightShortcutExtension, type PlaywrightKeyboard } from "../../executor-playwright/src/index.js";
 import { journeyMeshPlugin as focusExtension } from "../../focus/src/extension.js";
 import { focusRestoreObserver } from "../../focus/src/observer.js";
 import { keyboardOnlyModalitySelector } from "../../modality-selectors/src/index.js";
 import { candidateRef, type ProposedStep, type Resolver } from "../../model-ujg/src/extension.js";
-import { compileUjgJourneyPlan } from "../../model-ujg/src/index.js";
-import { journeyMeshPlugin } from "../../model-ujg/src/plugin.js";
+import { compileUjgJourneyPlan, type CompileUjgJourneyPlanOptions } from "../../model-ujg/src/index.js";
 import { find } from "../../model-ujg/test/ed-fixtures.js";
 import { isOperabilityOutput, operabilityObserver } from "../../observer-operability/src/index.js";
+import { loadSuiteModel } from "../src/assemble.js";
+import { compileTest } from "../src/compile.js";
+import { loadSuiteConfig } from "../src/config/load.js";
 import { runSuite } from "../src/index.js";
+import { inputModeFingerprints, testFingerprints } from "../src/materialisation/compatibility.js";
+import { openTest } from "../src/materialisation/materialise.js";
+import { newRecord, pathOf, publication } from "../src/materialisation/record.js";
+import { pluginLoader } from "../src/plugins/loader.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
+import { splitMaterializationsFromDocument } from "./support/derived-ujg.js";
 
 const { chromium } = createRequire(new URL("../../executor-playwright/package.json", import.meta.url))("playwright") as typeof import("playwright");
 const packages = fileURLToPath(new URL("../../", import.meta.url));
@@ -44,23 +51,26 @@ let dialogsChecked: JourneyPlan;
 let guardedChecked: JourneyPlan;
 let adjacentPages: JourneyPlan;
 let adjacentRoundTrip: JourneyPlan;
+const prefixEntries = <T,>(prefix: string, entries: Readonly<Record<string, T>> = {}) =>
+  Object.fromEntries(Object.entries(entries).map(([key, value]) => [`${prefix}/${key}`, value]));
+
+let compileFixture: (source: string, journeyId: string, options?: Omit<CompileUjgJourneyPlanOptions, "journeyId" | "resolvers" | "checkProviders">) => Promise<JourneyPlan>;
 before(async () => {
   browser = await chromium.launch({ headless: true, ...(process.env.JOURNEY_MESH_CHROMIUM ? { executablePath: process.env.JOURNEY_MESH_CHROMIUM } : {}) });
   directory = await mkdtemp(join(tmpdir(), "ujg-ed-browser-"));
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never, {
-    extensions: {
-      test: await websiteExtension.create(undefined, {} as never),
-      focus: await focusExtension.create(undefined, {} as never)
-    }
-  });
-  header = await compiler.compile(fixture("header.yamlld"), "urn:scenario:browse", { resolver: { use: "test/open-category" } });
-  website = await compiler.compile(fixture("website.yamlld"), "urn:scenario:website");
-  dialog = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share");
-  dialogChecked = await compiler.compile(fixture("dialog.yamlld"), "urn:scenario:share", { checks: ["focus/restore"] });
+  const testExt = await websiteExtension.create(undefined, {} as never);
+  const focusExt = await focusExtension.create(undefined, {} as never);
+  const resolvers = { ...prefixEntries("test", testExt.resolvers), ...prefixEntries("focus", focusExt.resolvers) };
+  const checkProviders = { ...prefixEntries("test", testExt.checks), ...prefixEntries("focus", focusExt.checks) };
+  compileFixture = (source, journeyId, options = {}) => compileUjgJourneyPlan(source, { journeyId, resolvers, checkProviders, ...options });
+  header = await compileFixture(fixture("header.yamlld"), "urn:scenario:browse", { resolver: { use: "test/open-category" } });
+  website = await compileFixture(fixture("website.yamlld"), "urn:scenario:website");
+  dialog = await compileFixture(fixture("dialog.yamlld"), "urn:scenario:share");
+  dialogChecked = await compileFixture(fixture("dialog.yamlld"), "urn:scenario:share", { checks: ["focus/restore"] });
   const invocations = { resolver: { use: "focus/invocations" }, checks: ["focus/restore"] };
-  dialogsChecked = await compiler.compile(fixture("dialogs.yamlld"), "urn:journey:app", invocations);
-  guardedChecked = await compiler.compile(fixture("guarded-dialog.yamlld"), "urn:journey:app", invocations);
-  adjacentPages = await compiler.compile(fixture("adjacent-pages.yamlld"), "urn:scenario:checkout-pages");
+  dialogsChecked = await compileFixture(fixture("dialogs.yamlld"), "urn:journey:app", invocations);
+  guardedChecked = await compileFixture(fixture("guarded-dialog.yamlld"), "urn:journey:app", invocations);
+  adjacentPages = await compileFixture(fixture("adjacent-pages.yamlld"), "urn:scenario:checkout-pages");
   const roundTripResolver: Resolver = {
     name: "round-trip",
     resolve({ kernel }) {
@@ -293,6 +303,7 @@ export const journeyMeshPlugin = {
   kind: "client",
   clientContract: webClientContract,
   parse(options) { return options; },
+  structureInputs() { return {}; },
   create(options) {
     return {
       name: "local-file",
@@ -305,6 +316,12 @@ export const journeyMeshPlugin = {
   }
 };
 `);
+  const rawText = await readFile(suite.source, "utf8");
+  const rawDoc = (/^\s*[{[]/.test(rawText) ? JSON.parse(rawText) : parse(rawText)) as Record<string, unknown> & { nodes?: Record<string, unknown>[] };
+  const { stripped, materialisations } = splitMaterializationsFromDocument(rawDoc);
+  const strippedSource = join(directory, `${name}-source.yamlld`);
+  const materialisationFile = `${name}-mat.yamlld`;
+  await writeFile(strippedSource, stringify(stripped));
   const configPath = join(directory, `${name}.yaml`);
   const outputDir = join(directory, `out-${name}`);
   const focus = suite.focus === true;
@@ -330,11 +347,39 @@ export const journeyMeshPlugin = {
     },
     tests: {
       [name]: {
-        journeys: [{ id: "pages", source: suite.source, select: suite.select, ...(suite.resolver ? { resolver: suite.resolver } : {}), ...(focus ? { checks: ["focus/restore"] } : {}), executor: "web" }],
+        materialisation: materialisationFile,
+        journeys: [{ id: "pages", source: strippedSource, select: suite.select, ...(suite.resolver ? { resolver: suite.resolver } : {}), ...(focus ? { checks: ["focus/restore"] } : {}), executor: "web" }],
         inputModes: [{ id: "keyboard-only", journeys: { pages: "keyboard" } }]
       }
     }
   }));
+  // Publish the fixture's extracted Operability document as a signed generated materialisation so runSuite executes
+  // the exact derived-only path without modifying normative UJG fixtures or dropping ShortcutStep assertions.
+  const loaded = await loadSuiteConfig(configPath);
+  const plugins = pluginLoader(loaded.path, loaded.env);
+  const compiler = await loadSuiteModel(loaded, plugins, "materialise");
+  const testConfig = loaded.config.tests[0]!;
+  const open = await openTest(testConfig, loaded, plugins, compiler);
+  const document = stringify({
+    "@context": rawDoc["@context"], id: `urn:journey-mesh:materialisations:${encodeURIComponent(name)}`,
+    type: "UJGDocument", nodes: materialisations
+  }, { lineWidth: 0 });
+  // The ways of the journey are the materializations of the transitions it takes that the document declares.
+  const taken = new Set(open.steps.flatMap((step) => step.kind === "required-movement" ? [step.transition.id] : []));
+  const ways = materialisations.flatMap((node) => /^(Fallback)?TransitionMaterialization$/.test(String(node.type)) && taken.has(String(node.materializationTransition)) ? [String(node.id)] : []);
+  const { plan } = await compileTest(testConfig, compiler, loaded.path, loaded.env, { document, waysOf: () => ways });
+  const operations = plan.operations.filter((op): op is TransitionPlanOperation => op.kind === "transition" && op.interaction.kind === "input").map((op) => {
+    const way = op.interaction.kind === "input" ? op.interaction.materializations.find((m) => m.modality.id === keyboardInputModalityId) : undefined;
+    return { operation: op.id, ...(way ? { canonical: way.id } : {}), fallbacks: [], expectedStart: "fixture", actualPosition: "fixture", result: { kind: "performed" as const } };
+  });
+  const mode = testConfig.inputModes[0]!;
+  const record = newRecord({
+    test: testConfig.id, fingerprints: await testFingerprints(open),
+    policies: open.executors.map(({ name: exec, component }) => ({ executor: exec, ...component.materialisation!.inputs.policy })),
+    path: pathOf(plan.operations),
+    inputModes: [{ id: mode.id, fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, mode), operations }]
+  });
+  for (const write of publication(join(directory, materialisationFile), document, record)) await write();
   const runResult = await runSuite(configPath);
   const saved = await readRunRecord(outputDir);
   assert.equal(saved.ok, runResult.ok);
@@ -524,7 +569,7 @@ test("shortcut, multiple activation steps, and destroyed execution context fail 
   const shortcutPlan = structuredClone(dialogChecked) as JourneyPlan;
   const shortcutInvoke = shortcutPlan.operations[1] as TransitionPlanOperation;
   if (shortcutInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
-  (shortcutInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [{
+  (shortcutInvoke.interaction.materializations[0] as unknown as { steps: unknown[] }).steps = [{
     id: "urn:step:shortcut-share", kind: "shortcut",
     extensions: { [playwrightShortcutExtension]: { keys: "Control+Shift+S" } }
   }];
@@ -541,7 +586,7 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
   const multiInvoke = multiActPlan.operations[1] as TransitionPlanOperation;
   if (multiInvoke.interaction.kind !== "input") throw new Error("Expected input interaction");
   const origSteps = multiInvoke.interaction.materializations[0]!.steps;
-  (multiInvoke.interaction.materializations[0] as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
+  (multiInvoke.interaction.materializations[0] as unknown as { steps: unknown[] }).steps = [origSteps[0]!, origSteps[1]!, { ...origSteps[1]!, id: "urn:step:act-second" }];
   const multiActRun = await runCheckedBrowser("multi-activation", multiActPlan, shareDialogHtml(
     "Multi",
     `<button id="share">Share</button>`,
@@ -576,7 +621,7 @@ test("interaction sequence changes before keyup, mouseup, or click fail closed w
     const moves = Array.from({ length: tabCount }, (_, index) => ({
       id: `${moveStep!.id}-${index}`, kind: "move" as const, moveKind: moveStep!.moveKind
     }));
-    (invoke.interaction.materializations[0] as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
+    (invoke.interaction.materializations[0] as unknown as { steps: unknown[] }).steps = [...moves, { id: actStep!.id, kind: "activation" as const }];
     return cloned;
   };
 
@@ -740,9 +785,8 @@ document.getElementById("close").addEventListener("click", () => { shareDialog.c
 
 test("real Chromium login page verifies successful and expected-failure outcomes over the same Sign in button, failing on opposite outcomes", async () => {
   const loginBase = "https://example.com/ujg/scenario/login#";
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: {} });
-  const successPlan = await compiler.compile(fixture("example-05.yamlld"), `${loginBase}successful-login`);
-  const failurePlan = await compiler.compile(fixture("example-05.yamlld"), `${loginBase}failed-login`);
+  const successPlan = await compileFixture(fixture("example-05.yamlld"), `${loginBase}successful-login`);
+  const failurePlan = await compileFixture(fixture("example-05.yamlld"), `${loginBase}failed-login`);
 
   const loginHtml = (outcome: "authenticated" | "error") => `<title>Login</title>
 <section role="region" aria-label="Enter credentials" id="creds"><button id="signin">Sign in</button></section>
@@ -788,10 +832,7 @@ test("real Chromium guarded invocation-return Scenario verifies restored focus p
   const guardedDialogPath = join(directory, "guarded-dialog.yamlld");
   await writeFile(guardedDialogPath, stringify(raw));
 
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never, {
-    extensions: { focus: await focusExtension.create(undefined, {} as never) }
-  });
-  const guardedChecked = await compiler.compile(guardedDialogPath, "urn:scenario:share", { checks: ["focus/restore"] });
+  const guardedChecked = await compileFixture(guardedDialogPath, "urn:scenario:share", { checks: ["focus/restore"] });
   assert.equal(guardedChecked.checks?.length, 1);
   assert.equal(guardedChecked.checks![0]!.source?.references?.guardCondition, "urn:cond:confirm-close");
   assert.equal(guardedChecked.checks![0]!.source?.references?.eligibilityBasis, "intended");

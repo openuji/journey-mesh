@@ -13,10 +13,10 @@ import type { ModelCompileRequest } from "@journey-mesh/plugin";
 import { runJourney, type JourneyExecutor, type RunResult } from "@journey-mesh/runner";
 import { keyboardOnlyModalitySelector } from "../../modality-selectors/src/index.js";
 import { compileUjgJourneyPlan, type UjgDocument } from "../../model-ujg/src/index.js";
-import { journeyMeshPlugin } from "../../model-ujg/src/plugin.js";
 import { suiteRecipe } from "../src/execute.js";
-import { prepareSuite, runSuite, validateSuite } from "../src/index.js";
+import { materialiseSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
+import { copyWithoutMaterializations, stripMaterializationsFromDocument, stubMaterialisationSource } from "./support/derived-ujg.js";
 
 type Frontend = Readonly<{ entries: Record<string, string[]>; transitions: Record<string, { remove?: string[]; add?: string[] }> }>;
 type Event = { event: "open" | "state" | "transition" | "control-flow"; actor: string; id: string; binding?: string; materialization?: string };
@@ -65,8 +65,13 @@ function selectInputModality(operation: TransitionPlanOperation) {
 }
 
 async function runFixture(name: string, select: string, frontend: Frontend, request?: ModelCompileRequest) {
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { test: await websiteExtension.create(undefined, {} as never) } });
-  const plan = await compiler.compile(executable(name), select, request);
+  const ext = await websiteExtension.create(undefined, {} as never);
+  const resolvers = Object.fromEntries(Object.entries(ext.resolvers ?? {}).map(([key, resolver]) => [`test/${key}`, resolver]));
+  const plan = await compileUjgJourneyPlan(executable(name), {
+    journeyId: select, resolvers,
+    ...(request?.resolver ? { resolver: request.resolver } : {}),
+    ...(request?.checks?.length ? { checks: request.checks } : {})
+  });
   const events: Event[] = [];
   const run = await runJourney({ runId: "run", plan, inputModes: [{ id: "keyboard", selectInputModality }], executor: simulatedFrontend(frontend, events) });
   return { run, events, opened: events.filter((event) => event.event === "open").map((event) => `${event.actor} ${event.binding}`) };
@@ -212,7 +217,7 @@ const packages = fileURLToPath(new URL("../../", import.meta.url));
 const ujgModelPlugin = join(packages, "model-ujg/src/plugin.ts");
 const modalityPlugin = join(packages, "modality-selectors/src/plugin.ts");
 const focusExtension = join(packages, "focus/src/extension.ts");
-const executorFixture = fileURLToPath(new URL("./fixtures/executor.mjs", import.meta.url));
+const executorFixture = fileURLToPath(new URL("./fixtures/materialising-executor.mjs", import.meta.url));
 const runnerEntry = import.meta.resolve("@journey-mesh/runner");
 
 /**
@@ -248,7 +253,8 @@ export const journeyMeshPlugin = {
         };
       }
     };
-  }
+  },
+  ${stubMaterialisationSource("journeyMeshPlugin.create(settings, context, deps)")}
 };
 `);
   return path;
@@ -316,7 +322,7 @@ test("host prepareSuite/validateSuite isolate case and segment assumptions for t
   const dir = await mkdtemp(join(tmpdir(), "host-ujg-cond-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
-  const reuseDoc = executable("example-04-conditional.yamlld");
+  const reuseDoc = await copyWithoutMaterializations(executable("example-04-conditional.yamlld"), dir);
   const shippingPath = [`${reuseBase}shipping-address`, `${reuseBase}enter-address`];
   const billingPath = [`${reuseBase}billing-address`, `${reuseBase}enter-address`];
   const writeSuite = async (name: string, modelOptions: Record<string, unknown>, tests: Record<string, unknown>, extraModel: Record<string, unknown> = {}) => {
@@ -343,10 +349,12 @@ test("host prepareSuite/validateSuite isolate case and segment assumptions for t
     ]
   }, {
     "express-case": {
+      materialisation: "generated/express-case.ujg.yamlld",
       journeys: [{ id: "checkout", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" }],
       inputModes: [{ id: "kb", journeys: { checkout: "keyboard" } }]
     },
     "standard-case": {
+      materialisation: "generated/standard-case.ujg.yamlld",
       journeys: [
         { id: "seg-a", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" },
         { id: "seg-b", source: reuseDoc, select: `${reuseBase}checkout`, executor: "web" }
@@ -354,6 +362,8 @@ test("host prepareSuite/validateSuite isolate case and segment assumptions for t
       inputModes: [{ id: "kb", journeys: { "seg-a": "keyboard", "seg-b": "keyboard" } }]
     }
   });
+  const matIsolated = await materialiseSuite(suitePath);
+  assert.ok(matIsolated.tests.every((item) => item.kind === "materialised"), JSON.stringify(matIsolated));
 
   const validated = await validateSuite(suitePath);
   assert.deepEqual(validated.tests, ["express-case", "standard-case"]);
@@ -418,9 +428,10 @@ test("composed Scenario setup + structural extension item share application stat
 
   const ujgExtEntry = import.meta.resolve("@journey-mesh/model-ujg/extension");
   const pluginEntry = import.meta.resolve("@journey-mesh/plugin");
+  const loginSource = await copyWithoutMaterializations(executable("example-05.yamlld"), dir);
   const guardedDialogSource = join(dir, "guarded-dialog.yamlld");
   const dialogYaml = await (await import("node:fs/promises")).readFile(executable("dialog.yamlld"), "utf8");
-  const guardedDialogDoc = (await import("../../model-ujg/src/text.js")).readUjgText(dialogYaml) as Record<string, unknown> & { nodes: Record<string, unknown>[] };
+  const guardedDialogDoc = stripMaterializationsFromDocument((await import("../../model-ujg/src/text.js")).readUjgText(dialogYaml) as Record<string, unknown> & { nodes: Record<string, unknown>[] });
   guardedDialogDoc["@context"] = [...(guardedDialogDoc["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
   const dialogJourney = guardedDialogDoc.nodes.find((n) => n.id === "urn:journey:dialog")!;
   (dialogJourney.exits as Record<string, unknown>[]).push({ id: "urn:exit:cancelled", type: "JourneyExit" });
@@ -510,8 +521,9 @@ function createApp(settings) {
       },
       tests: {
         composed: {
+          materialisation: "generated/composed.ujg.yamlld",
           journeys: [
-            { id: "login", source: executable("example-05.yamlld"), select: `${loginBase}successful-login`, executor: "web" },
+            { id: "login", source: loginSource, select: `${loginBase}successful-login`, executor: "web" },
             { id: "inspect", source: guardedDialogSource, select: "urn:journey:app", resolver: { use: "ext/guarded-return" }, checks: ["focus/restore"], executor: "web" }
           ],
           inputModes: [{ id: "kb", journeys: { login: "keyboard", inspect: "keyboard" } }]
@@ -521,10 +533,13 @@ function createApp(settings) {
     return path;
   };
 
-  // 1. Scoped assumption on Item 1 (login) only -> Item 1 sets loggedIn=true, Item 2 runs without assumptions and passes check.
-  const okRun = await runSuite(await makeSuite("composed-ok", {
+  // 1. Scoped assumption on Item 1 (login) only -> materialise once, then Item 1 sets loggedIn=true, Item 2 runs without assumptions and passes check.
+  const okSuite = await makeSuite("composed-ok", {
     assumptions: [{ test: "composed", segment: "login", conditions: { [`${loginBase}valid-credentials`]: true } }]
-  }));
+  });
+  const matComposed = await materialiseSuite(okSuite);
+  assert.equal(matComposed.tests[0]!.kind, "materialised", JSON.stringify(matComposed));
+  const okRun = await runSuite(okSuite);
   assert.equal(okRun.ok, true, JSON.stringify(okRun.tests[0]));
 
   // 2. Unscoped assumption matching extension Item 2 fails preflight clearly.
@@ -557,8 +572,8 @@ function createApp(settings) {
 // target: each view offers its own controls, a dialog covers the screen it was opened over, and closing it shows that
 // screen again. The page is shown only once logged in, and a reopening keeps the login.
 const dialogsApp = `
-function createApp() {
-  let loggedIn = false;
+function createApp(settings = {}) {
+  let loggedIn = Boolean(settings.preLoggedIn);
   let screen;
   let dialog;
   const states = {
@@ -596,11 +611,13 @@ function createApp() {
 test("composed login Scenario + focus/invocations: every invocation return runs after login with its focus check; without login the first page fails", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "host-ujg-invocations-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
+  const loginSource = await copyWithoutMaterializations(executable("example-05.yamlld"), dir);
+  const dialogsSource = await copyWithoutMaterializations(executable("dialogs.yamlld"), dir);
   const app = await writeSimulatedExecutor(dir, "dialogs-app", dialogsApp);
   const observer = await writeSimulatedCheckObserver(dir);
-  const login = { id: "login", source: executable("example-05.yamlld"), select: `${loginBase}successful-login`, executor: "web" };
-  const inspect = { id: "inspect", source: executable("dialogs.yamlld"), select: "urn:journey:app", resolver: { use: "focus/invocations" }, checks: ["focus/restore"], executor: "web" };
-  const suite = async (name: string, journeys: readonly (typeof login | typeof inspect)[]) => {
+  const login = { id: "login", source: loginSource, select: `${loginBase}successful-login`, executor: "web" };
+  const inspect = { id: "inspect", source: dialogsSource, select: "urn:journey:app", resolver: { use: "focus/invocations" }, checks: ["focus/restore"], executor: "web" };
+  const suite = async (name: string, journeys: readonly (typeof login | typeof inspect)[], materialisation: string, execOpts: Record<string, unknown> = {}) => {
     const path = join(dir, `${name}.yaml`);
     await writeFile(path, stringify({
       kind: "suite",
@@ -611,19 +628,24 @@ test("composed login Scenario + focus/invocations: every invocation return runs 
         extensions: [{ id: "focus", use: focusExtension }]
       },
       modalitySelectors: { keyboard: { use: modalityPlugin, options: { preset: "keyboard-only" } } },
-      executors: { web: { use: app, observers: [{ use: observer }] } },
-      tests: { dialogs: { journeys, inputModes: [{ id: "kb", journeys: Object.fromEntries(journeys.map((item) => [item.id, "keyboard"])) }] } }
+      executors: { web: { use: app, options: execOpts, observers: [{ use: observer }] } },
+      tests: { dialogs: { materialisation, journeys, inputModes: [{ id: "kb", journeys: Object.fromEntries(journeys.map((item) => [item.id, "keyboard"])) }] } }
     }));
     return path;
   };
 
-  const loggedIn = await runSuite(await suite("with-login", [login, inspect]));
+  const withLogin = await suite("with-login", [login, inspect], "generated/with-login.ujg.yamlld");
+  assert.equal((await materialiseSuite(withLogin)).tests[0]!.kind, "materialised");
+  const loggedIn = await runSuite(withLogin);
   assert.equal(loggedIn.ok, true, JSON.stringify(loggedIn.tests[0]));
   const checks = loggedIn.tests[0]!.observers[0]!.checks!;
   assert.equal(checks.length, 4);
   assert.ok(checks.every((check) => check.status === "passed"));
 
-  const anonymous = await runSuite(await suite("without-login", [inspect]));
+  // Prepare the inspect-only materialisation against an authenticated session, then test it against an unauthenticated session.
+  const withoutLoginPrep = await suite("without-login-prep", [inspect], "generated/without-login.ujg.yamlld", { preLoggedIn: true });
+  assert.equal((await materialiseSuite(withoutLoginPrep)).tests[0]!.kind, "materialised");
+  const anonymous = await runSuite(await suite("without-login", [inspect], "generated/without-login.ujg.yamlld"));
   assert.equal(anonymous.ok, false);
   const [operations] = anonymous.tests[0]!.result.evidence.executions.map((execution) => execution.operations);
   assert.equal(operations!.length, 1);
@@ -658,9 +680,6 @@ test("CompositeState AdjacentTransition with multiple active nested source-state
 
   assert.throws(
     () => keyboardOnlyModalitySelector().selectInputModality!(transition, {} as never),
-    /declares 2 TransitionMaterializations through observability:keyboard \(urn:mat:from-left, urn:mat:from-right\); list the one to run/
+    /declares 2 TransitionMaterializations through observability:keyboard \(urn:mat:from-left, urn:mat:from-right\); only one canonical materialization may apply/
   );
-  const preferred = await keyboardOnlyModalitySelector({ materializationPreference: ["urn:mat:from-right"] }).selectInputModality!(transition, {} as never);
-  assert.equal(preferred.materialization?.id, "urn:mat:from-right");
-  assert.equal(preferred.inputModalityProfile, undefined);
 });

@@ -1,14 +1,13 @@
-// The resolver interface (Amendment A1, D9). A resolver only proposes paths. The core replays every proposed step
+// The resolver interface. A resolver only proposes paths. The core replays every proposed step
 // through the kernel, rejects any move that is not a current, supported candidate, adds the checkpoints and lowers.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import type { Id, UjgModel } from "../model/model.js";
-import type { Candidate } from "../semantics/candidates.js";
-import type { OccurrenceId } from "../semantics/configuration.js";
-import type { KernelView, OpenRef } from "../semantics/kernel.js";
-
-export type { Footprint } from "../semantics/footprint.js";
-export type { CompletionBlocker, KernelView, OpenRef } from "../semantics/kernel.js";
+import type { CandidateIdentity } from "../graph/candidates.js";
+import type { OpenRef } from "../graph/scope.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
+import type { Frontier } from "./frontier.js";
+import type { KernelView } from "./kernel.js";
 
 /** The resolved model, read-only. It grows a narrower shape when a resolver outside this package needs one. */
 export type ModelView = UjgModel;
@@ -16,8 +15,11 @@ export type ModelView = UjgModel;
 /** Who performs a path: one configuration is kept per Persona and Touchpoint. */
 export type SessionKey = Readonly<{ personaId: Id; touchpointId: Id }>;
 
+/** What a resolution needs next, and whose session it is in. */
+export type ConcreteFrontier = Readonly<{ session: SessionKey }> & Frontier;
+
 /** Names a candidate of the session's current configuration. */
-export type CandidateRef = Readonly<Pick<Candidate, "rule" | "edge" | "source"> & { direction?: Candidate["direction"]; child?: OccurrenceId }>;
+export type CandidateRef = CandidateIdentity;
 
 export type ProposedStep =
   /** Independent arrival: activate an entry for the session; its frame entry is opened once. */
@@ -31,6 +33,11 @@ export type PathProposal = Readonly<{
   name: string;
   steps: readonly ProposedStep[];
   /**
+   * Present when the steps end where concrete information is missing, not where the path is complete. It ends the
+   * resolution: whoever acquires the information resolves again, and replay finishes this proposal at the frontier.
+   */
+  frontier?: ConcreteFrontier;
+  /**
    * Planned policy evidence by key, such as alternatives the resolver left aside. Replay concatenates the lists under
    * one key over all proposals, in order, so no proposal's evidence replaces another's. A key replay or the compiler
    * records itself is rejected.
@@ -43,6 +50,8 @@ export type ResolveInput = Readonly<{
   kernel: KernelView;
   /** The journey item's `select`, if any. */
   selection?: string;
+  /** Opaque to the host; validated and interpreted by the selected resolver. */
+  options?: Readonly<Record<string, unknown>>;
 }>;
 
 /** Named policies by slot: a selection, or a resolver's effective values with its defaults applied. */
@@ -61,11 +70,3 @@ export interface Resolver {
 }
 
 export const sessionId = (session: SessionKey) => `${session.personaId} ${session.touchpointId}`;
-
-export const candidateRef = (candidate: Candidate): CandidateRef => ({
-  rule: candidate.rule, edge: candidate.edge, source: candidate.source,
-  ...(candidate.direction ? { direction: candidate.direction } : {}), ...(candidate.child ? { child: candidate.child } : {})
-});
-
-export const refersTo = (ref: CandidateRef, candidate: Candidate) =>
-  ref.rule === candidate.rule && ref.edge === candidate.edge && ref.source === candidate.source && ref.direction === candidate.direction && ref.child === candidate.child;

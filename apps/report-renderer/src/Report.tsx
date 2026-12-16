@@ -31,7 +31,7 @@ function TestDetails({ test, inputMode, report }: { test: TestModel; inputMode: 
     {observerFailures.length > 0 && <details><summary>Observer policy findings</summary><Errors items={observerFailures} /></details>}
     <details><summary>Executed steps and outcomes</summary>
       {inputMode.executionId ? <table className="operation-table"><thead><tr><th scope="col">Planned step</th><th scope="col">Outcome</th></tr></thead><tbody>
-        {inputMode.steps.map((step) => <tr key={step.id}><th scope="row" title={step.id}><small>{step.segment ? `${step.segment} · ${step.kind}` : step.kind}</small>{step.label}</th><td>{step.outcome}</td></tr>)}
+        {inputMode.steps.map((step) => <tr key={step.id}><th scope="row" title={step.id}><small>{step.segment ? `${step.segment} · ${step.kind}` : step.kind}</small>{step.label}</th><td>{step.outcome}{step.continuedWith && <small>Continued with {step.continuedWith}</small>}{step.notContinued && <small>Not continued: {step.notContinued}</small>}</td></tr>)}
       </tbody></table> : <p>No execution was started.</p>}
     </details>
     <details><summary>Evidence and screenshots</summary>

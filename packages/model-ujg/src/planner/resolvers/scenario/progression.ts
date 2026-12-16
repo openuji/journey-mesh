@@ -1,9 +1,10 @@
 // Progression policies of the Scenario resolver: which offered work a Step still owes, given what its walk has taken.
 // They select alternatives at a source occurrence; ordering selected work between occurrences is scheduling.
-import { unsupported } from "../../../document.js";
-import type { Id } from "../../../model/model.js";
-import { candidateKey, type Candidate } from "../../../semantics/candidates.js";
-import { journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../semantics/configuration.js";
+import { unsupported } from "../../../errors.js";
+import { candidateKey } from "../../../graph/candidates.js";
+import { journeyOccurrence, journeyPath, type Configuration, type OccurrenceId } from "../../../graph/configuration.js";
+import type { Id } from "../../../modules/core.js";
+import type { Candidate } from "../../kernel.js";
 
 /** A movement the walk has taken, with the configuration it was taken in. */
 export type TakenMove = Readonly<{ candidate: Candidate; before: Configuration; required: boolean }>;
@@ -58,10 +59,10 @@ export function incomingCrossings(configuration: Configuration, history: readonl
  * list it was opened from, fails as a cycle.
  */
 export const occurrenceOnce: Progression = (configuration, offered, history, unresolvedReasons) => {
-  const decided = new Set(history.filter((move) => !move.required).map((move) => move.candidate.sourceVertex));
+  const decided = new Set(history.filter((move) => !move.required).map((move) => move.candidate.from.vertexOccurrence));
   const incoming = incomingCrossings(configuration, history);
   const byVertex = new Map<OccurrenceId, Candidate[]>();
-  for (const candidate of offered) byVertex.set(candidate.sourceVertex, [...byVertex.get(candidate.sourceVertex) ?? [], candidate]);
+  for (const candidate of offered) byVertex.set(candidate.from.vertexOccurrence, [...byVertex.get(candidate.from.vertexOccurrence) ?? [], candidate]);
   const selected: Candidate[] = [];
   const omitted: string[] = [];
   for (const [vertex, candidates] of byVertex) {
@@ -81,7 +82,7 @@ export const occurrenceOnce: Progression = (configuration, offered, history, unr
     const only = remaining[0]!;
     const unresolved = unresolvedReasons?.get(candidateKey(only));
     if (unresolved !== undefined) unsupported(`Blocked at ${where(configuration, source)}: ${only.edge}: ${unresolved}`);
-    if (!only.supported) unsupported(`Blocked at ${where(configuration, source)}: ${only.edge}: ${only.reason ?? "unsupported movement"}`);
+    if (!only.resolvable && only.unknown === undefined) unsupported(`Blocked at ${where(configuration, source)}: ${only.edge}: ${only.reason ?? "unsupported movement"}`);
     selected.push(only);
   }
   return Object.freeze({ selected, omitted });

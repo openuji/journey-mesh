@@ -308,3 +308,12 @@ nodes:
     type: ActivationStep
     previousStep: urn:material:from-compact-header:tab
     stepLocator: urn:command:open-category-locator
+  - id: urn:material:open-overview
+    type: TransitionMaterialization
+    materializationTransition: urn:ct:open-overview
+    materializationModality: ujgobservability:keyboard
+    materializationSteps:
+      - urn:material:open-overview:activate
+  - id: urn:material:open-overview:activate
+    type: ActivationStep
+    stepLocator: urn:command:open-overview-locator

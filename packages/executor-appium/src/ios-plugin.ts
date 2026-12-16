@@ -1,17 +1,23 @@
 import { verifyAppBundleChecksum, verifyInstalledIosApp } from "@journey-mesh/toolkit-ios/installation";
 import { bundleSha256 } from "@journey-mesh/toolkit-ios";
-import { iosAppContract, iosClientContract, iosDevicesContract, type IosAppBundle, type IosDevices } from "@journey-mesh/platform-ios";
-import { defineExecutorPlugin, knownOptions, optionalString, optionsObject, positiveNumber, requiredString } from "@journey-mesh/plugin";
-import { appiumIosExecutor, validateAppiumIosDecision, validateAppiumIosOperation } from "./ios.js";
+import { iosAppContract, iosClientContract, iosDevicesContract, type IosAppBundle } from "@journey-mesh/platform-ios";
+import { defineExecutorPlugin, knownOptions, optionalString, optionsObject, requiredString, type ExecutorDependencies, type JourneyPluginContext } from "@journey-mesh/plugin";
+import { appiumIosExecutor, appiumIosMaterialisingExecutor, validateAppiumIosDecision, validateAppiumIosOperation, validateAppiumIosRequirement, type AppiumIosExecutorOptions } from "./ios.js";
+import { touchNavigationPolicy } from "./materialisation/policies/touch-navigation.js";
+import { describeNativeNode } from "./materialisation/recognition.js";
 import { appiumIosObservationContract } from "./observation-contract.js";
-import { appiumConnection, appiumEndpoint, assertLocalAppiumDevices, installationEvidence, parseAppiumDevices, resolveAppiumDevices } from "./plugin-options.js";
-import { appiumServerContract, type AppiumServer } from "./server.js";
+import {
+  nativeMaterialisationInputs, nativePolicyMap, parseCommonAppiumOptions, resolveNativePolicy, resolveNativeRuntime, validateAppiumContext,
+  type AppiumPluginOptions, type CommonAppiumSettings
+} from "./plugin-options.js";
+import { appiumServerContract } from "./server.js";
+
+export type * from "./materialisation/policy.js";
+export { describeNativeNode, touchNavigationPolicy };
 
 const ios = Object.freeze({ id: "ios", artifactLabel: "iOS app" });
-
-type IosApplicationSource =
-  | Readonly<{ kind: "local"; app: string; sha256?: string }>
-  | Readonly<{ kind: "input" }>;
+type IosApplicationSource = Readonly<{ kind: "local"; app: string; sha256?: string }> | Readonly<{ kind: "input" }>;
+type IosPluginSettings = CommonAppiumSettings & Readonly<{ application: Readonly<{ bundleId: string; source: IosApplicationSource }> }>;
 
 function parseApplication(options: Record<string, unknown>, inputs: readonly string[], resolvePath: (path: string) => string) {
   const raw = optionsObject(options.application, "application");
@@ -24,79 +30,57 @@ function parseApplication(options: Record<string, unknown>, inputs: readonly str
   }
   const appName = requiredString(raw.app, "application.app");
   const resolvedApp = resolvePath(
-    typeof options.app === "string" && options.app
-      ? options.app
-      : options.appDirectory !== undefined
-        ? `${requiredString(options.appDirectory, "appDirectory")}/${appName}`
-        : appName
+    typeof options.app === "string" && options.app ? options.app
+      : options.appDirectory !== undefined ? `${requiredString(options.appDirectory, "appDirectory")}/${appName}` : appName
   );
   const sha256 = optionalString(raw.sha256, "application.sha256");
+  return { ...identity, source: Object.freeze({ kind: "local", app: resolvedApp, ...(sha256 ? { sha256 } : {}) }) as IosApplicationSource };
+}
+
+function iosRuntimeOptions(
+  settings: IosPluginSettings, context: JourneyPluginContext,
+  dependencies: ExecutorDependencies<AppiumIosExecutorOptions["client"], NonNullable<AppiumIosExecutorOptions["executionObservers"]>[number]>
+): AppiumIosExecutorOptions {
+  const { application } = settings;
+  const { source } = application;
+  const { built, common } = resolveNativeRuntime<typeof dependencies.client, typeof dependencies.observers[number], IosAppBundle>(
+    ios, "Appium iOS", settings, context, dependencies, source.kind === "input",
+    (app) => { if (app.bundleId !== application.bundleId) throw new Error(`The application input is ${app.bundleId}, not ${application.bundleId}`); },
+    (app, udid, signal) => verifyInstalledIosApp(app, udid, { signal, env: { ...process.env, ...context.env } })
+  );
   return {
-    ...identity,
-    source: Object.freeze({ kind: "local", app: resolvedApp, ...(sha256 ? { sha256 } : {}) }) as IosApplicationSource
+    ...common,
+    application: { app: built?.path ?? (source as Extract<IosApplicationSource, { kind: "local" }>).app, bundleId: application.bundleId },
+    prepare: async (signal) => {
+      signal?.throwIfAborted();
+      if (source.kind === "input") { await verifyAppBundleChecksum(built!); return; }
+      const digest = await bundleSha256(source.app);
+      if (source.sha256 && digest !== source.sha256) throw new Error("iOS app bundle checksum does not match the pinned configuration");
+    }
   };
 }
 
-export const journeyMeshPlugin = defineExecutorPlugin({
-  kind: "executor",
-  observationContract: appiumIosObservationContract,
-  clientContract: iosClientContract,
-  optionalInputs: { application: iosAppContract, server: appiumServerContract, devices: iosDevicesContract },
-  parse(options, context, { names } = { names: [] }) {
-    knownOptions(options, ["endpoint", "assertionTimeoutMs", "pollIntervalMs", "application", "appDirectory", "app", "devices"]);
-    const application = parseApplication(options, names, context.resolvePath);
-    const devices = parseAppiumDevices(options, names);
-    for (const operation of context.operations) if (!devices[operation.touchpointId]) throw new Error(`Missing device for touchpoint ${operation.touchpointId}`);
-    if (names.includes("server") && options.endpoint !== undefined) throw new Error("endpoint conflicts with the server input");
-    return {
-      application,
-      devices,
-      ...(names.includes("server") ? {} : { endpoint: appiumEndpoint(options.endpoint ?? "http://127.0.0.1:4725/").href }),
-      assertionTimeoutMs: positiveNumber(options.assertionTimeoutMs, 60_000),
-      pollIntervalMs: positiveNumber(options.pollIntervalMs, 200)
-    };
-  },
-  validateOperations(_settings, context, { client, selections }) {
-    if (!client) throw new Error("Appium iOS requires a client");
-    for (const operation of context.operations) validateAppiumIosOperation(operation);
-    for (const { operation, decision } of selections ?? []) validateAppiumIosDecision(operation, decision);
-  },
-  create({ endpoint: url, application, devices, assertionTimeoutMs, pollIntervalMs }, context, { client, observers, inputs }) {
-    if (!client) throw new Error("Appium iOS requires a client");
-    const { source } = application;
-    const built = source.kind === "input" ? inputs.application as IosAppBundle : undefined;
-    if (source.kind === "input" && !built) throw new Error("Missing application input");
-    if (built && built.bundleId !== application.bundleId) {
-      throw new Error(`The application input is ${built.bundleId}, not ${application.bundleId}`);
+/** iOS Appium executor plugin. Projects may supply additional native interaction policies via `policies`. */
+export function appiumIosExecutorPlugin({ policies: own = [] }: AppiumPluginOptions = {}) {
+  const policies = nativePolicyMap(own);
+  return defineExecutorPlugin({
+    kind: "executor", observationContract: appiumIosObservationContract, clientContract: iosClientContract,
+    optionalInputs: { application: iosAppContract, server: appiumServerContract, devices: iosDevicesContract },
+    parse: (options, context, { names } = { names: [] }): IosPluginSettings => ({
+      ...parseCommonAppiumOptions(options, context, names, "http://127.0.0.1:4725/", ["appDirectory", "app"], policies),
+      application: parseApplication(options, names, context.resolvePath)
+    }),
+    validateOperations: (_settings, context, { client, selections }) =>
+      validateAppiumContext("Appium iOS", context, client, selections, validateAppiumIosOperation, validateAppiumIosRequirement, validateAppiumIosDecision),
+    create: (settings, context, dependencies) => appiumIosExecutor(iosRuntimeOptions(settings, context, dependencies)),
+    materialisation: {
+      inputs: ({ materialisation, application }) => nativeMaterialisationInputs(materialisation, policies, {
+        provider: "appium-ios", bundleId: application.bundleId
+      }),
+      create: (settings, context, dependencies) =>
+        appiumIosMaterialisingExecutor(iosRuntimeOptions(settings, context, dependencies), resolveNativePolicy(settings.materialisation, policies))
     }
-    const pool = inputs.devices as IosDevices | undefined;
-    const resolvedDevices = resolveAppiumDevices(devices, pool);
-    const serverUrl = appiumEndpoint((inputs.server as AppiumServer | undefined)?.url ?? url);
-    if (built) assertLocalAppiumDevices(ios, serverUrl, resolvedDevices, pool);
-    const prepare = async (signal?: AbortSignal) => {
-      signal?.throwIfAborted();
-      if (source.kind === "local") {
-        const digest = await bundleSha256(source.app);
-        if (source.sha256 && digest !== source.sha256) {
-          throw new Error("iOS app bundle checksum does not match the pinned configuration");
-        }
-      } else {
-        await verifyAppBundleChecksum(built!);
-      }
-    };
-    return appiumIosExecutor({
-      client,
-      executionObservers: observers,
-      assertionTimeoutMs,
-      pollIntervalMs,
-      prepare,
-      application: {
-        app: built?.path ?? (source as Extract<IosApplicationSource, { kind: "local" }>).app,
-        bundleId: application.bundleId
-      },
-      devices: resolvedDevices,
-      connection: appiumConnection(serverUrl),
-      ...(built ? { verifyInstallation: installationEvidence(ios, context, (udid, signal) => verifyInstalledIosApp(built, udid, { signal, env: { ...process.env, ...context.env } })) } : {})
-    });
-  }
-});
+  });
+}
+
+export const journeyMeshPlugin = appiumIosExecutorPlugin();

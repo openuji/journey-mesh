@@ -1,10 +1,12 @@
 import { immutableSnapshot } from "@journey-mesh/core";
+import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { serviceLifecycle, sourceIdentityContract, type JourneyArtifactStore, type ServiceBinding, type ServiceAcquisition, type ObservationPublisher, type ServicePlugin } from "@journey-mesh/plugin";
-import { type JourneyEnvironment, type ResourceOwner, type ResourceScope } from "@journey-mesh/runner";
+import { withEvidenceWorkspace, type RunWorkspace } from "@journey-mesh/run-record/node";
+import { errorToJourneyRunError, withResourceScope, type JourneyEnvironment, type JourneyRunError, type LateCompensationFailure, type ResourceOwner, type ResourceScope, type ResourceScopeSettlement } from "@journey-mesh/runner";
 import { interpolate, loadSuiteConfig, JourneyConfigError, type Environment, type LoadedSuiteConfig } from "./config/load.js";
 import type { ComponentConfig, ServiceConfig } from "./config/schema.js";
-import { resolveInputs, validateInputs, type ServiceValues } from "./inputs.js";
+import { resolveInputs, validateInputs, type ServiceContracts, type ServiceValues } from "./inputs.js";
 import { pluginContext, preflightArtifacts } from "./plugins/context.js";
 import { type LoadedServicePlugin, type PluginLoader } from "./plugins/loader.js";
 
@@ -147,15 +149,53 @@ function validateServiceInputs(plugin: ServicePlugin, key: string, definition: S
   validateInputs(plugin, definition.inputs, Object.fromEntries(before.map((entry) => [entry.key, entry.plugin.outputs ?? {}])), `services.${key}`);
 }
 
-export async function loadServices(loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[], mode?: "manual"): Promise<LoadedService[]> {
-  const result: LoadedService[] = [];
-  for (const key of keys) {
+/** Default warning handler for workspace/service cleanup errors. */
+export const defaultOnCleanupError = (error: unknown): void => console.warn(errorToJourneyRunError(error).message);
+
+export const unknownDispositionMessage = (prefix: string, testId: string): string =>
+  `${prefix ? `${prefix} stopped` : "Stopped"} after test ${testId}: resource disposal is unknown; shared resources cannot be reused`;
+
+/** What went wrong in a scope that held services: its work, and any release that was not confirmed. */
+export const scopeErrors = (settlement: ResourceScopeSettlement<unknown>): readonly JourneyRunError[] => [
+  ...(settlement.kind === "failed" ? [errorToJourneyRunError(settlement.error)] : []),
+  ...(settlement.disposition.kind === "unknown" ? settlement.disposition.errors : [])
+];
+
+/** Run `work` inside a temporary evidence workspace and resource scope, returning collected scope errors. */
+export function withServiceWorkspace<T>(
+  loaded: LoadedSuiteConfig,
+  options: Readonly<{ signal?: AbortSignal; onCleanupError?: (error: unknown) => void; onLateCompensationError: (failure: LateCompensationFailure) => void }>,
+  work: (workspace: RunWorkspace, scope: ResourceScope, usage: ServiceUsage) => Promise<void>,
+  finish: (errors: readonly JourneyRunError[]) => T
+): Promise<T> {
+  const { cleanupTimeoutMs } = loaded.config;
+  const onCleanupError = options.onCleanupError ?? defaultOnCleanupError;
+  return withEvidenceWorkspace(tmpdir(), async (_directory, workspace) => {
+    const usage = new ServiceUsage(loaded.config.services);
+    const settlement = await withResourceScope({
+      signal: options.signal, cleanupTimeoutMs, onLateCompensationError: options.onLateCompensationError
+    }, (scope) => work(workspace, scope, usage));
+    return finish(scopeErrors(settlement));
+  }, { sealTimeoutMs: cleanupTimeoutMs, onCleanupError });
+}
+
+/** Order and load the requested services, returning them alongside their declared output contracts. */
+export async function loadBoundServices(
+  loaded: LoadedSuiteConfig, plugins: PluginLoader, keys: readonly string[], mode?: "manual", cache?: Map<string, LoadedService>
+): Promise<Readonly<{ services: LoadedService[]; contracts: ServiceContracts }>> {
+  const services: LoadedService[] = [];
+  for (const key of orderServices(loaded.config.services, keys)) {
+    const cached = cache?.get(key);
+    if (cached) { services.push(cached); continue; }
     const definition = loaded.config.services[key];
     const component = await plugins.loadService(definition, `services.${key}`, serviceContext(loaded, key, preflightArtifacts, undefined, mode), Object.keys(definition.inputs));
-    validateServiceInputs(component.plugin, key, definition, result.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
-    result.push(Object.freeze({ key, definition, component }));
+    validateServiceInputs(component.plugin, key, definition, services.map((entry) => ({ key: entry.key, plugin: entry.component.plugin })));
+    const entry = Object.freeze({ key, definition, component });
+    cache?.set(key, entry);
+    services.push(entry);
   }
-  return result;
+  const contracts: ServiceContracts = Object.fromEntries(services.map(({ key, component }) => [key, component.plugin.outputs ?? {}]));
+  return { services, contracts };
 }
 
 /** A suite's `target` names a source-identity output of a service the suite starts. */
