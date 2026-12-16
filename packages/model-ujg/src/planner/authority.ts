@@ -72,7 +72,7 @@ export const stepCandidates = (configuration: Configuration, permitted: readonly
   permitted.filter((candidate) => candidate.required || withinSubject(configuration, candidate, subject));
 
 /** A vertex is the member State of one StateCollection at most: entering a member at the same vertex stays in the collection. */
-const changesSubjectMember = ({ from, target, targetMember }: Candidate, subject: OccurrenceId) =>
+export const changesSubjectMember = ({ from, target, targetMember }: Candidate, subject: OccurrenceId) =>
   from.vertexOccurrence === subject && targetMember !== undefined && target === from.vertex;
 
 export const withinSubject = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): boolean =>

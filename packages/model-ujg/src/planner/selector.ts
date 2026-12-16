@@ -142,7 +142,7 @@ export function driveSelector<C>(model: ModelView, kernel: KernelView, name: str
     if (outcome.kind === "complete") {
       return Object.freeze({ proposal: Object.freeze({ name, steps: Object.freeze(steps), ...(outcome.evidence ? { evidence: outcome.evidence } : {}) }), acceptedContext });
     }
-    if (steps.length >= maxSteps) unsupported(`Selector ${selector.name}: exceeds ${maxSteps} steps without completing; specify resolver.options.select for bounded selection`);
+    if (steps.length >= maxSteps) unsupported(`Selector ${selector.name}: exceeds ${maxSteps} steps without completing`);
     steps.push(outcome.step);
     view = outcome.view;
   }

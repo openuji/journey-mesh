@@ -678,8 +678,9 @@ function flushBeforeMove(state: Replayer, session: Session, candidate: Candidate
   const targets = new Set(session.pendingObservations);
   const sourceLeaf = state.kernel.observableLeaves(before).find((leaf) => leaf.id === candidate.source);
   if (sourceLeaf && !session.observedSinceMove.has(sourceLeaf.vertexOccurrence)) targets.add(sourceLeaf.id);
-  if (targets.size) observe(state, session, session.provenance, leavesFor(state, session, targets));
-  else recordWitnesses(state, session);
+  if (targets.size) return observe(state, session, session.provenance, leavesFor(state, session, targets));
+  recordWitnesses(state, session);
+  settleInvocationReturns(state, session);
 }
 
 /** When a multi-child open immediately hits a frontier before emitting anything, anchor `stoppedAt` at the frontier's own stay. */
@@ -715,10 +716,12 @@ function recordUnobserved(state: Replayer, session: Session): void {
   }
 }
 
-/** Pending required checkpoints of sessions before another session acts or the proposal finishes. */
+/** Pending required checkpoints (and semantic invocation-return survival) before another session acts or a proposal finishes. */
 function flush(state: Replayer, except?: Session): void {
   for (const session of state.sessions.values()) {
-    if (session !== except && session.pendingObservations.size) observe(state, session, session.provenance, leavesFor(state, session, session.pendingObservations));
+    if (session === except) continue;
+    if (session.pendingObservations.size) observe(state, session, session.provenance, leavesFor(state, session, session.pendingObservations));
+    else settleInvocationReturns(state, session);
   }
 }
 
@@ -744,13 +747,21 @@ function observe(state: Replayer, session: Session, provenance: JourneySourceRef
   state.unverified.push(...unverifiedRetention(point));
 }
 
-/** What the state checkpoint ending at `atInstruction` establishes for the movements since the previous checkpoint. */
-function settlePendingMoves(state: Replayer, session: Session, atInstruction: number): void {
+/** Establish from Graph lifecycle whether each pending invocation return's resumed stay survived at a stable observable configuration. */
+function settleInvocationReturns(state: Replayer, session: Session): void {
+  if (!session.pendingMoves.length || !state.kernel.observableLeaves(session.configuration).length) return;
   const stays = new Set([...session.configuration.journeys.values()].map((item) => item.vertexOccurrence));
   for (const move of session.pendingMoves.map((index) => state.moves[index]!)) {
-    move.atInstruction = atInstruction;
-    if (move.invocationReturn) move.invocationReturn = { ...move.invocationReturn, sourceCurrent: stays.has(move.invocationReturn.source) };
+    if (move.invocationReturn && move.invocationReturn.sourceCurrent === undefined) {
+      move.invocationReturn = { ...move.invocationReturn, sourceCurrent: stays.has(move.invocationReturn.source) };
+    }
   }
+}
+
+/** What the state checkpoint ending at `atInstruction` anchors for the movements since the previous checkpoint. */
+function settlePendingMoves(state: Replayer, session: Session, atInstruction: number): void {
+  for (const move of session.pendingMoves.map((index) => state.moves[index]!)) move.atInstruction = atInstruction;
+  settleInvocationReturns(state, session);
 }
 
 /** The session's first operation after an independent arrival opens its frame entry; every other one opens nothing. */

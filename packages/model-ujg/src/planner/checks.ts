@@ -28,9 +28,11 @@ export type ResolvedPathMove = Readonly<{
   /** The JourneyEntry context of the movement. */
   entry: Id;
   /**
-   * Present when this movement exited an invoked Journey and returned to its suspended source stay. `sourceCurrent` says
-   * whether that very stay is still current at the state checkpoint following this movement, where a check anchored after
-   * it runs. It is absent when no such checkpoint establishes it, which says nothing either way.
+   * Present when this movement exited an invoked Journey and returned to its suspended source stay. `sourceCurrent` is
+   * a Graph-lifecycle fact recording whether that very stay still exists at the first following stable configuration
+   * that has observable leaves — independent of whether an unrequested sibling `State` operation was emitted. It is
+   * absent when no observable stable configuration follows (for example, exiting a root Journey). Anchoring an emitted
+   * `ProposedCheck` separately requires a following emitted `State` checkpoint (`atInstruction`).
    */
   invocationReturn?: InvocationReturn & Readonly<{ sourceCurrent?: boolean }>;
   /** Step and resolver provenance for this movement. */

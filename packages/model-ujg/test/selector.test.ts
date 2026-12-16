@@ -14,16 +14,16 @@ import { replay } from "../src/planner/replay.js";
 import { sessionId, type PathProposal, type ProposedStep, type Selector, type SessionKey } from "../src/planner/resolver.js";
 import { scenarioOptions } from "../src/planner/resolvers/scenario/options.js";
 import { scenarioSelector } from "../src/planner/resolvers/scenario/resolve.js";
-import { collectProposal, proposalSelector, semanticSessionOf, semanticViewOf, stepSelector } from "../src/planner/selector.js";
+import { collectProposal, driveSelector, proposalSelector, semanticSessionOf, semanticViewOf, stepSelector } from "../src/planner/selector.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { focusRestoreCheckProvider } from "../../focus/src/provider.js";
 import { edContext } from "./ed-fixtures.js";
 import { concreteFiles, fileMember, fileRepresentation, optionMember } from "./support/concrete.js";
-import { acquire, filesMenu, request } from "./support/files-page.js";
+import { acquire, filesMenu, renameSelect, request } from "./support/files-page.js";
 import { graphOf } from "./support/graph.js";
 import { modelWith } from "./support/model.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
-import { model as renameModel, withFiles, withMenu, withSelection } from "./support/renaming.js";
+import { members as renameMembers, model as renameModel, withFiles, withMenu, withSelection } from "./support/renaming.js";
 import { dialogSelect, stayFor, websiteSelect, withSelect } from "./support/resolvers.js";
 
 const executable = (name: string) => new URL(`./fixtures/ed/executable/${name}`, import.meta.url);
@@ -219,6 +219,30 @@ test("cursor ownership: required exit continuations do not consume selectionInde
   assert.equal(rejected.kind, "rejected");
   assert.equal(rejected.acceptedContext, "cursor-0");
   assert.equal(rejected.proposedContext, "cursor-1");
+});
+
+test("an ordinary Scenario move applies nothing; only bounded member lookahead does", async () => {
+  /** How often the Scenario selector itself applies a move over a whole drive; the stepper's own applies are not counted. */
+  const lookaheads = (model: typeof renameModel, kernel: ReturnType<typeof asKernelView>, options: Record<string, unknown>) => {
+    const parsed = scenarioOptions(model, options);
+    const selector = scenarioSelector(model, parsed, scenarioAuthority(model, undefined, undefined, parsed.members));
+    let applied = 0;
+    const counted: typeof selector = {
+      ...selector,
+      select: (current, view, context) => selector.select(current, {
+        ...view, kernel: { ...view.kernel, apply: (configuration, move) => (applied++, view.kernel.apply(configuration, move)) }
+      }, context)
+    };
+    const { proposal } = driveSelector(model, kernel, "lookahead", counted, 64);
+    return { applied, moves: proposal.steps.filter((step) => "move" in step).length, frontier: proposal.frontier?.kind };
+  };
+
+  const website = buildUjgModel(await loadUjgDocumentGraph(executable("website.yamlld")));
+  assert.deepEqual(lookaheads(website, asKernelView(createKernel(website)), { select: websiteSelect }), { applied: 0, moves: 2, frontier: undefined });
+
+  const renaming = asKernelView(createKernel(renameModel, withSelection(withMenu(withFiles()))));
+  const member = lookaheads(renameModel, renaming, { members: renameMembers, select: renameSelect });
+  assert.ok(member.moves > 0 && member.applied > 0, JSON.stringify(member));
 });
 
 test("proposalSelector adapts batch PathProposals (including frontier and evidence) step by step", async () => {

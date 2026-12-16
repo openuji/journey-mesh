@@ -4,23 +4,25 @@
 import { contract } from "@journey-mesh/plugin";
 
 import type { CheckProvider } from "./planner/checks.js";
-import type { Resolver } from "./planner/resolver.js";
+import type { ModelResolver } from "./planner/resolver.js";
 
 export type UjgModelExtension = Readonly<{
-  /** Resolvers by name; a journey item selects one as `<extension id>/<name>`. */
-  resolvers?: Readonly<Record<string, Resolver>>;
+  /** Resolvers by name (native step-level or batch); a journey item selects one as `<extension id>/<name>`. */
+  resolvers?: Readonly<Record<string, ModelResolver>>;
   /** Check providers by name; a journey item selects them as `<extension id>/<name>`. */
   checks?: Readonly<Record<string, CheckProvider>>;
 }>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
-function parseResolver(name: string, value: unknown): Resolver {
+function parseResolver(name: string, value: unknown): ModelResolver {
   if (!name || name.includes("/")) throw new Error(`Resolver name ${JSON.stringify(name)} must be nonempty and contain no "/"`);
-  if (!isObject(value) || typeof value.name !== "string" || typeof value.resolve !== "function" || (value.bind !== undefined && typeof value.bind !== "function")) {
-    throw new Error(`Resolver ${name} must have a name and a resolve function, and bind must be a function when present`);
+  const hasResolve = isObject(value) && typeof value.resolve === "function";
+  const hasStart = isObject(value) && typeof value.start === "function";
+  if (!isObject(value) || typeof value.name !== "string" || hasResolve === hasStart || (value.bind !== undefined && typeof value.bind !== "function")) {
+    throw new Error(`Resolver ${name} must have a name and either a resolve or start function (not both), and bind must be a function when present`);
   }
-  return value as unknown as Resolver;
+  return value as unknown as ModelResolver;
 }
 
 function parseCheckProvider(name: string, value: unknown): CheckProvider {
@@ -51,7 +53,11 @@ function parseExtension(value: unknown): UjgModelExtension {
 
 export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v2", parseExtension);
 
-export type { CandidateRef, ConcreteFrontier, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey } from "./planner/resolver.js";
+export type {
+  CandidateRef, CompletionMode, ConcreteFrontier, ModelResolver, ModelView, PathProposal, PlannedEvidence,
+  ProposedStep, ResolveInput, Resolver, ResolverPolicies, SelectionInput, Selector, SelectorDecision, SelectorStep,
+  SemanticSessionView, SemanticView, SessionKey, StayRef, StepResolver
+} from "./planner/resolver.js";
 export type { Frontier } from "./planner/frontier.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
 export type { Candidate, CompletionBlocker, KernelView } from "./planner/kernel.js";
@@ -64,6 +70,8 @@ export type { ResolvedMove } from "./planner/walk.js";
 // still recomputes and validates everything a resolver proposes.
 export { candidateKey, candidateRef } from "./graph/candidates.js";
 export { journeyPath } from "./graph/configuration.js";
+export { observableLeaves } from "./graph/invocation.js";
+export { sessionId } from "./planner/resolver.js";
 export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
 export { entryBindingsOf } from "./modules/entry-binding.js";
 export { resolveMove } from "./planner/walk.js";

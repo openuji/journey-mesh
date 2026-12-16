@@ -22,10 +22,10 @@ import { noContinuation, type Resolved, type ResolutionHistory } from "./planner
 import { replay, replayLimit, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
 import { asKernelView, createKernel } from "./planner/kernel.js";
-import { sessionId, type CompletionMode, type ConcreteFrontier, type PathProposal, type Resolver, type Selector } from "./planner/resolver.js";
+import { completionModes, isStepResolver, sessionId, type CompletionMode, type ConcreteFrontier, type ModelResolver, type PathProposal, type Resolver, type Selector } from "./planner/resolver.js";
 import { collectProposal, driveSelector, semanticViewOf } from "./planner/selector.js";
 import { scenarioOptions } from "./planner/resolvers/scenario/options.js";
-import { defaultMaxMoves, scenarioSelector, type ScenarioCursor } from "./planner/resolvers/scenario/resolve.js";
+import { defaultMaxMoves, scenarioSelector } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
 import { buildUjgModel } from "./versions/ed/build.js";
@@ -44,8 +44,8 @@ export type CompileUjgJourneyPlanOptions = {
    * Scenario resolver with its defaults. A selection names a resolver and its named policies, never a path.
    */
   resolver?: ResolverSelection;
-  /** Resolvers available by name besides the built-in `scenario`, such as a model extension's. */
-  resolvers?: Readonly<Record<string, Resolver>>;
+  /** Resolvers available by name besides the built-in `scenario`, such as a model extension's (batch or native step-level). */
+  resolvers?: Readonly<Record<string, ModelResolver>>;
   /** Check providers to run on the resolved path, by name. */
   checks?: readonly string[];
   /** Check providers available by name, such as a model extension's. */
@@ -165,26 +165,58 @@ function stoppedAtOf(model: UjgModel, instructions: readonly ReplayedInstruction
   return item && placed(model, item, entryTargetOf(model, item.instruction, contextOf(item, sequence, recognition)));
 }
 
-type SelectedResolver =
-  | Readonly<{ name: string; selector: Selector<ScenarioCursor>; authority: ScenarioAuthority; maxSteps: number }>
-  | Readonly<{ name: string; resolver: Resolver }>;
+type SelectedResolver = Readonly<{
+  name: string;
+  policies?: Resolver["policies"];
+  /** Optional independent Scenario validation; orthogonal to the native step-level `Selector` contract. */
+  authority?: ScenarioAuthority;
+  source:
+    | Readonly<{ kind: "step"; proposal: string; selector: Selector; maxSteps: number }>
+    | Readonly<{ kind: "batch"; resolver: Resolver }>;
+}>;
+
+function selectionInput(model: UjgModel, options: CompileUjgJourneyPlanOptions) {
+  return {
+    model,
+    ...(options.journeyId === undefined ? {} : { selection: options.journeyId }),
+    ...(options.resolver?.options === undefined ? {} : { options: options.resolver.options })
+  };
+}
 
 function resolveProposals(model: UjgModel, kernel: ReturnType<typeof asKernelView>, selected: SelectedResolver, options: CompileUjgJourneyPlanOptions): Readonly<{
   name: string; proposals: readonly PathProposal[]; authority?: ScenarioAuthority; completion?: CompletionMode; policies?: Resolver["policies"];
 }> {
-  if ("selector" in selected) {
-    const { proposal } = driveSelector(model, kernel, selected.authority.scenario, selected.selector, selected.maxSteps);
-    return { name: selected.name, proposals: [proposal], authority: selected.authority, ...(selected.selector.completion ? { completion: selected.selector.completion } : {}) };
+  const { name, authority, policies, source } = selected;
+  if (source.kind === "step") {
+    const { proposal } = driveSelector(model, kernel, source.proposal, source.selector, source.maxSteps);
+    return { name, proposals: [proposal], ...(authority ? { authority } : {}), ...(source.selector.completion ? { completion: source.selector.completion } : {}), ...(policies ? { policies } : {}) };
   }
-  const { name, resolver } = selected;
-  const raw = resolver.resolve({ model, kernel, ...(options.journeyId === undefined ? {} : { selection: options.journeyId }), ...(options.resolver?.options === undefined ? {} : { options: options.resolver.options }) });
+  const raw = source.resolver.resolve({ ...selectionInput(model, options), kernel });
   const total = raw.length + raw.reduce((sum, proposal) => sum + proposal.steps.length, 0);
   const emptyView = semanticViewOf(new Map(), kernel);
   const proposals = total > replayLimit ? raw : raw.map((proposal) => collectProposal(model, emptyView, proposal));
-  return { name, proposals, ...(resolver.policies ? { policies: resolver.policies } : {}) };
+  return { name, proposals, ...(policies ? { policies } : {}) };
 }
 
-/** The selected selector or resolver, by the name it was selected with, with policies and Scenario authority bound. */
+function selectBuiltinScenario(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {
+  const parsed = scenarioOptions(model, options.resolver?.options);
+  const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions, parsed.members);
+  const selector = scenarioSelector(model, parsed, authority);
+  return { name: "scenario", authority, source: { kind: "step", proposal: authority.scenario, selector, maxSteps: parsed.select === undefined ? defaultMaxMoves : replayLimit } };
+}
+
+function validSelector(use: string, value: unknown): Selector {
+  const candidate = value as Selector | null | undefined;
+  if (!candidate || typeof candidate !== "object" || typeof candidate.name !== "string" || !candidate.name || typeof candidate.initialContext !== "function" || typeof candidate.select !== "function") {
+    unsupported(`Resolver ${use}: start() must return a Selector with a name and initialContext and select functions`);
+  }
+  if (candidate.completion !== undefined && (typeof candidate.completion !== "string" || !Object.hasOwn(completionModes, candidate.completion))) {
+    unsupported(`Resolver ${use}: selector completion must be one of ${Object.keys(completionModes).join(", ")}`);
+  }
+  return candidate;
+}
+
+/** The selected resolver (built-in or extension), bound with policies and any orthogonal Scenario authority. */
 function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {
   const resolvers = options.resolvers ?? {};
   if (Object.hasOwn(resolvers, "scenario")) unsupported("Resolver scenario is built in; another resolver cannot take its name");
@@ -192,21 +224,23 @@ function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions):
   const policies = options.resolver?.policies ?? {};
   if (use === "scenario") {
     if (Object.keys(policies).length) unsupported("Resolver scenario has no named policies; it accepts none");
-    const parsed = scenarioOptions(model, options.resolver?.options);
-    const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions, parsed.members);
-    return { name: use, selector: scenarioSelector(model, parsed, authority), authority, maxSteps: parsed.select === undefined ? defaultMaxMoves : replayLimit };
+    return selectBuiltinScenario(model, options);
   }
   const available = ["scenario", ...Object.keys(resolvers)];
   if (!Object.hasOwn(resolvers, use)) unsupported(`Unknown resolver ${use}; available: ${available.join(", ")}`);
-  const base = resolvers[use]!;
-  const resolver = bindCustomPolicies(use, base, policies);
+  const bound = bindCustomPolicies(use, resolvers[use]!, policies);
   if (options.conditionAssumptions !== undefined) {
     unsupported(`Condition assumptions apply only to the built-in scenario resolver, not ${use}`);
   }
-  return { name: use, resolver };
+  const shared = { name: use, ...(bound.policies ? { policies: bound.policies } : {}) };
+  if (isStepResolver(bound)) {
+    const selector = validSelector(use, bound.start(selectionInput(model, options)));
+    return { ...shared, source: { kind: "step", proposal: selector.name, selector, maxSteps: replayLimit } };
+  }
+  return { ...shared, source: { kind: "batch", resolver: bound } };
 }
 
-function bindCustomPolicies(use: string, resolver: Resolver, policies: Readonly<Record<string, string>>): Resolver {
+function bindCustomPolicies(use: string, resolver: ModelResolver, policies: Readonly<Record<string, string>>): ModelResolver {
   if (!Object.keys(policies).length) return resolver;
   if (!resolver.bind) return unsupported(`Resolver ${use} has no named policies; it accepts none`);
   return resolver.bind(policies);

@@ -2,19 +2,30 @@
 // edges, configuration may not. Replay still checks every move they propose.
 import type { CompileUjgJourneyPlanOptions } from "../../src/compile.js";
 import {
-  candidateRef, currentRequirements, fixtureMembers, frontierOf, memberPath, type Configuration, type MemberSearch, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type SearchLimits, type SessionKey
+  candidateRef, currentRequirements, fixtureMembers, frontierOf, memberPath, sessionId, type Candidate, type Configuration, type MemberSearch, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type SearchLimits,
+  type SelectorDecision, type SemanticView, type SessionKey, type StepResolver
 } from "../../src/extension.js";
 import { observableLeaves } from "../../src/graph/invocation.js";
 import type { StayRef } from "../../src/planner/resolver.js";
 
 export type Opening = OpenRef & Readonly<{ session: SessionKey }>;
 
+/** Names the current stay of an observable `leaf` in `session`. */
+export const stayRef = (session: SessionKey, leaf: Readonly<{ id: string; vertex: string; vertexOccurrence: string }>): StayRef =>
+  ({ session, occurrence: leaf.id, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence });
+
 /** The one active observable leaf stay matching `vertex` in `configuration`. */
 export function stayFor(_kernel: unknown, configuration: Configuration, session: SessionKey, vertex: string, name = "path"): StayRef {
   const matches = observableLeaves(configuration).filter((leaf) => leaf.vertex === vertex);
   if (matches.length !== 1) throw new Error(`${name}: ${vertex} is observable ${matches.length} times`);
-  const leaf = matches[0]!;
-  return { session, occurrence: leaf.id, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence };
+  return stayRef(session, matches[0]!);
+}
+
+/** The one candidate among `candidates` that takes `edge`. */
+function soleCandidate(name: string, candidates: readonly Candidate[], edge: string): Candidate {
+  const offered = candidates.filter((candidate) => candidate.edge === edge);
+  if (offered.length !== 1) throw new Error(`${name}: ${edge} is offered ${offered.length} times`);
+  return offered[0]!;
 }
 
 export type PathAction = string | Readonly<{ observe: string }>;
@@ -31,15 +42,37 @@ export function edgePath(name: string, open: Opening, edges: readonly PathAction
           steps.push({ observe: stayFor(kernel, configuration, open.session, action.observe, name) });
           continue;
         }
-        const offered = kernel.candidates(configuration).filter((candidate) => candidate.edge === action);
-        if (offered.length !== 1) throw new Error(`${name}: ${action} is offered ${offered.length} times`);
-        steps.push({ move: candidateRef(offered[0]), session: open.session });
-        configuration = kernel.apply(configuration, offered[0]);
+        const offered = soleCandidate(name, kernel.candidates(configuration), action);
+        steps.push({ move: candidateRef(offered), session: open.session });
+        configuration = kernel.apply(configuration, offered);
       }
       return [{ name, steps }];
     }
   };
   return Object.freeze(resolver);
+}
+
+/**
+ * `edgePath` as a native step-level resolver: its cursor is the next action's index, and it reads each move off the
+ * session the core keeps, so it applies nothing itself and knows no Scenario.
+ */
+export function edgeSteps(name: string, open: Opening, edges: readonly PathAction[]): StepResolver<number> {
+  const decide = (view: SemanticView, index: number): SelectorDecision => {
+    if (index === 0) return { kind: "enter", open };
+    const action = edges[index - 1];
+    if (action === undefined) return { kind: "complete" };
+    const session = view.sessions.get(sessionId(open.session))!;
+    if (typeof action !== "string") return { kind: "observe", stay: stayFor(view.kernel, session.configuration, open.session, action.observe, name) };
+    return { kind: "move", session: open.session, candidate: candidateRef(soleCandidate(name, session.candidates, action)) };
+  };
+  return Object.freeze({
+    name,
+    start: () => Object.freeze({
+      name,
+      initialContext: () => 0,
+      select: (_model: unknown, view: SemanticView, index: number) => ({ context: index + 1, decision: decide(view, index) })
+    })
+  });
 }
 
 /** Opens `open`, goes to each member its `members` option asks for, and stops there, or where it lacks the information to go on. It knows no Scenario. */

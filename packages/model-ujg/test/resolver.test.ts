@@ -9,7 +9,7 @@ import { stringify } from "yaml";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
-import { ujgModelExtension, type OpenRef, type PathProposal, type ProposedStep, type Resolver, type ResolverPolicies, type SessionKey } from "../src/extension.js";
+import { ujgModelExtension, type OpenRef, type PathProposal, type ProposedStep, type Resolver, type ResolverPolicies, type Selector, type SessionKey, type StepResolver } from "../src/extension.js";
 import type { Configuration } from "../src/graph/configuration.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
@@ -19,7 +19,7 @@ import { replay, replayLimit } from "../src/planner/replay.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
 import { refAt } from "./support/graph.js";
-import { edgePath, followEdges, headerPage, stayFor, website, websiteSelect, withSelect } from "./support/resolvers.js";
+import { edgePath, edgeSteps, followEdges, headerPage, stayFor, website, websiteSelect, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
 const executable = new URL("./fixtures/ed/executable/", import.meta.url);
@@ -127,6 +127,32 @@ test("a custom resolver may move a sibling outside its target subject but inside
   assert.deepEqual(statesAt(plan, checkpoints(plan).at(-1)).sort(), ["urn:state:category"]);
 });
 
+test("a native step-level resolver plans what the batch resolver plans, with no Scenario", async () => {
+  const edges = ["urn:ct:open-category", "urn:t:submit", { observe: "urn:state:navigation" }];
+  const native = await compile("website.yamlld", { resolver: { use: "path" }, resolvers: { path: edgeSteps("path", website, edges) } });
+  assert.deepEqual(native, await compile("website.yamlld", followEdges(website, edges)));
+});
+
+test("a native step-level resolver gets no Scenario authority, and what its start returns is checked", async () => {
+  const resolver = edgeSteps("path", website, ["urn:ct:open-category"]);
+  const selector = resolver.start({ model: websiteModel });
+  const use = (path: StepResolver, options: CompileUjgJourneyPlanOptions = {}) => compile("website.yamlld", { ...options, resolver: { use: "path" }, resolvers: { path } });
+  const returning = (value: unknown): StepResolver => ({ name: "path", start: () => value as Selector });
+  const forger: Selector<number> = {
+    ...selector,
+    select(model, view, context) {
+      const next = selector.select(model, view, context);
+      return { ...next, decision: { ...next.decision, provenance: { stepId: "urn:step:forged" } } };
+    }
+  };
+  await rejects(use(returning(forger)), /provenance stepId requires Scenario authority/);
+  await rejects(use(resolver, { conditionAssumptions: {} }), /^Condition assumptions apply only to the built-in scenario resolver, not path$/);
+  for (const value of [undefined, {}, { ...selector, name: "" }]) {
+    await rejects(use(returning(value)), /^Resolver path: start\(\) must return a Selector with a name and initialContext and select functions$/);
+  }
+  await rejects(use(returning({ ...selector, completion: "maybe" })), /^Resolver path: selector completion must be one of reject-active-invocations, allow-active-invocations$/);
+});
+
 test("replay opens and evaluates for itself: what a resolver makes of its own configurations changes nothing", async () => {
   const order = ["urn:ct:open-category", "urn:t:submit"];
   const careless: Resolver = {
@@ -224,8 +250,10 @@ test("replay rejects more proposals and steps than its limit before replaying an
 });
 
 test("a model extension's resolvers are selected as <extension id>/<name>; its contract rejects malformed resolvers", async (t) => {
-  const path = edgePath("path", website, ["urn:ct:open-category", "urn:t:submit"]);
-  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { test: ujgModelExtension.parse!({ resolvers: { path } }) } });
+  const edges = ["urn:ct:open-category", "urn:t:submit"];
+  const path = edgePath("path", website, edges);
+  const steps = edgeSteps("path", website, edges);
+  const compiler = await journeyMeshPlugin.create(undefined, {} as never, { extensions: { test: ujgModelExtension.parse!({ resolvers: { path, steps } }) } });
   const dir = await mkdtemp(join(tmpdir(), "ujg-resolver-plugin-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const doc = readUjgText(await readFile(websiteUrl, "utf8")) as { nodes: Json[] };
@@ -236,10 +264,14 @@ test("a model extension's resolvers are selected as <extension id>/<name>; its c
   assert.deepEqual(resolved.steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
   assert.ok(resolved.steps.every((step) => refs(step).resolver === "test/path"));
   assert.deepEqual((await compiler.materialisation!.resolvePath(source, "urn:scenario:website", withSelect(websiteSelect))).steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
-  await rejects(compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "path" } }), /^Unknown resolver path; available: scenario, test\/path$/);
+  const native = await compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "test/steps" } });
+  assert.deepEqual(native.steps.map((step) => [step.kind, refs(step).graphNodeId, refs(step).resolver]), resolved.steps.map((step) => [step.kind, refs(step).graphNodeId, "test/steps"]));
+  await rejects(compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "path" } }), /^Unknown resolver path; available: scenario, test\/path, test\/steps$/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { "a/b": path } }), /^Error: Resolver name "a\/b" must be nonempty and contain no "\/"$/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { "": path } }), /Resolver name "" must be nonempty/);
-  assert.throws(() => ujgModelExtension.parse!({ resolvers: { x: { name: "x" } } }), /Resolver x must have a name and a resolve function/);
+  for (const x of [{ name: "x" }, { ...path, start: steps.start }]) {
+    assert.throws(() => ujgModelExtension.parse!({ resolvers: { x } }), /Resolver x must have a name and either a resolve or start function \(not both\)/);
+  }
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { x: { ...path, bind: true } } }), /bind must be a function when present/);
   assert.throws(() => ujgModelExtension.parse!({ policies: {} }), /A UJG model extension has no policies; it may declare resolvers/);
   assert.throws(() => ujgModelExtension.parse!([]), /A UJG model extension must be an object/);

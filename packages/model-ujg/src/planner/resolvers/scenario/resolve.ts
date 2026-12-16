@@ -16,7 +16,7 @@ import { evaluateEligibility, type ConditionContext, type EligibilityResult } fr
 import type { Id } from "../../../modules/core.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
-import { stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority } from "../../authority.js";
+import { changesSubjectMember, stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority } from "../../authority.js";
 import { conditionContextFor } from "../../conditions.js";
 import { arrivalInAncestry, frontierOf, locatorsOf, movementFrontier, objectiveOf, type Frontier } from "../../frontier.js";
 import type { Candidate, KernelView } from "../../kernel.js";
@@ -39,7 +39,7 @@ const maxConfigurations = 4096;
 /** Immutable step-to-step cursor owned by `scenarioSelector`. Adopted by callers only after a decision is accepted. */
 export type ScenarioCursor = Readonly<{
   stepIndex: number;
-  active?: Readonly<{ session: SessionKey; subject: OccurrenceId }>;
+  active?: Readonly<{ session: SessionKey; subject: OccurrenceId; /** When a member transition replaces the subject stay, resolved from the authoritative next view without speculative `apply()`. */ subjectOwner?: OccurrenceId }>;
   experienced: Readonly<Record<string, readonly OccurrenceId[]>>;
   selectionIndex: number;
   /** Remaining moves of an in-flight bounded `memberPath()` traversal (never a whole-experience proposal). */
@@ -92,17 +92,27 @@ function needs(cursor: ScenarioCursor, session: SessionKey, frontier: Frontier, 
 }
 
 function moved(
-  { view, provenance, subject, session }: Pick<ActiveContext, "view" | "provenance" | "subject" | "session">,
+  { provenance, subject, session }: Pick<ActiveContext, "provenance" | "subject" | "session">,
   cursor: ScenarioCursor,
   candidate: Candidate,
   selectionIndex: number,
   pendingMemberMoves: readonly CandidateRef[] = []
 ): StepAdvance {
-  const after = candidate.resolvable ? view.kernel.apply(session.configuration, candidate) : session.configuration;
-  const nextSubject = subjectAfter(after, candidate, subject);
-  const experienced = withExperienced(cursor.experienced, session.key, nextSubject);
-  const next: ScenarioCursor = { ...cursor, active: Object.freeze({ session: session.key, subject: nextSubject }), experienced, selectionIndex, pendingMemberMoves: Object.freeze(pendingMemberMoves) };
+  const subjectOwner = candidate.resolvable && changesSubjectMember(candidate, subject) ? candidate.source : undefined;
+  const active = Object.freeze({ session: session.key, subject, ...(subjectOwner ? { subjectOwner } : {}) });
+  const next: ScenarioCursor = { ...cursor, active, selectionIndex, pendingMemberMoves: Object.freeze(pendingMemberMoves) };
   return emit(next, { kind: "move", session: session.key, candidate: candidateRef(candidate), provenance });
+}
+
+function resolveActiveSubject(cursor: ScenarioCursor, session: SemanticSessionView): ScenarioCursor {
+  const owner = cursor.active?.subjectOwner;
+  if (owner === undefined) return cursor;
+  const nextSubject = session.configuration.journeys.get(owner)?.vertexOccurrence ?? cursor.active!.subject;
+  return Object.freeze({
+    ...cursor,
+    active: Object.freeze({ session: cursor.active!.session, subject: nextSubject }),
+    experienced: withExperienced(cursor.experienced, cursor.active!.session, nextSubject)
+  });
 }
 
 function judge(ctx: Pick<ActiveContext, "model" | "view" | "conditionContext">, configuration: Configuration, candidates: readonly Candidate[]): EligibilityResult<Candidate> {
@@ -354,9 +364,10 @@ export function scenarioSelector(model: UjgModel, parsed: ParsedScenarioOptions 
         const step = expanded[cursor.stepIndex]!;
         const session = view.sessions.get(sessionId(cursor.active.session));
         if (!session) unsupported(`Session ${sessionId(cursor.active.session)} is not open`);
+        cursor = resolveActiveSubject(cursor, session);
         const active: ActiveContext = {
           model: currentModel, view, step, where: step.scenarioPath.join(" > "), provenance: stepProvenance(step),
-          session, subject: cursor.active.subject, conditionContext: conditionContextFor(step, authority?.assumptions),
+          session, subject: cursor.active!.subject, conditionContext: conditionContextFor(step, authority?.assumptions),
           requirements: stepRequirements(currentModel, step, fixtures), parsed
         };
         const outcome = stepActive(active, cursor, expanded);

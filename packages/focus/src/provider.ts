@@ -46,8 +46,9 @@ export const focusRestoreCheckProvider: CheckProvider = Object.freeze({
       if (!move.invocationReturn) continue;
       const invoking = findInvokingMove(path.moves, index, matched);
       matched.add(invoking.ref);
-      // A resumed source known to be gone where the check would run leaves nothing to restore focus to: no check, hence
-      // no verdict. Where that is not established the check is declared, and compilation fails if it cannot be placed.
+      // A resumed source gone once the configuration settled after the return leaves nothing to restore focus to: no
+      // check, hence no verdict. Where that is not established the check is declared, and compilation fails if it cannot
+      // be placed.
       if (move.invocationReturn.sourceCurrent === false) continue;
       proposed.push(Object.freeze({
         kind: focusRestoreCheckKind,

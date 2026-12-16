@@ -5,7 +5,7 @@ import type { Direction } from "../../../graph/edges.js";
 import type { UjgModel } from "../../../model/model.js";
 import type { Id } from "../../../modules/core.js";
 import { fixtureMembers, type MemberRequirement } from "../../members.js";
-import type { CompletionMode } from "../../resolver.js";
+import { completionModes, type CompletionMode } from "../../resolver.js";
 
 /** Constrains the next permitted Graph movement using existing UJG IRIs (at least one movement field required). */
 export type MoveSelection = Readonly<{
@@ -48,7 +48,6 @@ const moveKeys = { ...moveMatcherKeys, step: true } as const satisfies Record<ke
 const observeKeys = { observe: true, journey: true, step: true } as const satisfies Record<keyof ObserveSelection, true>;
 const memberKeys = { member: true, step: true } as const satisfies Record<keyof MemberSelection, true>;
 const memberTargetKeys = { collection: true, locator: true } as const satisfies Record<"collection" | "locator", true>;
-const completionModes = { "reject-active-invocations": true, "allow-active-invocations": true } as const satisfies Record<CompletionMode, true>;
 const directions = { forward: true, backward: true } as const satisfies Record<Direction, true>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);

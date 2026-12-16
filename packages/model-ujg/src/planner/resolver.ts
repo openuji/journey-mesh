@@ -29,6 +29,8 @@ export type StayRef = Readonly<{ session: SessionKey; occurrence: OccurrenceId; 
 /** Explicit completion rule for active invocations at the end of an intended experience (not a normative Graph rule). */
 export type CompletionMode = "reject-active-invocations" | "allow-active-invocations";
 
+export const completionModes = { "reject-active-invocations": true, "allow-active-invocations": true } as const satisfies Record<CompletionMode, true>;
+
 /** Planned selector/resolver evidence keyed by string label; replay- and compiler-owned keys are rejected. */
 export type PlannedEvidence = Readonly<Record<string, readonly string[]>>;
 
@@ -67,6 +69,8 @@ export type ResolveInput = Readonly<{
   options?: Readonly<Record<string, unknown>>;
 }>;
 
+/** Input supplied when starting a native step-level resolver (independent of Scenario or kernel lookahead). */
+export type SelectionInput = Omit<ResolveInput, "kernel">;
 /** Named policies by slot: a selection, or a resolver's effective values with its defaults applied. */
 export type ResolverPolicies = Readonly<Record<string, string>>;
 
@@ -109,6 +113,14 @@ export interface Selector<C = unknown> {
   select(model: ModelView, view: SemanticView, context: C): SelectorStep<C>;
 }
 
+/** Native step-level resolver: binds a `Selector` once from `SelectionInput` (shared by built-in and external resolvers). */
+export interface StepResolver<C = unknown> {
+  readonly name: string;
+  readonly policies?: ResolverPolicies;
+  start(input: SelectionInput): Selector<C>;
+  bind?(policies: ResolverPolicies): StepResolver<C>;
+}
+
 /** Batch proposal contract retained for coverage extensions (such as `focus/invocations`) via `proposalSelector`. */
 export interface Resolver {
   readonly name: string;
@@ -121,5 +133,10 @@ export interface Resolver {
    */
   bind?(policies: ResolverPolicies): Resolver;
 }
+
+/** A resolver registered on a model extension or compiler call: either batch (`resolve`) or native step-level (`start`). */
+export type ModelResolver = Resolver | StepResolver;
+
+export const isStepResolver = (resolver: ModelResolver): resolver is StepResolver => "start" in resolver;
 
 export const sessionId = (session: SessionKey) => `${session.personaId} ${session.touchpointId}`;

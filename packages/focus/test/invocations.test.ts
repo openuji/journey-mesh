@@ -259,7 +259,7 @@ test("focus/invocations targets only the selected Journey's invocations, not tho
   assert.deepEqual(transitions(plan.operations), ["urn:inv:dialog", "urn:t:dialog-done"]);
 });
 
-test("a return declares a check unless the very stay it resumed is gone at the following state checkpoint", async () => {
+test("a return declares a check unless the very stay it resumed is gone once the configuration settles", async () => {
   const open = { entry: "urn:entry:application", session: { personaId: "urn:persona:member", touchpointId: "urn:touchpoint:web" } };
   const exiting = ["urn:inv:settings", "urn:t:read", "urn:t:clear", "urn:t:close", "urn:t:all-clear"];
   const url = new URL("account-notifications.yamlld", executable);
@@ -282,12 +282,16 @@ test("a return declares a check unless the very stay it resumed is gone at the f
   assert.deepEqual([await sourceCurrent(url, returning), await checks(url, returning)], [[true], ["Focus returns after Close settings to Open settings"]]);
   assert.deepEqual([await sourceCurrent(url, exiting), await checks(url, exiting)], [[false], []]);
 
-  // Re-entering the Application enters a multi-leaf composite: without an explicit post-return observation it fails closed,
-  // and observing the re-entered Account State confirms it is a new stay (the resumed one is still gone).
+  // Re-entering the Application makes the Account State current again, in a new stay: the resumed one is still gone.
   const reentered = continuingTo("urn:state:application");
-  assert.deepEqual(await sourceCurrent(reentered, exiting), [undefined]);
-  await rejects(checks(reentered, exiting), /urn:t:close\) has no following state checkpoint/);
-  assert.deepEqual([await sourceCurrent(reentered, [...exiting, { observe: "urn:state:account" }]), await checks(reentered, [...exiting, { observe: "urn:state:account" }])], [[false], []]);
+  assert.deepEqual([await sourceCurrent(reentered, exiting), await checks(reentered, exiting)], [[false], []]);
+  // The graph says so by itself: neither State of the re-entered composite is observed for it.
+  const plan = await compile(reentered, followEdges(open, exiting));
+  assert.equal(plan.operations.at(-1)!.source!.references!.graphNodeId, "urn:t:all-clear");
+  assert.deepEqual((plan.source!.references!.unobserved as readonly string[]).map((entry) => entry.replace(/ \(o\d+\).*$/, "")),
+    ["urn:journey:account at urn:state:account", "urn:journey:notifications at urn:state:inbox"]);
+  const observed = [...exiting, { observe: "urn:state:account" }];
+  assert.deepEqual([await sourceCurrent(reentered, observed), await checks(reentered, observed)], [[false], []]);
 
   // Ending the App Journey leaves nothing to observe, so no checkpoint establishes either answer: the check fails closed.
   const ended = continuingTo("urn:exit:done");

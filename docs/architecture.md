@@ -88,7 +88,7 @@ the boundary contract that reporting reads.
 
 - **Resolution:** Selection proposes semantic relationships, the Graph permits each movement, and configuration selects a selector or resolver and its declared selection inputs without bypassing Graph authority.
 - **Explicit completion:** An intended experience completes only when its declared completion condition holds and no un-deferred required continuation or unresolved obligation remains across its participating sessions.
-- **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose paths over the structural Graph without consuming Scenario circumstances or asserting guard truth.
+- **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose relationships over the structural Graph without consuming Scenario circumstances or asserting guard truth.
 - **Supported subset:** Binding limitations fail as unsupported and never redefine what the model permits.
 - **Co-presence:** Co-present Journeys imply no order, and composition retains both its source and its destination.
 - **Coverage:** Planned, verified and omitted work stay distinct, and one schedule never stands for all interleavings.
