@@ -24,14 +24,11 @@ import { buildUjgModel } from "../src/versions/ed/build.js";
 import { conditionContextFor, normalizeConditionAssumptions } from "../src/planner/conditions.js";
 import { scopeLeftBy } from "../src/planner/evidence.js";
 import { replay } from "../src/planner/replay.js";
-import { occurrenceOnce, type Progression } from "../src/planner/resolvers/scenario/progression.js";
-import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
-import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
 import { focusRestoreCheckProvider } from "../../focus/src/provider.js";
 import { refAt } from "./support/graph.js";
-import { edgePath, followEdges } from "./support/resolvers.js";
+import { dialogSelect, edgePath, followEdges, websiteSelect, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
 type Document = Json & { nodes: Json[] };
@@ -166,7 +163,7 @@ test("example-04-conditional combines inherited Conditions with distinct exact S
       journeyId: `${reuseBase}checkout`,
       conditionAssumptions: { steps: [{ stepPath: billingPath, conditions: { [`${reuseBase}standard`]: true } }] }
     }),
-    unsupported(/Unresolved branch .*#choose-express, .*#choose-standard/)
+    unsupported(/Ambiguous selection .*#choose-express, .*#choose-standard/)
   );
 });
 
@@ -196,8 +193,10 @@ test("unsupported expected member never falls back to an excluded sibling, and r
   standalone.nodes = standalone.nodes.filter((node) => node.id !== "#cont-set");
   const standStep = standalone.nodes.find((node) => node.id === "#workspace-step")!;
   standStep.conditions = ["#want-editor", "#save-ok"];
+  const multiSelect = withSelect([{ command: `${multiBase}cmd-editor` }, { command: `${multiBase}cmd-finish` }]);
   await assert.rejects(
     compileDoc(standalone, {
+      ...multiSelect,
       conditionAssumptions: { conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false, [`${multiBase}route-ok`]: false } }
     }),
     unsupported(/No eligible required exit continuation at .*#app/)
@@ -205,6 +204,7 @@ test("unsupported expected member never falls back to an excluded sibling, and r
   // Unresolved required continuation.
   await assert.rejects(
     compileDoc(standalone, {
+      ...multiSelect,
       conditionAssumptions: { conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false } }
     }),
     unsupported(/Unresolved required transition .*#cont-ok/)
@@ -216,6 +216,7 @@ test("unsupported expected member never falls back to an excluded sibling, and r
   (ambigApp.transitions as Json[]).find((item) => item.id === "#cont-alt")!.command = "#cmd-finish";
   await assert.rejects(
     compileDoc(ambig, {
+      ...multiSelect,
       conditionAssumptions: {
         conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false, [`${multiBase}route-alt`]: true }
       }
@@ -293,11 +294,10 @@ test("assumption normalization rejects invalid shapes, non-booleans, non-absolut
 });
 
 // ---------------------------------------------------------------------------
-// Occurrence-once relevance & policy output validation
+// Explicit selection & guard rejection
 // ---------------------------------------------------------------------------
 
-test("occurrence-once omits already-decided unresolved work, blocks unsupported unguarded work, and walk rejects rogue policy outputs", async () => {
-  // Already-decided retained source offering an unresolved guarded alternative omits it instead of blocking.
+test("explicit selection ignores unselected unresolved guarded alternatives, and blocks unsupported or ambiguous selections", async () => {
   const headerDoc = await readExecutable("website.yamlld");
   const headerState = ((headerDoc.nodes.find((n) => n.id === "urn:journey:header")!.states as Json[])[0]!);
   headerDoc["@context"] = [...(headerDoc["@context"] as string[]), "https://ujg.specs.openuji.org/ed/ns/condition.context.jsonld"];
@@ -305,76 +305,22 @@ test("occurrence-once omits already-decided unresolved work, blocks unsupported 
   (headerState.toEntryTransitions as Json[]).push({
     id: "urn:ct:admin-only", type: "CompositionTransition", toEntry: "urn:entry:overview", command: "urn:command:open-category", condition: "urn:cond:admin"
   });
-  // Before header decides, both ct:open-category (unguarded) and ct:admin-only (unresolved) compete -> unresolved branch.
-  await assert.rejects(compileDoc(headerDoc), unsupported(/Unresolved branch at urn:journey:header/));
-  // With admin assumed false, open-category moves and decides header; on a direct walk where header is already decided, unresolved ct:admin-only is omitted before guard checks.
-  const model = buildUjgModel(await loadUjgDocumentGraph(headerDoc as unknown as UjgDocument));
-  const open = activateRoot(model.graph, emptyConfiguration, "urn:entry:website").configuration;
-  const headerOcc = [...open.journeys.values()].find((item) => item.journey === "urn:journey:header")!;
-  const offered = createKernel(model).permittedMoves(open).filter((item) => item.source === headerOcc.id);
-  const [openCat, adminOnly] = ["urn:ct:open-category", "urn:ct:admin-only"].map((edge) => offered.find((item) => item.edge === edge)!);
-  const unresolved = new Map([[candidateKey(adminOnly!), "unresolved guard urn:cond:admin"]]);
-  assert.throws(() => occurrenceOnce(open, [adminOnly!], [], unresolved), unsupported(/urn:ct:admin-only: unresolved guard urn:cond:admin/));
-  const decidedResult = occurrenceOnce(open, offered, [
-    { candidate: openCat!, before: open, required: false }
-  ], unresolved);
-  assert.deepEqual(decidedResult.selected, []);
-  assert.equal(decidedResult.omitted.length, 2);
-
-  // Commandless unguarded transition still blocks in walk.
-  const loginModel = buildUjgModel(await loadUjgDocumentGraph(new URL("example-05.yamlld", executable)));
-  const loginStart = activateRoot(loginModel.graph, emptyConfiguration, `${loginBase}account-entry`).configuration;
-  const loginScope = [...loginStart.composites.values()][0]!.id;
-  const loginKernel = createKernel(loginModel);
-  const accept = loginKernel.permittedMoves(loginStart).find((item) => item.edge === `${loginBase}accept-credentials`)!;
-  const rejectCand = loginKernel.permittedMoves(loginStart).find((item) => item.edge === `${loginBase}reject-credentials`)!;
-  const validCtx = { intended: [`${loginBase}valid-credentials`], assumptions: {} };
-
-  // Rogue progression policies: excluded, unresolved, fabricated, duplicate, or unsupported candidate rejected.
-  const badProgressions: readonly [string, Progression, RegExp][] = [
-    ["excluded", () => ({ selected: [rejectCand], omitted: [] }), /not an eligible kernel candidate/],
-    ["fabricated", () => ({ selected: [{ ...accept, edge: "urn:fake" }], omitted: [] }), /not an eligible kernel candidate/],
-    ["duplicate", () => ({ selected: [accept, accept], omitted: [] }), /duplicate candidate/]
-  ];
-  for (const [label, progression, pattern] of badProgressions) {
-    assert.throws(
-      () => walkWith(loginModel, loginStart, loginScope, { progression, scheduling: roundRobin }, 16, loginKernel, validCtx),
-      unsupported(pattern),
-      label
-    );
-  }
-  // Rogue progression returning unresolved candidate when context is empty.
-  assert.throws(
-    () => walkWith(loginModel, loginStart, loginScope, { progression: () => ({ selected: [accept], omitted: [] }), scheduling: roundRobin }, 16, loginKernel),
-    unsupported(/not an eligible kernel candidate/)
+  // Without select, both ct:open-category (unguarded) and ct:admin-only (unresolved) compete -> ambiguous selection.
+  await assert.rejects(compileDoc(headerDoc), unsupported(/Ambiguous selection in urn:step:submit-category-form: urn:ct:admin-only, urn:ct:open-category/));
+  // With explicit selection targeting the category transition (not admin-only), admin-only is ignored cleanly.
+  const chosen = await compileDoc(headerDoc, { resolver: { use: "scenario", options: { select: [{ target: "urn:state:category" }, { command: "urn:command:submit" }] } } });
+  assert.deepEqual(chosen.operations.filter((op) => op.kind === "transition").map((op) => op.transition.id), ["urn:ct:open-category", "urn:t:submit"]);
+  // Selecting the unresolved guarded transition directly still blocks on its unresolved guard.
+  await assert.rejects(
+    compileDoc(headerDoc, { resolver: { use: "scenario", options: { select: [{ transition: "urn:ct:admin-only" }] } } }),
+    unsupported(/urn:ct:admin-only: unresolved guard urn:cond:admin/)
   );
 
-  // Rogue scheduling policies: returning undefined on nonempty work, returning unselected candidate, returning candidate on empty work.
-  const badSchedulers: readonly [string, WalkPolicies, RegExp][] = [
-    ["drops work", { progression: occurrenceOnce, scheduling: () => undefined }, /dropped selected work/],
-    ["outside selection", { progression: occurrenceOnce, scheduling: () => rejectCand }, /was not selected by progression/],
-    ["invents on empty", { progression: () => ({ selected: [], omitted: [] }), scheduling: () => accept }, /selected no work/]
-  ];
-  for (const [label, policies, pattern] of badSchedulers) {
-    assert.throws(
-      () => walkWith(loginModel, loginStart, loginScope, policies, 16, loginKernel, validCtx),
-      unsupported(pattern),
-      label
-    );
-  }
-
-  // Valid progression returning a shallow copy is canonicalized to the kernel candidate.
-  const copyWalk = walkWith(loginModel, loginStart, loginScope, {
-    progression: (_cfg, offered) => ({ selected: offered.length ? [{ ...offered[0]! }] : [], omitted: [] }),
-    scheduling: (_cfg, selected) => (selected.length ? { ...selected[0]! } : undefined)
-  }, 16, loginKernel, validCtx);
-  assert.equal(copyWalk.moves[0]!.candidate.edge, `${loginBase}accept-credentials`);
-
-  // Truly unsupported unguarded relevant work (commandless transition) blocks in walk.
+  // Commandless unguarded transition blocks when selected (or via omitted-select unambiguous step).
   const cmdlessDoc = await readExecutable("website.yamlld");
   const contentJourney = cmdlessDoc.nodes.find((n) => n.id === "urn:journey:content")!;
   delete ((contentJourney.transitions as Json[])[0]!).command;
-  await assert.rejects(compileDoc(cmdlessDoc), unsupported(/Blocked at urn:journey:content .*: urn:t:submit: a movement without a Command/));
+  await assert.rejects(compileDoc(cmdlessDoc, withSelect([{ command: "urn:command:open-category" }, { transition: "urn:t:submit" }])), unsupported(/Blocked at urn:journey:content .*: urn:t:submit: a movement without a Command/));
 });
 
 // ---------------------------------------------------------------------------
@@ -514,7 +460,8 @@ test("conditional-multichild keeps permitted excluded siblings, deferred scope-l
   const assumptions: ConditionAssumptions = {
     conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false }
   };
-  const plan = await compile("conditional-multichild.yamlld", { conditionAssumptions: assumptions });
+  const multiSelect = withSelect([{ command: `${multiBase}cmd-editor` }, { command: `${multiBase}cmd-finish` }]);
+  const plan = await compile("conditional-multichild.yamlld", { ...multiSelect, conditionAssumptions: assumptions });
   assert.deepEqual(movesOf(plan), [`${multiBase}ct-open-editor`, `${multiBase}finish-ok`, `${multiBase}cont-ok`]);
   assert.deepEqual(statesOf(plan).at(-1), `${multiBase}done-ok`);
 
@@ -552,7 +499,7 @@ test("conditional-multichild keeps permitted excluded siblings, deferred scope-l
     conditionAssumptions: { conditions: { [`${loginBase}valid-credentials`]: false, [`${loginBase}invalid-credentials`]: false } }
   });
   assert.deepEqual(movesOf(quiescentPlan), []);
-  assert.deepEqual(quiescentPlan.source!.references!.endpoints, [`${loginBase}successful-login-step: quiescent`]);
+  assert.deepEqual(quiescentPlan.source!.references!.endpoints, [`${loginBase}successful-login-step: completed`]);
   const qExcluded = quiescentPlan.source!.references!.conditionExcluded as string[];
   assert.equal(qExcluded.length, 2);
   assert.deepEqual(quiescentPlan.source!.references!.notReached, []);
@@ -574,13 +521,14 @@ test("conditional-multichild keeps permitted excluded siblings, deferred scope-l
     return copy;
   };
   const shuffledPlan = await compileDoc(shuffle(await readExecutable("conditional-multichild.yamlld")), {
+    ...multiSelect,
     conditionAssumptions: { conditions: { [`${multiBase}sync-enabled`]: false, [`${multiBase}auto-save`]: false } }
   });
   assert.deepEqual(shuffledPlan, plan);
 
   // Unconditioned plans stay clean: no conditionExcluded or conditionPremises keys added.
-  for (const name of ["website.yamlld", "dialog.yamlld", "example-04-reuse.yamlld"]) {
-    const clean = await compile(name);
+  for (const [name, opts] of [["website.yamlld", withSelect(websiteSelect)], ["dialog.yamlld", withSelect(dialogSelect)], ["example-04-reuse.yamlld", {}]] as const) {
+    const clean = await compile(name, opts);
     assert.equal("conditionExcluded" in clean.source!.references!, false, `${name} should omit empty conditionExcluded`);
     assert.ok(clean.operations.every((op) => !("conditionPremises" in refs(op)) && !("guardCondition" in refs(op)) && !("eligibilityBasis" in refs(op))));
   }
@@ -715,9 +663,10 @@ test("a guarded InvokingTransition is judged by its Condition like any transitio
   ((pageState.toEntryTransitions as Json[])[0]!).condition = "urn:cond:open";
   await loadUjgDocumentGraph(guardedInv as unknown as UjgDocument);
   const invoked = (plan: Awaited<ReturnType<typeof compileDoc>>) => plan.operations.some((operation) => operation.kind === "transition" && operation.transition.id === "urn:inv:open-share");
-  assert.equal(invoked(await compileDoc(guardedInv, { journeyId: "urn:scenario:share", conditionAssumptions: { conditions: { "urn:cond:open": true } } })), true);
-  assert.equal(invoked(await compileDoc(guardedInv, { journeyId: "urn:scenario:share", conditionAssumptions: { conditions: { "urn:cond:open": false } } })), false);
-  await assert.rejects(compileDoc(guardedInv, { journeyId: "urn:scenario:share" }), unsupported(/urn:inv:open-share: unresolved guard urn:cond:open/));
+  assert.equal(invoked(await compileDoc(guardedInv, { journeyId: "urn:scenario:share", ...withSelect(dialogSelect), conditionAssumptions: { conditions: { "urn:cond:open": true } } })), true);
+  assert.equal(invoked(await compileDoc(guardedInv, { journeyId: "urn:scenario:share", ...withSelect([]), conditionAssumptions: { conditions: { "urn:cond:open": false } } })), false);
+  await assert.rejects(compileDoc(guardedInv, { journeyId: "urn:scenario:share", ...withSelect(dialogSelect), conditionAssumptions: { conditions: { "urn:cond:open": false } } }), unsupported(/is excluded: urn:inv:open-share/));
+  await assert.rejects(compileDoc(guardedInv, { journeyId: "urn:scenario:share", ...withSelect(dialogSelect) }), unsupported(/urn:inv:open-share: unresolved guard urn:cond:open/));
 
   // 2. Guarded branch leading into invocation vs guarded bypass branch, plus guarded exits inside invoked dialog.
   const doc = await readExecutable("dialog.yamlld");
@@ -773,8 +722,10 @@ test("a guarded InvokingTransition is judged by its Condition like any transitio
   doc.nodes.find((n) => n.id === "urn:step:share")!.conditions = ["urn:cond:use-dialog", "urn:cond:confirm-close"];
 
   // Guarded Scenario path into invocation + guarded return emits focus-restore check with authoritative return refs.
+  const shareSelect = withSelect([{ command: "urn:command:share" }, { command: "urn:command:share" }, { command: "urn:command:close" }]);
   const sharePlan = await compileDoc(doc, {
     journeyId: "urn:scenario:share",
+    ...shareSelect,
     checks: ["focus/restore"],
     checkProviders: { "focus/restore": focusRestoreCheckProvider }
   });
@@ -798,10 +749,11 @@ test("a guarded InvokingTransition is judged by its Condition like any transitio
   // Unresolved guarded exit inside invoked dialog fails; false guarded exits fail as unfinished invocation.
   const noClose = structuredClone(doc);
   noClose.nodes.find((n) => n.id === "urn:step:share")!.conditions = ["urn:cond:use-dialog"];
-  await assert.rejects(compileDoc(noClose, { journeyId: "urn:scenario:share" }), unsupported(/Unresolved branch at urn:journey:dialog/));
+  await assert.rejects(compileDoc(noClose, { journeyId: "urn:scenario:share", ...shareSelect }), unsupported(/urn:t:(cancel|close): unresolved guard urn:cond:(cancel|confirm)-close/));
   await assert.rejects(
     compileDoc(noClose, {
       journeyId: "urn:scenario:share",
+      ...withSelect([{ command: "urn:command:share" }, { command: "urn:command:share" }]),
       conditionAssumptions: { conditions: { "urn:cond:confirm-close": false, "urn:cond:cancel-close": false } }
     }),
     unsupported(/Step ends with unfinished invocation urn:inv:open-share/)
@@ -1152,7 +1104,7 @@ test("the resolver and Scenario replay reject an ambiguous required continuation
     conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false, [`${multiBase}route-alt`]: true }
   };
   const ambiguous = /ambiguous eligible required exit continuation: .*#cont-alt, .*#cont-ok/;
-  await assert.rejects(compileDoc(doc, { conditionAssumptions: assumptions }), unsupported(ambiguous));
+  await assert.rejects(compileDoc(doc, { ...withSelect([{ command: `${multiBase}cmd-editor` }, { command: `${multiBase}cmd-finish` }]), conditionAssumptions: assumptions }), unsupported(ambiguous));
 
   // A handcrafted proposal taking #cont-ok after #main reaches #main-done meets the same rule in replay.
   const model = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));

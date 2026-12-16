@@ -19,12 +19,13 @@ import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/
 import { awaitsMember } from "./instruction.js";
 import { describeFrontier } from "./planner/frontier.js";
 import { noContinuation, type Resolved, type ResolutionHistory } from "./planner/history.js";
-import { replay, type ReplayedInstruction } from "./planner/replay.js";
+import { replay, replayLimit, type ReplayedInstruction } from "./planner/replay.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
 import { asKernelView, createKernel } from "./planner/kernel.js";
-import { sessionId, type ConcreteFrontier, type Resolver } from "./planner/resolver.js";
-import { scenarioMemberOptions } from "./planner/resolvers/scenario/members.js";
-import { scenarioResolver, validateScenarioPolicies } from "./planner/resolvers/scenario/resolve.js";
+import { sessionId, type CompletionMode, type ConcreteFrontier, type PathProposal, type Resolver, type Selector } from "./planner/resolver.js";
+import { collectProposal, driveSelector, semanticViewOf } from "./planner/selector.js";
+import { scenarioOptions } from "./planner/resolvers/scenario/options.js";
+import { defaultMaxMoves, scenarioSelector, type ScenarioCursor } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
 import { whereOf } from "./planner/walk.js";
 import { buildUjgModel } from "./versions/ed/build.js";
@@ -116,10 +117,11 @@ export function resolveEdAcquisition(graph: ResolvedUjgDocumentGraph, options: C
 
 function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): ResolvedEdPath {
   const kernel = createKernel(model, options.representation);
-  const { name, resolver, authority } = selectResolver(model, options);
+  const kernelView = asKernelView(kernel);
+  const selected = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
-  const proposals = resolver.resolve({ model, kernel: asKernelView(kernel), ...(options.journeyId === undefined ? {} : { selection: options.journeyId }), ...(options.resolver?.options === undefined ? {} : { options: options.resolver.options }) });
-  const replayed = replay(model, { name, ...(resolver.policies ? { policies: resolver.policies } : {}) }, proposals, kernel, authority);
+  const { name, authority, completion, proposals, policies } = resolveProposals(model, kernelView, selected, options);
+  const replayed = replay(model, { name, ...(policies ? { policies } : {}) }, proposals, kernel, authority, completion);
   if (replayed.executionProblems.length) unsupported(replayed.executionProblems[0]!);
   const names = proposals.map((proposal) => proposal.name);
   const { history, frontier } = replayed;
@@ -163,18 +165,36 @@ function stoppedAtOf(model: UjgModel, instructions: readonly ReplayedInstruction
   return item && placed(model, item, entryTargetOf(model, item.instruction, contextOf(item, sequence, recognition)));
 }
 
-type SelectedResolver = Readonly<{ name: string; resolver: Resolver; authority?: ScenarioAuthority }>;
+type SelectedResolver =
+  | Readonly<{ name: string; selector: Selector<ScenarioCursor>; authority: ScenarioAuthority; maxSteps: number }>
+  | Readonly<{ name: string; resolver: Resolver }>;
 
-/** The selected resolver, by the name it was selected with, with its named policies and Scenario authority bound. */
+function resolveProposals(model: UjgModel, kernel: ReturnType<typeof asKernelView>, selected: SelectedResolver, options: CompileUjgJourneyPlanOptions): Readonly<{
+  name: string; proposals: readonly PathProposal[]; authority?: ScenarioAuthority; completion?: CompletionMode; policies?: Resolver["policies"];
+}> {
+  if ("selector" in selected) {
+    const { proposal } = driveSelector(model, kernel, selected.authority.scenario, selected.selector, selected.maxSteps);
+    return { name: selected.name, proposals: [proposal], authority: selected.authority, ...(selected.selector.completion ? { completion: selected.selector.completion } : {}) };
+  }
+  const { name, resolver } = selected;
+  const raw = resolver.resolve({ model, kernel, ...(options.journeyId === undefined ? {} : { selection: options.journeyId }), ...(options.resolver?.options === undefined ? {} : { options: options.resolver.options }) });
+  const total = raw.length + raw.reduce((sum, proposal) => sum + proposal.steps.length, 0);
+  const emptyView = semanticViewOf(new Map(), kernel);
+  const proposals = total > replayLimit ? raw : raw.map((proposal) => collectProposal(model, emptyView, proposal));
+  return { name, proposals, ...(resolver.policies ? { policies: resolver.policies } : {}) };
+}
+
+/** The selected selector or resolver, by the name it was selected with, with policies and Scenario authority bound. */
 function selectResolver(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {
   const resolvers = options.resolvers ?? {};
   if (Object.hasOwn(resolvers, "scenario")) unsupported("Resolver scenario is built in; another resolver cannot take its name");
   const use = options.resolver?.use ?? "scenario";
   const policies = options.resolver?.policies ?? {};
   if (use === "scenario") {
-    validateScenarioPolicies(policies);
-    const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions, scenarioMemberOptions(model, options.resolver?.options));
-    return { name: use, resolver: scenarioResolver(policies, authority), authority };
+    if (Object.keys(policies).length) unsupported("Resolver scenario has no named policies; it accepts none");
+    const parsed = scenarioOptions(model, options.resolver?.options);
+    const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions, parsed.members);
+    return { name: use, selector: scenarioSelector(model, parsed, authority), authority, maxSteps: parsed.select === undefined ? defaultMaxMoves : replayLimit };
   }
   const available = ["scenario", ...Object.keys(resolvers)];
   if (!Object.hasOwn(resolvers, use)) unsupported(`Unknown resolver ${use}; available: ${available.join(", ")}`);

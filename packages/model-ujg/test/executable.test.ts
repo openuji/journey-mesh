@@ -12,7 +12,7 @@ import type { PathProposal, SessionKey } from "../src/planner/resolver.js";
 import { readUjgText } from "../src/text.js";
 import { exampleDocument } from "./ed-fixtures.js";
 import { refAt } from "./support/graph.js";
-import { followEdges, headerPage, website } from "./support/resolvers.js";
+import { followEdges, headerPage, website, websiteSelect, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
 type Document = Json & { nodes: Json[] };
@@ -90,7 +90,7 @@ test("Alice, Bob, Alice: Alice's session survives Bob's Step and her return arri
 });
 
 test("a bound frame opens once; each observation keeps its own entry; without the frame binding the opening is not chosen", async () => {
-  const plan = await compile("frame.yamlld");
+  const plan = await compile("frame.yamlld", withSelect([{ observe: "urn:s:left" }, { observe: "urn:s:right" }]));
   assert.deepEqual(plan.operations.map((operation) => [operation.entry.id, operation.entryBinding?.id, operation.opensEntry, operation.entryOpening?.entry.id]), [
     ["urn:e:left", "urn:e:left-entry-binding", true, "urn:e:frame"],
     ["urn:e:right", "urn:e:right-entry-binding", false, undefined]
@@ -100,12 +100,16 @@ test("a bound frame opens once; each observation keeps its own entry; without th
   await rejects(compileDocument(document), "unsupported-feature", /urn:s:page has several children with EntryBindings \(urn:e:left, urn:e:right\) and no bound frame entry/);
 });
 
-test("a header offering two navigations is a branch the default leaves to a custom resolver", async () => {
-  await rejects(compile("header.yamlld"), "unsupported-feature", /Unresolved branch at urn:journey:header \(o\d+\): urn:ct:open-category, urn:ct:open-overview; a custom resolver can choose$/);
+test("a header offering two navigations fails closed when select is omitted; explicit select chooses either", async () => {
+  await rejects(compile("header.yamlld"), "unsupported-feature", /Ambiguous selection in urn:step:browse: urn:ct:open-category, urn:ct:open-overview/);
 });
 
-test("a custom resolver selects a category from the sticky header: source-specific materialization, retained header and footer", async () => {
-  const plan = await compile("header.yamlld", followEdges(headerPage, ["urn:ct:open-category"]));
+test("a custom resolver selects a category from the sticky header: source-specific materialization, retained header and footer when observed", async () => {
+  const plan = await compile("header.yamlld", followEdges(headerPage, [
+    { observe: "urn:state:overview" }, { observe: "urn:state:footer" }, { observe: "urn:state:header" },
+    "urn:ct:open-category",
+    { observe: "urn:state:footer" }, { observe: "urn:state:header" }
+  ]));
   assert.deepEqual(plan.operations.map((operation) => `${operation.kind} ${refs(operation).graphNodeId}`), [
     "state urn:state:overview", "state urn:state:footer", "state urn:state:header",
     "transition urn:ct:open-category",
@@ -121,20 +125,18 @@ test("a custom resolver selects a category from the sticky header: source-specif
   assert.ok(plan.operations.every((operation) => refs(operation).resolver === "path" && refs(operation).resolverPolicies === undefined));
 });
 
-test("the default Scenario resolver opens a category from the retained Header and submits its form, with no configuration", async () => {
-  const plan = await compile("website.yamlld");
+test("explicit Scenario selection opens a category from the retained Header and submits its form without dumping unselected siblings", async () => {
+  const plan = await compile("website.yamlld", withSelect(websiteSelect));
   assert.deepEqual(plan.operations.map((operation) => `${operation.kind} ${refs(operation).graphNodeId}`), [
-    "state urn:state:overview", "state urn:state:navigation",
+    "state urn:state:navigation",
     "transition urn:ct:open-category",
-    "state urn:state:category", "state urn:state:navigation",
+    "state urn:state:category",
     "transition urn:t:submit",
-    "state urn:state:sent", "state urn:state:navigation"
+    "state urn:state:sent"
   ]);
   assert.deepEqual(openings(plan), [0]);
-  const header = plan.operations.filter((operation) => refs(operation).graphNodeId === "urn:state:navigation").map((operation) => refs(operation).occurrenceId);
-  assert.equal(new Set(header).size, 1);
-  assert.deepEqual(plan.source!.references!.notSelected, ["urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: urn:state:navigation decided earlier in this Step"]);
-  assert.deepEqual(plan.source!.references!.endpoints, ["urn:step:submit-category-form: quiescent"]);
+  assert.equal("notSelected" in (plan.source!.references ?? {}), false);
+  assert.deepEqual(plan.source!.references!.endpoints, ["urn:step:submit-category-form: completed"]);
 });
 
 test("an independent entry without an EntryBinding opens nothing and still compiles", async () => {
@@ -168,7 +170,7 @@ test("branch policy: an unresolved branch fails with its Step; a custom resolver
     { id: "urn:m:skip", type: "TransitionMaterialization", materializationTransition: "urn:t:skip", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:m:skip:a"] },
     { id: "urn:m:skip:a", type: "ActivationStep", stepLocator: "urn:c:finish-locator" }
   );
-  await rejects(compileDocument(document), "unsupported-feature", /Unresolved branch at urn:j:wizard \(o\d+\): urn:t:finish, urn:t:skip; a custom resolver can choose/);
+  await rejects(compileDocument(document), "unsupported-feature", /Ambiguous selection in urn:step:wizard: urn:t:finish, urn:t:skip/);
   const session = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
   const chosen = await compileDocument(document, followEdges({ entry: "urn:e:app", session }, ["urn:t:go", "urn:t:to-wizard", "urn:t:skip"]));
   assert.deepEqual(chosen.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId), ["urn:t:go", "urn:t:to-wizard", "urn:t:skip"]);
@@ -205,7 +207,7 @@ test("permuting nodes, subjourneys and Conditions leaves the plan unchanged", as
     visit(copy.nodes);
     return copy;
   };
-  for (const [name, options] of [["example-04-reuse.yamlld", {}], ["alice-bob-alice.yamlld", { journeyId: "urn:scenario:handover" }], ["header.yamlld", followEdges(headerPage, ["urn:ct:open-category"])], ["website.yamlld", {}]] as const) {
+  for (const [name, options] of [["example-04-reuse.yamlld", {}], ["alice-bob-alice.yamlld", { journeyId: "urn:scenario:handover" }], ["header.yamlld", followEdges(headerPage, ["urn:ct:open-category"])], ["website.yamlld", withSelect(websiteSelect)]] as const) {
     const document = await read(name);
     const relative = new URL(name, executable);
     const base = { ...options, documentUrl: relative };

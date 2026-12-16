@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { parse, stringify } from "yaml";
 import { materialiseSuite, runSuite } from "../src/index.js";
 import type { MaterialisationRecord } from "../src/materialisation/record.js";
+import { renameSelect } from "../../model-ujg/test/support/files-page.js";
 import { filesClient, filesEnvironment, serveFiles, type Behaviour, type FilesApp, type Layout } from "./support/files-app.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
@@ -50,7 +51,12 @@ async function suite(t: TestContext, app: FilesApp, { scenario = "save", mode = 
       // Every file is a journey item of the same Graph: the same model document, selected for another member of the files.
       journeys: files.map((file) => ({
         id: file, source: "./files-menu.yamlld", select: `urn:scenario:${scenario}`, executor: "web",
-        resolver: { use: "scenario", options: { members: { "urn:collection:files": `urn:locator:${file}-file` } } },
+        resolver: { use: "scenario", options: {
+          members: { "urn:collection:files": `urn:locator:${file}-file` },
+          select: scenario === "save"
+            ? [...renameSelect.slice(0, 3), { command: "urn:c:enter-name" }, { command: "urn:c:submit" }]
+            : [...renameSelect.slice(0, 3), { command: "urn:c:cancel" }]
+        } },
         ...(checkFocus ? { checks: ["focus/restore"] } : {})
       })),
       inputModes: [{ id: mode, journeys: Object.fromEntries(files.map((file) => [file, mode])) }],

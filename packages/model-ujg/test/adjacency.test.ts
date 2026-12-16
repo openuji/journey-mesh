@@ -18,17 +18,14 @@ import { buildUjgModel } from "../src/versions/ed/build.js";
 import { type UjgModel } from "../src/model/model.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/graph/candidates.js";
-import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
-import { walk as walkWith, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
-import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
+import { walkSubject } from "./support/resolution.js";
 import { edContext } from "./ed-fixtures.js";
 import { materializationsOf, movementOf, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
-import { followEdges } from "./support/resolvers.js";
+import { followEdges, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
 type OpDirection = "ujgoperability:forward" | "ujgoperability:backward";
 
-const defaults: WalkPolicies = { progression: occurrenceOnce, scheduling: roundRobin };
 const adjacentPagesUrl = new URL("./fixtures/ed/executable/adjacent-pages.yamlld", import.meta.url);
 const invocationSemanticsUrl = new URL("./fixtures/ed/semantics/invocation.yamlld", import.meta.url);
 const movesSemanticsUrl = new URL("./fixtures/ed/semantics/moves.yamlld", import.meta.url);
@@ -128,8 +125,8 @@ function assertAdjacentOp(
   assert.deepEqual(op.interaction.materializations.map((item) => [item.id, item.direction]), expected.materializations);
 }
 
-test("executable adjacent-pages fixture compiles forward cleanly under Scenario and round-trips A -> B -> A under a custom resolver", async () => {
-  const plan = await compileUjgJourneyPlan(adjacentPagesUrl);
+test("executable adjacent-pages fixture compiles forward cleanly under explicit Scenario selection and round-trips A -> B -> A", async () => {
+  const plan = await compileUjgJourneyPlan(adjacentPagesUrl, withSelect([{ target: "urn:state:delivery-info" }]));
   assert.deepEqual(plan.operations.map((op) => `${op.kind} ${op.source!.references!.graphNodeId}`), [
     "state urn:state:order-summary",
     "transition urn:adjacent:summary-delivery",
@@ -142,7 +139,14 @@ test("executable adjacent-pages fixture compiles forward cleanly under Scenario 
     materializations: [["urn:material:summary-to-delivery:keyboard", "operability:forward"]]
   });
   assert.deepEqual(plan.operations.map((op) => op.opensEntry), [true, false, false]);
-  assert.ok((plan.source?.references?.notSelected as string[]).some((entry) => entry.includes("immediate reverse of incoming crossing")));
+  assert.equal("notSelected" in (plan.source?.references ?? {}), false);
+
+  // Explicit selection also round-trips forward then backward directly under Scenario without a custom resolver.
+  const scenarioRoundTrip = await compileUjgJourneyPlan(adjacentPagesUrl, withSelect([{ direction: "forward" }, { direction: "backward" }]));
+  assert.deepEqual(
+    scenarioRoundTrip.operations.filter((op): op is TransitionPlanOperation => op.kind === "transition").map((op) => [op.from.id, op.to.id]),
+    [["urn:state:order-summary", "urn:state:delivery-info"], ["urn:state:delivery-info", "urn:state:order-summary"]]
+  );
 
   // Custom resolver deliberately crosses forward then backward: A -> B -> A.
   const open = { entry: "urn:entry:app", session: { personaId: "urn:persona:shopper", touchpointId: "urn:touchpoint:web" } };
@@ -183,16 +187,17 @@ test("a direction without an applicable materialization is planned, and never pe
   assert.equal(backward?.supported, true);
   assert.equal(kernel.apply(atB, backward!).journeys.get(backward!.source)!.vertex, "urn:s:a");
 
-  // Starting at B under Scenario resolves backward, and refuses compilation because the forward materialization does not apply.
-  const backwardPath = await resolveUjgJourneyPath(withActor(observable(doc), "urn:j:root") as unknown as UjgDocument);
+  // Starting at B under explicit Scenario selection resolves backward, and refuses compilation because the forward materialization does not apply.
+  const toA = withSelect([{ target: "urn:s:a" }]);
+  const backwardPath = await resolveUjgJourneyPath(withActor(observable(doc), "urn:j:root") as unknown as UjgDocument, toA);
   assert.deepEqual(backwardPath.steps.map((step) => step.kind), ["state", "required-movement", "state"]);
   assert.equal(movementOf(backwardPath.steps[1]!).direction, "backward");
-  await assert.rejects(compileDoc(doc), unsupported(/urn:adj:ab: cannot complete without materialisations/));
+  await assert.rejects(compileDoc(doc, toA), unsupported(/urn:adj:ab: cannot complete without materialisations/));
 
-  // Starting at A, Scenario crosses A -> B and leaves out the immediate reverse.
+  // Starting at A, explicit selection crosses A -> B and stops there without automatic reversal.
   const fromA = structuredClone(doc);
   fromA.nodes.find((node) => node.id === "urn:j:flow")!.defaultEntry = "urn:e:a";
-  const plan = await compileDoc(fromA);
+  const plan = await compileDoc(fromA, withSelect([{ target: "urn:s:b" }]));
   assert.deepEqual(plan.operations.map((op) => op.source!.references!.graphNodeId), ["urn:s:a", "urn:adj:ab", "urn:s:b"]);
   assert.deepEqual(performedWith(plan, "urn:adj:ab"), [["urn:mat:fwd"], []]);
 });
@@ -439,70 +444,56 @@ test("StateCollection member adjacency remains unresolved without concrete sourc
   assert.throws(() => createKernel(model).apply(started, list[0]!), /not supported/);
 });
 
-test("Scenario progression: A <-> B -> C reaches C; standalone A <-> B terminates; unresolved alternatives, cycles and fresh self-loops fail accurately", async () => {
-  // 1. A <-> B, B -> C walks A -> B -> C without reversing.
+test("Scenario explicit selection: A <-> B -> C reaches C; standalone A <-> B stops at B; omitted selection fails closed on ambiguity or ping-pong", async () => {
+  // 1. A <-> B, B -> C walks A -> B -> C when selected explicitly.
   const chainPlan = await compileDoc(singleJourneyDoc(
     ["urn:s:a", "urn:s:b", "urn:s:c"],
     [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), cmdEdge("urn:t:bc", "urn:s:b", "urn:s:c")],
     [goCommand, ...bothDirections("urn:adj:ab")]
-  ));
+  ), withSelect([{ target: "urn:s:b" }, { command: "urn:c:go" }]));
   assert.deepEqual(
     chainPlan.operations.filter((op) => op.kind === "transition").map((op) => op.source!.references!.graphNodeId),
     ["urn:adj:ab", "urn:t:bc"]
   );
   assert.equal(chainPlan.operations.at(-1)?.kind === "state" && chainPlan.operations.at(-1)!.source!.references!.graphNodeId, "urn:s:c");
 
-  // 2. Standalone A <-> B reaches B and terminates as quiescent.
+  // 2. Standalone A <-> B reaches B and terminates as completed without automatic reverse suppression.
   const pairModel = await buildDoc(singleJourneyDoc(["urn:s:a", "urn:s:b"], [adj("urn:adj:ab", "urn:s:a", "urn:s:b")], bothDirections("urn:adj:ab")));
   const { configuration: pairStart } = activateRoot(pairModel.graph, emptyConfiguration, "urn:e:root");
-  const walkedPair = walkWith(pairModel, pairStart, occurrence(pairStart, "urn:j:root")!.vertexOccurrence, defaults);
+  const walkedPair = walkSubject(pairModel, pairStart, occurrence(pairStart, "urn:j:root")!.vertexOccurrence, { select: [{ direction: "forward" }] });
   assert.deepEqual(walkedPair.moves.map((m) => [m.candidate.edge, m.candidate.direction]), [["urn:adj:ab", "forward"]]);
-  assert.equal(walkedPair.endpoint, "quiescent");
+  assert.equal(walkedPair.endpoint, "completed");
   assert.deepEqual(leaves(walkedPair.configuration), ["urn:s:b"]);
 
-  // 3. Closely related unresolved-branch, genuine-cycle, separate-back-edge, and fresh self-loop cases.
+  // 3. Omitting `select` fails closed on multiple alternatives (no incoming-crossing suppression or cycle hashing).
   const rejectedScenarios: readonly [string, readonly string[], Json[], Json[], RegExp][] = [
     [
       "adjacent neighbor + forward Transition at A is ambiguous",
       ["urn:s:a", "urn:s:b", "urn:s:c"],
       [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), cmdEdge("urn:t:ac", "urn:s:a", "urn:s:c")],
       [goCommand, ...bothDirections("urn:adj:ab")],
-      /Unresolved branch at urn:j:flow \(o\d+\): urn:adj:ab, urn:t:ac/
+      /Ambiguous selection in urn:step:main: urn:adj:ab, urn:t:ac/
     ],
     [
       "ring of three adjacencies is ambiguous at the start",
       ["urn:s:a", "urn:s:b", "urn:s:c"],
       [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), adj("urn:adj:bc", "urn:s:b", "urn:s:c"), adj("urn:adj:ca", "urn:s:c", "urn:s:a")],
       [...bothDirections("urn:adj:ab"), ...bothDirections("urn:adj:bc"), ...bothDirections("urn:adj:ca")],
-      /Unresolved branch at urn:j:flow \(o\d+\): urn:adj:ab, urn:adj:ca/
+      /Ambiguous selection in urn:step:main: urn:adj:ab, urn:adj:ca/
     ],
     [
-      "multiple remaining alternatives at B after crossing stay unresolved",
+      "after crossing A -> B, backward adjacency and other outgoing edges all compete without select",
       ["urn:s:a", "urn:s:b", "urn:s:c", "urn:s:d"],
       [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), cmdEdge("urn:t:bc", "urn:s:b", "urn:s:c"), cmdEdge("urn:t:bd", "urn:s:b", "urn:s:d")],
       [goCommand, ...bothDirections("urn:adj:ab")],
-      /Unresolved branch at urn:j:flow \(o\d+\): urn:t:bc, urn:t:bd/
+      /Ambiguous selection in urn:step:main: urn:adj:ab, urn:t:bc, urn:t:bd/
     ],
     [
-      "genuine cycle A <-> B -> C -> A is detected",
-      ["urn:s:a", "urn:s:b", "urn:s:c"],
-      [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), cmdEdge("urn:t:bc", "urn:s:b", "urn:s:c"), cmdEdge("urn:t:ca", "urn:s:c", "urn:s:a")],
-      [goCommand, ...bothDirections("urn:adj:ab")],
-      /Cycle: urn:adj:ab at urn:j:flow \(o\d+\) returns to a resolution state this Step already had/
-    ],
-    [
-      "separate Command Transition B -> A is not suppressed and revisits A into a cycle",
+      "unbounded A <-> B without select hits the compatibility step limit",
       ["urn:s:a", "urn:s:b"],
-      [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), cmdEdge("urn:t:ba", "urn:s:b", "urn:s:a")],
-      [goCommand, ...bothDirections("urn:adj:ab")],
-      /Cycle: urn:adj:ab at urn:j:flow \(o\d+\) returns to a resolution state this Step already had/
-    ],
-    [
-      "fresh B via self-loop B -> B has no incoming crossing (no false cycle) and exposes unresolved branch",
-      ["urn:s:a", "urn:s:b"],
-      [adj("urn:adj:ab", "urn:s:a", "urn:s:b"), cmdEdge("urn:t:b-self", "urn:s:b", "urn:s:b")],
-      [goCommand, ...bothDirections("urn:adj:ab")],
-      /Unresolved branch at urn:j:flow \(o\d+\): urn:adj:ab, urn:t:b-self/
+      [adj("urn:adj:ab", "urn:s:a", "urn:s:b")],
+      bothDirections("urn:adj:ab"),
+      /exceeds 256 steps without completing/
     ]
   ];
   for (const [label, states, transitions, extraNodes, pattern] of rejectedScenarios) {
@@ -528,8 +519,8 @@ test("pending required exit-continuation defers a supported AdjacentTransition w
   );
 });
 
-test("sibling progression preserves incoming-crossing history and fresh sibling-replaced occurrences permit crossing again", async () => {
-  // 1. Co-present sibling moves between J1's crossing and next turn do not erase J1's incoming crossing.
+test("explicit selection interleaves sibling moves and crosses a fresh sibling-replaced adjacency backward", async () => {
+  // 1. Co-present sibling moves run only in the explicitly selected order; no automatic reversal or scheduling.
   const siblingDoc = graphDoc([
     ...frameNodes(["urn:j:left", "urn:j:right"]),
     {
@@ -547,13 +538,13 @@ test("sibling progression preserves incoming-crossing history and fresh sibling-
     goCommand,
     ...bothDirections("urn:adj:left")
   ]);
-  const sibPlan = await compileDoc(siblingDoc);
+  const sibPlan = await compileDoc(siblingDoc, withSelect([{ target: "urn:s:lb" }, { command: "urn:c:go" }, { command: "urn:c:go" }]));
   assert.deepEqual(
     sibPlan.operations.filter((op) => op.kind === "transition").map((op) => op.source!.references!.graphNodeId),
     ["urn:adj:left", "urn:t:r12", "urn:t:r23"]
   );
 
-  // 2. Fresh occurrence of B via sibling CompositionTransition (B -> C -> B) permits crossing adj backward to A.
+  // 2. Fresh occurrence of B via sibling CompositionTransition (B -> C -> B) exposes adj backward to A.
   const freshModel = await buildDoc(graphDoc([
     ...frameNodes(["urn:j:ctrl", "urn:j:pages"]),
     {
@@ -576,15 +567,11 @@ test("sibling progression preserves incoming-crossing history and fresh sibling-
     goCommand,
     ...bothDirections("urn:adj:ab")
   ]));
-  let current = activateRoot(freshModel.graph, emptyConfiguration, "urn:e:root").configuration;
-  const history = [];
-  for (const edge of ["urn:adj:ab", "urn:ct:to-c", "urn:t:cb"]) {
-    const candidate = createKernel(freshModel).candidates(current).find((c) => c.edge === edge)!;
-    history.push({ candidate, before: current, required: false });
-    current = createKernel(freshModel).apply(current, candidate);
-  }
-  const progress = occurrenceOnce(current, createKernel(freshModel).permittedMoves(current), history);
-  assert.deepEqual(progress.selected.map((c) => [c.edge, c.direction]), [["urn:adj:ab", "backward"]]);
+  const start = activateRoot(freshModel.graph, emptyConfiguration, "urn:e:root").configuration;
+  const walked = walkSubject(freshModel, start, occurrence(start, "urn:j:root")!.vertexOccurrence, {
+    select: [{ target: "urn:s:pb" }, { journey: "urn:j:ctrl" }, { target: "urn:s:pb" }, { direction: "backward" }]
+  });
+  assert.deepEqual(walked.moves.at(-1)?.candidate && [walked.moves.at(-1)!.candidate.edge, walked.moves.at(-1)!.candidate.direction], ["urn:adj:ab", "backward"]);
 });
 
 test("Scenario guard eligibility composes unchanged after an AdjacentTransition", async () => {
@@ -603,7 +590,7 @@ test("Scenario guard eligibility composes unchanged after an AdjacentTransition"
       ...bothDirections("urn:adj:ab")
     ],
     { extraContexts: ["condition"], stepConditions: ["urn:cond:ok"] }
-  ));
+  ), withSelect([{ target: "urn:s:b" }, { command: "urn:c:go" }]));
   assert.deepEqual(
     plan.operations.filter((op) => op.kind === "transition").map((op) => op.source!.references!.graphNodeId),
     ["urn:adj:ab", "urn:t:ok"]

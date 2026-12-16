@@ -26,8 +26,18 @@ export const options = (names: readonly string[] = ["Open", "Share", "Rename", "
   members: names.map((name) => named("menuitem", name, { [rename]: name === "Rename" })), complete: true, arrival
 });
 
+/** Semantic commands for renaming a file (member navigation and EntrySelector resolution remain automatic). */
+export const renameSelect = [
+  { command: "urn:c:select" },
+  { command: "urn:c:open-options" },
+  { command: "urn:c:rename" },
+  { command: "urn:c:submit" }
+] as const;
+
 /** The request for the Scenario to rename the file whose fixture identity is asked for. */
-export const requestFor = (file: string): ModelCompileRequest => ({ resolver: { use: "scenario", options: { members: { "urn:collection:files": fixtureLocator(file) } } } });
+export const requestFor = (file: string): ModelCompileRequest => ({
+  resolver: { use: "scenario", options: { members: { "urn:collection:files": fixtureLocator(file) }, select: renameSelect } }
+});
 export const request = requestFor("notes");
 /** The model as a suite configures it: the options of a suite's `model` are what its plugin is created with. */
 export const compiler = async (options: Record<string, unknown> = { readingOrder: ["urn:t:option-border"] }): Promise<JourneyModelCompiler> =>

@@ -13,6 +13,7 @@ import type { ModelCompileRequest } from "@journey-mesh/plugin";
 import { runJourney, type JourneyExecutor, type RunResult } from "@journey-mesh/runner";
 import { keyboardOnlyModalitySelector } from "../../modality-selectors/src/index.js";
 import { compileUjgJourneyPlan, type UjgDocument } from "../../model-ujg/src/index.js";
+import { dialogSelect, websiteSelect, withSelect } from "../../model-ujg/test/support/resolvers.js";
 import { suiteRecipe } from "../src/execute.js";
 import { materialiseSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { journeyMeshPlugin as websiteExtension } from "./fixtures/ujg-website-extension.js";
@@ -104,7 +105,7 @@ test("Alice, Bob, Alice: one opening for Alice, one for Bob, none when Alice ret
 });
 
 test("co-present children: the frame opens once and both children are checked", async () => {
-  const { run, events, opened } = await runFixture("frame.yamlld", "urn:scenario:page", { entries: { frame: ["urn:s:left", "urn:s:right"] }, transitions: {} });
+  const { run, events, opened } = await runFixture("frame.yamlld", "urn:scenario:page", { entries: { frame: ["urn:s:left", "urn:s:right"] }, transitions: {} }, withSelect([{ observe: "urn:s:left" }, { observe: "urn:s:right" }]));
   assert.deepEqual(outcome(run), ["passed"], JSON.stringify(run));
   assert.deepEqual(opened, ["urn:p:ann frame"]);
   assert.deepEqual(events.filter((event) => event.event === "state").map((event) => event.id), ["urn:s:left", "urn:s:right"]);
@@ -114,7 +115,11 @@ const header: Frontend = {
   entries: { "site.page": ["urn:state:overview", "urn:state:footer", "urn:state:header"] },
   transitions: { "urn:ct:open-category": { remove: ["urn:state:overview"], add: ["urn:state:category"] } }
 };
-const browse: ModelCompileRequest = { resolver: { use: "test/open-category" } };
+const browse: ModelCompileRequest = withSelect([
+  { observe: "urn:state:overview" }, { observe: "urn:state:footer" }, { observe: "urn:state:header" },
+  { target: "urn:state:category" },
+  { observe: "urn:state:footer" }, { observe: "urn:state:header" }
+]);
 
 test("the sticky header opens a category with its own materialization; header and footer stay; no hidden navigation", async () => {
   const { run, events, opened } = await runFixture("header.yamlld", "urn:scenario:browse", header, browse);
@@ -141,8 +146,14 @@ const website: Frontend = {
   transitions: { "urn:ct:open-category": { remove: ["urn:state:overview"], add: ["urn:state:category"] }, "urn:t:submit": { remove: ["urn:state:category"], add: ["urn:state:sent"] } }
 };
 
-test("the website with no configuration: one opening, Open Category from the retained Header, then Submit; the Header at every checkpoint", async () => {
-  const { run, events, opened } = await runFixture("website.yamlld", "urn:scenario:website", website);
+const websiteRequest = withSelect([
+  { observe: "urn:state:overview" },
+  websiteSelect[0], { observe: "urn:state:navigation" },
+  websiteSelect[1], { observe: "urn:state:navigation" }
+]);
+
+test("the website with explicit retention observations: one opening, Open Category from the retained Header, then Submit; the Header at every checkpoint", async () => {
+  const { run, events, opened } = await runFixture("website.yamlld", "urn:scenario:website", website, websiteRequest);
   assert.deepEqual(outcome(run), ["passed"], JSON.stringify(run));
   assert.deepEqual(opened, ["urn:persona:visitor site.website"]);
   assert.deepEqual(events.map((event) => `${event.event} ${event.id}`), [
@@ -154,7 +165,7 @@ test("the website with no configuration: one opening, Open Category from the ret
 
 test("the website fails on a wrong destination, a missing Header or a wrong state after Submit", async () => {
   const failing = async (transitions: Frontend["transitions"]) => {
-    const { run, events } = await runFixture("website.yamlld", "urn:scenario:website", { ...website, transitions: { ...website.transitions, ...transitions } });
+    const { run, events } = await runFixture("website.yamlld", "urn:scenario:website", { ...website, transitions: { ...website.transitions, ...transitions } }, websiteRequest);
     assert.deepEqual(outcome(run), ["failed"]);
     return events.at(-1)!.id;
   };
@@ -172,7 +183,7 @@ const dialog: Frontend = {
 };
 
 test("invocation path: opens page entry once, invokes Share dialog without opening bound dialog entry, closes and observes page again", async () => {
-  const { run, events, opened } = await runFixture("dialog.yamlld", "urn:scenario:share", dialog);
+  const { run, events, opened } = await runFixture("dialog.yamlld", "urn:scenario:share", dialog, withSelect(dialogSelect));
   assert.deepEqual(outcome(run), ["passed"], JSON.stringify(run));
   assert.deepEqual(opened, ["urn:persona:visitor site.dialog-page"]);
   assert.deepEqual(events.map((event) => `${event.event} ${event.id}`), [
@@ -184,10 +195,10 @@ test("invocation path: opens page entry once, invokes Share dialog without openi
 });
 
 test("invocation path fails if the dialog never opens or if the page is not observable after closing", async () => {
-  const missingDialog = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:inv:open-share": {} } });
+  const missingDialog = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:inv:open-share": {} } }, withSelect(dialogSelect));
   assert.deepEqual(outcome(missingDialog.run), ["failed"]);
   assert.equal(missingDialog.events.at(-1)!.id, "urn:state:dialog");
-  const missingPageAfterClose = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:t:close": { remove: ["urn:state:dialog"] } } });
+  const missingPageAfterClose = await runFixture("dialog.yamlld", "urn:scenario:share", { ...dialog, transitions: { ...dialog.transitions, "urn:t:close": { remove: ["urn:state:dialog"] } } }, withSelect(dialogSelect));
   assert.deepEqual(outcome(missingPageAfterClose.run), ["failed"]);
   assert.equal(missingPageAfterClose.events.at(-1)!.id, "urn:state:page");
 });
@@ -673,7 +684,7 @@ test("CompositeState AdjacentTransition with multiple active nested source-state
       materializationSteps: [{ id: `urn:step:${child}`, type: "MoveStep", stepMoveKind: "ujgoperability:nextStop" }]
     }))
   );
-  const plan = await compileUjgJourneyPlan(doc as unknown as UjgDocument);
+  const plan = await compileUjgJourneyPlan(doc as unknown as UjgDocument, withSelect([{ target: "urn:s:next" }]));
   const transition = plan.operations.find((op): op is TransitionPlanOperation => op.kind === "transition")!;
   assert.ok(transition.interaction.kind === "input");
   assert.deepEqual(transition.interaction.materializations.map((m) => m.id).sort(), ["urn:mat:from-left", "urn:mat:from-right"]);

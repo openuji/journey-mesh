@@ -12,9 +12,8 @@ import { activateRoot, type OpenRef, removeJourney, replaceVertex } from "../src
 import { createKernel, type SemanticKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
-import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
-import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
+import { walkSubject } from "./support/resolution.js";
+import { withSelect } from "./support/resolvers.js";
 import { composites, departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { readFixture } from "./support/observable.js";
@@ -30,7 +29,6 @@ const kernelOf = async (source: URL | UjgDocument) => {
 const invocation = await kernelOf(semantics("invocation"));
 const nested = await kernelOf(semantics("nested-invocation"));
 const cancellation = await kernelOf(semantics("cancellation"));
-const defaults: WalkPolicies = { progression: occurrenceOnce, scheduling: roundRobin };
 
 const unsupported = (message: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message);
@@ -185,15 +183,22 @@ test("a sibling's exit conflicts with the sibling its future continuation would 
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:close")), false);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:other-close")), true);
   const scope = occurrenceOf(during, "urn:j:site").vertexOccurrence;
-  assert.throws(() => walk(model, during, scope, defaults), unsupported(/Unresolved schedule: urn:t:footer-exit .* and urn:t:other-close/));
+  assert.throws(() => walkSubject(model, during, scope), unsupported(/Ambiguous selection in urn:test:step: urn:t:close, urn:t:footer-exit, urn:t:other-close/));
+  const selected = walkSubject(model, during, scope, { select: [{ transition: "urn:t:footer-exit" }, { transition: "urn:t:close" }] });
+  assert.deepEqual(selected.moves.map((move) => move.candidate.edge), ["urn:t:footer-exit", "urn:t:close", "urn:t:footer-left"]);
 });
 
-test("the default Scenario walk completes an invocation with available sibling work and a continuation", async () => {
-  // The default progression takes no optional movement it cannot order: the document leaves Preferences out of Notifications.
+test("explicit Scenario selection completes an invocation with available sibling work and its released continuation", async () => {
   const document = await readFixture(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url)) as { nodes: Json[] };
-  delete find(document, "urn:state:inbox").toEntryTransitions;
-  document.nodes = document.nodes.filter((node) => !String(node.id).startsWith("urn:material:open-preferences"));
-  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, { journeyId: "urn:scenario:close" });
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, {
+    journeyId: "urn:scenario:close",
+    ...withSelect([
+      { command: "urn:command:open-settings" },
+      { command: "urn:command:close" },
+      { command: "urn:command:read" },
+      { command: "urn:command:dismiss" }
+    ])
+  });
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => operation.source!.references!.graphNodeId),
     ["urn:inv:settings", "urn:t:close", "urn:t:read", "urn:t:clear", "urn:t:all-clear"]);
 });
@@ -372,11 +377,17 @@ test("integrity verification rejects a completion that ends, alters or strands t
     /would leave a CompositeState retained by invocation urn:inv:h[ab] \(o\d+\) without a departure from it$/);
 });
 
-test("the default Scenario walk schedules and completes independent invocations when each branch is unambiguous", async () => {
+test("explicit Scenario selection runs and completes independent invocations without deleting sibling transitions", async () => {
   const document = await readFixture(new URL("./fixtures/ed/executable/account-notifications.yamlld", import.meta.url)) as { nodes: Json[] };
-  find(document, "urn:journey:notifications").transitions = [];
-  document.nodes = document.nodes.filter((node) => !["urn:material:read", "urn:material:dismiss"].some((prefix) => String(node.id).startsWith(prefix)));
-  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, { journeyId: "urn:scenario:close" });
+  const plan = await compileUjgJourneyPlan(document as unknown as UjgDocument, {
+    journeyId: "urn:scenario:close",
+    ...withSelect([
+      { command: "urn:command:open-settings" },
+      { command: "urn:command:close" },
+      { command: "urn:command:open-preferences" },
+      { command: "urn:command:save" }
+    ])
+  });
   assert.deepEqual(plan.operations.filter((operation) => operation.kind !== "state").map((operation) => operation.source!.references!.graphNodeId),
     ["urn:inv:settings", "urn:t:close", "urn:inv:preferences", "urn:t:save"]);
 });

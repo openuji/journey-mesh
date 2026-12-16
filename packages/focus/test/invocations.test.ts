@@ -11,7 +11,7 @@ import { observableLeaves } from "../../model-ujg/src/graph/invocation.js";
 import { createKernel } from "../../model-ujg/src/planner/kernel.js";
 import { observable, withActor, type JsonDocument } from "../../model-ujg/test/support/observable.js";
 import { readUjgText } from "../../model-ujg/src/text.js";
-import { followEdges } from "../../model-ujg/test/support/resolvers.js";
+import { followEdges, type PathAction } from "../../model-ujg/test/support/resolvers.js";
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusInvocationsResolver, focusRestoreCheckProvider } from "../src/extension.js";
 
@@ -126,7 +126,7 @@ test("with focus/restore each proposal gets one check on its own invocation, aft
 });
 
 test("the Scenario resolver leaves the Page branch unresolved; focus/invocations finds Settings behind Details", async () => {
-  await rejects(compileUjgJourneyPlan(dialogsUrl), /Unresolved branch/);
+  await rejects(compileUjgJourneyPlan(dialogsUrl), /Ambiguous selection in urn:step:app: urn:inv:share, urn:t:open-details/);
   const settings = byProposal(await compile(dialogsUrl)).get("urn:inv:settings -> urn:t:settings-done")!;
   assert.deepEqual(transitions(settings).slice(0, 2), ["urn:t:open-details", "urn:inv:settings"]);
 });
@@ -271,9 +271,9 @@ test("a return declares a check unless the very stay it resumed is gone at the f
     find(document, "urn:journey:app")!.exits = [{ type: "JourneyExit", id: "urn:exit:done", label: "Done" }];
     return document as unknown as UjgDocument;
   };
-  const sourceCurrent = async (source: URL | UjgDocument, edges: readonly string[]) =>
+  const sourceCurrent = async (source: URL | UjgDocument, edges: readonly PathAction[]) =>
     (await replayedMoves(source, followEdges(open, edges))).flatMap((move) => move.invocationReturn ? [move.invocationReturn.sourceCurrent] : []);
-  const checks = async (source: URL | UjgDocument, edges: readonly string[]) => {
+  const checks = async (source: URL | UjgDocument, edges: readonly PathAction[]) => {
     const plan = await compile(source, { ...followEdges(open, edges), checks: ["focus"], checkProviders: { focus: focusRestoreCheckProvider } });
     return plan.checks?.map((check) => check.label) ?? [];
   };
@@ -282,9 +282,12 @@ test("a return declares a check unless the very stay it resumed is gone at the f
   assert.deepEqual([await sourceCurrent(url, returning), await checks(url, returning)], [[true], ["Focus returns after Close settings to Open settings"]]);
   assert.deepEqual([await sourceCurrent(url, exiting), await checks(url, exiting)], [[false], []]);
 
-  // Re-entering the Application makes the Account State current again, in a new stay: the resumed one is still gone.
+  // Re-entering the Application enters a multi-leaf composite: without an explicit post-return observation it fails closed,
+  // and observing the re-entered Account State confirms it is a new stay (the resumed one is still gone).
   const reentered = continuingTo("urn:state:application");
-  assert.deepEqual([await sourceCurrent(reentered, exiting), await checks(reentered, exiting)], [[false], []]);
+  assert.deepEqual(await sourceCurrent(reentered, exiting), [undefined]);
+  await rejects(checks(reentered, exiting), /urn:t:close\) has no following state checkpoint/);
+  assert.deepEqual([await sourceCurrent(reentered, [...exiting, { observe: "urn:state:account" }]), await checks(reentered, [...exiting, { observe: "urn:state:account" }])], [[false], []]);
 
   // Ending the App Journey leaves nothing to observe, so no checkpoint establishes either answer: the check fails closed.
   const ended = continuingTo("urn:exit:done");

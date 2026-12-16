@@ -19,7 +19,7 @@ import { replay, replayLimit } from "../src/planner/replay.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
 import { refAt } from "./support/graph.js";
-import { edgePath, followEdges, headerPage, website } from "./support/resolvers.js";
+import { edgePath, followEdges, headerPage, stayFor, website, websiteSelect, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
 const executable = new URL("./fixtures/ed/executable/", import.meta.url);
@@ -62,21 +62,21 @@ function form(policies: ResolverPolicies = { order: "open-first" }): Resolver {
   return Object.freeze(resolver);
 }
 
-test("the Scenario resolver is the default: omitted, named, or with its default policy selected, it plans the same", async () => {
-  const omitted = await compile("website.yamlld");
-  assert.deepEqual(await compile("website.yamlld", { resolver: { use: "scenario" } }), omitted);
-  assert.deepEqual(await compile("website.yamlld", { resolver: { use: "scenario", policies: { scheduling: "round-robin" } } }), omitted);
+test("the Scenario resolver is the default: omitted or named, it plans the same with no named policies", async () => {
+  const omitted = await compile("minimal.yamlld");
+  assert.deepEqual(await compile("minimal.yamlld", { resolver: { use: "scenario" } }), omitted);
+  assert.deepEqual(await compile("minimal.yamlld", { resolver: { use: "scenario", policies: {} } }), omitted);
   for (const operation of omitted.operations) {
     assert.equal(refs(operation).resolver, "scenario");
-    assert.deepEqual(refs(operation).resolverPolicies, ["progression=occurrence-once", "scheduling=round-robin"]);
+    assert.equal(Object.hasOwn(refs(operation), "resolverPolicies"), false);
   }
 });
 
-test("an unknown resolver, policy slot or policy value, or a resolver named scenario is rejected", async () => {
+test("an unknown resolver, any policy on scenario, or a resolver named scenario is rejected", async () => {
   const path = followEdges(website, ["urn:ct:open-category"]);
   await rejects(compile("website.yamlld", { ...path, resolver: { use: "nope" } }), /^Unknown resolver nope; available: scenario, path$/);
-  await rejects(compile("website.yamlld", { resolver: { use: "scenario", policies: { order: "fifo" } } }), /^Resolver scenario has no policy order; its policies are progression, scheduling$/);
-  await rejects(compile("website.yamlld", { resolver: { use: "scenario", policies: { scheduling: "fifo" } } }), /^Resolver scenario has no scheduling policy fifo; it supports round-robin$/);
+  await rejects(compile("website.yamlld", { resolver: { use: "scenario", policies: { order: "fifo" } } }), /^Resolver scenario has no named policies; it accepts none$/);
+  await rejects(compile("website.yamlld", { resolver: { use: "scenario", policies: { scheduling: "round-robin" } } }), /^Resolver scenario has no named policies; it accepts none$/);
   await rejects(compile("website.yamlld", { resolvers: { scenario: form() } }), /^Resolver scenario is built in; another resolver cannot take its name$/);
 });
 
@@ -104,13 +104,12 @@ test("custom resolvers take paths the default never does: competing navigation, 
     const plan = await compile("header.yamlld", followEdges(headerPage, [first]));
     assert.deepEqual(movements(plan), [first]);
   }
-  const again = await compile("website.yamlld", followEdges(website, ["urn:ct:open-category", "urn:ct:open-category", "urn:t:submit"]));
+  const again = await compile("website.yamlld", followEdges(website, ["urn:ct:open-category", "urn:ct:open-category", "urn:t:submit", { observe: "urn:state:navigation" }]));
   assert.deepEqual(movements(again), ["urn:ct:open-category", "urn:ct:open-category", "urn:t:submit"]);
-  const revisit = await compile("website.yamlld", followEdges(website, ["urn:ct:open-category", "urn:t:submit", "urn:ct:open-category", "urn:t:submit"]));
+  const revisit = await compile("website.yamlld", followEdges(website, ["urn:ct:open-category", "urn:t:submit", "urn:ct:open-category", "urn:t:submit", { observe: "urn:state:navigation" }]));
   assert.deepEqual(movements(revisit), ["urn:ct:open-category", "urn:t:submit", "urn:ct:open-category", "urn:t:submit"]);
   for (const plan of [again, revisit]) {
     assert.deepEqual(plan.operations.filter((operation) => operation.opensEntry).map((operation) => operation.sequence), [0]);
-    for (const point of checkpoints(plan)) assert.ok(statesAt(plan, point).includes("urn:state:navigation"), `Header observed at checkpoint ${String(point)}`);
   }
   assert.deepEqual(statesAt(revisit, checkpoints(revisit).at(-1)).sort(), ["urn:state:navigation", "urn:state:sent"]);
 });
@@ -125,7 +124,7 @@ test("a custom resolver may move a sibling outside its target subject but inside
   const plan = await compileUjgJourneyPlan(websiteUrl, { resolver: { use: "content-only" }, resolvers: { "content-only": contentOnly } });
   const [moved] = plan.operations.filter((operation) => operation.kind !== "state");
   assert.deepEqual([refs(moved).graphNodeId, refs(moved).occurrenceId, refs(moved).objectiveId], ["urn:ct:open-category", header, "urn:objective:content-only"]);
-  assert.deepEqual(statesAt(plan, checkpoints(plan).at(-1)).sort(), ["urn:state:category", "urn:state:navigation"]);
+  assert.deepEqual(statesAt(plan, checkpoints(plan).at(-1)).sort(), ["urn:state:category"]);
 });
 
 test("replay opens and evaluates for itself: what a resolver makes of its own configurations changes nothing", async () => {
@@ -185,23 +184,25 @@ test("reopening a session opens its entry again from a fresh configuration; chec
   const points = replayed.instructions.flatMap((item) => (item.checkpoint === undefined ? [] : [item.checkpoint]));
   assert.deepEqual([...new Set(points)], [0, 1, 2, 3]);
   const vertices = (point: number) => replayed.instructions.filter((item) => item.checkpoint === point && item.instruction.kind === "state").map((item) => (item.instruction as { vertex: string }).vertex).sort();
-  assert.deepEqual([vertices(1), vertices(2), vertices(3)], [
-    ["urn:state:category", "urn:state:navigation"], ["urn:state:navigation", "urn:state:overview"], ["urn:state:category", "urn:state:navigation"]
+  assert.deepEqual([vertices(0), vertices(1), vertices(2), vertices(3)], [
+    ["urn:state:navigation"], ["urn:state:category"], ["urn:state:navigation"], ["urn:state:category"]
   ]);
 });
 
 test("replay keeps every proposal's evidence, concatenated by key in proposal order; keys replay or the compiler records are theirs", async () => {
   const category: ProposedStep = { move: refAt(openedWebsite, websiteOccurrence("urn:journey:header"), { rule: "composition", edge: "urn:ct:open-category", toEntry: "urn:entry:category" }), session: visitor };
+  const afterCategory = createKernel(websiteModel).apply(openedWebsite, createKernel(websiteModel).candidates(openedWebsite).find((item) => item.edge === "urn:ct:open-category")!);
+  const observeHeader: ProposedStep = { observe: stayFor(createKernel(websiteModel), afterCategory, visitor, "urn:state:navigation", "probe") };
   const { evidence } = replay(websiteModel, { name: "probe" }, [
     { name: "first", steps: [{ open: website }], evidence: { notSelected: ["first: left aside"] } },
-    { name: "second", steps: [{ open: website }, category], evidence: { notSelected: ["second: left aside"] } }
+    { name: "second", steps: [{ open: website }, category, observeHeader], evidence: { notSelected: ["second: left aside"] } }
   ]);
   assert.deepEqual(evidence.notSelected, ["first: left aside", "second: left aside"]);
-  // Replay's own facts: the retained Header after the CompositionTransition is presence, not proven continuity.
+  // Replay's own facts: observing the retained Header after the CompositionTransition records presence, not proven continuity.
   assert.deepEqual(evidence.scopeLeft, []);
-  assert.match(String(evidence.unverifiedRetention), /^urn:journey:header at urn:state:navigation \(o\d+\) at checkpoint 2: presence does not establish continuity$/);
+  assert.match(String(evidence.unverifiedRetention), /^urn:journey:header at urn:state:navigation \(o\d+\) at checkpoint 1: presence does not establish continuity$/);
   assert.ok(Array.isArray(evidence.notReached));
-  for (const key of ["scopeLeft", "unverifiedRetention", "notReached"]) {
+  for (const key of ["scopeLeft", "unverifiedRetention", "unobserved", "activeInvocations", "notReached"]) {
     throws(() => replay(websiteModel, { name: "probe" }, [{ name: "claims", steps: [{ open: website }], evidence: { [key]: ["mine"] } }]),
       new RegExp(`^Resolver probe proposal claims: evidence ${key} is replay's own, not a resolver's$`));
   }
@@ -234,7 +235,7 @@ test("a model extension's resolvers are selected as <extension id>/<name>; its c
   const resolved = await compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "test/path" } });
   assert.deepEqual(resolved.steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
   assert.ok(resolved.steps.every((step) => refs(step).resolver === "test/path"));
-  assert.deepEqual((await compiler.materialisation!.resolvePath(source, "urn:scenario:website")).steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
+  assert.deepEqual((await compiler.materialisation!.resolvePath(source, "urn:scenario:website", withSelect(websiteSelect))).steps.filter((step) => step.kind !== "state").map((step) => refs(step).graphNodeId), ["urn:ct:open-category", "urn:t:submit"]);
   await rejects(compiler.materialisation!.resolvePath(source, "urn:scenario:website", { resolver: { use: "path" } }), /^Unknown resolver path; available: scenario, test\/path$/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { "a/b": path } }), /^Error: Resolver name "a\/b" must be nonempty and contain no "\/"$/);
   assert.throws(() => ujgModelExtension.parse!({ resolvers: { "": path } }), /Resolver name "" must be nonempty/);

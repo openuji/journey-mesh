@@ -12,6 +12,7 @@ import { readRunRecord } from "@journey-mesh/run-record/node";
 import { executeSuite, materialiseSuite, prepareSuite, runSuite, validateSuite } from "../src/index.js";
 import { preparedSuite, suiteRecipe } from "../src/execute.js";
 import { copyWithoutMaterializations, stubMaterialisationSource } from "./support/derived-ujg.js";
+import { dialogSelect, websiteSelect, withSelect } from "../../model-ujg/test/support/resolvers.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const ujgModel = join(packages, "model-ujg/src/plugin.ts");
@@ -116,14 +117,14 @@ test("multi-journey composition prefixes check IDs, at, and target; items withou
       composed: {
         materialisation: "generated/composed.ujg.yamlld",
         journeys: [
-          { id: "first", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" },
-          { id: "second", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }
+          { id: "first", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web", ...withSelect(dialogSelect) },
+          { id: "second", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web", ...withSelect(dialogSelect) }
         ],
         inputModes: [{ id: "kb", journeys: { first: "keyboard", second: "keyboard" } }]
       },
       unchecked: {
         materialisation: "generated/unchecked.ujg.yamlld",
-        journeys: [{ id: "site", source: website, select: "urn:scenario:website", executor: "web" }],
+        journeys: [{ id: "site", source: website, select: "urn:scenario:website", executor: "web", ...withSelect(websiteSelect) }],
         inputModes: [{ id: "kb", journeys: { site: "keyboard" } }]
       }
     }
@@ -161,7 +162,7 @@ test("unclaimed or doubly claimed check kinds fail preflight before any service 
         dialog: {
           materialisation: "generated/dialog.ujg.yamlld",
           services: Object.keys(services),
-          journeys: [{ id: "pages", source: dialog, select: "urn:scenario:share", checks: extraChecks ?? ["focus/restore"], executor: "webA" }],
+          journeys: [{ id: "pages", source: dialog, select: "urn:scenario:share", checks: extraChecks ?? ["focus/restore"], executor: "webA", ...withSelect(dialogSelect) }],
           inputModes: [{ id: "kb", journeys: { pages: "keyboard" } }]
         }
       }
@@ -218,7 +219,7 @@ test("host run verdicts enforce passing checks across input modes, reject unauth
       tests: {
         dialog: {
           materialisation: `generated/${name}.ujg.yamlld`,
-          journeys: [{ id: "pages", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web" }],
+          journeys: [{ id: "pages", source: dialog, select: "urn:scenario:share", checks: ["focus/restore"], executor: "web", ...withSelect(dialogSelect) }],
           inputModes
         }
       }

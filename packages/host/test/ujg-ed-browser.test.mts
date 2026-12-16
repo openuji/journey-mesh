@@ -25,6 +25,7 @@ import { keyboardOnlyModalitySelector } from "../../modality-selectors/src/index
 import { candidateRef, type ProposedStep, type Resolver } from "../../model-ujg/src/extension.js";
 import { compileUjgJourneyPlan, type CompileUjgJourneyPlanOptions } from "../../model-ujg/src/index.js";
 import { find } from "../../model-ujg/test/ed-fixtures.js";
+import { dialogSelect, websiteSelect, withSelect } from "../../model-ujg/test/support/resolvers.js";
 import { isOperabilityOutput, operabilityObserver } from "../../observer-operability/src/index.js";
 import { loadSuiteModel } from "../src/assemble.js";
 import { compileTest } from "../src/compile.js";
@@ -63,14 +64,18 @@ before(async () => {
   const resolvers = { ...prefixEntries("test", testExt.resolvers), ...prefixEntries("focus", focusExt.resolvers) };
   const checkProviders = { ...prefixEntries("test", testExt.checks), ...prefixEntries("focus", focusExt.checks) };
   compileFixture = (source, journeyId, options = {}) => compileUjgJourneyPlan(source, { journeyId, resolvers, checkProviders, ...options });
-  header = await compileFixture(fixture("header.yamlld"), "urn:scenario:browse", { resolver: { use: "test/open-category" } });
-  website = await compileFixture(fixture("website.yamlld"), "urn:scenario:website");
-  dialog = await compileFixture(fixture("dialog.yamlld"), "urn:scenario:share");
-  dialogChecked = await compileFixture(fixture("dialog.yamlld"), "urn:scenario:share", { checks: ["focus/restore"] });
+  header = await compileFixture(fixture("header.yamlld"), "urn:scenario:browse", withSelect([
+    { observe: "urn:state:overview" }, { observe: "urn:state:footer" }, { observe: "urn:state:header" },
+    { target: "urn:state:category" },
+    { observe: "urn:state:footer" }, { observe: "urn:state:header" }
+  ]));
+  website = await compileFixture(fixture("website.yamlld"), "urn:scenario:website", withSelect(websiteSelect));
+  dialog = await compileFixture(fixture("dialog.yamlld"), "urn:scenario:share", withSelect(dialogSelect));
+  dialogChecked = await compileFixture(fixture("dialog.yamlld"), "urn:scenario:share", { ...withSelect(dialogSelect), checks: ["focus/restore"] });
   const invocations = { resolver: { use: "focus/invocations" }, checks: ["focus/restore"] };
   dialogsChecked = await compileFixture(fixture("dialogs.yamlld"), "urn:journey:app", invocations);
   guardedChecked = await compileFixture(fixture("guarded-dialog.yamlld"), "urn:journey:app", invocations);
-  adjacentPages = await compileFixture(fixture("adjacent-pages.yamlld"), "urn:scenario:checkout-pages");
+  adjacentPages = await compileFixture(fixture("adjacent-pages.yamlld"), "urn:scenario:checkout-pages", withSelect([{ target: "urn:state:delivery-info" }]));
   const roundTripResolver: Resolver = {
     name: "round-trip",
     resolve({ kernel }) {
@@ -290,7 +295,7 @@ function pointerDialogPlan(moveToUnrelated = false): JourneyPlan {
 type HostSuite = Readonly<{
   url: string; source: string; select: string; openings?: string; focus?: boolean;
   /** A resolver of the test model extension; omitted, the model's default. */
-  resolver?: Readonly<{ use: string; policies?: Readonly<Record<string, string>> }>;
+  resolver?: Readonly<{ use: string; policies?: Readonly<Record<string, string>>; options?: Readonly<Record<string, unknown>> }>;
   observers?: readonly Readonly<{ use: string; options?: Record<string, unknown> }>[];
 }>;
 
@@ -390,7 +395,7 @@ test("end-to-end host runSuite with @journey-mesh/focus verifies restoring dialo
   const runDialogSuite = async (name: string, html: string) => {
     const htmlPath = join(directory, `${name}.html`);
     await writeFile(htmlPath, html);
-    return runHostSuite(name, { url: pathToFileURL(htmlPath).href, source: fixture("dialog.yamlld"), select: "urn:scenario:share", focus: true });
+    return runHostSuite(name, { url: pathToFileURL(htmlPath).href, source: fixture("dialog.yamlld"), select: "urn:scenario:share", resolver: withSelect(dialogSelect).resolver, focus: true });
   };
 
   // Restoring dialog passes end to end.
@@ -832,7 +837,7 @@ test("real Chromium guarded invocation-return Scenario verifies restored focus p
   const guardedDialogPath = join(directory, "guarded-dialog.yamlld");
   await writeFile(guardedDialogPath, stringify(raw));
 
-  const guardedChecked = await compileFixture(guardedDialogPath, "urn:scenario:share", { checks: ["focus/restore"] });
+  const guardedChecked = await compileFixture(guardedDialogPath, "urn:scenario:share", { ...withSelect(dialogSelect), checks: ["focus/restore"] });
   assert.equal(guardedChecked.checks?.length, 1);
   assert.equal(guardedChecked.checks![0]!.source?.references?.guardCondition, "urn:cond:confirm-close");
   assert.equal(guardedChecked.checks![0]!.source?.references?.eligibilityBasis, "intended");
@@ -1205,7 +1210,13 @@ async function runOperable(name: string, html: string, journey: Pick<HostSuite, 
   };
 }
 
-const runAccount = (name: string, select: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld"), resolver?: HostSuite["resolver"]) =>
+const accountResolvers: Readonly<Record<string, HostSuite["resolver"]>> = {
+  "urn:scenario:save": withSelect([{ command: "urn:command:open-settings" }, { command: "urn:command:save" }]).resolver,
+  "urn:scenario:cancel": withSelect([{ command: "urn:command:open-settings" }, { command: "urn:command:cancel" }]).resolver,
+  "urn:scenario:sign-out": withSelect([{ command: "urn:command:open-settings" }, { command: "urn:command:sign-out" }, { command: "urn:command:help" }]).resolver
+};
+
+const runAccount = (name: string, select: string, defects: AccountDefects = {}, source = fixture("account-settings.yamlld"), resolver: HostSuite["resolver"] = accountResolvers[select]) =>
   runOperable(name, accountPage(defects), { source, select, ...(resolver ? { resolver } : {}) });
 
 const invoked = ["urn:state:overview passed", "urn:inv:settings passed", "urn:state:settings passed"];

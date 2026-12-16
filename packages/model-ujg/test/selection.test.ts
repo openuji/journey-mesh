@@ -64,7 +64,7 @@ test("a supplied selection chooses the entry the Graph enters, whichever it is",
 test("a selection of no entry, or of several, is supplied information that decides nothing: it fails, and is no frontier", () => {
   const supplied = (entries: readonly string[]) => ({ ...selected, structure: { ...selected.structure, selections: [{ ...selected.structure!.selections![0]!, entries }] } });
   assert.throws(() => resolveRename(supplied([])), /Blocked at urn:j:options \(o\d+\): urn:t:rename: EntrySelector urn:selector:rename resolved no entry/);
-  assert.throws(() => resolveRename(supplied(["urn:e:rename-a", "urn:e:rename-b"])), /Unresolved branch at urn:j:options \(o\d+\): urn:t:rename, urn:t:rename; a custom resolver can choose/);
+  assert.throws(() => resolveRename(supplied(["urn:e:rename-a", "urn:e:rename-b"])), /Ambiguous selection in urn:step:rename: urn:t:rename, urn:t:rename/);
 });
 
 test("replay never takes the first entry of an unselected EntrySelector for the one the selection selects", () => {

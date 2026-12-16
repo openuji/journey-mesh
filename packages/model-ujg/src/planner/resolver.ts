@@ -1,13 +1,15 @@
-// The resolver interface. A resolver only proposes paths. The core replays every proposed step
-// through the kernel, rejects any move that is not a current, supported candidate, adds the checkpoints and lowers.
+// Step-level Selector and batch Resolver contracts. Selectors propose one semantic relationship at a time;
+// batch Resolvers (such as coverage extensions) propose complete paths and adapt into Selectors via `proposalSelector`.
+// The core independently verifies every proposed step through the kernel before lowering or execution.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import type { CandidateIdentity } from "../graph/candidates.js";
+import type { Configuration, OccurrenceId } from "../graph/configuration.js";
 import type { OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
 import type { Frontier } from "./frontier.js";
-import type { KernelView } from "./kernel.js";
+import type { Candidate, CompletionBlocker, KernelView } from "./kernel.js";
 
 /** The resolved model, read-only. It grows a narrower shape when a resolver outside this package needs one. */
 export type ModelView = UjgModel;
@@ -21,12 +23,23 @@ export type ConcreteFrontier = Readonly<{ session: SessionKey }> & Frontier;
 /** Names a candidate of the session's current configuration. */
 export type CandidateRef = CandidateIdentity;
 
+/** Names one active, non-suspended State stay in a session for explicit observation. */
+export type StayRef = Readonly<{ session: SessionKey; occurrence: OccurrenceId; vertex: Id; vertexOccurrence: OccurrenceId }>;
+
+/** Explicit completion rule for active invocations at the end of an intended experience (not a normative Graph rule). */
+export type CompletionMode = "reject-active-invocations" | "allow-active-invocations";
+
+/** Planned selector/resolver evidence keyed by string label; replay- and compiler-owned keys are rejected. */
+export type PlannedEvidence = Readonly<Record<string, readonly string[]>>;
+
 export type ProposedStep =
   /** Independent arrival: activate an entry for the session; its frame entry is opened once. */
   | Readonly<{ open: OpenRef & Readonly<{ session: SessionKey }>; provenance?: JourneySourceReferences }>
   /** Arrival by continuation at a subject already current in the session; its checkpoint belongs to this arrival. */
   | Readonly<{ arrive: Readonly<{ session: SessionKey; subject: Id }>; provenance?: JourneySourceReferences }>
-  | Readonly<{ move: CandidateRef; session: SessionKey; provenance?: JourneySourceReferences }>;
+  | Readonly<{ move: CandidateRef; session: SessionKey; provenance?: JourneySourceReferences }>
+  /** Explicit observation of a designated active State stay without taking a movement. */
+  | Readonly<{ observe: StayRef; provenance?: JourneySourceReferences }>;
 
 export type PathProposal = Readonly<{
   /** Stable; recorded in operation provenance. */
@@ -42,7 +55,7 @@ export type PathProposal = Readonly<{
    * one key over all proposals, in order, so no proposal's evidence replaces another's. A key replay or the compiler
    * records itself is rejected.
    */
-  evidence?: Readonly<Record<string, readonly string[]>>;
+  evidence?: PlannedEvidence;
 }>;
 
 export type ResolveInput = Readonly<{
@@ -57,6 +70,46 @@ export type ResolveInput = Readonly<{
 /** Named policies by slot: a selection, or a resolver's effective values with its defaults applied. */
 export type ResolverPolicies = Readonly<Record<string, string>>;
 
+/** Read-only view of one session's current Graph state as seen by a `Selector`. */
+export type SemanticSessionView = Readonly<{
+  key: SessionKey;
+  configuration: Configuration;
+  candidates: readonly Candidate[];
+  permitted: readonly Candidate[];
+  blocker?: CompletionBlocker;
+}>;
+
+/** Read-only view of the current semantic state across sessions (never exposes `perform()` or `take()`). */
+export type SemanticView = Readonly<{
+  sessions: ReadonlyMap<string, SemanticSessionView>;
+  kernel: KernelView;
+}>;
+
+/** The five exhaustive decisions a step-level `Selector` may emit. */
+export type SelectorDecision =
+  | Readonly<{ kind: "enter"; open: OpenRef & Readonly<{ session: SessionKey }>; provenance?: JourneySourceReferences }>
+  | Readonly<{ kind: "enter"; arrive: Readonly<{ session: SessionKey; subject: Id }>; provenance?: JourneySourceReferences }>
+  | Readonly<{ kind: "move"; session: SessionKey; candidate: CandidateRef; provenance?: JourneySourceReferences }>
+  | Readonly<{ kind: "observe"; stay: StayRef; provenance?: JourneySourceReferences }>
+  | Readonly<{ kind: "needs"; frontier: ConcreteFrontier; evidence?: PlannedEvidence }>
+  | Readonly<{ kind: "complete"; evidence?: PlannedEvidence }>;
+
+/** A selector's proposal for the next step. Callers adopt `context` only after `decision` is accepted. */
+export type SelectorStep<C = unknown> = Readonly<{
+  context: C;
+  decision: SelectorDecision;
+}>;
+
+/** Fundamental pure step-level selection contract: chooses one relationship per call from an immutable cursor. */
+export interface Selector<C = unknown> {
+  readonly name: string;
+  readonly policies?: ResolverPolicies;
+  readonly completion?: CompletionMode;
+  initialContext(): C;
+  select(model: ModelView, view: SemanticView, context: C): SelectorStep<C>;
+}
+
+/** Batch proposal contract retained for coverage extensions (such as `focus/invocations`) via `proposalSelector`. */
 export interface Resolver {
   readonly name: string;
   /** The named policies this resolver resolves with; recorded in operation provenance. */

@@ -12,7 +12,7 @@ import { replay } from "../src/planner/replay.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import type { RepresentationInput } from "../src/representation.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { borders, concreteFiles, fileRepresentation } from "./support/concrete.js";
+import { borders, concreteFiles, concreteSelect, fileRepresentation } from "./support/concrete.js";
 import { graphOf } from "./support/graph.js";
 import { modelWith } from "./support/model.js";
 import { memberVisitor } from "./support/resolvers.js";
@@ -34,8 +34,8 @@ function visiting(members: unknown, representation: RepresentationInput = fileRe
 function scenarioVisiting(members: unknown, representation: RepresentationInput = fileRepresentation()) {
   const kernel = createKernel(files, representation);
   const authority = scenarioAuthority(files, undefined, undefined, fixtureMembers(files, "Resolver scenario members", members));
-  const resolver = scenarioResolver({}, authority);
-  const proposals = resolver.resolve({ model: files, kernel });
+  const resolver = scenarioResolver(authority);
+  const proposals = resolver.resolve({ model: files, kernel, options: { select: concreteSelect } });
   return { steps: proposals[0]!.steps, result: replay(files, resolver, proposals, kernel, authority) };
 }
 
@@ -167,7 +167,7 @@ test("a resolver only proposes: replay refuses a Scenario that never met its fix
     const model = pageModel(conditions);
     const kernel = createKernel(model);
     const authority = scenarioAuthority(model, undefined, undefined, fixtureMembers(model, "Fixture", members));
-    const resolver = scenarioResolver({}, authority);
+    const resolver = scenarioResolver(authority);
     return replay(model, resolver, resolver.resolve({ model, kernel }), kernel, authority);
   };
   assert.equal(replaying([], {}).moves.length, 0);

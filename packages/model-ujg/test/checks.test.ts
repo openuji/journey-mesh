@@ -9,7 +9,7 @@ import { buildUjgModel } from "../src/versions/ed/build.js";
 import { asKernelView, createKernel } from "../src/planner/kernel.js";
 import { replay } from "../src/planner/replay.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
-import { followEdges } from "./support/resolvers.js";
+import { dialogSelect, followEdges, websiteSelect, withSelect } from "./support/resolvers.js";
 
 const dialogUrl = new URL("./fixtures/ed/executable/dialog.yamlld", import.meta.url);
 const websiteUrl = new URL("./fixtures/ed/executable/website.yamlld", import.meta.url);
@@ -19,11 +19,12 @@ const unsupported = (message: RegExp) => (error: unknown) =>
   error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message);
 
 test("check providers cannot alter operations; omitting checks or returning [] yields byte-identical plans", async () => {
-  const baseline = await compileUjgJourneyPlan(dialogUrl);
+  const baseline = await compileUjgJourneyPlan(dialogUrl, withSelect(dialogSelect));
   assert.equal("checks" in baseline, false);
 
   const emptyProvider: CheckProvider = { checks: () => [] };
   const withEmpty = await compileUjgJourneyPlan(dialogUrl, {
+    ...withSelect(dialogSelect),
     checks: ["test/empty"],
     checkProviders: { "test/empty": emptyProvider }
   });
@@ -41,6 +42,7 @@ test("check providers cannot alter operations; omitting checks or returning [] y
     }
   };
   const withCheck = await compileUjgJourneyPlan(dialogUrl, {
+    ...withSelect(dialogSelect),
     checks: ["test/sample"],
     checkProviders: { "test/sample": declaringProvider }
   });
@@ -63,6 +65,7 @@ test("multiple selected providers produce distinct deterministic check IDs in se
     }
   });
   const plan = await compileUjgJourneyPlan(dialogUrl, {
+    ...withSelect(dialogSelect),
     checks: ["ext/first", "ext/second"],
     checkProviders: { "ext/first": make("urn:check:alpha"), "ext/second": make("urn:check:beta") }
   });
@@ -74,7 +77,7 @@ test("multiple selected providers produce distinct deterministic check IDs in se
 
 test("unknown moves, missing checkpoints, invalid provider returns, and provider exceptions fail naming the provider", async () => {
   const runWith = (name: string, provider: CheckProvider, url: URL | UjgDocument = dialogUrl) =>
-    compileUjgJourneyPlan(url, { checks: [name], checkProviders: { [name]: provider } });
+    compileUjgJourneyPlan(url, { ...withSelect(dialogSelect), checks: [name], checkProviders: { [name]: provider } });
 
   await assert.rejects(
     runWith("bad/after", { checks: () => [{ kind: "urn:check:a", after: "m99" }] }),
@@ -97,11 +100,11 @@ test("unknown moves, missing checkpoints, invalid provider returns, and provider
     unsupported(/Check provider bad\/throw: unmatched return/)
   );
   await assert.rejects(
-    compileUjgJourneyPlan(dialogUrl, { checks: ["missing/provider"], checkProviders: {} }),
+    compileUjgJourneyPlan(dialogUrl, { ...withSelect(dialogSelect), checks: ["missing/provider"], checkProviders: {} }),
     unsupported(/Unknown check provider missing\/provider; available: none/)
   );
   await assert.rejects(
-    compileUjgJourneyPlan(dialogUrl, { checks: ["dup/a", "dup/a"], checkProviders: { "dup/a": { checks: () => [] } } }),
+    compileUjgJourneyPlan(dialogUrl, { ...withSelect(dialogSelect), checks: ["dup/a", "dup/a"], checkProviders: { "dup/a": { checks: () => [] } } }),
     unsupported(/Duplicate check provider dup\/a/)
   );
 
@@ -141,8 +144,9 @@ test("unknown moves, missing checkpoints, invalid provider returns, and provider
 });
 
 test("mandatory continuations and multi-leaf checkpoints bind PlanCheck.at to the final state of the first stable checkpoint", async () => {
-  // Multi-leaf checkpoint (website has overview/category/sent + retained navigation header).
+  // Multi-leaf checkpoint: open-category enters category, and an explicit observe adds retained navigation to the same checkpoint.
   const websitePlan = await compileUjgJourneyPlan(websiteUrl, {
+    ...withSelect([websiteSelect[0], { observe: "urn:state:navigation" }, websiteSelect[1]]),
     checks: ["test/last"],
     checkProviders: { "test/last": { checks: (path) => [{ kind: "urn:check:multi", after: path.moves[0]!.ref }] } }
   });

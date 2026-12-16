@@ -5,6 +5,7 @@ import { loadUjgDocumentGraph } from "../../src/imports.js";
 import type { RepresentationInput } from "../../src/representation.js";
 import { buildUjgModel } from "../../src/versions/ed/build.js";
 import { borders } from "./concrete.js";
+import { renameSelect } from "./files-page.js";
 import { scenarioResolution } from "./resolution.js";
 
 export const renameFiles = new URL("../fixtures/ed/semantics/rename-files.yamlld", import.meta.url);
@@ -50,5 +51,8 @@ export const withSelection = (base: RepresentationInput, of = "notes", entry = "
 });
 
 /** The Scenario resolver and replay over `representation`, for the files `selected` asks for. */
-export const resolveRename = (representation: RepresentationInput = {}, selected: typeof members | undefined = members) =>
-  scenarioResolution(model, representation, selected && { members: selected });
+export const resolveRename = (
+  representation: RepresentationInput = {},
+  selected: typeof members | undefined = members,
+  select: readonly Readonly<Record<string, unknown>>[] | undefined = renameSelect
+) => scenarioResolution(model, representation, { ...(selected ? { members: selected } : {}), ...(select ? { select } : {}) });

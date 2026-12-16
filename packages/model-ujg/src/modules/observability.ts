@@ -94,7 +94,7 @@ function locatedMember(recognition: Recognition, member: ConcreteMember): Locate
 }
 
 /** The part of a scope where the Journey that holds a stay begins: the last one that was invoked, which does not lie in the members of what invoked it. */
-const startOf = (graph: GraphModel, scope: ConcreteScope): number =>
+export const startOf = (graph: GraphModel, scope: ConcreteScope): number =>
   scope.reduce((start, { via }, index) => via !== undefined && graph.entryTransitions.get(via)?.kind === "invoking" ? index : start, 0);
 
 /** How the members around a stay are found, outermost first, and how the member it is at is: all of them have to have been recognized. */

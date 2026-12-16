@@ -5,6 +5,7 @@ import { compileUjgJourneyPlan, resolveUjgJourneyPath, toJourneyMapDocument, typ
 import { Registry } from "../../../vendor/journey-path/src/data/parser.js";
 import { edContext, edFixture } from "./ed-fixtures.js";
 import { specDocument } from "./support/documents.js";
+import { withSelect } from "./support/resolvers.js";
 
 const document: UjgDocument & { nodes: NonNullable<UjgDocument["nodes"]> } = {
   "@context": ["core", "graph", "surface", "scenario", "entry-binding", "observability", "l10n"].map(edContext),
@@ -146,7 +147,8 @@ test("an AdjacentTransition always takes user interaction, and a commandless Tra
     { "@id": "urn:step:move", "@type": "MoveStep", stepMoveKind: "ujgoperability:nextStop" },
     { "@id": "urn:mat:forward", "@type": "TransitionMaterialization", materializationTransition: "urn:adj:pages", materializationDirection: "ujgoperability:forward", materializationModality: "ujgobservability:keyboard", materializationSteps: ["urn:step:move"] }
   );
-  const plan = await compileUjgJourneyPlan(withAdjacent);
+  const toPage2 = withSelect([{ target: "urn:page-2" }]);
+  const plan = await compileUjgJourneyPlan(withAdjacent, toPage2);
   assert.deepEqual(plan.operations.map((operation) => operation.kind), ["state", "transition", "state"]);
   const transition = plan.operations[1];
   assert.ok(transition?.kind === "transition");
@@ -159,9 +161,9 @@ test("an AdjacentTransition always takes user interaction, and a commandless Tra
 
   const withoutMaterialization = structuredClone(withAdjacent);
   withoutMaterialization.nodes = withoutMaterialization.nodes.filter((node) => node["@id"] !== "urn:mat:forward" && node["@id"] !== "urn:step:move");
-  const [, undeclared] = (await resolveUjgJourneyPath(withoutMaterialization)).steps;
+  const [, undeclared] = (await resolveUjgJourneyPath(withoutMaterialization, toPage2)).steps;
   assert.equal(undeclared?.kind, "required-movement");
-  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization), /cannot complete without materialisations/);
+  await assert.rejects(compileUjgJourneyPlan(withoutMaterialization, toPage2), /cannot complete without materialisations/);
 });
 
 test("the journey map is projected from the executed JSON-LD: nested journeys, surfaces, phases and steps", async () => {

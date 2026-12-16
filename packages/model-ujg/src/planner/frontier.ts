@@ -1,7 +1,7 @@
 // The frontier of a resolution: the first concrete information it lacks to go on. Resolvers report it instead of failing,
 // replay recomputes it, and the binding that acquires it validates whatever comes back. Nothing here recognizes or
 // executes anything: a frontier only names what is missing, in the Graph's terms, so that missing is never absence.
-import { allocationOrder, ancestry, type Configuration } from "../graph/configuration.js";
+import { allocationOrder, ancestry, type Configuration, type JourneyOccurrence } from "../graph/configuration.js";
 import type { Direction } from "../graph/edges.js";
 import { collectionOf } from "../graph/model.js";
 import { scopeOf, type ConcretePosition, type ConcreteScope } from "../graph/position.js";
@@ -27,22 +27,32 @@ export type Frontier =
   | Readonly<{ kind: "selection"; source: ConcretePosition; selector: Id }>;
 
 /** The locators that every member of `collection` is to be matched against: what the requirements and every ObservableCondition on it ask. */
-const locatorsOf = (model: UjgModel, collection: Id, requirements: readonly MemberRequirement[]): readonly Id[] => [...new Set([
+export const locatorsOf = (model: UjgModel, collection: Id, requirements: readonly MemberRequirement[]): readonly Id[] => [...new Set([
   ...requirements.filter((item) => item.collection === collection).flatMap((item) => item.locators),
   ...[...model.observability.observableConditions.values()].filter((item) => item.collection === collection).flatMap((item) => item.locators)
 ])];
 
-/** The first stay at a collection with no member: a stay is identified before the stays inside it, so the outermost comes first. */
-function arrivalOf(model: UjgModel, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined {
-  const [stay] = [...configuration.journeys.values()].filter((item) => item.status === "active" && item.member === undefined && collectionOf(model.graph, item.vertex))
+function outermostArrival(model: UjgModel, configuration: Configuration, stays: readonly JourneyOccurrence[], requirements: readonly MemberRequirement[]): Frontier | undefined {
+  const [stay] = stays.filter((item) => item.status === "active" && item.member === undefined && collectionOf(model.graph, item.vertex))
     .sort((left, right) => ancestry(configuration, left.id).length - ancestry(configuration, right.id).length || allocationOrder(left.id) - allocationOrder(right.id));
   if (!stay) return undefined;
   const { id: collection } = collectionOf(model.graph, stay.vertex)!;
   return { kind: "arrival", collection, vertex: stay.vertex, scope: scopeOf(configuration, stay), entry: stay.entry, locators: locatorsOf(model, collection, requirements) };
 }
 
+/** The outermost unidentified collection stay in the `ancestry()` of `stays`, ignoring unrelated co-present subtrees. */
+export function arrivalInAncestry(model: UjgModel, configuration: Configuration, stays: readonly JourneyOccurrence[], requirements: readonly MemberRequirement[]): Frontier | undefined {
+  const related = new Map<string, JourneyOccurrence>();
+  for (const stay of stays) for (const item of ancestry(configuration, stay.id)) related.set(item.id, item);
+  return outermostArrival(model, configuration, [...related.values()], requirements);
+}
+
+/** The first stay at a collection with no member: a stay is identified before the stays inside it, so the outermost comes first. */
+const arrivalOf = (model: UjgModel, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined =>
+  outermostArrival(model, configuration, [...configuration.journeys.values()], requirements);
+
 /** The first requirement, outermost first, on a collection in which nothing was recognized. */
-function objectiveOf(model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined {
+export function objectiveOf(model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined {
   const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements).find((item) => item.status === "unknown");
   if (!pending) return undefined;
   const { collection } = pending.requirements[0]!;

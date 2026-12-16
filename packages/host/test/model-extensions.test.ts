@@ -11,6 +11,7 @@ import type { JourneyPlanOperation } from "@journey-mesh/execution-model";
 import { materialiseSuite, prepareSuite, validateSuite } from "../src/index.js";
 import { suiteRecipe } from "../src/execute.js";
 import { copyWithoutMaterializations } from "./support/derived-ujg.js";
+import { websiteSelect, withSelect } from "../../model-ujg/test/support/resolvers.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const ujgModel = join(packages, "model-ujg/src/plugin.ts");
@@ -58,17 +59,15 @@ test("a journey item selects an extension's resolver and overrides one policy; e
     assert.equal(refs(operation).resolver, "test/category-form");
     assert.deepEqual(refs(operation).resolverPolicies, ["revisit=header", "submit=always"]);
   }
-  const { plan, segments } = await compiledOf(await suite(t, {}, true));
+  const { plan, segments } = await compiledOf(await suite(t, withSelect(websiteSelect), true));
   assert.deepEqual(movements(plan.operations), ["urn:ct:open-category", "urn:t:submit"]);
   assert.ok(plan.operations.every((operation) => refs(operation).resolver === "scenario"));
   // The resolver's plan-level evidence stays with its journey's segment; the test plan keeps only the host's own.
   assert.equal(plan.id, "site");
   assert.equal(plan.source, undefined);
   const references = segments.get("site")!.references!;
-  assert.deepEqual(references.endpoints, ["urn:step:submit-category-form: quiescent"]);
-  assert.deepEqual(references.notSelected, [
-    "urn:step:submit-category-form: urn:ct:open-category at urn:journey:website / urn:journey:header: urn:state:navigation decided earlier in this Step"
-  ]);
+  assert.deepEqual(references.endpoints, ["urn:step:submit-category-form: completed"]);
+  assert.equal("notSelected" in references, false);
   assert.ok(Array.isArray(references.notReached));
 });
 

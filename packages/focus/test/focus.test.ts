@@ -8,7 +8,7 @@ import { candidateRef, type ModelView, type ProposedStep, type ResolvedPathView,
 import type { RunResult } from "@journey-mesh/runner";
 
 import { observable, readFixture, tester, withActor } from "../../model-ujg/test/support/observable.js";
-import { followEdges } from "../../model-ujg/test/support/resolvers.js";
+import { dialogSelect, followEdges, websiteSelect, withSelect } from "../../model-ujg/test/support/resolvers.js";
 
 import { focusRestoreCheckKind } from "../src/index.js";
 import { focusRestoreCheckProvider, journeyMeshPlugin as extensionPlugin } from "../src/extension.js";
@@ -24,6 +24,7 @@ const unsupported = (message: RegExp) => (error: unknown) =>
 
 test("focusRestoreCheckProvider declares one check for open-and-close dialog and none without invocations", async () => {
   const plan = await compileUjgJourneyPlan(dialogUrl, {
+    ...withSelect(dialogSelect),
     checks: ["focus/restore"],
     checkProviders: { "focus/restore": focusRestoreCheckProvider }
   });
@@ -37,9 +38,10 @@ test("focusRestoreCheckProvider declares one check for open-and-close dialog and
   assert.equal(check.target, invokeOp.id);
   assert.match(check.label ?? "", /Close dialog.*Open share dialog/);
 
-  for (const url of [websiteUrl, minimalUrl]) {
-    const baseline = await compileUjgJourneyPlan(url);
+  for (const [url, options] of [[websiteUrl, withSelect(websiteSelect)], [minimalUrl, {}]] as const) {
+    const baseline = await compileUjgJourneyPlan(url, options);
     const checked = await compileUjgJourneyPlan(url, {
+      ...options,
       checks: ["focus/restore"],
       checkProviders: { "focus/restore": focusRestoreCheckProvider }
     });
@@ -142,7 +144,7 @@ test("focusRestoreCheckProvider fails closed on an unmatched invocation return (
   const graph = await loadUjgDocumentGraph(dialogUrl);
   const failingProvider = { checks: () => focusRestoreCheckProvider.checks(missingInvoke, fakeModel) };
   await assert.rejects(
-    compileUjgJourneyPlan(graph as unknown as UjgDocument, { checks: ["focus/restore"], checkProviders: { "focus/restore": failingProvider } }),
+    compileUjgJourneyPlan(graph as unknown as UjgDocument, { ...withSelect(dialogSelect), checks: ["focus/restore"], checkProviders: { "focus/restore": failingProvider } }),
     unsupported(/Check provider focus\/restore:.*has no matching invoking move/)
   );
 });

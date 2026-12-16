@@ -39,4 +39,5 @@ export function fileRepresentation(order: readonly string[] = ["a", "b", "c"]): 
     }, recognition
   };
 }
-export const memberOptions = { members: { "urn:collection:files": "urn:fixture:locator:file-b" } };
+export const concreteSelect = [{ command: "urn:c:edit" }, { command: "urn:c:submit" }] as const;
+export const memberOptions = { members: { "urn:collection:files": "urn:fixture:locator:file-b" }, select: concreteSelect };

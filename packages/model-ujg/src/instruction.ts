@@ -2,6 +2,7 @@
 // lowering do not import each other; both use this vocabulary.
 import { collectionOf, type GraphModel } from "./graph/model.js";
 import type { Id } from "./modules/core.js";
+import { startOf } from "./modules/observability.js";
 import type { MaterializationQuery } from "./modules/operability.js";
 import type { ConcretePosition, ScopedStay, ConcreteMember, ConcreteScope } from "./graph/position.js";
 
@@ -20,6 +21,14 @@ export type Instruction =
   /** An exit continuation, which follows a reached JourneyExit without input. */
   | Readonly<{ kind: "control-flow"; fromExit: Id; toEntry?: Id }> & Taken;
 
-/** A State observation at a collection that no member was identified for: it cannot say where it observes. */
-export const awaitsMember = (graph: GraphModel, instruction: Instruction): boolean =>
-  instruction.kind === "state" && instruction.member === undefined && collectionOf(graph, instruction.vertex) !== undefined;
+/** Whether a State observation lacks its own or an enclosing StateCollection's member identity (from the last invocation start). */
+export function awaitsMember(graph: GraphModel, instruction: Instruction): boolean {
+  if (instruction.kind !== "state") return false;
+  if (instruction.member === undefined && collectionOf(graph, instruction.vertex) !== undefined) return true;
+  const { scope } = instruction;
+  for (let index = startOf(graph, scope); index < scope.length - 1; index++) {
+    const via = scope[index + 1]!.via;
+    if (scope[index]!.member === undefined && via !== undefined && collectionOf(graph, via) !== undefined) return true;
+  }
+  return false;
+}

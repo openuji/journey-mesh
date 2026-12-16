@@ -13,6 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
 import { materialiseSuite, runSuite, validateSuite } from "../src/index.js";
 import type { MaterialisationRecord } from "../src/materialisation/record.js";
+import { renameSelect } from "../../model-ujg/test/support/files-page.js";
 import { localFileClient } from "./support/local-file-client.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
@@ -64,7 +65,7 @@ async function suite(t: TestContext, html = page(), settings: Record<string, unk
     } },
     tests: { rename: {
       journeys: [{
-        id: "files", source: "./files-menu.yamlld", select: "urn:scenario:rename", resolver: { use: "scenario", options: { members: { "urn:collection:files": "urn:locator:notes-file" } } }, executor: "web"
+        id: "files", source: "./files-menu.yamlld", select: "urn:scenario:rename", resolver: { use: "scenario", options: { members: { "urn:collection:files": "urn:locator:notes-file" }, select: renameSelect } }, executor: "web"
       }],
       inputModes: [{ id: "keyboard", journeys: { files: "keyboard" } }],
       materialisation: "./generated/rename.ujg.yamlld"

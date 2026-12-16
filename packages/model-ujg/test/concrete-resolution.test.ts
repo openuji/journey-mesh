@@ -12,21 +12,18 @@ import { scenarioAuthority } from "../src/planner/authority.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/graph/candidates.js";
 import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
-import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/members.js";
+import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/options.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";
+import { scenarioResolution } from "./support/resolution.js";
 
 async function resolved(order?: readonly string[]) {
   const model = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
   return resolveModel(model, fileRepresentation(order));
 }
 
-function resolveModel(model: UjgModel, representation: RepresentationInput) {
-  const kernel = createKernel(model, representation);
-  const authority = scenarioAuthority(model, undefined, undefined, scenarioMemberOptions(model, memberOptions));
-  const resolver = scenarioResolver({}, authority);
-  const proposals = resolver.resolve({ model, kernel });
-  return { model, kernel, authority, resolver, proposals, result: replay(model, resolver, proposals, kernel, authority) };
+function resolveModel(model: UjgModel, representation: RepresentationInput, options: Readonly<Record<string, unknown>> = memberOptions) {
+  return { model, ...scenarioResolution(model, representation, options) };
 }
 
 for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
@@ -124,7 +121,7 @@ test("cancel returns to the same scoped Rename member and inherited observable i
   const original = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
   const step = original.scenario.steps.get("urn:step:rename")!;
   const model = { ...original, scenario: { ...original.scenario, steps: new Map([[step.id, { ...step, conditions: ["urn:condition:rename", "urn:condition:cancel"] }]]) } };
-  const { result } = resolveModel(model, fileRepresentation());
+  const { result } = resolveModel(model, fileRepresentation(), { ...memberOptions, select: [{ command: "urn:c:edit" }, { command: "urn:c:cancel" }] });
   assert.equal(result.moves.find((move) => move.invocationReturn)!.edge, "urn:t:cancel");
   assert.equal(result.moves.find((move) => move.invocationReturn)!.invocationReturn!.position!.member, "rename");
   const inner = { ...step, scenario: "urn:scenario:inner", conditions: ["urn:condition:submit"] };
@@ -176,7 +173,7 @@ test("a required continuation selects the requested concrete destination before 
       { source: { scope, vertex: "urn:s:row", member: "a" }, transition: "urn:t:next", destinations: members.slice(1) },
       { source: { scope, vertex: "urn:s:row", member: "c" }, transition: "urn:t:next", destinations: [] }
     ]
-  }, recognition: [{ collection: "urn:collection:files", scope, complete: true, members: members.map(({ key }) => ({ key, matches: { "urn:fixture:locator:file-b": key === "c" } })) }] });
+  }, recognition: [{ collection: "urn:collection:files", scope, complete: true, members: members.map(({ key }) => ({ key, matches: { "urn:fixture:locator:file-b": key === "c" } })) }] }, { members: memberOptions.members, select: [{ transition: "urn:t:finish" }] });
   assert.deepEqual(result.moves.map((move) => move.edge), ["urn:t:finish", "urn:t:next", "urn:t:finish"]);
   const required = result.instructions.find((item) => item.instruction.kind === "control-flow")!.instruction;
   assert.ok(required.kind === "control-flow");

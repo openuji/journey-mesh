@@ -14,9 +14,7 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgD
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef, type ProposedStep } from "../src/extension.js";
-import { occurrenceOnce } from "../src/planner/resolvers/scenario/progression.js";
-import { walk, type WalkPolicies } from "../src/planner/resolvers/scenario/resolve.js";
-import { roundRobin } from "../src/planner/resolvers/scenario/scheduling.js";
+import { walkSubject } from "./support/resolution.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { activationFrom, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
@@ -26,7 +24,6 @@ const fixture = new URL("./fixtures/ed/semantics/nested-invocation.yamlld", impo
 const model = buildUjgModel(await loadUjgDocumentGraph(fixture));
 const kernel = createKernel(model);
 const { offered, permitted, take, reach } = driving(kernel);
-const defaults: WalkPolicies = { progression: occurrenceOnce, scheduling: roundRobin };
 
 const account: OpenRef = { entry: "urn:e:account" };
 const framed: OpenRef = { entry: "urn:e:framed" };
@@ -129,19 +126,21 @@ test("a child's exit inside the innermost invocation completes nothing and reach
   assert.deepEqual(shape(done.after), ["urn:j:account urn:s:account active root", "urn:j:settings urn:s:general active root by urn:inv:settings"]);
 });
 
-test("the Scenario walk goes through a nested invocation and both returns", () => {
+test("the Scenario selector goes through a nested invocation and both returns", () => {
   const start = kernel.open({ entry: "urn:e:review-account" });
-  const walked = walk(model, start, occurrenceOf(start, "urn:j:account").id, defaults);
+  const walked = walkSubject(model, start, occurrenceOf(start, "urn:j:account").id, {
+    select: [{ transition: "urn:inv:review" }, { transition: "urn:inv:ask" }, { transition: "urn:t:answer" }, { transition: "urn:t:read" }, { transition: "urn:t:reviewed" }]
+  });
   assert.deepEqual(walked.moves.map((move) => move.candidate.edge),
     ["urn:inv:review", "urn:inv:ask", "urn:t:answer", "urn:t:read", "urn:t:reviewed", "urn:t:review-done"]);
-  assert.equal(walked.endpoint, "quiescent");
+  assert.equal(walked.endpoint, "completed");
   assert.deepEqual(walked.configuration.journeys, start.journeys);
   const returns = walked.moves.flatMap((move, index) =>
     resolveMove(model, move.candidate, move.before, walked.moves[index + 1]?.before ?? walked.configuration).invocationReturn?.edge ?? []);
   assert.deepEqual(returns, ["urn:inv:ask", "urn:inv:review"]);
 });
 
-test("a Journey that keeps invoking itself is bounded by the walk's move budget, not by a nesting limit", async () => {
+test("a Journey that keeps invoking itself without select is bounded by the step budget, not by a nesting limit", async () => {
   const loop = buildUjgModel(await loadUjgDocumentGraph({
     "@context": ["core", "graph"].map(edContext), id: "urn:loop", type: "UJGDocument",
     nodes: [
@@ -154,7 +153,7 @@ test("a Journey that keeps invoking itself is bounded by the walk's move budget,
     ]
   } as unknown as UjgDocument));
   const start = createKernel(loop).open({ entry: "urn:e:loop" });
-  assert.throws(() => walk(loop, start, occurrenceOf(start, "urn:j:loop").id, defaults, 8), unsupported(/Walk of urn:j:loop exceeds 8 moves/));
+  assert.throws(() => walkSubject(loop, start, occurrenceOf(start, "urn:j:loop").id, { maxMoves: 8 }), unsupported(/exceeds 8 steps without completing/));
 });
 
 /** The fixture with an actor and, for the Account and Confirmation entries, EntryBindings. */
@@ -264,9 +263,9 @@ test("every movement to a bounded depth applies, through nested and recursive ca
   assert.ok(cancelled > 0);
 });
 
-test("the Scenario walk leaves through a nested cancellation with nothing unfinished", () => {
+test("the Scenario selector leaves through a nested cancellation with nothing unfinished", () => {
   const start = reach(account, ...nested, "urn:t:escalate");
-  const walked = walk(model, start, occurrenceOf(start, "urn:j:account").id, defaults);
+  const walked = walkSubject(model, start, occurrenceOf(start, "urn:j:account").id);
   assert.deepEqual([walked.moves.map((move) => move.candidate.edge), walked.endpoint, shape(walked.configuration)], [["urn:out:signed-out"], "exit", [signedOut]]);
 });
 
