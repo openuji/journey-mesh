@@ -128,7 +128,7 @@ test("a nested composite's child exit inside an invoked Journey does not return;
   assert.ok(occurrence(childExited, "urn:j:dialog") !== undefined, "invoked Journey stays active");
   assert.ok(!leaves(childExited).includes("urn:s:wizard-none-trigger"), "source stays suspended");
   // Scenario walk reaching that state fails because the Step ends inside an active invocation.
-  assert.throws(() => walkSubject(semantics, noneStart, noneScope, { select: [{ transition: "urn:inv:wizard-none" }, { transition: "urn:t:step-none" }] }), unsupported(/Step ends with unfinished invocation urn:inv:wizard-none \(o\d+\)/));
+  assert.throws(() => walkSubject(semantics, noneStart, noneScope, { select: [{ transition: "urn:inv:wizard-none" }, { transition: "urn:t:step-none" }] }), unsupported(/ends while invocation urn:inv:wizard-none \(o\d+\) is active/));
 
   // Child exit with continuation to another State inside the invoked Journey stays inside invocation, then closes cleanly.
   const { configuration: summaryStart, pageScope: summaryScope } = page({ "urn:j:body": "urn:e:body-wizard-summary" });
@@ -185,7 +185,7 @@ test("structural invocations expose execution gaps and preserve scope constraint
 
   // 3. Step ending inside an invocation.
   const { configuration: stuckStart, pageScope: stuckScope } = page({ "urn:j:body": "urn:e:body-stuck" });
-  assert.throws(() => walkSubject(semantics, stuckStart, stuckScope, { select: [{ transition: "urn:inv:stuck" }] }), unsupported(/Step ends with unfinished invocation urn:inv:stuck \(o\d+\)/));
+  assert.throws(() => walkSubject(semantics, stuckStart, stuckScope, { select: [{ transition: "urn:inv:stuck" }] }), unsupported(/ends while invocation urn:inv:stuck \(o\d+\) is active/));
 
   // 4. Leaving the source first (cancellation from outside). A sibling CompositionTransition is legal Graph this binding does not
   // support; the retained CompositeState's own Transition and exit continuation are supported but not permitted.
@@ -220,7 +220,7 @@ test("a nested invocation is performed, directly and from a nested composite; st
     const { after: opened } = take(start, outer);
     assert.equal(createKernel(semantics).candidates(opened).find((item) => item.edge === inner)!.supported, true);
     assert.deepEqual(createKernel(semantics).permittedMoves(opened).map((item) => item.edge), [inner]);
-    assert.throws(() => walkSubject(semantics, start, pageScope, { select: [{ transition: outer }, { transition: inner }, { transition: "urn:t:other-close" }] }), unsupported(new RegExp(`Step ends with unfinished invocation ${outer} \\(o\\d+\\)`)));
+    assert.throws(() => walkSubject(semantics, start, pageScope, { select: [{ transition: outer }, { transition: inner }, { transition: "urn:t:other-close" }] }), unsupported(new RegExp(`ends while invocation ${outer} \\(o\\d+\\) is active`)));
   }
 });
 

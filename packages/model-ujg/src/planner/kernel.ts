@@ -2,9 +2,8 @@
 // Graph decides what is offered, permitted and performed; execution support is reported independently.
 import type { GraphCandidate } from "../graph/candidates.js";
 import type { Configuration, JourneyOccurrence } from "../graph/configuration.js";
-import type { Footprint } from "../graph/footprint.js";
 import { observableLeaves } from "../graph/invocation.js";
-import { denialOf, evaluate, footprintOf, offeredAs, perform, type CompletionBlocker as GraphBlocker, type MoveDenial } from "../graph/kernel.js";
+import { denialOf, evaluate, offeredAs, perform, type CompletionBlocker as GraphBlocker, type MoveDenial } from "../graph/kernel.js";
 import { openConfiguration, type OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
 import { guarded, type GuardedCandidate } from "../modules/condition.js";
@@ -27,7 +26,6 @@ export type KernelView = Readonly<{
   candidates(configuration: Configuration): readonly Candidate[];
   permittedMoves(configuration: Configuration): readonly Candidate[];
   completionBlocker(configuration: Configuration): CompletionBlocker | undefined;
-  footprint(configuration: Configuration, candidate: Candidate): Footprint;
   apply(configuration: Configuration, candidate: Candidate): Configuration;
 }>;
 
@@ -68,7 +66,6 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
     candidates: (configuration) => at(configuration).candidates,
     permittedMoves: (configuration) => at(configuration).permitted,
     completionBlocker: (configuration) => at(configuration).blocker,
-    footprint: (configuration, candidate) => footprintOf(at(configuration).evaluation, candidate),
     observableLeaves,
     denialFor: (configuration, candidate) => denialOf(at(configuration).evaluation, candidate),
     apply: (configuration, candidate) => perform(at(configuration).evaluation, candidate),
@@ -88,7 +85,6 @@ export function asKernelView(kernel: SemanticKernel): KernelView {
     candidates: kernel.candidates,
     permittedMoves: kernel.permittedMoves,
     completionBlocker: kernel.completionBlocker,
-    footprint: kernel.footprint,
     apply: kernel.apply
   });
 }

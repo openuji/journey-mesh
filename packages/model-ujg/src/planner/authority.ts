@@ -4,11 +4,14 @@
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
 import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
+import { diagnosticsAffecting, evaluateEligibility, type ConditionContext } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
+import type { Recognition } from "../modules/observability.js";
 import { expandScenario, selectScenario, type ExperienceStep } from "../modules/scenario.js";
 import { normalizeConditionAssumptions, type ConditionAssumptions, type NormalizedConditionAssumptions } from "./conditions.js";
 import type { MemberRequirement } from "./members.js";
 import type { Candidate } from "./kernel.js";
+import { recognizedContext } from "./recognition.js";
 
 /** The selected Scenario, its expanded Steps and its premises, built by the compiler; never derived from proposal names. */
 export type ScenarioAuthority = Readonly<{
@@ -81,3 +84,19 @@ export const withinSubject = (configuration: Configuration, candidate: Candidate
 /** Member traversal retains the authored Step subject while entering its next concrete occurrence. */
 export const subjectAfter = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): OccurrenceId =>
   changesSubjectMember(candidate, subject) ? configuration.journeys.get(candidate.source)!.vertexOccurrence : subject;
+
+/** A session's Step as the verifier holds it, which a selector may only read. */
+export type StepView = Readonly<{ step: ExperienceStep; subjectOccurrence: OccurrenceId; context: ConditionContext; experienced: ReadonlySet<OccurrenceId> }>;
+
+/** The verifier's Scenario progress, which is the only record of it, as projected for a selector. */
+export type ScenarioProjection = Readonly<{ steps: readonly ExperienceStep[]; nextStepIndex: number; sessions: ReadonlyMap<string, StepView> }>;
+
+/** The session in the Step entered last, if any. */
+export const currentStepSession = <S extends Readonly<{ step: ExperienceStep }>>(steps: readonly ExperienceStep[], nextStepIndex: number, sessions: ReadonlyMap<string, S>) =>
+  [...sessions].find(([, item]) => item.step === steps[nextStepIndex - 1]);
+
+/** What a Step's Conditions and the recognition evidence make of `candidates`, with the conflicts that bear on taking one of `chosen`. */
+export function stepEligibility(model: UjgModel, recognition: Recognition, configuration: Configuration, candidates: readonly Candidate[], context: ConditionContext, chosen = candidates) {
+  const eligibility = evaluateEligibility(candidates, recognizedContext(model, recognition, configuration, candidates, context));
+  return { eligibility, conflicts: diagnosticsAffecting(eligibility, candidates, chosen) };
+}

@@ -16,7 +16,7 @@ import { replay } from "../src/planner/replay.js";
 import { candidateRef, type ProposedStep } from "../src/extension.js";
 import { walkSubject } from "./support/resolution.js";
 import { edContext, find } from "./ed-fixtures.js";
-import { departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
+import { departsWhole, driving, footprintOn, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { activationFrom, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -116,7 +116,7 @@ test("a child's exit inside the innermost invocation completes nothing and reach
   const before = reach(account, "urn:inv:settings", "urn:inv:confirm", "urn:t:steps");
   const stepDone = permitted(before, "urn:t:step-done");
   const written = ["urn:j:confirmation", "urn:j:link", "urn:j:step"].map((journey) => occurrenceOf(before, journey).id);
-  assert.deepEqual([...kernel.footprint(before, stepDone).writes].sort(), written.sort());
+  assert.deepEqual([...footprintOn(model, before, stepDone).writes].sort(), written.sort());
 
   const pending = resolved(before, "urn:t:step-done");
   assert.equal(pending.invocationReturn, undefined);

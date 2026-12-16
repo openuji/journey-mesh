@@ -52,17 +52,25 @@ export const page: Page = { "urn:collection:files": files(), "urn:collection:opt
 /** What a frontier asks about: the collection whose members it asks for, or the selector whose entry it asks for. */
 export const askedOf = (frontier: PathFrontier): string => "selection" in frontier ? frontier.selection.selector : frontier.recognition.collection;
 
+type Stages = Readonly<{
+  representation?: unknown;
+  recognized?: (frontier: PathFrontier) => RecognizedMembers | RecognizedSelection;
+  /** The document and Scenario resolved, where they are not the files menu's. */
+  at?: Readonly<{ source: string; scenario: string }>;
+}>;
+
 /** Resolves until nothing is missing, as the host does, and returns every resolution and the representation it was made with. */
-export async function acquire(answers: Page = page, asked: ModelCompileRequest = request, stages: { representation?: unknown; recognized?: (frontier: PathFrontier) => RecognizedMembers | RecognizedSelection } = {}): Promise<readonly Iteration[]> {
+export async function acquire(answers: Page = page, asked: ModelCompileRequest = request, stages: Stages = {}): Promise<readonly Iteration[]> {
   const { materialisation } = await compiler();
+  const { source, scenario: scenarioId } = stages.at ?? { source: filesMenu, scenario };
   const iterations: Iteration[] = [];
   let { representation } = stages, previous: unknown;
   for (;;) {
-    const path = await materialisation!.resolvePath(filesMenu, scenario, { ...asked, ...(representation === undefined ? {} : { representation }) }, previous);
+    const path = await materialisation!.resolvePath(source, scenarioId, { ...asked, ...(representation === undefined ? {} : { representation }) }, previous);
     iterations.push({ path, representation });
     if (!path.frontier) return iterations;
     const recognized = stages.recognized?.(path.frontier) ?? answers[askedOf(path.frontier)]!;
-    ({ representation } = await materialisation!.integrate(filesMenu, path.frontier, recognized, representation));
+    ({ representation } = await materialisation!.integrate(source, path.frontier, recognized, representation));
     previous = path.history;
   }
 }

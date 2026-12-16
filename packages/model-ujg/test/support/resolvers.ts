@@ -2,8 +2,8 @@
 // edges, configuration may not. Replay still checks every move they propose.
 import type { CompileUjgJourneyPlanOptions } from "../../src/compile.js";
 import {
-  candidateRef, currentRequirements, fixtureMembers, frontierOf, memberPath, sessionId, type Candidate, type Configuration, type MemberSearch, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type SearchLimits,
-  type SelectorDecision, type SemanticView, type SessionKey, type StepResolver
+  candidateRef, currentRequirements, fixtureMembers, frontierOf, memberPath, type Candidate, type Configuration, type MemberSearch, type OpenRef, type ProposedStep, type ResolveInput, type Resolver, type SearchLimits,
+  type SessionKey
 } from "../../src/extension.js";
 import { observableLeaves } from "../../src/graph/invocation.js";
 import type { StayRef } from "../../src/planner/resolver.js";
@@ -50,29 +50,6 @@ export function edgePath(name: string, open: Opening, edges: readonly PathAction
     }
   };
   return Object.freeze(resolver);
-}
-
-/**
- * `edgePath` as a native step-level resolver: its cursor is the next action's index, and it reads each move off the
- * session the core keeps, so it applies nothing itself and knows no Scenario.
- */
-export function edgeSteps(name: string, open: Opening, edges: readonly PathAction[]): StepResolver<number> {
-  const decide = (view: SemanticView, index: number): SelectorDecision => {
-    if (index === 0) return { kind: "enter", open };
-    const action = edges[index - 1];
-    if (action === undefined) return { kind: "complete" };
-    const session = view.sessions.get(sessionId(open.session))!;
-    if (typeof action !== "string") return { kind: "observe", stay: stayFor(view.kernel, session.configuration, open.session, action.observe, name) };
-    return { kind: "move", session: open.session, candidate: candidateRef(soleCandidate(name, session.candidates, action)) };
-  };
-  return Object.freeze({
-    name,
-    start: () => Object.freeze({
-      name,
-      initialContext: () => 0,
-      select: (_model: unknown, view: SemanticView, index: number) => ({ context: index + 1, decision: decide(view, index) })
-    })
-  });
 }
 
 /** Opens `open`, goes to each member its `members` option asks for, and stops there, or where it lacks the information to go on. It knows no Scenario. */

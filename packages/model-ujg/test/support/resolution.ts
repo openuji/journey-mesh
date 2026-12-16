@@ -3,14 +3,15 @@ import { unsupported } from "../../src/errors.js";
 import { candidateKey } from "../../src/graph/candidates.js";
 import type { Configuration, OccurrenceId } from "../../src/graph/configuration.js";
 import type { UjgModel } from "../../src/model/model.js";
-import { scenarioAuthority, type ScenarioAuthority } from "../../src/planner/authority.js";
+import { scenarioAuthority, subjectAfter, type ScenarioAuthority } from "../../src/planner/authority.js";
+import { conditionContextFor } from "../../src/planner/conditions.js";
 import { asKernelView, createKernel, type Candidate, type SemanticKernel } from "../../src/planner/kernel.js";
 import type { MemberRequirement } from "../../src/planner/members.js";
-import { beginRealization } from "../../src/planner/realization.js";
-import { replay, replayLimit, selectStep, semanticSessionOf, semanticViewOf } from "../../src/planner/replay.js";
+import { assertNoActiveInvocations, assertNoRequiredPending, beginRealization } from "../../src/planner/realization.js";
+import { replay, replayLimit, selectStep } from "../../src/planner/replay.js";
 import { sessionId, type CompletionMode, type ConcreteFrontier, type PathProposal, type ProposedStep, type SessionKey } from "../../src/planner/resolver.js";
-import { scenarioMemberOptions, scenarioOptions, type SelectionItem } from "../../src/planner/resolvers/scenario/options.js";
-import { defaultMaxMoves, scenarioSelector, type Endpoint, type ScenarioCursor } from "../../src/planner/resolvers/scenario/resolve.js";
+import { scenarioOptions, type SelectionItem } from "../../src/planner/resolvers/scenario/options.js";
+import { defaultMaxMoves, scenarioSelector, type Endpoint } from "../../src/planner/resolvers/scenario/resolve.js";
 import type { RepresentationInput } from "../../src/representation.js";
 
 const testSession: SessionKey = { personaId: "urn:test:persona", touchpointId: "urn:test:touchpoint" };
@@ -36,8 +37,8 @@ export function scenarioProposals(model: UjgModel, kernel: SemanticKernel, autho
 
 export function scenarioResolution(model: UjgModel, representation: RepresentationInput, options?: Readonly<Record<string, unknown>>) {
   const kernel = createKernel(model, representation);
-  const authority = scenarioAuthority(model, undefined, undefined, scenarioMemberOptions(model, options));
   const parsed = scenarioOptions(model, options);
+  const authority = scenarioAuthority(model, undefined, undefined, parsed.members);
   const proposals = scenarioProposals(model, kernel, authority, options);
   return { kernel, authority, resolver: scenarioResolver, proposals, result: replay(model, scenarioResolver, proposals, kernel, authority, parsed.completion) };
 }
@@ -52,42 +53,58 @@ export type WalkSubjectOptions = Readonly<{
   maxMoves?: number;
 }>;
 
-/** Drives `scenarioSelector` across a single already-opened `subject` occurrence without `walk()` or legacy policies. */
+/** What the verifier requires at the end of an experience of a session that stands at `configuration`. */
+function assertEndsAt(model: UjgModel, kernel: SemanticKernel, scenario: string, configuration: Configuration, completion: CompletionMode) {
+  const run = beginRealization(model, scenarioResolver, kernel);
+  run.trace.proposal = scenario;
+  run.sessions.set(sessionId(testSession), { key: testSession, configuration });
+  assertNoRequiredPending(run, "ends");
+  if (completion === "reject-active-invocations") assertNoActiveInvocations(run, "ends");
+}
+
+/**
+ * The built-in selector alone over one Step whose subject is the already current `subject` occurrence of `start`, so
+ * that structural paths this binding cannot execute are walked too. The Step's progress stands in for the verifier's,
+ * and a completed walk has to satisfy what the verifier requires at the end.
+ */
 export function walkSubject(model: UjgModel, start: Configuration, subject: OccurrenceId, options: WalkSubjectOptions = {}): WalkedSubject {
   const kernel = options.kernel ?? createKernel(model);
   const view = asKernelView(kernel);
-  const composite = start.composites.get(subject);
-  const journey = start.journeys.get(subject);
-  const subjectId = composite?.composite ?? journey?.journey ?? subject;
-  const authority: ScenarioAuthority = {
-    scenario: "urn:test:scenario",
-    steps: [{ step: "urn:test:step", scenario: "urn:test:scenario", scenarioPath: ["urn:test:step"], subject: subjectId, effectiveConditions: [] }],
-    assumptions: { conditions: {}, steps: {} },
-    members: options.members ?? []
-  };
-  const parsed = { members: options.members ?? [], completion: options.completion ?? "reject-active-invocations", ...(options.select !== undefined ? { select: options.select } : {}) };
+  const subjectId = start.composites.get(subject)?.composite ?? start.journeys.get(subject)?.journey ?? subject;
+  const step = { step: "urn:test:step", scenario: "urn:test:scenario", scenarioPath: ["urn:test:step"], subject: subjectId, effectiveConditions: [] };
+  const members = options.members ?? [];
+  const authority: ScenarioAuthority = { scenario: "urn:test:scenario", steps: [step], assumptions: { conditions: {}, steps: {} }, members };
+  const parsed = { members, completion: options.completion ?? "reject-active-invocations", ...(options.select !== undefined ? { select: options.select } : {}) };
   const selector = scenarioSelector(model, parsed, authority);
-  let cursor: ScenarioCursor = {
-    stepIndex: 0, active: { session: testSession, subject }, experienced: { [sessionId(testSession)]: [subject] },
-    selectionIndex: 0, pendingMemberMoves: [], endpoints: []
-  };
+  const id = sessionId(testSession);
+  const context = conditionContextFor(step, authority.assumptions);
+  const experienced = new Set([subject]);
+  let occurrence = subject;
+  let cursor = selector.initialContext();
   let configuration = start;
   const moves: WalkedMove[] = [];
   const limit = options.maxMoves ?? (options.select === undefined ? defaultMaxMoves : 4096);
   for (;;) {
-    const sessions = new Map([[sessionId(testSession), semanticSessionOf(testSession, view, configuration)]]);
-    const { context, decision } = selector.select(model, semanticViewOf(sessions, view), cursor);
-    if (decision.kind === "complete") {
-      const endpoint: Endpoint = (decision.evidence?.endpoints?.[0]?.endsWith(": exit")) ? "exit" : "completed";
+    const next = selector.select({
+      sessions: new Map([[id, { key: testSession, configuration }]]), kernel: view,
+      scenario: { steps: authority.steps, nextStepIndex: 1, sessions: new Map([[id, { step, subjectOccurrence: occurrence, context, experienced }]]) }
+    }, cursor);
+    if ("end" in next) {
+      const { frontier, evidence } = next.end;
+      if (frontier) return Object.freeze({ moves: Object.freeze(moves), configuration, endpoint: "frontier", frontier });
+      assertEndsAt(model, kernel, authority.scenario, configuration, parsed.completion);
+      const endpoint: Endpoint = evidence?.endpoints?.[0]?.endsWith(": exit") ? "exit" : "completed";
       return Object.freeze({ moves: Object.freeze(moves), configuration, endpoint });
     }
-    if (decision.kind === "needs") return Object.freeze({ moves: Object.freeze(moves), configuration, endpoint: "frontier", frontier: decision.frontier });
-    cursor = context;
-    if (decision.kind !== "move") continue;
+    cursor = next.context;
+    if (!("move" in next.step)) continue;
     if (moves.length >= limit) unsupported(`Selector scenario: exceeds ${limit} steps without completing`);
-    const key = candidateKey(decision.candidate);
-    const candidate = view.permittedMoves(configuration).find((item) => candidateKey(item) === key) ?? unsupported(`${decision.candidate.edge} is not a current permitted candidate`);
+    const { edge } = next.step.move;
+    const key = candidateKey(next.step.move);
+    const candidate = view.permittedMoves(configuration).find((item) => candidateKey(item) === key) ?? unsupported(`${edge} is not a current permitted candidate`);
     moves.push({ candidate, before: configuration, required: candidate.required });
     configuration = view.apply(configuration, candidate);
+    occurrence = subjectAfter(configuration, candidate, occurrence);
+    experienced.add(occurrence);
   }
 }

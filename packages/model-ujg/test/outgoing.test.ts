@@ -19,6 +19,7 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type Comp
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import { edContext, find } from "./ed-fixtures.js";
+import { footprintOn } from "./support/configurations.js";
 import { readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges } from "./support/resolvers.js";
 
@@ -89,7 +90,7 @@ test("an OutgoingTransition leaves its whole root Journey and enters the destina
   const start = kernel.open({ entry: "urn:entry:catalog" });
   const checkout = offered(kernel, start, "urn:out:checkout");
   assert.deepEqual([checkout.rule, checkout.supported, checkout.target, checkout.toEntry], ["entry-transition", true, "urn:state:checkout", "urn:entry:checkout"]);
-  assert.deepEqual([...kernel.footprint(start, checkout).writes].sort(), [...start.journeys.keys()].sort());
+  assert.deepEqual([...footprintOn(model, start, checkout).writes].sort(), [...start.journeys.keys()].sort());
 
   // CompositeState destination: the catalog root and its child go; the checkout root opens with its child.
   const after = kernel.apply(start, checkout);
@@ -131,7 +132,7 @@ test("leaving an unowned root CompositeState leaves every child, and replay reco
   const frame = kernel.open({ entry: "urn:state:frame" });
   const checkout = offered(kernel, frame, "urn:out:checkout");
   assert.equal(checkout.supported, true);
-  assert.deepEqual([...kernel.footprint(frame, checkout).writes].sort(), [...frame.journeys.keys()].sort());
+  assert.deepEqual([...footprintOn(model, frame, checkout).writes].sort(), [...frame.journeys.keys()].sort());
   const after = kernel.apply(frame, checkout);
   assert.deepEqual(shape(after), ["urn:journey:checkout-app urn:state:checkout active root", "urn:journey:checkout-pages urn:state:checkout-page active"]);
   assert.deepEqual([...after.composites.values()].map((item) => item.composite), ["urn:state:checkout"]);
@@ -283,7 +284,7 @@ test("an OutgoingTransition cancels the invocation it is taken inside of, and is
     [dialog, "urn:out:same", "urn:j:dialog urn:s:dlg-outgoing"], [nested, "urn:out:deep", "urn:j:other urn:s:other"]
   ] as const) {
     const candidate = offered(kernel, configuration, edge);
-    assert.deepEqual([...kernel.footprint(configuration, candidate).writes].sort(), [...configuration.journeys.keys()].sort(), edge);
+    assert.deepEqual([...footprintOn(model, configuration, candidate).writes].sort(), [...configuration.journeys.keys()].sort(), edge);
     const after = kernel.apply(configuration, candidate);
     assert.deepEqual([shape(after), reused(configuration, after), after.composites.size], [[`${destination} active root`], [], 0], edge);
   }

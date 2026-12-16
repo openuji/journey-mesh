@@ -1,6 +1,6 @@
-// The state of one realization, as three records: what the experience is (SemanticState), where its selection stands
-// (SelectionContext) and what has been made of it (ExperienceTrace). Each owns its own per-session data. The verifier,
-// emitter and finalizer are functions over them, and share the obligations every one of them has to respect.
+// The state of one realization: what the experience is (each session's configuration), what completion and any Scenario
+// authority ask of it, and what has been made of it (ExperienceTrace). The verifier, emitter and finalizer are
+// functions over it, and share the obligations every one of them has to respect.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../errors.js";
@@ -27,9 +27,6 @@ export type ReplayedInstruction = PlannedInstruction & Readonly<{
 
 export type SessionState = { readonly key: SessionKey; configuration: Configuration };
 
-/** What the experience is right now: each session's configuration. Concrete evidence is the kernel's representation. */
-export type SemanticState = Readonly<{ sessions: Map<string, SessionState> }>;
-
 /** The Scenario Step a session is in, as the verifier binds it from its own authority. */
 export type SessionStep = {
   step: ExperienceStep;
@@ -46,9 +43,6 @@ export type ScenarioProgress = {
   readonly memberWitnesses: Set<Id>;
   readonly sessions: Map<string, SessionStep>;
 };
-
-/** Where selection stands, as far as the verifier enforces it: no selector writes it. A selector keeps its own cursor. */
-export type SelectionContext = Readonly<{ completion: CompletionMode; scenario?: ScenarioProgress }>;
 
 /** What one session instance has emitted, and what it still owes its next checkpoint. */
 export type SessionEmission = {
@@ -101,8 +95,11 @@ export type Realization = Readonly<{
   resolver: string;
   /** The resolver and its effective policies, on every operation. */
   stamp: JourneySourceReferences;
-  semantic: SemanticState;
-  selection: SelectionContext;
+  /** What the experience is right now. Concrete evidence is the kernel's representation. */
+  sessions: Map<string, SessionState>;
+  completion: CompletionMode;
+  /** The verifier's own Scenario progress, bound from its authority: no selector writes it. */
+  scenario?: ScenarioProgress;
   trace: ExperienceTrace;
 }>;
 
@@ -121,8 +118,7 @@ export function beginRealization(
   const scenario = authority && { authority, nextStepIndex: 0, memberWitnesses: new Set<Id>(), sessions: new Map<string, SessionStep>() };
   return Object.freeze({
     model, kernel, resolver: resolver.name, stamp: stampOf(resolver),
-    semantic: { sessions: new Map() },
-    selection: { completion, ...(scenario ? { scenario } : {}) },
+    sessions: new Map(), completion, ...(scenario ? { scenario } : {}),
     trace: {
       proposalIndex: 0, proposal: "", nextSessionInstance: 0, checkpoints: 0, sessions: new Map(), instructions: [], awaiting: [], history: [],
       moves: [], scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverifiedRetention: [], unobserved: [],
@@ -133,7 +129,7 @@ export function beginRealization(
 
 export const reject = (run: Realization, message: string): never => unsupported(`Resolver ${run.resolver} proposal ${run.trace.proposal}: ${message}`);
 
-export const configurationOf = (run: Realization, id: string): Configuration => run.semantic.sessions.get(id)!.configuration;
+export const configurationOf = (run: Realization, id: string): Configuration => run.sessions.get(id)!.configuration;
 
 export const emissionOf = (run: Realization, id: string): SessionEmission => run.trace.sessions.get(id)!;
 
@@ -147,7 +143,7 @@ export function assertNoDerivedKeys(run: Realization, provenance: JourneySourceR
 }
 
 /** Open sessions with an unfinished kernel blocker (a required continuation or an active scope constraint). */
-export const sessionBlockers = (run: Realization) => [...run.semantic.sessions].flatMap(([id, { configuration }]) => {
+export const sessionBlockers = (run: Realization) => [...run.sessions].flatMap(([id, { configuration }]) => {
   const blocker = run.kernel.completionBlocker(configuration);
   return blocker ? [{ id, blocker }] : [];
 });

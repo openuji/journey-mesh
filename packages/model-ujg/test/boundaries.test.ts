@@ -149,6 +149,15 @@ test("the shared planner never imports a concrete resolver, and resolvers stay i
   }
 });
 
+test("a resolver reads what the verifier projects for it, never the verifier's own records", async () => {
+  const sources = await readSources();
+  const verifier = ["realization", "verify", "verify-scenario", "emit", "finalize"].map((name) => `planner/${name}.ts`);
+  for (const file of verifier) assert.ok(sources.has(file), `${file} has sources`);
+  for (const file of [...sources.keys()].filter((name) => under(name, ["planner/resolvers/"]))) {
+    for (const [target, chain] of reach(sources, file)) assert.ok(!verifier.includes(target), chain);
+  }
+});
+
 test("extension and resolver contracts never expose Scenario expansion or Condition eligibility", async () => {
   const sources = await readSources();
   const circumstances = ["planner/conditions.ts", "planner/authority.ts", "modules/scenario.ts"];

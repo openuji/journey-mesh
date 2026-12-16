@@ -11,7 +11,7 @@ import type { CandidateRef } from "../src/planner/resolver.js";
 import { scenarioAuthority } from "../src/planner/authority.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/graph/candidates.js";
-import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/options.js";
+import { scenarioOptions } from "../src/planner/resolvers/scenario/options.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";
 import { scenarioProposals, scenarioResolution } from "./support/resolution.js";
@@ -81,12 +81,12 @@ test("independent replay rejects stale stays, wrong members, wrong scopes, selec
 
 test("unresolved fixture selections and unreachable references have meaningful diagnostics", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
-  assert.throws(() => scenarioMemberOptions(model, { members: { "urn:missing": "urn:fixture:locator:file-b" } }), /unknown StateCollection/);
-  assert.throws(() => scenarioMemberOptions(model, { members: { "urn:collection:files": "urn:missing" } }), /unknown locator/);
+  assert.throws(() => scenarioOptions(model, { members: { "urn:missing": "urn:fixture:locator:file-b" } }), /unknown StateCollection/);
+  assert.throws(() => scenarioOptions(model, { members: { "urn:collection:files": "urn:missing" } }), /unknown locator/);
   const representation = fileRepresentation();
   const kernel = createKernel(model, { structure: representation.structure });
   // Nothing recognized is no absence: the resolver reports the recognition it needs, and never a failure.
-  const [proposal] = scenarioProposals(model, kernel, scenarioAuthority(model, undefined, undefined, scenarioMemberOptions(model, memberOptions)), memberOptions);
+  const [proposal] = scenarioProposals(model, kernel, scenarioAuthority(model, undefined, undefined, scenarioOptions(model, memberOptions).members), memberOptions);
   assert.deepEqual([proposal!.frontier?.kind, proposal!.frontier?.kind === "objective" && proposal!.frontier.collection], ["objective", "urn:collection:files"]);
 });
 

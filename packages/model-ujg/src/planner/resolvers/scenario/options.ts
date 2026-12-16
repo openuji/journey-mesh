@@ -134,7 +134,3 @@ export function scenarioOptions(model: UjgModel, raw: Readonly<Record<string, un
   if (!Array.isArray(raw.select)) unsupported("Resolver scenario select must be an array");
   return Object.freeze({ members, completion, select: Object.freeze(raw.select.map((item, index) => parseSelectionItem(model, item, index))) });
 }
-
-/** Convenience accessor returning validated fixture member requirements from `scenario` options. */
-export const scenarioMemberOptions = (model: UjgModel, raw?: Readonly<Record<string, unknown>>): readonly MemberRequirement[] =>
-  scenarioOptions(model, raw).members;

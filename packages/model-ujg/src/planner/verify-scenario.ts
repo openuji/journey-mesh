@@ -5,21 +5,20 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 import { unsupported } from "../errors.js";
 import { candidateKey } from "../graph/candidates.js";
 import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../graph/configuration.js";
-import { diagnosticsAffecting, eligibilityOf, evaluateEligibility, type EligibilityBasis, type EligibilityResult } from "../modules/condition.js";
+import { eligibilityOf, type EligibilityBasis, type EligibilityResult } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
 import type { ExperienceStep } from "../modules/scenario.js";
-import { stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject } from "./authority.js";
+import { currentStepSession, stepCandidates, stepEligibility, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject } from "./authority.js";
 import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, type ScopeClassification } from "./evidence.js";
 import type { Candidate } from "./kernel.js";
 import { assertMemberProgress, witnessedRequirements } from "./members.js";
 import { assertNoDerivedKeys, configurationOf, emissionOf, reject, type Realization, type ScenarioProgress, type SessionStep } from "./realization.js";
-import { recognizedContext } from "./recognition.js";
 import { sessionId, type PathProposal, type ProposedStep } from "./resolver.js";
 import type { ResolvedMove } from "./walk.js";
 
-/** Only reached where `selection.scenario` is bound. */
-const progressOf = (run: Realization): ScenarioProgress => run.selection.scenario!;
+/** Only reached where `scenario` is bound. */
+const progressOf = (run: Realization): ScenarioProgress => run.scenario!;
 
 export function assertScenarioProposalShape(run: Realization, proposals: readonly PathProposal[]): void {
   const { scenario } = progressOf(run).authority;
@@ -81,7 +80,7 @@ function harvestScopedExclusions(run: Realization, id: string, active: SessionSt
   const scoped = stepCandidates(configuration, run.kernel.permittedMoves(configuration), active.subjectOccurrence)
     .filter((item) => excludeScope === undefined || !withinScope(configuration, item.source, excludeScope));
   if (!scoped.length) return;
-  const eligibility = evaluateEligibility(scoped, recognizedContext(run.model, run.kernel.representation.recognition, configuration, scoped, active.context));
+  const { eligibility } = stepEligibility(run.model, run.kernel.representation.recognition, configuration, scoped, active.context);
   if (eligibility.diagnostics.length) reject(run, eligibility.diagnostics[0]!.message);
   recordExclusions(run, id, configuration, active, eligibility);
 }
@@ -89,8 +88,7 @@ function harvestScopedExclusions(run: Realization, id: string, active: SessionSt
 /** Validate conflicts and capture quiescent exclusions of the Step that is ending before advancing to the next Step. */
 export function harvestActiveStep(run: Realization, excludeId?: string, excludeScope?: OccurrenceId): void {
   const progress = progressOf(run);
-  const current = progress.authority.steps[progress.nextStepIndex - 1];
-  const found = [...progress.sessions].find(([, item]) => item.step === current);
+  const found = currentStepSession(progress.authority.steps, progress.nextStepIndex, progress.sessions);
   if (!found) return;
   const [id, active] = found;
   for (const condition of active.step.effectiveConditions) {
@@ -103,7 +101,7 @@ export function harvestActiveStep(run: Realization, excludeId?: string, excludeS
 export function assertScenarioOpenAllowed(run: Realization, step: Extract<ProposedStep, { open: unknown }>): ExperienceStep {
   const expected = nextExpectedStep(run, `opens ${step.open.entry}`);
   assertScenarioArrivalProvenance(run, step.provenance, expected);
-  if (run.semantic.sessions.has(sessionId(step.open.session))) {
+  if (run.sessions.has(sessionId(step.open.session))) {
     reject(run, `opens ${step.open.entry} for ${sessionId(step.open.session)}, which is already open; Scenario arrival cannot reopen a session`);
   }
   return expected;
@@ -124,7 +122,7 @@ export function enterScenarioStep(run: Realization, id: string, bound: SessionSt
 }
 
 function resolveFreshSubject(run: Realization, id: string, expected: ExperienceStep): OccurrenceId {
-  const sessions = [...run.semantic.sessions].map(([sessionKey, { configuration }]) => ({ id: sessionKey, configuration }));
+  const sessions = [...run.sessions].map(([sessionKey, { configuration }]) => ({ id: sessionKey, configuration }));
   const { current, fresh } = subjectArrivals(sessions, expected.subject, (session) => progressOf(run).sessions.get(session.id)?.experienced);
   if (fresh.length > 1) reject(run, `arrives at ${expected.subject}, which is current in several places`);
   if (!fresh.length) {
@@ -176,9 +174,8 @@ export function eligibleMove(run: Realization, before: Configuration, candidate:
   }
   const permitted = run.kernel.permittedMoves(before);
   const offered = stepCandidates(before, permitted, active.subjectOccurrence);
-  const eligibility = evaluateEligibility(offered, recognizedContext(run.model, run.kernel.representation.recognition, before, permitted, active.context));
   // A conflict among transitions that are no alternative of this one is judged where the Step stops.
-  const [conflict] = diagnosticsAffecting(eligibility, offered, [candidate]);
+  const { eligibility, conflicts: [conflict] } = stepEligibility(run.model, run.kernel.representation.recognition, before, offered, active.context, [candidate]);
   if (conflict) reject(run, conflict.message);
   const basis = moveBasis(run, eligibility, candidate);
   return { active, basis, classification: { permittedKeys: new Set(permitted.map(candidateKey)), eligibility } };
@@ -204,7 +201,7 @@ export function advanceSubject(run: Realization, id: string, { candidate, before
 }
 
 export function recordWitnesses(run: Realization, id: string): void {
-  const active = run.selection.scenario?.sessions.get(id);
+  const active = run.scenario?.sessions.get(id);
   if (!active) return;
   const progress = progressOf(run);
   const requirements = stepRequirements(run.model, active.step, progress.authority.members);
@@ -222,7 +219,7 @@ export function assertStepsExhausted(run: Realization): void {
 /** What the end of the Scenario still has to witness: each session's current Step, then every fixture member. */
 export function assertScenarioWitnessed(run: Realization): void {
   const progress = progressOf(run);
-  for (const id of run.semantic.sessions.keys()) recordWitnesses(run, id);
+  for (const id of run.sessions.keys()) recordWitnesses(run, id);
   harvestActiveStep(run);
   for (const requirement of progress.authority.members ?? []) if (!progress.memberWitnesses.has(requirement.id)) reject(run, `unreachable fixture member requirement ${requirement.id}`);
 }

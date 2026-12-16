@@ -1,6 +1,6 @@
 // Step-local verification: one proposed step at a time, checked against the Graph and, when bound, the Scenario
-// authority, applied exactly once, and handed to the emitter. Step selectors and batch proposals both end here, so it
-// reads a step as untrusted input.
+// authority, applied exactly once, and handed to the emitter. The built-in selector and resolver proposals both end here,
+// and it reads a step as untrusted input.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { isRecord, unsupported } from "../errors.js";
@@ -69,7 +69,7 @@ function assertOpenAssignment(run: Realization, configuration: Configuration, en
 }
 
 function open(run: Realization, step: StepOf<"open">): void {
-  const scenario = run.selection.scenario;
+  const scenario = run.scenario;
   const expected = scenario ? assertScenarioOpenAllowed(run, step) : undefined;
   if (!scenario) assertExtensionProvenance(run, step.provenance);
   const { entry, session: key } = step.open;
@@ -79,12 +79,12 @@ function open(run: Realization, step: StepOf<"open">): void {
   assertOpenAssignment(run, configuration, entry, key);
   const bound = expected ? bindScenarioOpen(run, expected, entry, configuration) : undefined;
   if (bound) harvestActiveStep(run);
-  const previous = run.semantic.sessions.get(id);
+  const previous = run.sessions.get(id);
   if (previous) recordDiscovered(run, previous.configuration);
   flush(run);
   if (previous) recordUnobserved(run, id);
   const provenance = bound ? bound.provenance : (step.provenance ?? {});
-  run.semantic.sessions.set(id, { key, configuration });
+  run.sessions.set(id, { key, configuration });
   run.trace.sessions.set(id, {
     instance: ++run.trace.nextSessionInstance, pendingObservations: new Set(), observedSinceMove: new Set(), everObserved: new Set(), pendingMoves: [],
     provenance, opening: { entry: frameOpening(run.model, configuration) }
@@ -98,11 +98,11 @@ function open(run: Realization, step: StepOf<"open">): void {
 function arrive(run: Realization, step: StepOf<"arrive">): void {
   const { subject } = step.arrive;
   const id = sessionId(step.arrive.session);
-  const session = run.semantic.sessions.get(id);
+  const session = run.sessions.get(id);
   if (!session) return reject(run, `arrives at ${subject} in ${id}, which was never opened`);
-  if (!run.selection.scenario) assertExtensionProvenance(run, step.provenance);
+  if (!run.scenario) assertExtensionProvenance(run, step.provenance);
   assertNothingPending(run, `arrives at ${subject}`);
-  const next = run.selection.scenario ? bindScenarioArrival(run, id, step) : undefined;
+  const next = run.scenario ? bindScenarioArrival(run, id, step) : undefined;
   const { configuration } = session;
   if (!next && !compositeOccurrences(configuration, subject).length) reject(run, `arrives at ${subject}, which is not current in ${id}`);
   flush(run, id);
@@ -133,11 +133,11 @@ function activeObservableLeaf(run: Realization, id: string, configuration: Confi
 function observeExplicit(run: Realization, step: StepOf<"observe">): void {
   const stay = step.observe;
   const id = sessionId(stay.session);
-  const session = run.semantic.sessions.get(id);
+  const session = run.sessions.get(id);
   if (!session) return reject(run, `observes ${stay.vertex} in ${id}, which was never opened`);
-  if (!run.selection.scenario) assertExtensionProvenance(run, step.provenance);
+  if (!run.scenario) assertExtensionProvenance(run, step.provenance);
   assertNoRequiredPending(run, `observes ${stay.vertex}`);
-  const active = run.selection.scenario ? activeStep(run, id, stay.vertex) : undefined;
+  const active = run.scenario ? activeStep(run, id, stay.vertex) : undefined;
   if (active) assertScenarioMoveProvenance(run, step.provenance, active.step);
   const leaf = activeObservableLeaf(run, id, session.configuration, stay, active);
   flush(run, id);
@@ -167,7 +167,7 @@ function permittedCandidate(run: Realization, id: string, configuration: Configu
 /** A movement that could be resolved and not executed is refused before anything is recorded for it. */
 function assertExecutable(run: Realization, before: Configuration, candidate: Candidate): void {
   if (candidate.supported) return;
-  unsupported(run.selection.scenario
+  unsupported(run.scenario
     ? `Blocked at ${journeyOccurrence(before, candidate.source).journey} (${candidate.source}): ${candidate.edge}: ${candidate.reason}`
     : candidate.reason ?? "unsupported movement");
 }
@@ -189,15 +189,15 @@ type Authorized = Readonly<{ id: string; session: SessionState; offered: readonl
 
 function authorizeMove(run: Realization, step: StepOf<"move">): Authorized {
   const id = sessionId(step.session);
-  const session = run.semantic.sessions.get(id);
+  const session = run.sessions.get(id);
   if (!session) return reject(run, `moves in ${id}, which was never opened`);
-  if (!run.selection.scenario) assertExtensionProvenance(run, step.provenance);
+  if (!run.scenario) assertExtensionProvenance(run, step.provenance);
   const before = session.configuration;
   const offered = run.kernel.candidates(before);
   // An untyped extension can leave out the stay a move is taken from; such a reference names no candidate.
   const key = step.move.from?.scope && candidateKey(step.move);
   const { candidate, limited } = permittedCandidate(run, id, before, step, offered.find((item) => candidateKey(item) === key));
-  const scenario = run.selection.scenario ? prepareScenarioMove(run, id, step, before, candidate) : undefined;
+  const scenario = run.scenario ? prepareScenarioMove(run, id, step, before, candidate) : undefined;
   if (limited) reject(run, `${step.move.edge} at ${step.move.source} is not a current supported candidate in ${id}`);
   assertExecutable(run, before, candidate);
   return { id, session, offered, candidate, scenario };

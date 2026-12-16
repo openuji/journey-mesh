@@ -12,7 +12,8 @@ import { scenarioAuthority, stepProvenance } from "../src/planner/authority.js";
 import { asKernelView, createKernel, type SemanticKernel } from "../src/planner/kernel.js";
 import { beginRealization } from "../src/planner/realization.js";
 import { drive, replay, selectStep } from "../src/planner/replay.js";
-import type { ProposedStep, Selector, SessionKey } from "../src/planner/resolver.js";
+import type { ProposedStep, SessionKey } from "../src/planner/resolver.js";
+import type { Selector } from "../src/planner/selector.js";
 import { verifyStep } from "../src/planner/verify.js";
 import { scenarioOptions } from "../src/planner/resolvers/scenario/options.js";
 import { scenarioSelector } from "../src/planner/resolvers/scenario/resolve.js";
@@ -159,11 +160,11 @@ test("cursor ownership: missing evidence (needs) preserves acceptedContext even 
   assert.equal(waiting.end.frontier?.kind, "entering");
   assert.equal(waiting.context, entered.context, "needs leaves the context identical");
 
-  // Even a custom selector proposing another context on `needs` cannot advance the accepted one.
+  // Even a selector proposing another context where it needs information cannot advance the accepted one.
   const leaky: Selector<number> = {
     name: "leaky",
     initialContext: () => 10,
-    select: () => ({ context: 99, decision: { kind: "needs", frontier: waiting.end.frontier! } })
+    select: () => ({ context: 99, end: { frontier: waiting.end.frontier! } })
   };
   assert.equal(selectStep(empty, leaky, 10).context, 10);
 
@@ -203,10 +204,7 @@ test("cursor ownership: required exit continuations do not consume selectionInde
     initialContext: () => "cursor-0",
     select: () => ({
       context: "cursor-1",
-      decision: {
-        kind: "move", session,
-        candidate: { rule: "transition", edge: finishModel.id, source: "o3", from: { vertex: "urn:s:step-two", vertexOccurrence: "o999", scope: [{ journey: "urn:j:app" }] } }
-      }
+      step: { session, move: { rule: "transition", edge: finishModel.id, source: "o3", from: { vertex: "urn:s:step-two", vertexOccurrence: "o999", scope: [{ journey: "urn:j:app" }] } } }
     })
   };
   assert.throws(() => selectStep(refused, bad, "cursor-0"), unsupported(/^.*urn:t:finish at o3 is not a current supported candidate/));
@@ -241,30 +239,19 @@ test("each accepted movement is applied authoritatively exactly once; only bound
   assert.ok(member.moves > 0 && member.take === member.moves && member.apply > 0, JSON.stringify(member));
 });
 
-test("a malformed selector decision is refused by name, never by an incidental TypeError", async () => {
+test("a malformed proposal or step is refused by name, never by an incidental TypeError", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(executable("minimal.yamlld")));
-  const selecting = (selected: unknown) => ({ name: "odd", initialContext: () => 0, select: () => selected }) as unknown as Selector<number>;
-  const refusal = (selected: unknown) => {
-    const run = beginRealization(model, { name: "odd" }, createKernel(model));
-    return () => drive(run, "odd", selecting(selected));
-  };
-  for (const [selected, message] of [
-    [undefined, /Selector odd: select\(\) must return a context and a decision/],
-    [{ context: 1 }, /Selector odd: select\(\) must return a context and a decision/],
-    [{ decision: { kind: "teleport" } }, /Selector odd: unknown decision kind "teleport"; expected one of enter, move, observe, needs, complete$/],
-    [{ decision: {} }, /unknown decision kind undefined/],
-    [{ decision: { kind: "toString" } }, /unknown decision kind "toString"/],
-    [{ decision: { kind: "enter" } }, /the arrive step needs subject/],
-    [{ decision: { kind: "enter", open: { entry: "urn:entry" } } }, /the open step needs a session of personaId and touchpointId/],
-    [{ decision: { kind: "move", session: tester } }, /the move step needs edge, source/],
-    [{ decision: { kind: "observe", stay: { session: tester, occurrence: "o1" } } }, /the observe step needs occurrence, vertex, vertexOccurrence/],
-    [{ decision: { kind: "enter", open: { entry: "urn:entry", session: tester }, provenance: "none" } }, /provenance must be a record/],
-    [{ decision: { kind: "needs" } }, /Selector odd: a needs decision names a frontier/],
-    [{ decision: { kind: "needs", frontier: { kind: "arrival" } } }, /a frontier names a session of personaId and touchpointId/]
-  ] as const) assert.throws(refusal(selected), unsupported(message), String(message));
-  // A batch resolver's steps meet the same check.
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "p", steps: [{ teleport: {} } as unknown as ProposedStep] }]), unsupported(/a step is one of open, arrive, move, observe$/));
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "p" } as never]), unsupported(/proposals must be a list of proposals with steps$/));
+  const refusal = (proposal: unknown) => () => replay(model, { name: "probe" }, [proposal as never]);
+  for (const [step, message] of [
+    [{ teleport: {} }, /a step is one of open, arrive, move, observe$/],
+    [{ arrive: {} }, /the arrive step needs subject/],
+    [{ open: { entry: "urn:entry" } }, /the open step needs a session of personaId and touchpointId/],
+    [{ move: {}, session: tester }, /the move step needs edge, source/],
+    [{ observe: { session: tester, occurrence: "o1" } }, /the observe step needs occurrence, vertex, vertexOccurrence/],
+    [{ open: { entry: "urn:entry", session: tester }, provenance: "none" }, /provenance must be a record/]
+  ] as const) assert.throws(refusal({ name: "p", steps: [step] }), unsupported(message), String(message));
+  assert.throws(refusal({ name: "p", steps: [], frontier: { kind: "arrival" } }), unsupported(/a frontier names a session of personaId and touchpointId/));
+  assert.throws(refusal({ name: "p" }), unsupported(/proposals must be a list of proposals with steps$/));
 });
 
 test("unsupported, unauthorized and spoofed movements are refused before they are applied or recorded", async () => {
@@ -274,7 +261,7 @@ test("unsupported, unauthorized and spoofed movements are refused before they ar
   const session = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
   const open = { open: { entry: "urn:entry:website", session } };
   verifyStep(run, open);
-  const configuration = run.semantic.sessions.get(`${session.personaId} ${session.touchpointId}`)!.configuration;
+  const configuration = run.sessions.get(`${session.personaId} ${session.touchpointId}`)!.configuration;
   const [offered] = counted.kernel.permittedMoves(configuration);
   const move = { move: candidateRef(offered!), session };
   const before = { instructions: run.trace.instructions.length, history: run.trace.history.length };
@@ -393,7 +380,7 @@ test("explicit completion: active-invocation opt-in vs default, required continu
   // Default rejects ending inside an open invocation.
   await assert.rejects(
     compileUjgJourneyPlan(dialogUrl, withSelect([{ command: "urn:command:share" }])),
-    unsupported(/unfinished invocation urn:inv:open-share/)
+    unsupported(/ends while invocation urn:inv:open-share \(o\d+\) is active/)
   );
   // Opt-in `allow-active-invocations` permits an open-dialog inspection experience and records `activeInvocations`.
   const openDialog = await compileUjgJourneyPlan(dialogUrl, {

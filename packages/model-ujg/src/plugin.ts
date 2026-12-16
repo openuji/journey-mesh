@@ -13,7 +13,7 @@ import type { Id } from "./modules/core.js";
 import type { CheckProvider } from "./planner/checks.js";
 import type { Resolved } from "./planner/history.js";
 import { isAbsoluteIri, mergeConditionAssumptions, parseConditionMap, parseStepPath, type ConditionAssumptions } from "./planner/conditions.js";
-import type { ConcreteFrontier, ModelResolver } from "./planner/resolver.js";
+import type { ConcreteFrontier, Resolver } from "./planner/resolver.js";
 import type { RepresentationInput } from "./representation.js";
 import { buildUjgModel } from "./versions/ed/build.js";
 import { materialisationDocument, materialisationsFor, refuseDeclaredMaterializations } from "./versions/ed/generated.js";
@@ -98,7 +98,7 @@ function matchedAssumptions(settings: ModelSettings | undefined, journeyId: stri
 }
 
 /** The extensions' resolvers, by `<extension id>/<name>`. */
-const extensionResolvers = (extensions: Readonly<Record<string, UjgModelExtension>>): Readonly<Record<string, ModelResolver>> =>
+const extensionResolvers = (extensions: Readonly<Record<string, UjgModelExtension>>): Readonly<Record<string, Resolver>> =>
   Object.fromEntries(Object.entries(extensions).flatMap(([id, extension]) => Object.entries(extension.resolvers ?? {}).map(([name, resolver]) => [`${id}/${name}`, resolver])));
 
 /** The extensions' check providers, by `<extension id>/<name>`. */

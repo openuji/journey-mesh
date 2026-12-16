@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { Configuration } from "../src/graph/configuration.js";
-import { evaluate, perform } from "../src/graph/kernel.js";
+import { evaluate, footprintOf, perform } from "../src/graph/kernel.js";
 import type { GraphModel } from "../src/graph/model.js";
 import { openConfiguration } from "../src/graph/scope.js";
 import { createKernel, type Candidate, type SemanticKernel } from "../src/planner/kernel.js";
@@ -76,8 +76,9 @@ test("a configuration is closed to writing once it is handed out or evaluated, a
   }
   assert.throws(() => Object.assign(candidates[0]!.from, { vertex: "away" }), TypeError);
   assert.throws(() => (candidates[0]!.from.scope as unknown[]).pop(), TypeError);
-  (kernel.footprint(own, candidates[0]!).reads as Set<string>).clear();
-  assert.ok(kernel.footprint(own, candidates[0]!).reads.size > 0);
+  const evaluation = evaluate(graph, own);
+  (footprintOf(evaluation, candidates[0]!).reads as Set<string>).clear();
+  assert.ok(footprintOf(evaluation, candidates[0]!).reads.size > 0);
 });
 
 test("a movement is verified every time it is performed, whatever was calculated for it before", () => {

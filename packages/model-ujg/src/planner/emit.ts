@@ -28,7 +28,7 @@ export function observe(run: Realization, id: string, provenance: JourneySourceR
   for (const { occurrence, entry, journey: _journey, continuity, ...stay } of point.observations) {
     const instruction: Instruction = { kind: "state", ...stay };
     emission.last = {
-      instruction, occurrence, entry, checkpoint: point.index, session: run.semantic.sessions.get(id)!.key,
+      instruction, occurrence, entry, checkpoint: point.index, session: run.sessions.get(id)!.key,
       references: { ...provenance, ...run.stamp, proposal: trace.proposal, occurrenceId: occurrence, checkpoint: String(point.index) }, ...opening(emission, entry)
     };
     if (awaitsMember(run.model.graph, instruction)) trace.awaiting.push(instruction);
@@ -62,7 +62,7 @@ export function recordMove(run: Realization, id: string, resolved: ResolvedMove,
   const { candidate } = resolved;
   const emission = emissionOf(run, id);
   const { trace } = run;
-  const session = run.semantic.sessions.get(id)!.key;
+  const session = run.sessions.get(id)!.key;
   const planned = instructionFor(run.model.graph, resolved);
   const instructionIndex = trace.instructions.length;
   const references: JourneySourceReferences = Object.freeze({

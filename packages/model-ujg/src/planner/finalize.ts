@@ -50,9 +50,9 @@ function assertFrontier(run: Realization, frontier: ConcreteFrontier): void {
   const { session: key, ...claimed } = frontier;
   if (!isSessionKey(key)) return reject(run, "a frontier names a session of personaId and touchpointId");
   const id = sessionId(key);
-  if (!run.semantic.sessions.has(id)) return reject(run, `ends at a ${claimed.kind} frontier in ${id}, which was never opened`);
+  if (!run.sessions.has(id)) return reject(run, `ends at a ${claimed.kind} frontier in ${id}, which was never opened`);
   const configuration = configurationOf(run, id);
-  const scenario = run.selection.scenario;
+  const scenario = run.scenario;
   const active = scenario?.sessions.get(id);
   const requirements = active ? stepRequirements(run.model, active.step, scenario!.authority.members) : claimed.kind === "selection" ? [] : [{ id: claimed.collection, collection: claimed.collection, locators: claimed.locators }];
   const first = frontierOf(run.model, run.kernel, configuration, requirements);
@@ -86,19 +86,19 @@ function ensureFrontierAnchor(run: Realization, id: string, claimed: Frontier): 
 
 function finishProposal(run: Realization): void {
   assertNoRequiredPending(run, "ends");
-  if (run.selection.completion === "reject-active-invocations") assertNoActiveInvocations(run, "ends");
+  if (run.completion === "reject-active-invocations") assertNoActiveInvocations(run, "ends");
   else recordActiveInvocations(run);
-  if (run.selection.scenario) {
+  if (run.scenario) {
     assertStepsExhausted(run);
     assertScenarioWitnessed(run);
   }
-  for (const { configuration } of run.semantic.sessions.values()) recordDiscovered(run, configuration);
+  for (const { configuration } of run.sessions.values()) recordDiscovered(run, configuration);
   flush(run);
-  for (const id of run.semantic.sessions.keys()) recordUnobserved(run, id);
+  for (const id of run.sessions.keys()) recordUnobserved(run, id);
 }
 
 function recordActiveInvocations(run: Realization): void {
-  const entries = [...run.semantic.sessions].flatMap(([id, { configuration }]) =>
+  const entries = [...run.sessions].flatMap(([id, { configuration }]) =>
     suspensionsOf(configuration).map((suspension) => `${id}: ${suspension.description}`)
   ).sort();
   run.trace.activeInvocations.push(...entries);

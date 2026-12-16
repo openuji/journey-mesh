@@ -4,8 +4,10 @@
 import assert from "node:assert/strict";
 
 import { UjgCompileError } from "../../src/index.js";
+import type { GraphCandidate } from "../../src/graph/candidates.js";
 import { type Configuration, invokingSource } from "../../src/graph/configuration.js";
 import { verifyInvocations } from "../../src/graph/invocation.js";
+import { evaluate, footprintOf } from "../../src/graph/kernel.js";
 import { movementOf, type Movement, type Situation } from "../../src/graph/movement.js";
 import type { OpenRef } from "../../src/graph/scope.js";
 import type { Candidate, SemanticKernel } from "../../src/planner/kernel.js";
@@ -39,10 +41,14 @@ export const composites = (configuration: Configuration) => [...configuration.co
 export const assertNoDanglingOrigin = (configuration: Configuration, message?: string) =>
   assert.ok([...configuration.journeys.values()].every((item) => !item.invokedFrom || invokingSource(configuration, item)), message);
 
+/** What a movement relies on and changes, as the Graph evaluates it. */
+export const footprintOn = (model: UjgModel, configuration: Configuration, candidate: GraphCandidate) =>
+  footprintOf(evaluate(model.graph, configuration), candidate);
+
 /** `edge` leaves the whole of `before` for exactly `expected`: fresh identities, no return and nothing pending. */
 export function departsWhole(model: UjgModel, kernel: SemanticKernel, before: Configuration, edge: string, expected: readonly string[]) {
   const candidate = driving(kernel).permitted(before, edge);
-  assert.deepEqual([...kernel.footprint(before, candidate).writes].sort(), [...before.journeys.keys()].sort());
+  assert.deepEqual([...footprintOn(model, before, candidate).writes].sort(), [...before.journeys.keys()].sort());
   const after = kernel.apply(before, candidate);
   assert.deepEqual([shape(after), composites(after), [...after.journeys.keys()].filter((id) => before.journeys.has(id))], [expected, [], []]);
   assert.equal(resolveMove(model, candidate, before, after).invocationReturn, undefined);

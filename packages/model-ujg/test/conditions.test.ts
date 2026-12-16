@@ -28,6 +28,7 @@ import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
 import { focusRestoreCheckProvider } from "../../focus/src/provider.js";
 import { refAt } from "./support/graph.js";
+import { observable, tester, withActor } from "./support/observable.js";
 import { dialogSelect, edgePath, followEdges, websiteSelect, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -456,6 +457,49 @@ test("Scenario replay rejects forged, omitted, out-of-order, borrowed, excluded 
 // Multi-child coverage, deferred vs excluded evidence, quiescence & determinism
 // ---------------------------------------------------------------------------
 
+// The verifier keeps Step order by itself: no resolver is asked whether a Step is the next one.
+test("Scenario replay refuses a skipped Step, a subject current in several places, and a Step left inside an invocation", async () => {
+  const composite = (journey: string, state: string, subjourneys: string[]) => ({
+    id: `urn:j:${journey}`, type: "Journey", defaultEntry: `urn:e:${journey}`, entries: [{ id: `urn:e:${journey}`, type: "JourneyEntry", state: `urn:s:${state}` }],
+    states: [{ id: `urn:s:${state}`, type: "CompositeState", label: state, subjourneys }]
+  });
+  // Both `l` and `r` hold the same panel Journey, so `p` is current twice.
+  const doc = withActor(observable({
+    "@context": ["core", "graph", "observability", "operability", "scenario"].map((name) => `https://ujg.specs.openuji.org/ed/ns/${name}.context.jsonld`),
+    id: "urn:doc:step-order", type: "UJGDocument",
+    nodes: [
+      composite("app", "frame", ["urn:j:left", "urn:j:right", "urn:j:tools"]),
+      composite("left", "l", ["urn:j:panel"]),
+      composite("right", "r", ["urn:j:panel"]),
+      composite("panel", "p", ["urn:j:inner"]),
+      { id: "urn:j:inner", type: "Journey", defaultEntry: "urn:e:inner", entries: [{ id: "urn:e:inner", type: "JourneyEntry", state: "urn:s:x" }], states: [{ id: "urn:s:x", type: "State" }] },
+      { id: "urn:j:tools", type: "Journey", defaultEntry: "urn:e:tools", entries: [{ id: "urn:e:tools", type: "JourneyEntry", state: "urn:s:t" }], states: [{ id: "urn:s:t", type: "State", toEntryTransitions: [{ type: "InvokingTransition", id: "urn:inv:ask", toEntry: "urn:e:ask", command: "urn:c:ask" }] }] },
+      { id: "urn:j:ask", type: "Journey", entries: [{ id: "urn:e:ask", type: "JourneyEntry", state: "urn:s:q" }], states: [{ id: "urn:s:q", type: "State" }], exits: [{ id: "urn:x:asked", type: "JourneyExit" }], transitions: [{ id: "urn:t:close", type: "Transition", from: "urn:s:q", to: "urn:x:asked", command: "urn:c:close" }] },
+      { id: "urn:c:ask", type: "Command" },
+      { id: "urn:c:close", type: "Command" },
+      { id: "urn:scenario:order", type: "Scenario" },
+      { id: "urn:step:frame", type: "Step", scenario: "urn:scenario:order", subject: "urn:s:frame" },
+      { id: "urn:step:panel", type: "Step", scenario: "urn:scenario:order", subject: "urn:s:p", previous: "urn:step:frame" },
+      { id: "urn:step:left", type: "Step", scenario: "urn:scenario:order", subject: "urn:s:l", previous: "urn:step:panel" }
+    ]
+  }), "urn:j:app") as unknown as UjgDocument;
+  const model = buildUjgModel(await loadUjgDocumentGraph(doc));
+  const kernel = createKernel(model);
+  const authority = scenarioAuthority(model);
+  const [frame, panel, left] = authority.steps.map(stepProvenance);
+  const open: ProposedStep = { open: { entry: "urn:e:app", session: tester }, provenance: frame! };
+  const invoke = kernel.candidates(kernel.open({ entry: "urn:e:app" })).find((item) => item.edge === "urn:inv:ask")!;
+  const refused = (steps: ProposedStep[], message: RegExp) =>
+    assert.throws(() => replay(model, { name: "scenario" }, [{ name: "urn:scenario:order", steps }], kernel, authority), unsupported(message));
+
+  refused([open, { arrive: { session: tester, subject: "urn:s:l" }, provenance: left! }], /arrives at urn:s:l, expected urn:s:p/);
+  refused([open, { arrive: { session: tester, subject: "urn:s:p" }, provenance: panel! }], /arrives at urn:s:p, which is current in several places/);
+  refused(
+    [open, { move: candidateRef(invoke), session: tester, provenance: frame! }, { arrive: { session: tester, subject: "urn:s:p" }, provenance: panel! }],
+    /arrives at urn:s:p while invocation urn:inv:ask \(o\d+\) is active/
+  );
+});
+
 test("conditional-multichild keeps permitted excluded siblings, deferred scope-left work, and notReached distinct, and is invariant under shuffling", async () => {
   const assumptions: ConditionAssumptions = {
     conditions: { [`${multiBase}auto-save`]: false, [`${multiBase}sync-enabled`]: false }
@@ -756,7 +800,7 @@ test("a guarded InvokingTransition is judged by its Condition like any transitio
       ...withSelect([{ command: "urn:command:share" }, { command: "urn:command:share" }]),
       conditionAssumptions: { conditions: { "urn:cond:confirm-close": false, "urn:cond:cancel-close": false } }
     }),
-    unsupported(/Step ends with unfinished invocation urn:inv:open-share/)
+    unsupported(/ends while invocation urn:inv:open-share \(o\d+\) is active/)
   );
 
   // Guarded parent scope replacement cannot remove suspended source even with positive premise.

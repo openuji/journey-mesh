@@ -1,15 +1,14 @@
-// The offline driver. Batch proposals and step-level selectors both feed the step verifier, one step at a time, and end
-// in the same finalizer. A selector sees only a view derived from the verifier's own state, so nothing is applied twice.
+// The offline driver. Resolver proposals and the built-in selector both feed the step verifier, one step at a time, and
+// end in the same finalizer. A selector reads a copy of the verifier's state and keeps none of its own, so nothing is
+// applied or tracked twice.
 import { isRecord, unsupported } from "../errors.js";
-import type { Configuration } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
-import type { ScenarioAuthority } from "./authority.js";
+import type { ScenarioAuthority, ScenarioProjection } from "./authority.js";
 import { endProposal, resultOf, type Replay } from "./finalize.js";
-import { asKernelView, createKernel, type KernelView, type SemanticKernel } from "./kernel.js";
-import { beginRealization, reject, type Realization } from "./realization.js";
-import type {
-  CompletionMode, PathProposal, ProposedStep, Resolver, Selector, SelectorDecision, SemanticSessionView, SemanticView, SessionKey
-} from "./resolver.js";
+import { asKernelView, createKernel, type SemanticKernel } from "./kernel.js";
+import { beginRealization, reject, type Realization, type ScenarioProgress } from "./realization.js";
+import type { CompletionMode, PathProposal, Resolver } from "./resolver.js";
+import type { Selection, Selector, SemanticView } from "./selector.js";
 import { assertScenarioProposalShape } from "./verify-scenario.js";
 import { verifyStep } from "./verify.js";
 
@@ -44,58 +43,29 @@ export function replay(
   return resultOf(run, proposals);
 }
 
-/** One session as a selector sees it, derived from its configuration. */
-export function semanticSessionOf(key: SessionKey, kernel: KernelView, configuration: Configuration): SemanticSessionView {
-  const blocker = kernel.completionBlocker(configuration);
-  return Object.freeze({
-    key, configuration, candidates: kernel.candidates(configuration), permitted: kernel.permittedMoves(configuration),
-    ...(blocker ? { blocker } : {})
-  });
+function projectionOf({ authority, nextStepIndex, sessions }: ScenarioProgress): ScenarioProjection {
+  const views = [...sessions].map(([id, { step, subjectOccurrence, context, experienced }]) =>
+    [id, Object.freeze({ step, subjectOccurrence, context, experienced: new Set(experienced) })] as const);
+  return Object.freeze({ steps: authority.steps, nextStepIndex, sessions: new Map(views) });
 }
 
-export const semanticViewOf = (sessions: ReadonlyMap<string, SemanticSessionView>, kernel: KernelView): SemanticView =>
-  Object.freeze({ sessions: new Map(sessions), kernel });
-
-const viewOf = (run: Realization, kernel: KernelView) => semanticViewOf(
-  new Map([...run.semantic.sessions].map(([id, { key, configuration }]) => [id, semanticSessionOf(key, kernel, configuration)])), kernel);
-
-/** How a selection ends: at a frontier, or complete, with the evidence the selector planned. */
-export type Ending = Pick<PathProposal, "frontier" | "evidence">;
-
-type Choice = Readonly<{ step: unknown }> | Readonly<{ end: Ending }>;
-
-const provenanceOf = ({ provenance }: Readonly<{ provenance?: unknown }>) => (provenance === undefined ? {} : { provenance });
-const evidenceOf = ({ evidence }: Pick<PathProposal, "evidence">) => (evidence === undefined ? {} : { evidence });
-
-/** What each kind of decision asks for: a step to verify, or the end of the selection. */
-const choices: { [K in SelectorDecision["kind"]]: (decision: Extract<SelectorDecision, { kind: K }>) => Choice } = {
-  enter: (decision) => ({ step: "open" in decision ? { open: decision.open, ...provenanceOf(decision) } : { arrive: decision.arrive, ...provenanceOf(decision) } }),
-  move: (decision) => ({ step: { move: decision.candidate, session: decision.session, ...provenanceOf(decision) } }),
-  observe: (decision) => ({ step: { observe: decision.stay, ...provenanceOf(decision) } }),
-  needs: (decision) => ({ end: { frontier: decision.frontier, ...evidenceOf(decision) } }),
-  complete: (decision) => ({ end: evidenceOf(decision) })
-};
-
-/** A selector's decision, read as untrusted input. */
-function choiceOf(name: string, selected: unknown): Choice {
-  const decision = isRecord(selected) ? selected.decision : undefined;
-  if (!isRecord(decision)) return unsupported(`Selector ${name}: select() must return a context and a decision`);
-  const { kind } = decision;
-  if (typeof kind !== "string" || !Object.hasOwn(choices, kind)) unsupported(`Selector ${name}: unknown decision kind ${JSON.stringify(kind)}; expected one of ${Object.keys(choices).join(", ")}`);
-  const choice = (choices[kind as SelectorDecision["kind"]] as (value: unknown) => Choice)(decision);
-  if ("end" in choice && kind === "needs" && !isRecord(choice.end.frontier)) unsupported(`Selector ${name}: a needs decision names a frontier`);
-  return choice;
+/** A copy of what the verifier holds: a selector reads it and can write nothing back. */
+function viewOf({ kernel, sessions, scenario }: Realization): SemanticView {
+  return {
+    sessions: new Map([...sessions].map(([id, { key, configuration }]) => [id, { key, configuration }])),
+    kernel: asKernelView(kernel),
+    ...(scenario ? { scenario: projectionOf(scenario) } : {})
+  };
 }
 
 /**
- * One relationship of a step-level selection: the selector chooses it, the verifier applies it, and only then is the
- * proposed context adopted. A selection that ends keeps the context it was asked with.
+ * One relationship of a selection: the selector chooses it, the verifier applies it, and only then is the proposed
+ * context adopted. A selection that ends keeps the context it was asked with.
  */
-export function selectStep<C>(run: Realization, selector: Selector<C>, context: C): Readonly<{ context: C; step: ProposedStep }> | Readonly<{ context: C; end: Ending }> {
-  const selected = selector.select(run.model, viewOf(run, asKernelView(run.kernel)), context);
-  const choice = choiceOf(selector.name, selected);
-  if ("end" in choice) return { context, end: choice.end };
-  return { step: verifyStep(run, choice.step), context: selected.context };
+export function selectStep<C>(run: Realization, selector: Selector<C>, context: C): Selection<C> {
+  const selected = selector.select(viewOf(run), context);
+  if ("end" in selected) return { context, end: selected.end };
+  return { step: verifyStep(run, selected.step), context: selected.context };
 }
 
 /** Drives `selector` to its end through `selectStep`, as the single proposal `proposal`. */

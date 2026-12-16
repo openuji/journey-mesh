@@ -14,7 +14,7 @@ import { resolveMove } from "../src/planner/walk.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { walkSubject } from "./support/resolution.js";
 import { withSelect } from "./support/resolvers.js";
-import { composites, departsWhole, driving, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
+import { composites, departsWhole, driving, footprintOn, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { readFixture } from "./support/observable.js";
 
@@ -179,7 +179,7 @@ test("a sibling's exit conflicts with the sibling its future continuation would 
   (pageState.subjourneys as string[]).push("urn:j:other");
   const { model, kernel, reach } = await kernelOf(document as unknown as UjgDocument);
   const during = reach(page("urn:e:body"), "urn:inv:share");
-  const footprint = (edge: string) => kernel.footprint(during, kernel.candidates(during).find((item) => item.edge === edge)!);
+  const footprint = (edge: string) => footprintOn(model, during, kernel.candidates(during).find((item) => item.edge === edge)!);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:close")), false);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:other-close")), true);
   const scope = occurrenceOf(during, "urn:j:site").vertexOccurrence;
@@ -343,10 +343,10 @@ test("a departure that would leave another branch's suspended source is unsuppor
 });
 
 test("independent branches commute: their movements do not conflict, a whole-root departure conflicts with what it leaves", () => {
-  const { kernel } = branches;
+  const { model, kernel } = branches;
   const during = bothInvoked();
   const footprint = (edge: string, source: string) =>
-    kernel.footprint(during, kernel.candidates(during).find((item) => item.edge === edge && item.source === source)!);
+    footprintOn(model, during, kernel.candidates(during).find((item) => item.edge === edge && item.source === source)!);
   const [ha, hb] = ["urn:inv:ha", "urn:inv:hb"].map((invocation) => helpOf(during, invocation).id);
   const step = (id: string) => footprint("urn:t:help-step", id);
   assert.equal(conflicts(step(ha), step(hb)), false);

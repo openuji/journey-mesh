@@ -1,7 +1,7 @@
-// The built-in step-level Scenario selector: expands the selected Scenario and advances one semantic relationship at a
-// time from an immutable cursor. Immediate required exit continuations and active member objectives (via `memberPath`)
-// resolve without consuming the intentional selection cursor. Automatic progression (`occurrenceOnce`), scheduling
-// (`roundRobin`), `incomingCrossings`, `resolutionState` cycle hashing, and `"quiescent"` completion are removed.
+// The built-in Scenario selector: chooses one semantic relationship at a time. Immediate required exit continuations and
+// active member objectives (via `memberPath`) resolve without consuming the intentional selection cursor. Which Step is
+// under way, its subject occurrence and its Condition circumstances are the verifier's, read from its projection; the
+// cursor holds only how far the selection itself has come.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../../../errors.js";
@@ -12,20 +12,16 @@ import { collectionOf, holdersOf } from "../../../graph/model.js";
 import { scopeOf } from "../../../graph/position.js";
 import { maxDepth, type OpenRef } from "../../../graph/scope.js";
 import type { UjgModel } from "../../../model/model.js";
-import { diagnosticsAffecting, evaluateEligibility, type ConditionContext, type EligibilityResult } from "../../../modules/condition.js";
+import type { ConditionContext, EligibilityResult } from "../../../modules/condition.js";
 import type { Id } from "../../../modules/core.js";
 import type { ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
-import { changesSubjectMember, stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority } from "../../authority.js";
-import { conditionContextFor } from "../../conditions.js";
+import { currentStepSession, stepCandidates, stepEligibility, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority, type ScenarioProjection } from "../../authority.js";
 import { arrivalInAncestry, frontierOf, locatorsOf, movementFrontier, objectiveOf, type Frontier } from "../../frontier.js";
 import type { Candidate, KernelView } from "../../kernel.js";
 import { currentRequirements, memberPath, qualifyingDestinations, type MemberRequirement, type MemberSearch } from "../../members.js";
-import { recognizedContext } from "../../recognition.js";
-import {
-  sessionId, type CandidateRef, type CompletionMode, type ConcreteFrontier,
-  type Selector, type SelectorDecision, type SelectorStep, type SemanticSessionView, type SemanticView, type SessionKey
-} from "../../resolver.js";
+import { sessionId, type CandidateRef, type ProposedStep, type SessionKey } from "../../resolver.js";
+import type { Ending, Selection, Selector, SemanticSession, SemanticView } from "../../selector.js";
 import type { MemberSelection, MoveSelection, ObserveSelection, ParsedScenarioOptions, SelectionItem } from "./options.js";
 
 /** Why a Step's selection ended: its subject was left, its selections completed, or concrete evidence was missing. */
@@ -34,89 +30,64 @@ export type Endpoint = "exit" | "completed" | "frontier";
 export const defaultMaxMoves = 256;
 const maxConfigurations = 4096;
 
-/** Immutable step-to-step cursor owned by `scenarioSelector`. Adopted by callers only after a decision is accepted. */
+/** Immutable selection progress, owned by `scenarioSelector` and adopted by callers only after a step is accepted. */
 export type ScenarioCursor = Readonly<{
-  stepIndex: number;
-  active?: Readonly<{ session: SessionKey; subject: OccurrenceId; /** When a member transition replaces the subject stay, resolved from the authoritative next view without speculative `apply()`. */ subjectOwner?: OccurrenceId }>;
-  experienced: Readonly<Record<string, readonly OccurrenceId[]>>;
   selectionIndex: number;
   /** Remaining moves of an in-flight bounded `memberPath()` traversal (never a whole-experience proposal). */
   pendingMemberMoves: readonly CandidateRef[];
+  /** How each Step the selection has ended did end. The verifier's last entered Step is under way while it is not here. */
   endpoints: readonly string[];
 }>;
 
-const initialCursor: ScenarioCursor = Object.freeze({
-  stepIndex: 0, experienced: Object.freeze({}), selectionIndex: 0, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([])
-});
+const initialCursor: ScenarioCursor = Object.freeze({ selectionIndex: 0, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([]) });
 
 type ActiveContext = Readonly<{
   model: UjgModel;
   view: SemanticView;
   step: ExperienceStep;
+  /** The Steps after this one. */
+  remaining: readonly ExperienceStep[];
   where: string;
   provenance: JourneySourceReferences;
-  session: SemanticSessionView;
+  session: SemanticSession;
+  permitted: readonly Candidate[];
   subject: OccurrenceId;
   conditionContext: ConditionContext;
   requirements: readonly MemberRequirement[];
   parsed: ParsedScenarioOptions;
 }>;
 
-type StepAdvance =
-  | Readonly<{ kind: "emit"; result: SelectorStep<ScenarioCursor> }>
-  | Readonly<{ kind: "advance"; context: ScenarioCursor }>;
+/** A selection for the driver, or the cursor with which the next Step goes on. */
+type StepAdvance = Selection<ScenarioCursor> | Readonly<{ advanced: ScenarioCursor }>;
 
-const emit = (context: ScenarioCursor, decision: SelectorDecision): StepAdvance =>
-  ({ kind: "emit", result: Object.freeze({ context: Object.freeze(context), decision: Object.freeze(decision) }) });
+const proposes = (context: ScenarioCursor, step: ProposedStep): Selection<ScenarioCursor> => Object.freeze({ context: Object.freeze(context), step: Object.freeze(step) });
+const ends = (context: ScenarioCursor, end: Ending): Selection<ScenarioCursor> => Object.freeze({ context: Object.freeze(context), end: Object.freeze(end) });
 
 const sortedEdges = (candidates: readonly Candidate[]) => candidates.map((item) => item.edge).sort();
 const isCurrent = (configuration: Configuration, subject: OccurrenceId) =>
   configuration.composites.has(subject) || configuration.journeys.get(subject)?.status === "active";
 const inSubject = (configuration: Configuration, stay: JourneyOccurrence, subject: OccurrenceId) =>
   withinScope(configuration, stay.id, subject) || stay.vertexOccurrence === subject;
-const experiencedSet = (cursor: ScenarioCursor, key: SessionKey) => new Set(cursor.experienced[sessionId(key)] ?? []);
-
-function withExperienced(experienced: ScenarioCursor["experienced"], key: SessionKey, occurrence: OccurrenceId): ScenarioCursor["experienced"] {
-  const id = sessionId(key);
-  const current = experienced[id] ?? [];
-  return current.includes(occurrence) ? experienced : Object.freeze({ ...experienced, [id]: Object.freeze([...current, occurrence]) });
-}
-
 function needs(cursor: ScenarioCursor, session: SessionKey, frontier: Frontier, where: string): StepAdvance {
-  const full: ConcreteFrontier = { session, ...frontier };
-  return emit(cursor, { kind: "needs", frontier: full, evidence: { endpoints: [...cursor.endpoints, `${where}: frontier`] } });
+  return ends(cursor, { frontier: { session, ...frontier }, evidence: { endpoints: [...cursor.endpoints, `${where}: frontier`] } });
 }
 
 function moved(
-  { provenance, subject, session }: Pick<ActiveContext, "provenance" | "subject" | "session">,
+  { provenance, session }: Pick<ActiveContext, "provenance" | "session">,
   cursor: ScenarioCursor,
   candidate: Candidate,
   selectionIndex: number,
   pendingMemberMoves: readonly CandidateRef[] = []
 ): StepAdvance {
-  const subjectOwner = candidate.resolvable && changesSubjectMember(candidate, subject) ? candidate.source : undefined;
-  const active = Object.freeze({ session: session.key, subject, ...(subjectOwner ? { subjectOwner } : {}) });
-  const next: ScenarioCursor = { ...cursor, active, selectionIndex, pendingMemberMoves: Object.freeze(pendingMemberMoves) };
-  return emit(next, { kind: "move", session: session.key, candidate: candidateRef(candidate), provenance });
-}
-
-function resolveActiveSubject(cursor: ScenarioCursor, session: SemanticSessionView): ScenarioCursor {
-  const owner = cursor.active?.subjectOwner;
-  if (owner === undefined) return cursor;
-  const nextSubject = session.configuration.journeys.get(owner)?.vertexOccurrence ?? cursor.active!.subject;
-  return Object.freeze({
-    ...cursor,
-    active: Object.freeze({ session: cursor.active!.session, subject: nextSubject }),
-    experienced: withExperienced(cursor.experienced, cursor.active!.session, nextSubject)
-  });
+  const next: ScenarioCursor = { ...cursor, selectionIndex, pendingMemberMoves: Object.freeze(pendingMemberMoves) };
+  return proposes(next, { move: candidateRef(candidate), session: session.key, provenance });
 }
 
 /** Eligibility of `candidates`, refusing a conflict that bears on one of those about to be taken: any of them unless narrowed. */
 function judge(ctx: Pick<ActiveContext, "model" | "view" | "conditionContext">, configuration: Configuration, candidates: readonly Candidate[], chosen = candidates): EligibilityResult<Candidate> {
-  const judged = evaluateEligibility(candidates, recognizedContext(ctx.model, ctx.view.kernel.representation.recognition, configuration, candidates, ctx.conditionContext));
-  const [conflict] = diagnosticsAffecting(judged, candidates, chosen);
+  const { eligibility, conflicts: [conflict] } = stepEligibility(ctx.model, ctx.view.kernel.representation.recognition, configuration, candidates, ctx.conditionContext, chosen);
   if (conflict) unsupported(conflict.message);
-  return judged;
+  return eligibility;
 }
 
 function memberSearch(ctx: ActiveContext): MemberSearch<Readonly<{ configuration: Configuration; subject: OccurrenceId }>> {
@@ -131,34 +102,23 @@ function memberSearch(ctx: ActiveContext): MemberSearch<Readonly<{ configuration
   };
 }
 
-function assertSessionsReady(sessions: ReadonlyMap<string, SemanticSessionView>, completion: CompletionMode): void {
-  for (const session of sessions.values()) {
-    if (session.blocker?.kind === "required") unsupported(`Step ends before ${session.blocker.description}`);
-  }
-  if (completion === "allow-active-invocations") return;
-  for (const session of sessions.values()) {
-    if (session.blocker?.kind === "constraint") unsupported(`Step ends with unfinished ${session.blocker.description}`);
-  }
-}
-
-function advanceStep(ctx: ActiveContext, cursor: ScenarioCursor, endpoint: "exit" | "completed", selectionIndex: number, totalSteps: number): StepAdvance {
-  const mode = cursor.stepIndex + 1 >= totalSteps ? ctx.parsed.completion : "reject-active-invocations";
-  assertSessionsReady(ctx.view.sessions, mode);
-  return { kind: "advance", context: Object.freeze({ ...cursor, stepIndex: cursor.stepIndex + 1, active: undefined, selectionIndex, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([...cursor.endpoints, `${ctx.where}: ${endpoint}`]) }) };
+/** Ends the Step under way. Whether it may end is the verifier's to decide, at the next arrival or at the end. */
+function advanceStep(ctx: ActiveContext, cursor: ScenarioCursor, endpoint: "exit" | "completed", selectionIndex: number): StepAdvance {
+  return { advanced: Object.freeze({ selectionIndex, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([...cursor.endpoints, `${ctx.where}: ${endpoint}`]) }) };
 }
 
 function consumePendingMember(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance | undefined {
   if (!cursor.pendingMemberMoves.length) return undefined;
   const [first, ...rest] = cursor.pendingMemberMoves;
   const key = candidateKey(first!);
-  const matched = ctx.session.permitted.find((item) => candidateKey(item) === key);
+  const matched = ctx.permitted.find((item) => candidateKey(item) === key);
   if (!matched) return undefined;
   return moved(ctx, cursor, matched, cursor.selectionIndex, rest);
 }
 
 function consumeRequired(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance | undefined {
   const { session, where, model, requirements, view } = ctx;
-  const candidates = stepCandidates(session.configuration, session.permitted, ctx.subject);
+  const candidates = stepCandidates(session.configuration, ctx.permitted, ctx.subject);
   const pending = candidates.filter((candidate) => candidate.required);
   if (!pending.length) return undefined;
   const required = selectRequired(model, view.kernel, session.configuration, candidates, judge(ctx, session.configuration, candidates, pending), requirements);
@@ -194,7 +154,7 @@ function selectObserve(ctx: ActiveContext, cursor: ScenarioCursor, item: Observe
   const missing = arrivalInAncestry(model, session.configuration, [leaf], requirements);
   if (missing) return needs(cursor, session.key, missing, where);
   const stay = Object.freeze({ session: session.key, occurrence: leaf.id, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence });
-  return emit({ ...cursor, selectionIndex: index + 1 }, { kind: "observe", stay, provenance });
+  return proposes({ ...cursor, selectionIndex: index + 1 }, { observe: stay, provenance });
 }
 
 function selectMember(ctx: ActiveContext, cursor: ScenarioCursor, item: MemberSelection, index: number): StepAdvance | undefined {
@@ -244,7 +204,7 @@ function failUnmatchedMove(ctx: ActiveContext, item: MoveSelection, judged: Elig
   if (unresolved) unsupported(`Blocked at ${sourceLabel(ctx.session.configuration, unresolved.candidate.source)}: ${unresolved.candidate.edge}: ${unresolved.reason}`);
   const excluded = judged.excluded.find((entry) => matchedKeys.has(candidateKey(entry.candidate)));
   if (excluded) unsupported(`Selection in ${ctx.where} is excluded: ${excluded.candidate.edge}: ${excluded.reason}`);
-  const held = ctx.session.candidates.filter((candidate) => (withinSubject(ctx.session.configuration, candidate, ctx.subject) || inSubject(ctx.session.configuration, journeyOccurrence(ctx.session.configuration, candidate.source), ctx.subject)) && matchesMove(ctx.model, ctx.session.configuration, candidate, item));
+  const held = ctx.view.kernel.candidates(ctx.session.configuration).filter((candidate) => (withinSubject(ctx.session.configuration, candidate, ctx.subject) || inSubject(ctx.session.configuration, journeyOccurrence(ctx.session.configuration, candidate.source), ctx.subject)) && matchesMove(ctx.model, ctx.session.configuration, candidate, item));
   if (held.length) unsupported(`Selection in ${ctx.where} is held: ${sortedEdges(held).join(", ")}`);
   return unsupported(`Selection in ${ctx.where} is not offered: ${describeSelection(item)}`);
 }
@@ -252,7 +212,7 @@ function failUnmatchedMove(ctx: ActiveContext, item: MoveSelection, judged: Elig
 function selectMove(ctx: ActiveContext, cursor: ScenarioCursor, item: MoveSelection, index: number): StepAdvance {
   const { model, view, session, subject, requirements, where } = ctx;
   const { configuration } = session;
-  const candidates = stepCandidates(configuration, session.permitted, subject);
+  const candidates = stepCandidates(configuration, ctx.permitted, subject);
   const matched = candidates.filter((candidate) => matchesMove(model, configuration, candidate, item));
   const missing = arrivalInAncestry(model, configuration, matched.map((candidate) => journeyOccurrence(configuration, candidate.source)), requirements);
   if (missing) return needs(cursor, session.key, missing, where);
@@ -264,16 +224,16 @@ function selectMove(ctx: ActiveContext, cursor: ScenarioCursor, item: MoveSelect
   return failUnmatchedMove(ctx, item, judged, matchedKeys);
 }
 
-function selectExplicit(ctx: ActiveContext, cursor: ScenarioCursor, expanded: readonly ExperienceStep[]): StepAdvance {
+function selectExplicit(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
   const items = ctx.parsed.select!;
   let index = cursor.selectionIndex;
   while (index < items.length) {
     const item = items[index]!;
     if (item.step !== undefined && item.step !== ctx.step.step) {
-      if (!expanded.slice(cursor.stepIndex + 1).some((remaining) => remaining.step === item.step)) {
+      if (!ctx.remaining.some((later) => later.step === item.step)) {
         unsupported(`Selection targets Step ${item.step}, which is not remaining after ${ctx.where}`);
       }
-      return advanceStep(ctx, cursor, "completed", index, expanded.length);
+      return advanceStep(ctx, cursor, "completed", index);
     }
     if ("observe" in item) return selectObserve(ctx, cursor, item, index);
     if ("member" in item) {
@@ -284,7 +244,7 @@ function selectExplicit(ctx: ActiveContext, cursor: ScenarioCursor, expanded: re
     }
     return selectMove(ctx, cursor, item, index);
   }
-  return advanceStep(ctx, cursor, "completed", index, expanded.length);
+  return advanceStep(ctx, cursor, "completed", index);
 }
 
 /**
@@ -292,41 +252,41 @@ function selectExplicit(ctx: ActiveContext, cursor: ScenarioCursor, expanded: re
  * committed example materialisations with `resolver: null` valid until Checkpoint 5 refreshes generated documents).
  * Takes a move only when one eligible candidate exists; fails closed on branches with no progression/scheduling state.
  */
-function selectUnambiguous(ctx: ActiveContext, cursor: ScenarioCursor, totalSteps: number): StepAdvance {
+function selectUnambiguous(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
   const { configuration } = ctx.session;
-  const offered = undecided(ctx.model, ctx.view.kernel, configuration, stepCandidates(configuration, ctx.session.permitted, ctx.subject), ctx.requirements);
+  const offered = undecided(ctx.model, ctx.view.kernel, configuration, stepCandidates(configuration, ctx.permitted, ctx.subject), ctx.requirements);
   const judged = judge(ctx, configuration, offered);
   const possible = [...judged.eligible.map((entry) => entry.candidate), ...judged.unresolved.map((entry) => entry.candidate)];
-  if (!possible.length) return advanceStep(ctx, cursor, "completed", cursor.selectionIndex, totalSteps);
+  if (!possible.length) return advanceStep(ctx, cursor, "completed", cursor.selectionIndex);
   if (possible.length > 1) unsupported(`Ambiguous selection in ${ctx.where}: ${sortedEdges(possible).join(", ")}; specify resolver.options.select to choose`);
   const unresolved = judged.unresolved[0];
   if (unresolved) unsupported(`Blocked at ${sourceLabel(configuration, unresolved.candidate.source)}: ${unresolved.candidate.edge}: ${unresolved.reason}`);
   return pickSingle(ctx, cursor, possible[0]!, cursor.selectionIndex);
 }
 
-function stepActive(ctx: ActiveContext, cursor: ScenarioCursor, expanded: readonly ExperienceStep[]): StepAdvance {
+function stepActive(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
   const pendingMember = consumePendingMember(ctx, cursor);
   if (pendingMember) return pendingMember;
   const required = consumeRequired(ctx, cursor);
   if (required) return required;
-  if (!isCurrent(ctx.session.configuration, ctx.subject)) return advanceStep(ctx, cursor, "exit", cursor.selectionIndex, expanded.length);
+  if (!isCurrent(ctx.session.configuration, ctx.subject)) return advanceStep(ctx, cursor, "exit", cursor.selectionIndex);
   const missing = ctx.parsed.select === undefined
     ? frontierOf(ctx.model, ctx.view.kernel, ctx.session.configuration, ctx.requirements)
     : scopedRequirementFrontier(ctx, ctx.requirements);
   const requirement = drainStepRequirements(ctx, cursor, missing);
   if (requirement) return requirement;
-  return ctx.parsed.select !== undefined ? selectExplicit(ctx, cursor, expanded) : selectUnambiguous(ctx, cursor, expanded.length);
+  return ctx.parsed.select !== undefined ? selectExplicit(ctx, cursor) : selectUnambiguous(ctx, cursor);
 }
 
-function enterStep(model: UjgModel, view: SemanticView, cursor: ScenarioCursor, step: ExperienceStep): SelectorStep<ScenarioCursor> {
+/** Arrives at the verifier's next Step: at a fresh occurrence of its subject, or else by opening it. */
+function enterStep(model: UjgModel, view: SemanticView, progress: ScenarioProjection, cursor: ScenarioCursor): Selection<ScenarioCursor> {
+  const step = progress.steps[progress.nextStepIndex]!;
   const where = step.scenarioPath.join(" > ");
   const provenance = stepProvenance(step);
-  const { current, fresh } = subjectArrivals(view.sessions.values(), step.subject, (session) => experiencedSet(cursor, session.key));
+  const { current, fresh } = subjectArrivals(view.sessions.values(), step.subject, (session) => progress.sessions.get(sessionId(session.key))?.experienced);
   if (fresh.length > 1) unsupported(`${where}: ${step.subject} is current in several places; arrival is ambiguous`);
   if (fresh.length === 1) {
-    const { session, occurrence } = fresh[0]!;
-    const next: ScenarioCursor = { ...cursor, active: Object.freeze({ session: session.key, subject: occurrence }), experienced: withExperienced(cursor.experienced, session.key, occurrence) };
-    return Object.freeze({ context: Object.freeze(next), decision: Object.freeze({ kind: "enter", arrive: { session: session.key, subject: step.subject }, provenance }) });
+    return proposes(cursor, { arrive: { session: fresh[0]!.session.key, subject: step.subject }, provenance });
   }
   if (current.length) unsupported(`${where}: ${step.subject} is a retained occurrence already experienced (${current[0]!.occurrence}); experiencing it again as a new Step is not supported`);
   const open = rootFor(model, step.subject);
@@ -336,41 +296,38 @@ function enterStep(model: UjgModel, view: SemanticView, cursor: ScenarioCursor, 
   const assignment = assignmentFor(model, configuration, subjects[0]!.children, step.subject);
   const key: SessionKey = { personaId: assignment.personaId, touchpointId: assignment.touchpointId };
   if (view.sessions.has(sessionId(key))) unsupported(`${where}: ${step.subject} is not current in the session of ${key.personaId} on ${key.touchpointId}; entering it again independently is not supported`);
-  const next: ScenarioCursor = { ...cursor, active: Object.freeze({ session: key, subject: subjects[0]!.id }), experienced: withExperienced(cursor.experienced, key, subjects[0]!.id) };
-  return Object.freeze({ context: Object.freeze(next), decision: Object.freeze({ kind: "enter", open: { ...open, session: key }, provenance }) });
+  return proposes(cursor, { open: { ...open, session: key }, provenance });
 }
 
 /** Step-level selector for the Scenario of the compiler-built `authority`, with validated `parsed` options. */
 export function scenarioSelector(model: UjgModel, parsed: ParsedScenarioOptions, authority: ScenarioAuthority): Selector<ScenarioCursor> {
-  const { scenario, steps: expanded } = authority;
+  const { scenario } = authority;
   const fixtures = authority.members ?? parsed.members;
   return Object.freeze({
     name: "scenario",
-    completion: parsed.completion,
     initialContext: () => initialCursor,
-    select(currentModel: UjgModel, view: SemanticView, context: ScenarioCursor) {
+    select(view: SemanticView, context: ScenarioCursor) {
+      // The driver projects the verifier's progress wherever it holds Scenario authority, which is where this selector runs.
+      const progress = view.scenario!;
       let cursor = context;
       for (;;) {
-        if (!cursor.active) {
-          if (cursor.stepIndex < expanded.length) return enterStep(currentModel, view, cursor, expanded[cursor.stepIndex]!);
+        if (cursor.endpoints.length === progress.nextStepIndex) {
+          if (progress.nextStepIndex < progress.steps.length) return enterStep(model, view, progress, cursor);
           if (parsed.select && cursor.selectionIndex < parsed.select.length) {
             unsupported(`Unconsumed selection after Scenario ${scenario} completed: ${describeSelection(parsed.select[cursor.selectionIndex]!)}`);
           }
-          assertSessionsReady(view.sessions, parsed.completion);
-          return Object.freeze({ context: cursor, decision: Object.freeze({ kind: "complete", evidence: { endpoints: cursor.endpoints } }) });
+          return ends(cursor, { evidence: { endpoints: cursor.endpoints } });
         }
-        const step = expanded[cursor.stepIndex]!;
-        const session = view.sessions.get(sessionId(cursor.active.session));
-        if (!session) unsupported(`Session ${sessionId(cursor.active.session)} is not open`);
-        cursor = resolveActiveSubject(cursor, session);
+        const [id, { step, subjectOccurrence, context: conditionContext }] = currentStepSession(progress.steps, progress.nextStepIndex, progress.sessions)!;
+        const session = view.sessions.get(id)!;
         const active: ActiveContext = {
-          model: currentModel, view, step, where: step.scenarioPath.join(" > "), provenance: stepProvenance(step),
-          session, subject: cursor.active!.subject, conditionContext: conditionContextFor(step, authority.assumptions),
-          requirements: stepRequirements(currentModel, step, fixtures), parsed
+          model, view, step, remaining: progress.steps.slice(progress.nextStepIndex), where: step.scenarioPath.join(" > "), provenance: stepProvenance(step),
+          session, permitted: view.kernel.permittedMoves(session.configuration), subject: subjectOccurrence, conditionContext,
+          requirements: stepRequirements(model, step, fixtures), parsed
         };
-        const outcome = stepActive(active, cursor, expanded);
-        if (outcome.kind === "emit") return outcome.result;
-        cursor = outcome.context;
+        const outcome = stepActive(active, cursor);
+        if (!("advanced" in outcome)) return outcome;
+        cursor = outcome.advanced;
       }
     }
   });
