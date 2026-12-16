@@ -57,12 +57,12 @@ export function aliasedOperation(segments: ReadonlyMap<string, Segment>, referen
   return aliases && Object.hasOwn(aliases, alias) ? aliases[alias] : undefined;
 }
 
-/** What a journey item asks of its model, with what the model was given of the application's concrete members, if it was. */
-export function compileRequest(testId: string, item: JourneyItemConfig, representation?: unknown): ModelCompileRequest {
+/** What a journey item asks of its model, with what was read of the application while it was materialised, if anything. */
+export function compileRequest(testId: string, item: JourneyItemConfig, acquired?: unknown): ModelCompileRequest {
   const hasChecks = (item.checks?.length ?? 0) > 0;
   return {
     testId, segment: item.id, ...(item.resolver ? { resolver: item.resolver } : {}), ...(hasChecks ? { checks: item.checks } : {}),
-    ...(representation === undefined ? {} : { representation })
+    ...(acquired === undefined ? {} : { acquired })
   };
 }
 
@@ -85,17 +85,17 @@ const sourceRefOf = (source: string, configPath: string): string => relative(dir
 const prefixOf = (item: JourneyItemConfig): string => `${encodeURIComponent(item.id)}/`;
 
 /**
- * A generated document, the IDs of the materializations that each of a test's journey items performs, and what the model
- * was given of the application's concrete members for each of them, if anything.
+ * A generated document, the IDs of the materializations that each of a test's journey items performs, and what was read
+ * of the application for each of them, if anything.
  */
-export type PerformedMaterialisation = Readonly<{ document: string; waysOf(journeyItem: string): readonly string[]; representationOf?(journeyItem: string): unknown }>;
+export type PerformedMaterialisation = Readonly<{ document: string; waysOf(journeyItem: string): readonly string[]; acquiredOf?(journeyItem: string): unknown }>;
 
 /** Plans with the model's own materializations, or with those of a generated document only. */
 export async function compileTest(test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, materialisation?: PerformedMaterialisation): Promise<CompiledTest> {
   const views = new Map<string, JourneyModelView>();
   const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
     const child = await compiler.compile(source, item.select, {
-      ...compileRequest(test.id, item, materialisation?.representationOf?.(item.id)),
+      ...compileRequest(test.id, item, materialisation?.acquiredOf?.(item.id)),
       ...(materialisation === undefined ? {} : { materialisation: materialisation.document, ways: materialisation.waysOf(item.id) })
     });
     const problem = child.operations.length ? planTransitionProblem(child) : undefined;
@@ -110,10 +110,10 @@ export async function compileTest(test: TestConfig, compiler: JourneyModelCompil
 
 /**
  * Resolve a test's ordered semantic path, preserving sequence, segment, provenance, aliases and checks. Each item is
- * resolved with what the model was given of its application's members in `representations`, if anything.
+ * resolved with what was read of the application for it in `acquisitions`, if anything.
  */
 export async function resolveTest(
-  test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, representations: ReadonlyMap<string, unknown> = new Map()
+  test: TestConfig, compiler: JourneyModelCompiler, configPath: string, env: Environment, acquisitions: ReadonlyMap<string, unknown> = new Map()
 ): Promise<ResolvedTest> {
   const { materialisation } = compiler;
   if (!materialisation) throw new Error("The model plugin cannot plan with a materialisation");
@@ -121,7 +121,7 @@ export async function resolveTest(
   const incomplete: string[] = [];
   const composed = await composeJourneys(test, compiler, configPath, env, async (source, item) => {
     sources.set(item.id, source);
-    const { frontier, history: _history, ...path } = await materialisation.resolvePath(source, item.select, compileRequest(test.id, item, representations.get(item.id)));
+    const { frontier, acquired: _acquired, ...path } = await materialisation.resolvePath(source, item.select, compileRequest(test.id, item, acquisitions.get(item.id)));
     if (frontier) incomplete.push(item.id);
     return { ...path, ...(frontier ? { incomplete: true } : {}) };
   });

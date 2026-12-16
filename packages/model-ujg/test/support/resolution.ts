@@ -57,7 +57,7 @@ export type WalkSubjectOptions = Readonly<{
 function assertEndsAt(model: UjgModel, kernel: SemanticKernel, scenario: string, configuration: Configuration, completion: CompletionMode) {
   const run = beginRealization(model, scenarioResolver, kernel);
   run.trace.proposal = scenario;
-  run.sessions.set(sessionId(testSession), { key: testSession, configuration });
+  run.sessions.set(sessionId(testSession), { key: testSession, configuration, targets: new Map(), qualified: new Set() });
   assertNoRequiredPending(run, "ends");
   if (completion === "reject-active-invocations") assertNoActiveInvocations(run, "ends");
 }

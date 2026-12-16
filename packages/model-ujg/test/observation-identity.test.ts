@@ -1,6 +1,5 @@
 // A required observation whose member is unknown: nothing may pass it or count it as made, and nothing is asked of a page
-// that no observation, movement or requirement needs. A case marked `todo` states what resolution does not do yet; its
-// mark says what happens today.
+// that no observation, movement or requirement needs.
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -26,24 +25,24 @@ function acquired(stages: readonly Iteration[]) {
 const overtaken: Panel = { behind: { list: [["row", "pick"], ["picked"]] }, beside: { side: [["idle", "go"], ["gone"]] } };
 
 test("a check that waits for its member is not overtaken: what another region does comes after it",
-  { todo: "the sibling movement is performed first, so the next resolution puts the row's check in front of it" }, async () => {
+  async () => {
     assert.deepEqual(acquired(await resolvePanel(overtaken, ["open", "go", "pick"])), ["urn:col:rows", undefined]);
   });
 
 test("a required observation that nothing else names is asked for, not refused",
-  { todo: "refused as an unresolved member identity, with no frontier to acquire it" }, async () => {
+  async () => {
     assert.deepEqual(acquired(await resolvePanel({ behind: { list: [["row"]] } }, ["open"])), ["urn:col:rows", undefined]);
     assert.deepEqual(acquired(await resolvePanel({ behind: { list: [["row"]] }, beside: overtaken.beside! }, ["open", "go"])), ["urn:col:rows", undefined]);
   });
 
 test("a member that nothing needs is not asked for, however active its State is",
-  { todo: "the stories are asked for first: refused under an explicit selection, diverging under the default one" }, async () => {
+  async () => {
     const news: Panel = { behind: { list: [["row", "pick"], ["picked"]] }, beside: { news: [["story"]] } };
     for (const options of [["open", "pick"], {}]) assert.deepEqual(acquired(await resolvePanel(news, options)), ["urn:col:rows", undefined]);
   });
 
 test("a member that an explicit selection asks for is acquired under a Scenario",
-  { todo: "refused: the frontier is recomputed from the Step's requirements alone, without the selected locator" }, async () => {
+  async () => {
     const select = [{ command: "urn:c:open" }, { member: { collection: "urn:col:rows", locator: "urn:locator:second-row" } }];
     const members = ["one", "two"].map((accessibleName, index) => ({ locator: { role: "listitem", accessibleName, features: exact }, matches: { "urn:locator:second-row": index === 1 } }));
     const rows = { complete: true, arrival: { intended: 1, focused: 1 }, members };
@@ -54,8 +53,7 @@ test("the default selection asks for the member a movement leaves before what th
   assert.deepEqual(acquired(await resolvePanel({ beside: { list: [["row", "show"], ["option"]] } })), ["urn:col:rows", "urn:col:options", undefined]);
 });
 
-// Two things that resolution does today, and that a change of who asks for a member has to keep: what justifies a claim,
-// and which locators it names, have to be the same to the one who makes it and the one who checks it.
+// What justifies a claim, and which locators it names, have to be the same to the one who makes it and the one who checks it.
 test("a movement into a collection asks for its members before a selection picks one of them", async () => {
   const select = [{ command: "urn:c:open" }, { member: { collection: "urn:col:rows", locator: "urn:locator:second-row" } }];
   const members = [{ locator: { role: "listitem", accessibleName: "one", features: exact }, matches: { "urn:locator:second-row": true } }];
@@ -81,19 +79,19 @@ const resolved = (steps: readonly ProposedStep[], frontier?: ConcreteFrontier) =
   [{ name: "panel", steps: [{ open: { entry: "urn:e:app", session: tester } }, ...steps], ...(frontier ? { frontier } : {}) }], createKernel(framed));
 
 test("a check that could not be made is not passed, and does not use up the opening of the entry",
-  { todo: "the movement is emitted after the unmade check, and no operation opens the entry" }, () => {
+  () => {
     const { instructions } = resolved([observeRow, go], rowsArrival);
     assert.deepEqual(instructions.filter(({ instruction }) => instruction.kind === "transition"), []);
     assert.ok(instructions.every((item, index) => item.opensEntry === (index === 0)));
   });
 
 test("a resolver that runs into a required observation is told what is missing without claiming it",
-  { todo: "refused as an unresolved member identity" }, () => {
+  () => {
     const { frontier } = resolved([observeRow, go]);
     assert.deepEqual(frontier && "collection" in frontier && [frontier.kind, frontier.collection], ["arrival", "urn:col:rows"]);
   });
 
 test("a claim for a member that nothing owes, moves from or requires is refused, though it is missing",
-  { todo: "accepted because the information is absent and nothing else is missing before it" }, () => {
+  () => {
     assert.throws(() => resolved([go], rowsArrival), /frontier/);
   });

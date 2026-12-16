@@ -59,7 +59,7 @@ async function prepareMaterialisedTest(
   // What the model was given of the application's members is the record's own: nothing here reads an application.
   const recorded = file.record!;
   const compiled = await compileTest(test, compiler, loaded.path, loaded.env, {
-    document: file.document, waysOf: (journeyItem) => waysOf(journeyItem, recorded), representationOf: (journeyItem) => recorded.path.find(({ journey }) => journey === journeyItem)?.representation
+    document: file.document, waysOf: (journeyItem) => waysOf(journeyItem, recorded), acquiredOf: (journeyItem) => recorded.path.find(({ journey }) => journey === journeyItem)?.acquired
   });
   return prepareTest(test, compiled, {
     loaded, plugins, artifacts: preflightArtifacts,

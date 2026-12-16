@@ -5,20 +5,22 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { isRecord, unsupported } from "../errors.js";
 import { candidateKey } from "../graph/candidates.js";
-import { activeJourneys, compositeOccurrences, journeyOccurrence, withinScope, type Configuration, type JourneyOccurrence } from "../graph/configuration.js";
+import { activeJourneys, compositeOccurrences, journeyOccurrence, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../graph/configuration.js";
 import type { Id } from "../modules/core.js";
 import { assignmentFor } from "../surface/assignment.js";
 import { scenarioProvenanceKeys } from "./authority.js";
 import { flush, flushBeforeMove, frameOpening, leavesFor, observe, recordMove, recordUnobserved } from "./emit.js";
 import { describeOmitted, scopeLeftBy } from "./evidence.js";
+import { arrivalInAncestry } from "./frontier.js";
 import type { Candidate } from "./kernel.js";
 import {
   assertNoActiveInvocations, assertNoDerivedKeys, assertNoRequiredPending, emissionOf, recordDiscovered, reject, sessionBlockers, type Realization, type SessionState, type SessionStep
 } from "./realization.js";
-import { isSessionKey, sessionId, type ProposedStep, type SessionKey } from "./resolver.js";
+import { isSessionKey, sessionId, type ConcreteFrontier, type ProposedStep, type SessionKey } from "./resolver.js";
+import { heldTargets } from "./targets.js";
 import {
   activeStep, advanceSubject, assertScenarioMoveProvenance, assertScenarioOpenAllowed, bindScenarioArrival, bindScenarioOpen, commitScenarioArrival,
-  enterScenarioStep, harvestActiveStep, prepareScenarioMove, recordScenarioExclusions, recordWitnesses, type ScenarioMove
+  enterScenarioStep, harvestActiveStep, prepareScenarioMove, recordScenarioExclusions, recordWitnesses, requestRequirements, type ScenarioMove
 } from "./verify-scenario.js";
 
 type StepOf<K extends string> = Extract<ProposedStep, Record<K, unknown>>;
@@ -41,13 +43,16 @@ function assertStepShape(run: Realization, step: unknown): asserts step is Propo
   if (step.provenance !== undefined && !isRecord(step.provenance)) reject(run, "provenance must be a record");
 }
 
-export function verifyStep(run: Realization, step: unknown): ProposedStep {
+/**
+ * Applies one step. Where it cannot be applied before an observation that is owed, nothing of it is, and the arrival
+ * that has to be identified first is returned; the same step is then proposed again.
+ */
+export function verifyStep(run: Realization, step: unknown): ConcreteFrontier | undefined {
   assertStepShape(run, step);
-  if ("open" in step) open(run, step);
-  else if ("arrive" in step) arrive(run, step);
-  else if ("observe" in step) observeExplicit(run, step);
-  else move(run, step);
-  return step;
+  if ("open" in step) return open(run, step);
+  if ("arrive" in step) return arrive(run, step);
+  if ("observe" in step) return observeExplicit(run, step);
+  return move(run, step);
 }
 
 function assertExtensionProvenance(run: Realization, provenance: JourneySourceReferences | undefined): void {
@@ -68,7 +73,7 @@ function assertOpenAssignment(run: Realization, configuration: Configuration, en
   if (sessionId(assigned) !== sessionId(key)) reject(run, `opens ${entry} for ${sessionId(key)}, but it is assigned to ${sessionId(assigned)}`);
 }
 
-function open(run: Realization, step: StepOf<"open">): void {
+function open(run: Realization, step: StepOf<"open">): ConcreteFrontier | undefined {
   const scenario = run.scenario;
   const expected = scenario ? assertScenarioOpenAllowed(run, step) : undefined;
   if (!scenario) assertExtensionProvenance(run, step.provenance);
@@ -81,10 +86,11 @@ function open(run: Realization, step: StepOf<"open">): void {
   if (bound) harvestActiveStep(run);
   const previous = run.sessions.get(id);
   if (previous) recordDiscovered(run, previous.configuration);
-  flush(run);
+  const owed = flush(run);
+  if (owed) return owed;
   if (previous) recordUnobserved(run, id);
   const provenance = bound ? bound.provenance : (step.provenance ?? {});
-  run.sessions.set(id, { key, configuration });
+  run.sessions.set(id, { key, configuration, targets: heldTargets(new Map(), run.kernel.representation.recognition, configuration), qualified: new Set() });
   run.trace.sessions.set(id, {
     instance: ++run.trace.nextSessionInstance, pendingObservations: new Set(), observedSinceMove: new Set(), everObserved: new Set(), pendingMoves: [],
     provenance, opening: { entry: frameOpening(run.model, configuration) }
@@ -92,10 +98,18 @@ function open(run: Realization, step: StepOf<"open">): void {
   if (bound) enterScenarioStep(run, id, bound);
   recordWitnesses(run, id);
   const leaves = run.kernel.observableLeaves(configuration);
+  // The arrival has happened: what it owes waits, pending, for whatever is done next.
   if (leaves.length === 1) observe(run, id, provenance, leaves);
+  return undefined;
 }
 
-function arrive(run: Realization, step: StepOf<"arrive">): void {
+/** What an arrival observes: what is already owed, and the one observable leaf of its subject. */
+function arrivalTargets(run: Realization, owed: ReadonlySet<OccurrenceId>, configuration: Configuration, subjects: readonly OccurrenceId[]): ReadonlySet<OccurrenceId> {
+  const leaves = run.kernel.observableLeaves(configuration).filter((leaf) => subjects.some((scope) => withinScope(configuration, leaf.id, scope)));
+  return new Set([...owed, ...(leaves.length === 1 ? [leaves[0]!.id] : [])]);
+}
+
+function arrive(run: Realization, step: StepOf<"arrive">): ConcreteFrontier | undefined {
   const { subject } = step.arrive;
   const id = sessionId(step.arrive.session);
   const session = run.sessions.get(id);
@@ -105,18 +119,18 @@ function arrive(run: Realization, step: StepOf<"arrive">): void {
   const next = run.scenario ? bindScenarioArrival(run, id, step) : undefined;
   const { configuration } = session;
   if (!next && !compositeOccurrences(configuration, subject).length) reject(run, `arrives at ${subject}, which is not current in ${id}`);
-  flush(run, id);
+  const owed = flush(run, id);
+  if (owed) return owed;
   const emission = emissionOf(run, id);
   if (next) {
     commitScenarioArrival(run, id, next);
     emission.provenance = next.provenance;
   }
   const subjects = next ? [next.subjectOccurrence] : compositeOccurrences(configuration, subject).map((item) => item.id);
-  const subjectLeaves = run.kernel.observableLeaves(configuration).filter((leaf) => subjects.some((scope) => withinScope(configuration, leaf.id, scope)));
-  const targets = new Set(emission.pendingObservations);
-  if (subjectLeaves.length === 1) targets.add(subjectLeaves[0]!.id);
+  const targets = arrivalTargets(run, emission.pendingObservations, configuration, subjects);
   recordWitnesses(run, id);
   if (targets.size) observe(run, id, next ? next.provenance : (step.provenance ?? {}), leavesFor(run, id, targets));
+  return undefined;
 }
 
 function activeObservableLeaf(run: Realization, id: string, configuration: Configuration, stay: StepOf<"observe">["observe"], active?: SessionStep): JourneyOccurrence {
@@ -130,7 +144,7 @@ function activeObservableLeaf(run: Realization, id: string, configuration: Confi
   return leaf!;
 }
 
-function observeExplicit(run: Realization, step: StepOf<"observe">): void {
+function observeExplicit(run: Realization, step: StepOf<"observe">): ConcreteFrontier | undefined {
   const stay = step.observe;
   const id = sessionId(stay.session);
   const session = run.sessions.get(id);
@@ -140,12 +154,13 @@ function observeExplicit(run: Realization, step: StepOf<"observe">): void {
   const active = run.scenario ? activeStep(run, id, stay.vertex) : undefined;
   if (active) assertScenarioMoveProvenance(run, step.provenance, active.step);
   const leaf = activeObservableLeaf(run, id, session.configuration, stay, active);
-  flush(run, id);
+  const owed = flush(run, id);
+  if (owed) return owed;
   const emission = emissionOf(run, id);
   const targets = new Set(emission.pendingObservations);
   if (!emission.observedSinceMove.has(leaf.vertexOccurrence)) targets.add(leaf.id);
   recordWitnesses(run, id);
-  if (targets.size) observe(run, id, active ? active.provenance : (step.provenance ?? emission.provenance), leavesFor(run, id, targets));
+  return targets.size ? observe(run, id, active ? active.provenance : (step.provenance ?? emission.provenance), leavesFor(run, id, targets)) : undefined;
 }
 
 /** The offered candidate the Graph permits now. `limited` marks one this implementation cannot perform at all. */
@@ -203,12 +218,21 @@ function authorizeMove(run: Realization, step: StepOf<"move">): Authorized {
   return { id, session, offered, candidate, scenario };
 }
 
-function move(run: Realization, step: StepOf<"move">): void {
+/** What has to be observed or identified before a movement: what waits for a checkpoint, and where it is taken from. */
+function owedBeforeMove(run: Realization, id: string, candidate: Candidate, before: Configuration): ConcreteFrontier | undefined {
+  const owed = flush(run, id);
+  if (owed) return owed;
+  const source = arrivalInAncestry(run.model, before, [before.journeys.get(candidate.source)!], requestRequirements(run, id));
+  if (source) return { session: run.sessions.get(id)!.key, ...source };
+  // A required exit continuation follows its exit with no stable configuration between them to observe.
+  return candidate.required ? undefined : flushBeforeMove(run, id, candidate, before);
+}
+
+function move(run: Realization, step: StepOf<"move">): ConcreteFrontier | undefined {
   const { id, session, offered, candidate, scenario } = authorizeMove(run, step);
   const before = session.configuration;
-  // A required exit continuation follows its exit with no stable configuration between them to observe.
-  flush(run, id);
-  if (!candidate.required) flushBeforeMove(run, id, candidate, before);
+  const owed = owedBeforeMove(run, id, candidate, before);
+  if (owed) return owed;
   if (scenario) recordScenarioExclusions(run, id, before, scenario);
   // The one authoritative application of this relationship: everything after it reads the movement it resolved.
   const resolved = run.kernel.take(before, candidate);
@@ -216,6 +240,10 @@ function move(run: Realization, step: StepOf<"move">): void {
   for (const item of offered) run.trace.discovered.add(item.edge);
   recordScopeLeft(run, resolved, offered, scenario);
   if (resolved.entered.length) assertSessionAssignment(run, id, resolved.after, candidate.edge);
-  recordMove(run, id, resolved, scenario ? scenario.active.provenance : (step.provenance ?? {}), scenario?.basis);
+  // What the movement establishes is kept now, while the information it was resolved with is still the current one.
   session.configuration = resolved.after;
+  session.targets = heldTargets(session.targets, run.kernel.representation.recognition, before, resolved.after);
+  recordWitnesses(run, id);
+  recordMove(run, id, resolved, scenario ? scenario.active.provenance : (step.provenance ?? {}), scenario?.basis);
+  return undefined;
 }

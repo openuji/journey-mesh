@@ -5,16 +5,17 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../errors.js";
 import type { Configuration, OccurrenceId } from "../graph/configuration.js";
-import type { Instruction } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import type { ConditionContext } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
+import type { Recognition } from "../modules/observability.js";
 import type { ExperienceStep } from "../modules/scenario.js";
 import type { ScenarioAuthority } from "./authority.js";
 import type { ReplayedMove } from "./checks.js";
 import type { HistoryRecord } from "./history.js";
 import type { SemanticKernel } from "./kernel.js";
 import type { CompletionMode, Resolver, SessionKey } from "./resolver.js";
+import type { Targets } from "./targets.js";
 import type { PlannedInstruction } from "./walk.js";
 
 export type ReplayedInstruction = PlannedInstruction & Readonly<{
@@ -23,9 +24,15 @@ export type ReplayedInstruction = PlannedInstruction & Readonly<{
   opensEntry: boolean;
   /** The frame entry to open, when it is not the instruction's own entry. Only with `opensEntry`. */
   entryOpening?: Id;
+  /** How the members it lies in or at are found, when it was emitted. */
+  recognition: Recognition;
 }>;
 
-export type SessionState = { readonly key: SessionKey; configuration: Configuration };
+/**
+ * What a session is, and what propagates with it: the identities in its configuration, how each is targeted, and which
+ * requirements its stays met when their members were established. What was read to establish them is not kept.
+ */
+export type SessionState = { readonly key: SessionKey; configuration: Configuration; targets: Targets; readonly qualified: Set<string> };
 
 /** The Scenario Step a session is in, as the verifier binds it from its own authority. */
 export type SessionStep = {
@@ -75,8 +82,6 @@ export type ExperienceTrace = {
   checkpoints: number;
   readonly sessions: Map<string, SessionEmission>;
   readonly instructions: ReplayedInstruction[];
-  /** Observations of stays that lack a member identity: they are history, never instructions. */
-  readonly awaiting: Instruction[];
   readonly history: HistoryRecord[];
   readonly moves: MutableReplayedMove[];
   readonly scopeLeft: string[];
@@ -95,7 +100,7 @@ export type Realization = Readonly<{
   resolver: string;
   /** The resolver and its effective policies, on every operation. */
   stamp: JourneySourceReferences;
-  /** What the experience is right now. Concrete evidence is the kernel's representation. */
+  /** What the experience is right now. The kernel holds the concrete information of the relationship being resolved. */
   sessions: Map<string, SessionState>;
   completion: CompletionMode;
   /** The verifier's own Scenario progress, bound from its authority: no selector writes it. */
@@ -120,7 +125,7 @@ export function beginRealization(
     model, kernel, resolver: resolver.name, stamp: stampOf(resolver),
     sessions: new Map(), completion, ...(scenario ? { scenario } : {}),
     trace: {
-      proposalIndex: 0, proposal: "", nextSessionInstance: 0, checkpoints: 0, sessions: new Map(), instructions: [], awaiting: [], history: [],
+      proposalIndex: 0, proposal: "", nextSessionInstance: 0, checkpoints: 0, sessions: new Map(), instructions: [], history: [],
       moves: [], scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverifiedRetention: [], unobserved: [],
       seenUnobserved: new Set(), activeInvocations: [], discovered: new Set()
     }

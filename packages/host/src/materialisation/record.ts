@@ -11,9 +11,9 @@ import type { JourneyInputMode, JourneyStep, TransitionPlanOperation } from "@jo
 import type { Fingerprint } from "./compatibility.js";
 
 const recordFormat = "journey-mesh-materialisation";
-const recordVersion = 2;
-/** A record before the path recorded what the model was given of the application's members still means what it says. */
-const readableVersions: readonly number[] = [1, recordVersion];
+const recordVersion = 3;
+/** An earlier record still means what it says, unless its path resolves from what version 2 recorded of the application. */
+const readableVersions: readonly number[] = [1, 2, recordVersion];
 
 /** How a movement was prepared in one input mode. */
 export type MaterialisedOperation = Readonly<{
@@ -28,10 +28,10 @@ export type MaterialisedOperation = Readonly<{
 }>;
 export type MaterialisedInputMode = Readonly<{ id: string; fingerprints: readonly Fingerprint[]; operations: readonly MaterialisedOperation[] }>;
 /**
- * The operations of one journey item. When the model was given what the application's members are, the item resolves
- * with `representation` and does what `resolution` digests; compiling without them stops where information is missing.
+ * The operations of one journey item. Where the application had to be read, the item resolves with what was `acquired`
+ * and does what `resolution` digests; compiling without it stops where information is missing.
  */
-export type RecordedPath = Readonly<{ journey: string; operations: readonly string[]; representation?: unknown; resolution?: string }>;
+export type RecordedPath = Readonly<{ journey: string; operations: readonly string[]; acquired?: unknown; resolution?: string }>;
 export type MaterialisationRecord = Readonly<{
   format: typeof recordFormat;
   version: number;
@@ -64,9 +64,12 @@ export async function readMaterialisation(path: string): Promise<Materialisation
   return { document, ...(text === undefined ? {} : { record: parseRecord(text, stored) }) };
 }
 
+/** Whether a path resolves from an accumulated representation, which the model no longer takes. */
+const superseded = (path: unknown): boolean => Array.isArray(path) && path.some((item) => typeof item === "object" && item !== null && "representation" in item);
+
 function parseRecord(text: string, path: string): MaterialisationRecord {
   const { format, version, ...record } = optionsObject(JSON.parse(text), path);
-  if (format !== recordFormat || typeof version !== "number" || !readableVersions.includes(version)) throw new Error(`${path} was written by another version of journey-mesh; remove it with its document and run journey-mesh materialise again`);
+  if (format !== recordFormat || typeof version !== "number" || !readableVersions.includes(version) || superseded(record.path)) throw new Error(`${path} was written by another version of journey-mesh; remove it with its document and run journey-mesh materialise again`);
   return { format, version, ...record } as MaterialisationRecord;
 }
 

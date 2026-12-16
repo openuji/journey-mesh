@@ -1,4 +1,4 @@
-// What a resolution lacks, as the resolvers report it and replay recomputes it: each kind of frontier, what is never a
+// What a resolution lacks, as the resolvers report it and replay authorizes it: each kind of frontier, what is never a
 // frontier, and what replay refuses to take on a resolver's word. Nothing here opens a browser or acquires anything:
 // each stage is the representation the binding would supply for the frontier of the stage before.
 import assert from "node:assert/strict";
@@ -109,7 +109,7 @@ test("incomplete recognition with a match still establishes nothing: it is never
   assert.equal(resolveFiles(recognizing((members) => members)).proposals[0]!.frontier, undefined);
 });
 
-// What replay will not take on a resolver's word. Each claim is recomputed from the steps it comes with.
+// What replay will not take on a resolver's word. Each claim is authorized against the steps it comes with.
 const claimed = (stage: RepresentationInput, change: (frontier: ConcreteFrontier) => unknown): { run: () => unknown; proposals: readonly PathProposal[] } => {
   const { kernel, authority, resolver, proposals } = resolveRename(stage);
   const frontier = change(proposals[0]!.frontier!) as ConcreteFrontier | undefined;
@@ -118,9 +118,9 @@ const claimed = (stage: RepresentationInput, change: (frontier: ConcreteFrontier
 };
 
 test("replay refuses a frontier of another kind, another place, or another session than the one the steps end in", () => {
-  assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, kind: "objective" })).run, /ends at a objective frontier of urn:collection:options.*but arrival information of urn:collection:options.* is missing first/);
-  assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, entry: "urn:e:other" })).run, /ends at a arrival frontier .* but arrival information .* is missing first/);
-  assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, locators: [] })).run, /ends at a arrival frontier/);
+  assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, kind: "objective" })).run, /ends at a objective frontier of urn:collection:options.*, but nothing there asks for it/);
+  assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, entry: "urn:e:other" })).run, /ends at a arrival frontier of urn:collection:options.*, but nothing there asks for it/);
+  assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, locators: [] })).run, /ends at a arrival frontier of urn:collection:options.*, but does not name the locators its members are matched against/);
   assert.throws(claimed(stages.arrival, (frontier) => ({ ...frontier, session: { personaId: "urn:persona", touchpointId: "urn:elsewhere" } })).run, /ends at a arrival frontier in .*urn:elsewhere.*, which was never opened/);
   assert.throws(claimed(stages.selection, (frontier) => ({ ...frontier, selector: "urn:selector:other" })).run, /ends at a selection frontier, but no permitted movement of .* lacks that information/);
   assert.throws(claimed(stages.entering, (frontier) => ({ ...frontier, transition: "urn:t:open-options" })).run, /ends at a entering frontier, but no permitted movement of .* lacks that information/);
@@ -129,12 +129,12 @@ test("replay refuses a frontier of another kind, another place, or another sessi
 test("replay refuses a frontier while other information is missing first, and one whose information the steps already have", () => {
   const entering = resolveRename(stages.entering).proposals[0]!.frontier!;
   // The information of the list is known now, and the menu's is not: the resolver cannot ask for the list again.
-  assert.throws(claimed(stages.arrival, () => entering).run, /ends at a entering frontier while arrival information of urn:collection:options .* is missing first/);
+  assert.throws(claimed(stages.arrival, () => entering).run, /ends at a entering frontier, but no permitted movement of .* lacks that information/);
   const selection = resolveRename(stages.selection).proposals[0]!.frontier!;
   assert.throws(claimed(stages.complete, () => selection).run, /ends at a selection frontier, but no permitted movement of .* lacks that information/);
-  // A frontier is no excuse to stop where the resolution could go on: arrival and objective claims must be what replay finds.
+  // A frontier is no excuse to stop where the resolution could go on: something has to ask for what a claim names.
   const arrival = resolveRename(stages.arrival).proposals[0]!.frontier!;
-  assert.throws(claimed(stages.complete, () => arrival).run, /ends at a arrival frontier of urn:collection:options.*but nothing is missing/);
+  assert.throws(claimed(stages.complete, () => arrival).run, /ends at a arrival frontier of urn:collection:options.*, but nothing there asks for it/);
 });
 
 test("only the last proposal of a resolution may end at a frontier", () => {
@@ -146,7 +146,7 @@ test("only the last proposal of a resolution may end at a frontier", () => {
   assert.throws(() => replay(files, resolver, [proposal!, { ...proposal!, name: "second" }], kernel), /a frontier ends the resolution, but another proposal follows it/);
 });
 
-test("a custom resolver that knows no Scenario ends at a frontier too, and replay recomputes it from its own fixture members", () => {
+test("a custom resolver that knows no Scenario ends at a frontier too, and replay authorizes it from its own fixture members", () => {
   const kernel = createKernel(files, { structure: fileRepresentation().structure });
   const resolver = memberVisitor({ entry: "urn:e:app", session });
   const [proposal] = resolver.resolve({ model: files, kernel: asKernelView(kernel), options: { members: memberOptions.members } });

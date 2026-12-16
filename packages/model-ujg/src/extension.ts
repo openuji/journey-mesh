@@ -59,7 +59,7 @@ export type { InvocationReturn } from "./graph/invocation.js";
 export type { OpenRef } from "./graph/scope.js";
 export type { ResolvedMove } from "./planner/walk.js";
 // The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. Replay
-// still recomputes and validates everything a resolver proposes.
+// still verifies everything a resolver proposes.
 export { candidateKey, candidateRef } from "./graph/candidates.js";
 export { journeyPath } from "./graph/configuration.js";
 export { observableLeaves } from "./graph/invocation.js";

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
+import { memberName, type RecognizedMembers, type RecognizedSelection } from "@journey-mesh/plugin";
 import { materialiseSuite, runSuite, validateSuite } from "../src/index.js";
 import type { MaterialisationRecord } from "../src/materialisation/record.js";
 import { renameSelect } from "../../model-ujg/test/support/files-page.js";
@@ -18,6 +19,12 @@ import { localFileClient } from "./support/local-file-client.js";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const model = join(packages, "model-ujg/test/fixtures/ed/executable/files-menu.yamlld");
+
+/** One recorded answer of the model's, as far as these tests read it. */
+type Read = Readonly<{ frontier: Readonly<{ collection?: string; selector?: string; source?: { member?: string } }>; recognized: RecognizedMembers | RecognizedSelection }>;
+/** What was asked at each request, and what the page answered: the names of the members, or the value of the selection. */
+const readOf = (acquired: unknown) => (acquired as readonly Read[]).map(({ frontier, recognized }) =>
+  [frontier.collection ?? frontier.selector, "value" in recognized ? recognized.value : recognized.members.map(({ locator }) => memberName(locator))]);
 
 /**
  * A list of files, one of which has a menu of options that opens at its first option, and a dialog that its Rename option
@@ -95,11 +102,13 @@ test("the files of a page and the options of its menu are read while the model's
   assert.deepEqual(prepared.failures, []);
 
   const { path: [item] } = await record();
-  const representation = item!.representation as { recognition: { collection: string; members: { key: string }[] }[]; structure: { selections: { source: { member: string }; selector: string; entries: string[] }[] } };
-  assert.deepEqual(representation.structure.selections.map(({ source, selector, entries }) => [source.member, selector, entries]), [["urn:locator:rename", "urn:selector:rename", ["urn:e:rename"]]],
-    "the entry was established from the value the option declares, before the movement that takes it");
-  assert.deepEqual(representation.recognition.map(({ collection, members }) => [collection, members.map(({ key }) => key)]),
-    [["urn:collection:files", ["report", "urn:locator:notes-file"]], ["urn:collection:options", ["Open", "Share", "urn:locator:rename", "Delete"]]], "a member is keyed by the locator the model declares for it, or else by its name");
+  // What was read is recorded as the page answered it, in the order it was asked: a menu is read again after each move in it.
+  const read = readOf(item!.acquired);
+  const options = ["urn:collection:options", ["Open", "Share", "urn:locator:rename", "Delete"]];
+  assert.deepEqual(read, [["urn:collection:files", ["report", "urn:locator:notes-file"]], options, options, options, ["urn:selector:rename", "rename"]],
+    "a member is named by the locator the model declares for it, or else by its name, and the entry by the value the option declares");
+  const { frontier } = (item!.acquired as readonly Read[]).at(-1)!;
+  assert.equal(frontier.source!.member, "urn:locator:rename", "the entry was read before the movement that takes it, at the option that offers it");
 
   // The movements between members of a collection are the ways of the members they are between.
   const { nodes } = await document();
@@ -138,7 +147,7 @@ test("the entry that the option declares is the one that is selected, and a valu
   const { materialise, record, config } = await suite(t, page(0, undefined, undefined, "rename-bulk"));
   assert.ok((await materialise()).kind === "materialised");
   const { path: [item] } = await record();
-  assert.deepEqual((item!.representation as { structure: { selections: { entries: string[] }[] } }).structure.selections.map(({ entries }) => entries), [["urn:e:rename-bulk"]]);
+  assert.deepEqual(readOf(item!.acquired).at(-1), ["urn:selector:rename", "rename-bulk"]);
   assert.equal((await runSuite(config)).ok, true);
 
   for (const [html, settings, message] of [

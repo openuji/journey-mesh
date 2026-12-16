@@ -18,12 +18,12 @@ export type PathFrontier = Readonly<{ target: EntryTarget; identity: unknown }> 
 
 /**
  * The path of a journey item, before anything says how its movements are performed. A path with a `frontier` is a prefix:
- * what follows depends on information that only the page can give. `history` is opaque to the host and is given back to
- * the model with the next resolution, which has to continue this one.
+ * what follows depends on information that only the page can give. `acquired` is what was read while the path was
+ * resolved, in order: it is opaque to the host, which gives it back to have the same path resolved again offline.
  */
 export type ResolvedPath = Readonly<{
   id: string; source?: JourneyPlanSource; steps: readonly ResolvedPathStep[]; checks?: readonly PlanCheck[];
-  history?: unknown; frontier?: PathFrontier;
+  frontier?: PathFrontier; acquired?: unknown;
 }>;
 
 /**
@@ -109,8 +109,14 @@ export type RecognizedSelection = Readonly<{ value: string }>;
 /** Why nothing was recognized. Never absence: a page that could not be read says nothing of its members. */
 export type Unrecognized = Readonly<{ unrecognized: string }>;
 
-/** What the model made of a recognition: the representation to resolve with from now on, and what disagrees with what was intended. */
-export type Integrated = Readonly<{ representation: unknown; mismatch?: string }>;
+/**
+ * Reads what a path lacks at its frontier. It is given the path as far as it goes, which has to have been performed up
+ * to the frontier's page, and resolution goes on with what it returns. It rejects where nothing could be recognized.
+ */
+export type Acquire = (path: ResolvedPath & Readonly<{ frontier: PathFrontier }>) => Promise<RecognizedMembers | RecognizedSelection>;
+
+/** What names a member among its siblings: the locator the model declares for it, or else its accessible name. */
+export const memberName = (locator: DerivedLocator): string => "declared" in locator ? locator.declared : locator.accessibleName ?? "";
 
 /** Derives how movements are taken on the page of the executor session it was created with. */
 export type MaterialisationProvider = Readonly<{

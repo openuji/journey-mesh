@@ -2,7 +2,7 @@
 // builds, the provenance a Step owns, where a Step subject is current, and which candidates a Step's Conditions are
 // judged over. It resolves nothing: the resolver proposes with it and replay verifies independently with it.
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
-import { compositeOccurrences, withinScope, type Configuration, type OccurrenceId } from "../graph/configuration.js";
+import { compositeOccurrences, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
 import { diagnosticsAffecting, evaluateEligibility, type ConditionContext } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
@@ -19,14 +19,16 @@ export type ScenarioAuthority = Readonly<{
   steps: readonly ExperienceStep[];
   assumptions?: NormalizedConditionAssumptions;
   members?: readonly MemberRequirement[];
+  /** The members that the selection names explicitly: they ask to be recognized, and require nothing of a Step. */
+  selected?: readonly MemberRequirement[];
 }>;
 
 /** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */
-export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions, members: readonly MemberRequirement[] = []): ScenarioAuthority {
+export function scenarioAuthority(model: UjgModel, selection?: string, conditionAssumptions?: ConditionAssumptions, members: readonly MemberRequirement[] = [], selected: readonly MemberRequirement[] = []): ScenarioAuthority {
   const scenario = selectScenario(model, selection);
   const steps = expandScenario(model.scenario, scenario);
   const assumptions = conditionAssumptions === undefined ? undefined : normalizeConditionAssumptions(model, steps, conditionAssumptions);
-  return Object.freeze({ scenario, steps, members, ...(assumptions ? { assumptions } : {}) });
+  return Object.freeze({ scenario, steps, members, selected, ...(assumptions ? { assumptions } : {}) });
 }
 
 /**
@@ -80,6 +82,10 @@ export const changesSubjectMember = ({ from, target, targetMember }: Candidate, 
 
 export const withinSubject = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): boolean =>
   withinScope(configuration, candidate.source, subject) || changesSubjectMember(candidate, subject);
+
+/** Whether a stay is the Step's subject or lies within it. */
+export const inSubject = (configuration: Configuration, stay: JourneyOccurrence, subject: OccurrenceId): boolean =>
+  withinScope(configuration, stay.id, subject) || stay.vertexOccurrence === subject;
 
 /** Member traversal retains the authored Step subject while entering its next concrete occurrence. */
 export const subjectAfter = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): OccurrenceId =>

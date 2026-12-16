@@ -1,5 +1,5 @@
-// A page the members of `files-menu.yamlld` are recognized on, and the loop a binding runs over it: resolve, recognize
-// what the frontier asks for, integrate, resolve again. Nothing here knows a browser or a host.
+// A page the members of `files-menu.yamlld` are recognized on, and what a host does with it: resolve forward, and
+// recognize what each frontier asks for. Nothing here knows a browser or a host.
 import type { JourneyModelCompiler, ModelCompileRequest, PathFrontier, RecognizedMember, RecognizedMembers, RecognizedSelection, ResolvedPath } from "@journey-mesh/plugin";
 import { journeyMeshPlugin } from "../../src/plugin.js";
 
@@ -43,7 +43,7 @@ export const request = requestFor("notes");
 export const compiler = async (options: Record<string, unknown> = { readingOrder: ["urn:t:option-border"] }): Promise<JourneyModelCompiler> =>
   journeyMeshPlugin.create(await journeyMeshPlugin.parse(options, {} as never), {} as never, { extensions: {} });
 
-export type Iteration = Readonly<{ path: ResolvedPath; representation: unknown }>;
+export type Iteration = Readonly<{ path: ResolvedPath }>;
 
 /** What a page answers, by collection and by selector: the members it shows, or the value its object declares for the entry. */
 export type Page = Readonly<Record<string, RecognizedMembers | RecognizedSelection>>;
@@ -53,24 +53,19 @@ export const page: Page = { "urn:collection:files": files(), "urn:collection:opt
 export const askedOf = (frontier: PathFrontier): string => "selection" in frontier ? frontier.selection.selector : frontier.recognition.collection;
 
 type Stages = Readonly<{
-  representation?: unknown;
   recognized?: (frontier: PathFrontier) => RecognizedMembers | RecognizedSelection;
   /** The document and Scenario resolved, where they are not the files menu's. */
   at?: Readonly<{ source: string; scenario: string }>;
 }>;
 
-/** Resolves until nothing is missing, as the host does, and returns every resolution and the representation it was made with. */
+/** Resolves forward until nothing is missing, as the host does, and returns the path at each frontier and the final one. */
 export async function acquire(answers: Page = page, asked: ModelCompileRequest = request, stages: Stages = {}): Promise<readonly Iteration[]> {
   const { materialisation } = await compiler();
   const { source, scenario: scenarioId } = stages.at ?? { source: filesMenu, scenario };
   const iterations: Iteration[] = [];
-  let { representation } = stages, previous: unknown;
-  for (;;) {
-    const path = await materialisation!.resolvePath(source, scenarioId, { ...asked, ...(representation === undefined ? {} : { representation }) }, previous);
-    iterations.push({ path, representation });
-    if (!path.frontier) return iterations;
-    const recognized = stages.recognized?.(path.frontier) ?? answers[askedOf(path.frontier)]!;
-    ({ representation } = await materialisation!.integrate(source, path.frontier, recognized, representation));
-    previous = path.history;
-  }
+  const path = await materialisation!.resolvePath(source, scenarioId, asked, async (partial) => {
+    iterations.push({ path: partial });
+    return stages.recognized?.(partial.frontier) ?? answers[askedOf(partial.frontier)]!;
+  });
+  return [...iterations, { path }];
 }

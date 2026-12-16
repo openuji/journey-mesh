@@ -1,14 +1,14 @@
 // The frontier of a resolution: the first concrete information it lacks to go on. Resolvers report it instead of failing,
-// replay recomputes it, and the binding that acquires it validates whatever comes back. Nothing here recognizes or
+// the verifier authorizes it before anything is asked for it, and the binding that acquires it validates whatever comes back. Nothing here recognizes or
 // executes anything: a frontier only names what is missing, in the Graph's terms, so that missing is never absence.
 import { allocationOrder, ancestry, type Configuration, type JourneyOccurrence } from "../graph/configuration.js";
 import type { Direction } from "../graph/edges.js";
 import { collectionOf } from "../graph/model.js";
-import { scopeOf, type ConcretePosition, type ConcreteScope } from "../graph/position.js";
+import { sameScope, scopeOf, type ConcretePosition, type ConcreteScope } from "../graph/position.js";
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
 import type { Candidate, KernelView } from "./kernel.js";
-import { currentRequirements, type MemberRequirement } from "./members.js";
+import { currentRequirements, type MemberRequirement, type Qualified } from "./members.js";
 
 /** The members of one collection in one scope, with the locators each member is to be matched against. */
 type Members = Readonly<{ collection: Id; scope: ConcreteScope; locators: readonly Id[] }>;
@@ -51,9 +51,9 @@ export function arrivalInAncestry(model: UjgModel, configuration: Configuration,
 const arrivalOf = (model: UjgModel, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined =>
   outermostArrival(model, configuration, [...configuration.journeys.values()], requirements);
 
-/** The first requirement, outermost first, on a collection in which nothing was recognized. */
-export function objectiveOf(model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined {
-  const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements).find((item) => item.status === "unknown");
+/** The first unsatisfied requirement, outermost first, on a collection in which nothing was recognized. */
+export function objectiveOf(model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[], qualified?: Qualified): Frontier | undefined {
+  const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements, qualified).find((item) => item.status === "unknown" && !item.satisfied);
   if (!pending) return undefined;
   const { collection } = pending.requirements[0]!;
   return { kind: "objective", collection, scope: scopeOf(configuration, pending.source), locators: locatorsOf(model, collection, requirements) };
@@ -74,8 +74,27 @@ export function movementFrontier(model: UjgModel, requirements: readonly MemberR
   return { kind: "entering", collection: unknown.collection, scope: unknown.scope, locators: locatorsOf(model, unknown.collection, requirements), source, transition: edge, ...(direction ? { direction } : {}) };
 }
 
-/** The same missing information, in the same place. */
-export const sameFrontier = (left: Frontier | undefined, right: Frontier | undefined): boolean => JSON.stringify(left) === JSON.stringify(right);
+/**
+ * What an ObservableCondition that guards one of `candidates` needs: the members of its collection, where the member it
+ * is judged at is established and nothing was recognized there. An established identity says nothing of what holds of it.
+ */
+export function guardFrontier(model: UjgModel, kernel: KernelView, configuration: Configuration, candidates: readonly Candidate[], requirements: readonly MemberRequirement[]): Frontier | undefined {
+  for (const { guard, source } of candidates) {
+    const condition = guard === undefined ? undefined : model.observability.observableConditions.get(guard);
+    const stay = condition && ancestry(configuration, source).find((item) => item.member?.collection === condition.collection);
+    if (!stay) continue;
+    const scope = scopeOf(configuration, stay);
+    if (kernel.representation.recognition.some((item) => item.collection === condition!.collection && sameScope(item.scope, scope))) continue;
+    return { kind: "objective", collection: condition!.collection, scope, locators: locatorsOf(model, condition!.collection, requirements) };
+  }
+  return undefined;
+}
+
+/** The same missing information, in the same place, whatever each asks to have it matched against. */
+export const sameAddress = (left: Frontier | undefined, right: Frontier | undefined): boolean => {
+  const address = (frontier: Frontier | undefined) => JSON.stringify(frontier && { ...frontier, locators: undefined, session: undefined });
+  return address(left) === address(right);
+};
 
 const scopeName = (scope: ConcreteScope) => scope.map(({ journey, member }) => (member ? `${journey}(${member.key})` : journey)).join(" / ");
 

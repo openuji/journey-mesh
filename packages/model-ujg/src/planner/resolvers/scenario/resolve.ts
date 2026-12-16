@@ -1,12 +1,12 @@
 // The built-in Scenario selector: chooses one semantic relationship at a time. Immediate required exit continuations and
-// active member objectives (via `memberPath`) resolve without consuming the intentional selection cursor. Which Step is
-// under way, its subject occurrence and its Condition circumstances are the verifier's, read from its projection; the
-// cursor holds only how far the selection itself has come.
+// active member objectives (the first move of a `memberPath`) resolve without consuming the intentional selection cursor.
+// Which Step is under way, its subject occurrence and its Condition circumstances are the verifier's, read from its
+// projection; the cursor holds only how far the selection itself has come.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../../../errors.js";
 import { candidateKey, candidateRef } from "../../../graph/candidates.js";
-import { compositeOccurrences, journeyOccurrence, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../../../graph/configuration.js";
+import { compositeOccurrences, journeyOccurrence, type Configuration, type OccurrenceId } from "../../../graph/configuration.js";
 import { observableLeaves } from "../../../graph/invocation.js";
 import { collectionOf, holdersOf } from "../../../graph/model.js";
 import { scopeOf } from "../../../graph/position.js";
@@ -16,11 +16,11 @@ import type { ConditionContext, EligibilityResult } from "../../../modules/condi
 import type { Id } from "../../../modules/core.js";
 import type { ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
-import { currentStepSession, stepCandidates, stepEligibility, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority, type ScenarioProjection } from "../../authority.js";
-import { arrivalInAncestry, frontierOf, locatorsOf, movementFrontier, objectiveOf, type Frontier } from "../../frontier.js";
+import { currentStepSession, inSubject, stepCandidates, stepEligibility, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority, type ScenarioProjection } from "../../authority.js";
+import { arrivalInAncestry, guardFrontier, locatorsOf, movementFrontier, objectiveOf, type Frontier } from "../../frontier.js";
 import type { Candidate, KernelView } from "../../kernel.js";
 import { currentRequirements, memberPath, qualifyingDestinations, type MemberRequirement, type MemberSearch } from "../../members.js";
-import { sessionId, type CandidateRef, type ProposedStep, type SessionKey } from "../../resolver.js";
+import { sessionId, type ProposedStep, type SessionKey } from "../../resolver.js";
 import type { Ending, Selection, Selector, SemanticSession, SemanticView } from "../../selector.js";
 import type { MemberSelection, MoveSelection, ObserveSelection, ParsedScenarioOptions, SelectionItem } from "./options.js";
 
@@ -33,13 +33,11 @@ const maxConfigurations = 4096;
 /** Immutable selection progress, owned by `scenarioSelector` and adopted by callers only after a step is accepted. */
 export type ScenarioCursor = Readonly<{
   selectionIndex: number;
-  /** Remaining moves of an in-flight bounded `memberPath()` traversal (never a whole-experience proposal). */
-  pendingMemberMoves: readonly CandidateRef[];
   /** How each Step the selection has ended did end. The verifier's last entered Step is under way while it is not here. */
   endpoints: readonly string[];
 }>;
 
-const initialCursor: ScenarioCursor = Object.freeze({ selectionIndex: 0, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([]) });
+const initialCursor: ScenarioCursor = Object.freeze({ selectionIndex: 0, endpoints: Object.freeze([]) });
 
 type ActiveContext = Readonly<{
   model: UjgModel;
@@ -66,8 +64,6 @@ const ends = (context: ScenarioCursor, end: Ending): Selection<ScenarioCursor> =
 const sortedEdges = (candidates: readonly Candidate[]) => candidates.map((item) => item.edge).sort();
 const isCurrent = (configuration: Configuration, subject: OccurrenceId) =>
   configuration.composites.has(subject) || configuration.journeys.get(subject)?.status === "active";
-const inSubject = (configuration: Configuration, stay: JourneyOccurrence, subject: OccurrenceId) =>
-  withinScope(configuration, stay.id, subject) || stay.vertexOccurrence === subject;
 function needs(cursor: ScenarioCursor, session: SessionKey, frontier: Frontier, where: string): StepAdvance {
   return ends(cursor, { frontier: { session, ...frontier }, evidence: { endpoints: [...cursor.endpoints, `${where}: frontier`] } });
 }
@@ -76,11 +72,9 @@ function moved(
   { provenance, session }: Pick<ActiveContext, "provenance" | "session">,
   cursor: ScenarioCursor,
   candidate: Candidate,
-  selectionIndex: number,
-  pendingMemberMoves: readonly CandidateRef[] = []
+  selectionIndex: number
 ): StepAdvance {
-  const next: ScenarioCursor = { ...cursor, selectionIndex, pendingMemberMoves: Object.freeze(pendingMemberMoves) };
-  return proposes(next, { move: candidateRef(candidate), session: session.key, provenance });
+  return proposes({ ...cursor, selectionIndex }, { move: candidateRef(candidate), session: session.key, provenance });
 }
 
 /** Eligibility of `candidates`, refusing a conflict that bears on one of those about to be taken: any of them unless narrowed. */
@@ -104,16 +98,15 @@ function memberSearch(ctx: ActiveContext): MemberSearch<Readonly<{ configuration
 
 /** Ends the Step under way. Whether it may end is the verifier's to decide, at the next arrival or at the end. */
 function advanceStep(ctx: ActiveContext, cursor: ScenarioCursor, endpoint: "exit" | "completed", selectionIndex: number): StepAdvance {
-  return { advanced: Object.freeze({ selectionIndex, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([...cursor.endpoints, `${ctx.where}: ${endpoint}`]) }) };
+  return { advanced: Object.freeze({ selectionIndex, endpoints: Object.freeze([...cursor.endpoints, `${ctx.where}: ${endpoint}`]) }) };
 }
 
-function consumePendingMember(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance | undefined {
-  if (!cursor.pendingMemberMoves.length) return undefined;
-  const [first, ...rest] = cursor.pendingMemberMoves;
-  const key = candidateKey(first!);
-  const matched = ctx.permitted.find((item) => candidateKey(item) === key);
-  if (!matched) return undefined;
-  return moved(ctx, cursor, matched, cursor.selectionIndex, rest);
+/** Asks for what the guards of `chosen`, and of their alternatives in a ConditionalTransitionSet, are judged over. */
+function unjudged(ctx: ActiveContext, cursor: ScenarioCursor, candidates: readonly Candidate[], chosen = candidates): StepAdvance | undefined {
+  const alternatives = candidates.filter((candidate) => chosen.some((item) => item === candidate
+    || item.from.vertexOccurrence === candidate.from.vertexOccurrence && item.conditionSets.some((set) => candidate.conditionSets.includes(set))));
+  const missing = guardFrontier(ctx.model, ctx.view.kernel, ctx.session.configuration, alternatives, ctx.requirements);
+  return missing && needs(cursor, ctx.session.key, missing, ctx.where);
 }
 
 function consumeRequired(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance | undefined {
@@ -121,19 +114,45 @@ function consumeRequired(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvanc
   const candidates = stepCandidates(session.configuration, ctx.permitted, ctx.subject);
   const pending = candidates.filter((candidate) => candidate.required);
   if (!pending.length) return undefined;
-  const required = selectRequired(model, view.kernel, session.configuration, candidates, judge(ctx, session.configuration, candidates, pending), requirements);
+  const asked = unjudged(ctx, cursor, candidates, pending);
+  if (asked) return asked;
+  const eligible = judge(ctx, session.configuration, candidates, pending).eligible.map((entry) => entry.candidate);
+  if (!eligible.length) unsupported(`No eligible required exit continuation at ${journeyOccurrence(session.configuration, pending[0]!.source).journey}: ${pending.map((item) => item.edge).join(", ")}`);
+  const required = selectRequired(model, view.kernel, session.configuration, eligible, requirements);
+  if (!required) return towardMember(ctx, cursor, eligible);
   const lacking = movementFrontier(model, requirements, required);
   return lacking ? needs(cursor, session.key, lacking, where) : moved(ctx, cursor, required, cursor.selectionIndex);
+}
+
+const memberRequirement = ({ member }: MemberSelection): MemberRequirement => ({ id: member.collection, collection: member.collection, locators: [member.locator] });
+
+/** The members that are being sought: those the Step requires, and the one an explicit selection is on. */
+function sought(ctx: ActiveContext, cursor: ScenarioCursor): readonly MemberRequirement[] {
+  const item = ctx.parsed.select?.[cursor.selectionIndex];
+  return item && "member" in item ? [...ctx.requirements, memberRequirement(item)] : ctx.requirements;
+}
+
+/** The required destination that lies on the way to a sought member, where no destination is one itself. */
+function towardMember(ctx: ActiveContext, cursor: ScenarioCursor, alternatives: readonly Candidate[]): StepAdvance {
+  const { model, view, session, subject, where } = ctx;
+  const { configuration, qualified } = session;
+  const requirements = sought(ctx, cursor);
+  const missing = objectiveOf(model, view.kernel, configuration, requirements, qualified);
+  if (missing) return needs(cursor, session.key, missing, where);
+  const pending = currentRequirements(model, view.kernel.representation.recognition, configuration, requirements, qualified).find((item) => !item.satisfied);
+  const [first] = pending ? memberPath({ configuration, subject }, pending, memberSearch(ctx)) : [];
+  const toward = first && alternatives.find((item) => candidateKey(item) === candidateKey(first));
+  return toward ? moved(ctx, cursor, toward, cursor.selectionIndex) : unsupported(`Unresolved required destination of ${alternatives[0]!.edge}: concrete alternatives require further resolution`);
 }
 
 function drainStepRequirements(ctx: ActiveContext, cursor: ScenarioCursor, missing: Frontier | undefined): StepAdvance | undefined {
   const { model, view, session, requirements, where, subject } = ctx;
   const { configuration } = session;
   if (missing) return needs(cursor, session.key, missing, where);
-  const pending = currentRequirements(model, view.kernel.representation.recognition, configuration, requirements).find((item) => !item.satisfied);
+  const pending = currentRequirements(model, view.kernel.representation.recognition, configuration, requirements, session.qualified).find((item) => !item.satisfied);
   if (!pending) return undefined;
-  const [first, ...rest] = memberPath({ configuration, subject }, pending, memberSearch(ctx));
-  return moved(ctx, cursor, first!, cursor.selectionIndex, rest.map(candidateRef));
+  const [first] = memberPath({ configuration, subject }, pending, memberSearch(ctx));
+  return moved(ctx, cursor, first!, cursor.selectionIndex);
 }
 
 function scopedRequirementFrontier(ctx: ActiveContext, requirements: readonly MemberRequirement[]): Frontier | undefined {
@@ -141,18 +160,16 @@ function scopedRequirementFrontier(ctx: ActiveContext, requirements: readonly Me
   const collections = new Set(requirements.map((item) => item.collection));
   const stays = [...ctx.session.configuration.journeys.values()].filter((stay) =>
     stay.status === "active" && collections.has(collectionOf(ctx.model.graph, stay.vertex)?.id ?? "") && inSubject(ctx.session.configuration, stay, ctx.subject));
-  return arrivalInAncestry(ctx.model, ctx.session.configuration, stays, requirements) ?? objectiveOf(ctx.model, ctx.view.kernel, ctx.session.configuration, requirements);
+  return arrivalInAncestry(ctx.model, ctx.session.configuration, stays, requirements) ?? objectiveOf(ctx.model, ctx.view.kernel, ctx.session.configuration, requirements, ctx.session.qualified);
 }
 
 function selectObserve(ctx: ActiveContext, cursor: ScenarioCursor, item: ObserveSelection, index: number): StepAdvance {
-  const { model, session, subject, where, provenance, requirements } = ctx;
+  const { model, session, subject, where, provenance } = ctx;
   const matches = observableLeaves(session.configuration).filter((leaf) =>
     leaf.vertex === item.observe && (item.journey === undefined || leaf.journey === item.journey) && inSubject(session.configuration, leaf, subject));
   if (!matches.length) unsupported(`Observe selection ${item.observe} is not an active State in ${where}`);
   if (matches.length > 1) unsupported(`Ambiguous observe selection ${item.observe} in ${where}`);
   const leaf = matches[0]!;
-  const missing = arrivalInAncestry(model, session.configuration, [leaf], requirements);
-  if (missing) return needs(cursor, session.key, missing, where);
   const stay = Object.freeze({ session: session.key, occurrence: leaf.id, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence });
   return proposes({ ...cursor, selectionIndex: index + 1 }, { observe: stay, provenance });
 }
@@ -163,17 +180,17 @@ function selectMember(ctx: ActiveContext, cursor: ScenarioCursor, item: MemberSe
   const stays = [...configuration.journeys.values()].filter((stay) =>
     stay.status === "active" && collectionOf(model.graph, stay.vertex)?.id === item.member.collection && inSubject(configuration, stay, subject));
   if (!stays.length) unsupported(`Member objective ${item.member.collection} is not active in ${where}`);
-  const extra: MemberRequirement = { id: item.member.collection, collection: item.member.collection, locators: [item.member.locator] };
-  const combined = [...requirements, extra];
+  const combined = [...requirements, memberRequirement(item)];
   const missingArrival = arrivalInAncestry(model, configuration, stays, combined);
   if (missingArrival) return needs(cursor, session.key, missingArrival, where);
-  const objectives = currentRequirements(model, view.kernel.representation.recognition, configuration, combined).filter((entry) => stays.some((stay) => stay.id === entry.source.id));
-  const unknown = objectives.find((entry) => entry.status === "unknown");
+  const objectives = currentRequirements(model, view.kernel.representation.recognition, configuration, combined, session.qualified).filter((entry) => stays.some((stay) => stay.id === entry.source.id));
+  const unknown = objectives.find((entry) => entry.status === "unknown" && !entry.satisfied);
   if (unknown) return needs(cursor, session.key, { kind: "objective", collection: item.member.collection, scope: scopeOf(configuration, unknown.source), locators: locatorsOf(model, item.member.collection, combined) }, where);
   const pending = objectives.find((entry) => !entry.satisfied);
   if (!pending) return undefined;
   const [first, ...rest] = memberPath({ configuration, subject }, pending, memberSearch(ctx));
-  return moved(ctx, cursor, first!, index, rest.map(candidateRef));
+  // A further hop keeps the selection: what it is reached through is read again from the member just reached.
+  return moved(ctx, cursor, first!, rest.length ? index : index + 1);
 }
 
 function matchesMove(model: UjgModel, configuration: Configuration, candidate: Candidate, item: MoveSelection): boolean {
@@ -216,6 +233,8 @@ function selectMove(ctx: ActiveContext, cursor: ScenarioCursor, item: MoveSelect
   const matched = candidates.filter((candidate) => matchesMove(model, configuration, candidate, item));
   const missing = arrivalInAncestry(model, configuration, matched.map((candidate) => journeyOccurrence(configuration, candidate.source)), requirements);
   if (missing) return needs(cursor, session.key, missing, where);
+  const asked = unjudged(ctx, cursor, candidates, matched);
+  if (asked) return asked;
   const judged = judge(ctx, configuration, candidates, matched);
   const matchedKeys = new Set(matched.map(candidateKey));
   const eligible = undecided(model, view.kernel, configuration, judged.eligible.map((entry) => entry.candidate).filter((candidate) => matchedKeys.has(candidateKey(candidate))), requirements);
@@ -255,6 +274,10 @@ function selectExplicit(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance
 function selectUnambiguous(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
   const { configuration } = ctx.session;
   const offered = undecided(ctx.model, ctx.view.kernel, configuration, stepCandidates(configuration, ctx.permitted, ctx.subject), ctx.requirements);
+  const missing = arrivalInAncestry(ctx.model, configuration, offered.map((candidate) => journeyOccurrence(configuration, candidate.source)), ctx.requirements);
+  if (missing) return needs(cursor, ctx.session.key, missing, ctx.where);
+  const asked = unjudged(ctx, cursor, offered);
+  if (asked) return asked;
   const judged = judge(ctx, configuration, offered);
   const possible = [...judged.eligible.map((entry) => entry.candidate), ...judged.unresolved.map((entry) => entry.candidate)];
   if (!possible.length) return advanceStep(ctx, cursor, "completed", cursor.selectionIndex);
@@ -265,15 +288,10 @@ function selectUnambiguous(ctx: ActiveContext, cursor: ScenarioCursor): StepAdva
 }
 
 function stepActive(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
-  const pendingMember = consumePendingMember(ctx, cursor);
-  if (pendingMember) return pendingMember;
   const required = consumeRequired(ctx, cursor);
   if (required) return required;
   if (!isCurrent(ctx.session.configuration, ctx.subject)) return advanceStep(ctx, cursor, "exit", cursor.selectionIndex);
-  const missing = ctx.parsed.select === undefined
-    ? frontierOf(ctx.model, ctx.view.kernel, ctx.session.configuration, ctx.requirements)
-    : scopedRequirementFrontier(ctx, ctx.requirements);
-  const requirement = drainStepRequirements(ctx, cursor, missing);
+  const requirement = drainStepRequirements(ctx, cursor, scopedRequirementFrontier(ctx, ctx.requirements));
   if (requirement) return requirement;
   return ctx.parsed.select !== undefined ? selectExplicit(ctx, cursor) : selectUnambiguous(ctx, cursor);
 }
@@ -348,13 +366,11 @@ function undecided(model: UjgModel, kernel: KernelView, configuration: Configura
   });
 }
 
-function selectRequired(model: UjgModel, kernel: KernelView, configuration: Configuration, required: readonly Candidate[], { eligible }: EligibilityResult<Candidate>, requirements: readonly MemberRequirement[]): Candidate {
-  const journey = journeyOccurrence(configuration, required[0]!.source).journey;
-  if (!eligible.length) unsupported(`No eligible required exit continuation at ${journey}: ${required.map((item) => item.edge).join(", ")}`);
-  const candidates = eligible.map((item) => item.candidate);
-  const [chosen, ...others] = candidates.length === 1 ? candidates : qualifyingDestinations(model, kernel, configuration, candidates, requirements);
-  if (!chosen || others.length) return unsupported(`Unresolved required destination of ${candidates[0]!.edge}: concrete alternatives require further resolution`);
-  if (!chosen.resolvable && chosen.unknown === undefined) unsupported(`Required ${chosen.edge} at ${journey} (${chosen.source}) is not supported: ${chosen.reason}`);
+/** The one eligible destination of a required continuation, or the one of several that the requirements pick. */
+function selectRequired(model: UjgModel, kernel: KernelView, configuration: Configuration, eligible: readonly Candidate[], requirements: readonly MemberRequirement[]): Candidate | undefined {
+  const [chosen, ...others] = eligible.length === 1 ? eligible : qualifyingDestinations(model, kernel, configuration, eligible, requirements);
+  if (!chosen || others.length) return undefined;
+  if (!chosen.resolvable && chosen.unknown === undefined) unsupported(`Required ${chosen.edge} at ${journeyOccurrence(configuration, chosen.source).journey} (${chosen.source}) is not supported: ${chosen.reason}`);
   return chosen;
 }
 

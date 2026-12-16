@@ -181,12 +181,12 @@ test("what a resolution lacks and what it did are the planner's: only the planne
   for (const file of sources.keys()) if (file.startsWith("graph/")) assert.ok(!importsOf(sources, file).some((target) => target.startsWith("planner/") || target === "representation.ts"), file);
 });
 
-test("what integrates a recognition is the binding's alone: nothing that plans, lowers or states the Graph reaches it", async () => {
+test("what takes in a recognition is the binding's alone: nothing that plans, lowers or states the Graph reaches it", async () => {
   const sources = await readSources();
   for (const file of sources.keys()) {
     if (under(file, ["graph/", "planner/", "lowering/", "modules/", "surface/", "model/", "projections/", "representation.ts"])) assert.ok(![...reach(sources, file).keys()].includes("acquisition.ts"), file);
   }
-  assert.deepEqual([...sources].filter(([, text]) => /from "\.\/acquisition\.js"/.test(text)).map(([file]) => file), ["plugin.ts"]);
+  assert.deepEqual([...sources].filter(([, text]) => /from "\.\/acquisition\.js"/.test(text)).map(([file]) => file), ["compile.ts", "plugin.ts"]);
 });
 
 test("only what states a movement, or says why it cannot be executed, branches on the rule of a candidate", async () => {

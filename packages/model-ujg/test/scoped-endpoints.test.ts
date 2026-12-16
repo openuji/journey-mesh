@@ -14,9 +14,9 @@ const activate: DerivedWays = { canonical: { label: "by keyboard", modalityId: k
 
 /** The resolution of renaming `file`, with what its page showed. */
 async function renaming(file: string) {
-  const { path, representation } = (await acquire({ ...page, "urn:collection:files": files(undefined, file) }, requestFor(file))).at(-1)!;
+  const { path } = (await acquire({ ...page, "urn:collection:files": files(undefined, file) }, requestFor(file))).at(-1)!;
   const movements = path.steps.filter((step): step is RequiredMovement => step.kind === "required-movement");
-  return { file, representation, movements, items: movements.map((movement): MaterialisedMovement => ({ source: filesMenu, movement, ways: activate })) };
+  return { file, acquired: path.acquired, movements, items: movements.map((movement): MaterialisedMovement => ({ source: filesMenu, movement, ways: activate })) };
 }
 
 const describe = ({ id, role, accessibleName, contexts }: ResolvedAccessibleLocator): string => `${role ?? id}${accessibleName ? ` ${accessibleName}` : ""}${contexts.length ? ` in ${contexts.map(describe).join(" > ")}` : ""}`;
@@ -38,7 +38,7 @@ test("the same movement between the same local members inside two files is two e
   assert.deepEqual([...new Set(scoped.map((node) => node["@type"]))], ["CustomLocator"]);
   assert.deepEqual(new Set(scoped.flatMap((node) => ((node.extensions as Record<string, { within: string[] }>)[scopedLocatorExtension]!).within)), new Set(["urn:locator:notes-file", "urn:locator:report-file"]));
 
-  const compiled = async (renamed: typeof notes, text = document) => transitions((await (await compiler()).compile(filesMenu, scenario, { ...requestFor(renamed.file), representation: renamed.representation, materialisation: text })).operations);
+  const compiled = async (renamed: typeof notes, text = document) => transitions((await (await compiler()).compile(filesMenu, scenario, { ...requestFor(renamed.file), acquired: renamed.acquired, materialisation: text })).operations);
   for (const renamed of [notes, report]) {
     const operations = await compiled(renamed);
     assert.deepEqual(operations, await Promise.all(renamed.items.map((item) => materialisation!.complete(item))), `${renamed.file}: the plan performs the ways that completed its own movements`);
@@ -96,7 +96,7 @@ test("the controls that a way starts at and acts on are found inside the members
 
   for (const renamed of [notes, report]) {
     const inside = `urn:locator:${renamed.file}-file`;
-    const compiled = transitions((await (await compiler()).compile(filesMenu, scenario, { ...requestFor(renamed.file), representation: renamed.representation, materialisation: await materialisation!.write("rename", [...waysIn(notes), ...waysIn(report)]) })).operations);
+    const compiled = transitions((await (await compiler()).compile(filesMenu, scenario, { ...requestFor(renamed.file), acquired: renamed.acquired, materialisation: await materialisation!.write("rename", [...waysIn(notes), ...waysIn(report)]) })).operations);
     const [{ interaction }] = compiled.filter(({ transition }) => transition.id === "urn:t:open-options");
     assert.ok(interaction.kind === "input");
     const [{ startLocator, steps }] = interaction.materializations;

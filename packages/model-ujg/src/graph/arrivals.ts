@@ -2,9 +2,9 @@
 // each child's address includes the actual member chosen for its parent on that branch.
 import { unsupported } from "../errors.js";
 import { arrivalMembers, type ConcreteStructure } from "./concrete.js";
-import { withJourney, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
+import { sealed, withJourney, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { collectionOf, type GraphModel } from "./model.js";
-import { keyOf, memberAt, sameMember, scopeOf, type ConcreteMember } from "./position.js";
+import { keyOf, memberAt, sameMember, sameScope, scopeOf, type ConcreteMember, type ConcreteScope } from "./position.js";
 
 /** One outcome of the entered stays: `arrivals` are the members chosen where several were supplied. */
 type Arrival = Readonly<{ after: Configuration; arrivals: readonly ConcreteMember[]; limit?: string }>;
@@ -61,4 +61,12 @@ export function assertArrivals(before: Configuration, after: Configuration, memb
     const entered = [...after.journeys.values()].some((item) => before.journeys.get(item.id)?.vertexOccurrence !== item.vertexOccurrence && sameMember(memberAt(after, item), member));
     if (!entered) unsupported(`Unauthorized arrival member ${member.key} of ${member.collection}`);
   }
+}
+
+/** The one stay at `vertex` that arrived through `entry` in `scope` and was not identified when it arrived, as `member`. */
+export function establishArrival(configuration: Configuration, { entry, vertex, scope }: Readonly<{ entry: string; vertex: string; scope: ConcreteScope }>, member: ConcreteMember): Configuration {
+  const stays = [...configuration.journeys.values()].filter((stay) =>
+    stay.status === "active" && stay.member === undefined && stay.entry === entry && stay.vertex === vertex && sameScope(scopeOf(configuration, stay), scope));
+  if (stays.length !== 1) unsupported(`${member.key} of ${member.collection} is no member of exactly one arrival at ${entry}`);
+  return sealed(withJourney(configuration, { ...stays[0]!, member: keyOf(member) }));
 }

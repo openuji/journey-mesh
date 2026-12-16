@@ -1,37 +1,29 @@
-// What a page showed, as the representation a resolution goes on with. Recognition is evidence of what is there, and is
-// kept as it was found: the structure it gives rise to is added next to what was expected, never over it, and anything
-// that disagrees is refused here, so that no movement depends on it. Nothing here reads or drives an application.
-import { canonicalJson } from "@journey-mesh/core";
-import type { DerivedLocator, Integrated, RecognizedMembers, RecognizedSelection } from "@journey-mesh/plugin";
+// What a page showed, as the input of the relationship it was read for. Recognition is evidence of what is there, and is
+// kept as it was found, with the structure it gives rise to. Nothing is added to what was read for another
+// relationship, and nothing here reads or drives an application.
+import { memberName, type RecognizedMembers, type RecognizedSelection } from "@journey-mesh/plugin";
 
 import { unsupported } from "./errors.js";
-import { selectableEntries, type ArrivalMembers, type ExpectedMovement } from "./graph/concrete.js";
+import { selectableEntries, type ExpectedMovement } from "./graph/concrete.js";
 import type { ConcreteMember } from "./graph/position.js";
-import { sameScope } from "./graph/position.js";
 import type { UjgModel } from "./model/model.js";
 import type { Id } from "./modules/core.js";
 import { entryBindingsOf } from "./modules/entry-binding.js";
 import type { RecognizedCollection } from "./modules/observability.js";
 import { describeFrontier } from "./planner/frontier.js";
 import type { ConcreteFrontier } from "./planner/resolver.js";
-import { representationInformation, type RepresentationInput } from "./representation.js";
+import type { RepresentationInput } from "./representation.js";
 
 type Gap = Exclude<ConcreteFrontier, { kind: "selection" }>;
 type Selection = Extract<ConcreteFrontier, { kind: "selection" }>;
 
-/** How a member is named among its siblings: the locator the model declares for it, or else its accessible name. */
-const keyOf = (locator: DerivedLocator): string => "declared" in locator ? locator.declared : locator.accessibleName ?? "";
-
 function keyed(gap: Gap, { members }: RecognizedMembers): RecognizedCollection["members"] {
-  const found = members.map(({ locator, matches }) => ({ key: keyOf(locator), matches, locator }));
+  const found = members.map(({ locator, matches }) => ({ key: memberName(locator), matches, locator }));
   if (found.some(({ key }) => !key) || new Set(found.map(({ key }) => key)).size !== found.length) {
     unsupported(`The members of ${describeFrontier(gap)} cannot be told apart: each needs a locator the model declares or an accessible name, and no two may have the same`);
   }
   return found;
 }
-
-/** Added to what is held, unless it is held already: whatever contradicts it is for the structure's own validation to refuse. */
-const added = <T>(held: readonly T[] = [], found: readonly T[]): readonly T[] => [...held, ...found.filter((item) => !held.some((other) => canonicalJson(other) === canonicalJson(item)))];
 
 /**
  * The names of the member AdjacentTransitions that are the order in which a page shows the members of a collection. A
@@ -86,27 +78,6 @@ function structureFor(gap: Gap, members: readonly ConcreteMember[], arrival: Rec
   return { arrivals: [{ entry: gap.entry, scope: gap.scope, members: [intended] }] };
 }
 
-/** Where focus is, if it is not where the user is meant to arrive: a difference to be seen, never one to be resolved by either. */
-function mismatchOf(members: RecognizedCollection["members"], arrival: RecognizedMembers["arrival"]): string | undefined {
-  if (!arrival || arrival.focused === arrival.intended) return undefined;
-  const at = arrival.focused === undefined ? "no member holds focus" : `focus is at ${members[arrival.focused]?.key}`;
-  return `${at}, but a user is meant to arrive at ${members[arrival.intended]?.key}`;
-}
-
-/** The structure held, with what the page's structure gave rise to added to it. */
-function withStructure(held: RepresentationInput["structure"], movements: readonly ExpectedMovement[], arrivals: readonly ArrivalMembers[]): NonNullable<RepresentationInput["structure"]> {
-  const moves = added(held?.movements, movements), arrives = added(held?.arrivals, arrivals);
-  return { ...held, ...(moves.length ? { movements: moves } : {}), ...(arrives.length ? { arrivals: arrives } : {}) };
-}
-
-/** The recognitions held, with `found` among them. A collection recognized before is never recognized differently. */
-function withRecognition(gap: Gap, held: readonly RecognizedCollection[] = [], found: RecognizedCollection): readonly RecognizedCollection[] {
-  const before = held.find((item) => item.collection === found.collection && sameScope(item.scope, found.scope));
-  if (!before) return [...held, found];
-  if (canonicalJson(before) !== canonicalJson(found)) unsupported(`${describeFrontier(gap)} was recognized before, and is not the same now`);
-  return held;
-}
-
 /**
  * The one entry that `value` selects: the one among those the selector may select whose EntryBinding it is. The binding
  * decides what a value means and nothing is inferred from its syntax, so a value that none declares selects no entry, and
@@ -121,32 +92,25 @@ function entryBoundTo(model: UjgModel, { source, selector }: Selection, value: s
 }
 
 /** The entry that a selection frontier needs, as it was selected before the movement that takes it, from what the page declares for it. */
-function integrateSelection(model: UjgModel, frontier: Selection, recognized: RecognizedMembers | RecognizedSelection, previous: RepresentationInput): Integrated {
+function selectionInput(model: UjgModel, frontier: Selection, recognized: RecognizedMembers | RecognizedSelection): RepresentationInput {
   if (!("value" in recognized)) return unsupported(`${describeFrontier(frontier)} needs the value that an object declares for the entry it selects, and members were recognized`);
   const { source, selector } = frontier;
-  const selected = { source, selector, entries: [entryBoundTo(model, frontier, recognized.value)] };
-  const representation: RepresentationInput = { ...previous, structure: { ...previous.structure, selections: added(previous.structure?.selections, [selected]) } };
-  const [disagreement] = representationInformation(model, representation).disagreements;
-  if (disagreement) unsupported(`What was recognized at ${describeFrontier(frontier)} disagrees with what was expected: ${disagreement}`);
-  return { representation };
+  return { structure: { selections: [{ source, selector, entries: [entryBoundTo(model, frontier, recognized.value)] }] } };
 }
 
-/** `previous` with what was recognized at `frontier`. */
-export function integrate(model: UjgModel, frontier: ConcreteFrontier, recognized: RecognizedMembers | RecognizedSelection, previous: RepresentationInput = {}, readingOrder: ReadingOrder = []): Integrated {
+/** What was recognized at `frontier`, as input. Whether it agrees with what was expected is for the resolution to say. */
+export function acquiredInput(model: UjgModel, frontier: ConcreteFrontier, recognized: RecognizedMembers | RecognizedSelection, readingOrder: ReadingOrder = []): RepresentationInput {
   requireReadingOrder(model, readingOrder);
-  if (frontier.kind === "selection") return integrateSelection(model, frontier, recognized, previous);
+  if (frontier.kind === "selection") return selectionInput(model, frontier, recognized);
   if (!("members" in recognized)) return unsupported(`${describeFrontier(frontier)} needs the members of a collection, and the value of a selection was recognized`);
   const { collection, scope } = frontier;
   requireMembers(frontier, recognized);
   const members = keyed(frontier, recognized);
   const addresses = members.map(({ key }) => ({ collection, scope, key }));
   const gives = structureFor(frontier, addresses, recognized.arrival);
-  const representation: RepresentationInput = {
-    structure: withStructure(previous.structure, [...gives.movements ?? [], ...adjacency(model, frontier, recognized.complete, addresses, readingOrder)], gives.arrivals ?? []),
-    recognition: withRecognition(frontier, previous.recognition, { collection, scope, complete: recognized.complete, members })
+  const movements = [...gives.movements ?? [], ...adjacency(model, frontier, recognized.complete, addresses, readingOrder)];
+  return {
+    structure: { ...gives, ...(movements.length ? { movements } : {}) },
+    recognition: [{ collection, scope, complete: recognized.complete, members }]
   };
-  const [disagreement] = representationInformation(model, representation).disagreements;
-  if (disagreement) unsupported(`What was recognized at ${describeFrontier(frontier)} disagrees with what was expected: ${disagreement}`);
-  const mismatch = frontier.kind === "arrival" ? mismatchOf(members, recognized.arrival) : undefined;
-  return { representation, ...(mismatch ? { mismatch } : {}) };
 }

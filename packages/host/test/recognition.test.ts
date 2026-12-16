@@ -30,13 +30,13 @@ test("the path is performed as far as it goes, the page is asked for what it nee
 
   const { path, version } = await record();
   const [item, order] = path;
-  assert.equal(version, 2);
-  assert.deepEqual(item!.representation, {
+  assert.equal(version, 3);
+  assert.deepEqual(item!.acquired, {
     [files]: { members: page[files]!.members, complete: true },
     [menu]: { members: page[menu]!.members, complete: true, intended: 0 }
   });
   assert.match(item!.resolution!, /^[0-9a-f]{64}$/);
-  assert.deepEqual([order!.representation, order!.resolution], [undefined, undefined], "an item that needs nothing of the page records nothing of it");
+  assert.deepEqual([order!.acquired, order!.resolution], [undefined, undefined], "an item that needs nothing of the page records nothing of it");
 
   assert.deepEqual(await validateSuite(config), { tests: ["buy"] });
   assert.equal((await runSuite(config)).ok, true);
@@ -61,7 +61,7 @@ test("each journey item is asked about the members its own path needs, where its
   assert.equal(buy!.kind, "materialised");
   assert.deepEqual((await events()).slice(2, 9), ["session", ...keyboard("Open"), asked(files), ...keyboard("Add"), asked(menu), asked(files), ...keyboard("Pay")].slice(0, 7));
   const { path } = await record();
-  assert.deepEqual(path.map(({ journey, representation }) => [journey, Object.keys(representation as object)]), [["item", [files, menu]], ["order", [files]]]);
+  assert.deepEqual(path.map(({ journey, acquired }) => [journey, Object.keys(acquired as object)]), [["item", [files, menu]], ["order", [files]]]);
 });
 
 test("input modes that were shown different members cannot share a path, and the previous generation stays", async (t) => {
@@ -97,7 +97,7 @@ test("where focus is not where a user is meant to arrive fails the movement that
   const { materialise, events, generated } = await project(t, { ...page, [menu]: [arrival(1), arrival(0)] });
   const { tests: [buy] } = await materialise();
   assert.ok(buy!.kind === "failed");
-  assert.match(buy!.error.message, /^Add \(.*\): the intended way did not end where a user is meant to arrive \(focus is at member 1, but a user is meant to arrive at 0\), and no other led on: the application may have changed: /);
+  assert.match(buy!.error.message, /^Add \(.*\): the intended way did not end where a user is meant to arrive \(focus is at Share, but a user is meant to arrive at Open\), and no other led on: the application may have changed: /);
   assert.deepEqual((await events()).slice(-3), [...keyboard("Add"), asked(menu), "released"], "after the movement that arrived, nothing was performed, and not the pointer way that it declares either");
   assert.deepEqual(await generated(), [], "nothing is published, so what was published before stays");
   const where = await project(t, { ...page, [menu]: arrival(0) });
@@ -122,7 +122,7 @@ test("a resolution that does not begin as what was performed stops the preparati
   const { materialise, events, generated } = await project(t, page, [{ ...needs[0]!, diverges: true } as Need]);
   const { tests: [buy] } = await materialise();
   assert.ok(buy!.kind === "failed");
-  assert.match(buy!.error.message, /^Journey item: resolving it again with what the page showed does not continue what was performed, which diverges at item\/.*:open$/);
+  assert.match(buy!.error.message, /^Journey item: resolving it with what the page showed does not continue what was performed, which diverges at item\/.*:open$/);
   assert.deepEqual((await events()).filter((line) => line.startsWith("Open")), keyboard("Open"));
   assert.deepEqual(await generated(), []);
 });
@@ -145,7 +145,7 @@ test("a document is performed with what the page showed, and not with another re
 
   const changed = await project(t);
   await changed.materialise();
-  await amend(changed, ({ path }) => { path[0].representation[files].members.pop(); });
+  await amend(changed, ({ path }) => { path[0].acquired[files].members.pop(); });
   await assert.rejects(validateSuite(changed.config), /was generated for another resolution of journey item/);
 });
 
@@ -153,16 +153,29 @@ test("a path that still lacks what the page shows does not compile, without a pr
   const created = await project(t);
   await created.materialise();
   await created.events();
-  await amend(created, ({ path }) => { delete path[0].representation; delete path[0].resolution; });
+  await amend(created, ({ path }) => { delete path[0].acquired; delete path[0].resolution; });
   await assert.rejects(validateSuite(created.config), /Journey item still lacks the members of urn:collection:files/);
   await assert.rejects(runSuite(created.config), /Journey item still lacks the members of urn:collection:files/);
   assert.deepEqual(await created.events(), [], "no service starts, and nothing is asked of a page");
 });
 
-test("a record of the version before members were represented is still read, for a path that needs none", async (t) => {
+test("an earlier record is still read for a path that needs nothing of the page", async (t) => {
   const created = await materialisableProject();
   t.after(() => rm(created.directory, { recursive: true, force: true }));
   await materialiseSuite(created.config);
-  await amend(created, (record) => { assert.equal(record.version, 2); record.version = 1; });
-  assert.equal((await runSuite(created.config)).ok, true);
+  for (const version of [1, 2]) {
+    await amend(created, (record) => { record.version = version; });
+    assert.equal((await runSuite(created.config)).ok, true, `version ${version}`);
+  }
+});
+
+test("a record that resolves from an accumulated representation is refused, and has to be generated again", async (t) => {
+  const created = await project(t);
+  await created.materialise();
+  await amend(created, (record) => {
+    record.version = 2;
+    record.path[0].representation = record.path[0].acquired;
+    delete record.path[0].acquired;
+  });
+  await assert.rejects(validateSuite(created.config), /was written by another version of journey-mesh; remove it with its document and run journey-mesh materialise again/);
 });

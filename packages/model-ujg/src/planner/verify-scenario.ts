@@ -12,7 +12,7 @@ import { currentStepSession, stepCandidates, stepEligibility, stepProvenance, st
 import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, type ScopeClassification } from "./evidence.js";
 import type { Candidate } from "./kernel.js";
-import { assertMemberProgress, witnessedRequirements } from "./members.js";
+import { assertMemberProgress, currentRequirements, qualificationKey, witnessedRequirements, type MemberRequirement } from "./members.js";
 import { assertNoDerivedKeys, configurationOf, emissionOf, reject, type Realization, type ScenarioProgress, type SessionStep } from "./realization.js";
 import { sessionId, type PathProposal, type ProposedStep } from "./resolver.js";
 import type { ResolvedMove } from "./walk.js";
@@ -195,17 +195,36 @@ export function recordScenarioExclusions(run: Realization, id: string, before: C
 export function advanceSubject(run: Realization, id: string, { candidate, before, after }: ResolvedMove): void {
   const active = progressOf(run).sessions.get(id)!;
   const { members } = progressOf(run).authority;
-  assertMemberProgress(run.model, run.kernel.representation.recognition, before, after, stepRequirements(run.model, active.step, members));
+  assertMemberProgress(run.model, run.kernel.representation.recognition, before, after, stepRequirements(run.model, active.step, members), run.sessions.get(id)!.qualified);
   active.subjectOccurrence = subjectAfter(after, candidate, active.subjectOccurrence);
   active.experienced.add(active.subjectOccurrence);
 }
 
+/** What a session's Step asks of its collections, its fixture members included. */
+export function sessionRequirements(run: Realization, id: string): readonly MemberRequirement[] {
+  const active = run.scenario?.sessions.get(id);
+  return active ? stepRequirements(run.model, active.step, progressOf(run).authority.members) : [];
+}
+
+/** What a session's Step asks of its collections, with the members the selection names: what may be asked of a page. */
+export const requestRequirements = (run: Realization, id: string): readonly MemberRequirement[] =>
+  run.scenario?.sessions.has(id) ? [...sessionRequirements(run, id), ...run.scenario.authority.selected ?? []] : [];
+
+/** Keeps what the stays meet now as history of each stay, and witnesses the requirements that are met in order. */
 export function recordWitnesses(run: Realization, id: string): void {
   const active = run.scenario?.sessions.get(id);
   if (!active) return;
   const progress = progressOf(run);
   const requirements = stepRequirements(run.model, active.step, progress.authority.members);
-  for (const witnessed of witnessedRequirements(run.model, run.kernel.representation.recognition, configurationOf(run, id), requirements)) {
+  const { configuration, qualified } = run.sessions.get(id)!;
+  const { recognition } = run.kernel.representation;
+  // Each on its own: what one member meets says nothing against what another selection asks of another.
+  for (const requirement of requestRequirements(run, id)) {
+    for (const { source, satisfied } of currentRequirements(run.model, recognition, configuration, [requirement], qualified)) {
+      if (satisfied) qualified.add(qualificationKey(source, requirement));
+    }
+  }
+  for (const witnessed of witnessedRequirements(run.model, recognition, configuration, requirements, qualified)) {
     active.witnessed.add(witnessed);
     progress.memberWitnesses.add(witnessed);
   }

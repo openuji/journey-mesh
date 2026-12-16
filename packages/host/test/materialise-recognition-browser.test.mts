@@ -91,7 +91,7 @@ test("the members of a menu inside a row are read after it opened, and the docum
   assert.deepEqual(generated.failures, []);
 
   const { path: [item] } = await record();
-  assert.deepEqual(item!.representation, {
+  assert.deepEqual(item!.acquired, {
     [files]: { members: [
       { locator: { role: "listitem", accessibleName: "report", features: exact }, matches: { [notesFile.id]: false } },
       { locator: { declared: notesFile.id }, matches: { [notesFile.id]: true } }
@@ -109,6 +109,6 @@ test("an app that does not move focus where a user is meant to arrive fails the 
   const { materialise, generated } = await suite(t, "items[1].focus();");
   const outcome = await materialise();
   assert.ok(outcome.kind === "failed", JSON.stringify(outcome));
-  assert.match(outcome.error.message, /the intended way did not end where a user is meant to arrive \(focus is at member 1, but a user is meant to arrive at 0\), and no other led on: the application may have changed/);
+  assert.match(outcome.error.message, /the intended way did not end where a user is meant to arrive \(focus is at Share, but a user is meant to arrive at Open\), and no other led on: the application may have changed/);
   assert.deepEqual(await generated(), []);
 });

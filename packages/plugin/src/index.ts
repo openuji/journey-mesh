@@ -23,9 +23,9 @@ export { sourceCheckoutContract, sourceIdentityContract, sourceIdentity } from "
 export type { SourceIdentity, SourceCheckout } from "./services.js";
 export { serviceLifecycle } from "./runtime-observations.js";
 export type { ObservationPublisher, RuntimeObservation, RuntimeObservationSource, RuntimeObserver, ServiceLifecycleObservation } from "./runtime-observations.js";
-export { MaterialisationError } from "./materialisation.js";
+export { MaterialisationError, memberName } from "./materialisation.js";
 export type {
-  DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, Integrated, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
+  Acquire, DerivedLocator, DerivedMaterialisation, DerivedMovement, DerivedStep, DerivedWays, FoundWay, MaterialisationFailure, MaterialisationInputs, MaterialisationProvider,
   MaterialisedMovement, MemberRecognition, MovementCompletion, MovementModalities, PathFrontier, RecognizedMember, RecognizedMembers, RecognizedSelection, RequiredMovement, ResolvedPath, ResolvedPathStep, ResolvedStep,
   SelectionRecognition, Unrecognized
 } from "./materialisation.js";

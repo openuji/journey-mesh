@@ -5,7 +5,8 @@ import type { ScenarioProjection } from "./authority.js";
 import type { KernelView } from "./kernel.js";
 import type { PathProposal, ProposedStep, SessionKey } from "./resolver.js";
 
-export type SemanticSession = Readonly<{ key: SessionKey; configuration: Configuration }>;
+/** A session's place, with the requirements its stays met when their members were established. */
+export type SemanticSession = Readonly<{ key: SessionKey; configuration: Configuration; qualified?: ReadonlySet<string> }>;
 
 /** The verifier's current sessions and any Scenario progress, and the kernel without `take()`: a selector applies nothing. */
 export type SemanticView = Readonly<{ sessions: ReadonlyMap<string, SemanticSession>; kernel: KernelView; scenario?: ScenarioProjection }>;

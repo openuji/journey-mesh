@@ -1,8 +1,8 @@
 import { stringify } from "yaml";
-import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion } from "@journey-mesh/plugin";
+import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion, type PathFrontier } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
-import { integrate, type ReadingOrder } from "./acquisition.js";
-import { compileEdJourneyPlan, compilerId, completeEdJourneyPlan, refuseFrontier, resolveEdAcquisition, resolveEdJourneyPath, type CompileUjgJourneyPlanOptions, type ResolvedEdPath } from "./compile.js";
+import type { ReadingOrder } from "./acquisition.js";
+import { acquireEdJourneyPath, compileEdJourneyPlan, compilerId, completeEdJourneyPlan, refuseFrontier, resolveEdJourneyPath, type AcquiringEdPath, type Acquisition, type CompileUjgJourneyPlanOptions, type ResolvedEdPath } from "./compile.js";
 import type { ResolvedUjgDocumentGraph } from "./document.js";
 import { snapshot, unsupported } from "./errors.js";
 import { ujgModelExtension, type UjgModelExtension } from "./extension.js";
@@ -11,10 +11,8 @@ import { loadUjgDocumentGraph, parseUjgDocument, toJourneyMapDocument } from "./
 import { completeMovement } from "./lowering/lower.js";
 import type { Id } from "./modules/core.js";
 import type { CheckProvider } from "./planner/checks.js";
-import type { Resolved } from "./planner/history.js";
 import { isAbsoluteIri, mergeConditionAssumptions, parseConditionMap, parseStepPath, type ConditionAssumptions } from "./planner/conditions.js";
-import type { ConcreteFrontier, Resolver } from "./planner/resolver.js";
-import type { RepresentationInput } from "./representation.js";
+import type { Resolver } from "./planner/resolver.js";
 import { buildUjgModel } from "./versions/ed/build.js";
 import { materialisationDocument, materialisationsFor, refuseDeclaredMaterializations } from "./versions/ed/generated.js";
 import { parseEdDocument } from "./versions/ed/vocabulary.js";
@@ -105,6 +103,12 @@ const extensionResolvers = (extensions: Readonly<Record<string, UjgModelExtensio
 const extensionChecks = (extensions: Readonly<Record<string, UjgModelExtension>>): Readonly<Record<string, CheckProvider>> =>
   Object.fromEntries(Object.entries(extensions).flatMap(([id, extension]) => Object.entries(extension.checks ?? {}).map(([name, provider]) => [`${id}/${name}`, provider])));
 
+/** A path as the host takes it: its history is the model's own, and a frontier is what an executor is asked there. */
+function hostPath({ history: _history, frontier, acquisition, stoppedAt: _stoppedAt, ...path }: AcquiringEdPath) {
+  if (frontier && !acquisition) return refuseFrontier(frontier);
+  return { ...path, ...(acquisition ? { frontier: acquisition } : {}) };
+}
+
 /** A graph that declares no materializations of its own, so that a generated document can. */
 function materialisable(graph: ResolvedUjgDocumentGraph): ResolvedUjgDocumentGraph {
   refuseDeclaredMaterializations(graph);
@@ -141,7 +145,8 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
       const conditionAssumptions = matchedAssumptions(settings, journeyId, request);
       return {
         journeyId, resolvers, checkProviders,
-        ...(request?.representation === undefined ? {} : { representation: request.representation as RepresentationInput }),
+        ...(request?.acquired === undefined ? {} : { acquired: request.acquired as readonly Acquisition[] }),
+        ...(settings?.readingOrder.length ? { readingOrder: settings.readingOrder } : {}),
         ...(request?.resolver ? { resolver: request.resolver } : {}),
         ...(request?.checks?.length ? { checks: request.checks } : {}),
         ...(conditionAssumptions ? { conditionAssumptions } : {})
@@ -160,15 +165,9 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
       },
       materialisation: {
         version: compilerId,
-        resolvePath: async (source, journeyId, request, previous) => {
-          const { history, frontier, acquisition, stoppedAt: _stoppedAt, ...path } = resolveEdAcquisition(materialisable(await graphFor(source)), {
-            ...pathOptions(journeyId, request), ...(previous === undefined ? {} : { previous: previous as Resolved })
-          });
-          if (frontier && !acquisition) return refuseFrontier(frontier);
-          return { ...path, ...(frontier ? { history: { history, frontier }, frontier: acquisition } : {}) };
-        },
-        integrate: async (source, { identity }, recognized, representation) =>
-          integrate(buildUjgModel(await graphFor(source)), identity as ConcreteFrontier, recognized, representation as RepresentationInput | undefined, settings?.readingOrder),
+        resolvePath: async (source, journeyId, request, acquire) => hostPath(await acquireEdJourneyPath(
+          materialisable(await graphFor(source)), pathOptions(journeyId, request), acquire && (async (path) => acquire(hostPath(path) as ReturnType<typeof hostPath> & Readonly<{ frontier: PathFrontier }>))
+        )),
         complete: async (item) => completeMovementItem(materialisable(await graphFor(item.source)), item),
         write: async (testId, items) => stringify(materialisationDocument(testId, await Promise.all(items.map(derived))), { lineWidth: 0 }),
         digest: async (source) => digestOf((await graphFor(source)).nodes)
