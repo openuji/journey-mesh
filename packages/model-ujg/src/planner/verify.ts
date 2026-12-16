@@ -82,6 +82,7 @@ function open(run: Realization, step: StepOf<"open">): void {
   const previous = run.sessions.get(id);
   if (previous) recordDiscovered(run, previous.configuration);
   flush(run);
+  if (run.trace.frontier) return;
   if (previous) recordUnobserved(run, id);
   const provenance = bound ? bound.provenance : (step.provenance ?? {});
   run.sessions.set(id, { key, configuration });
@@ -209,6 +210,7 @@ function move(run: Realization, step: StepOf<"move">): void {
   // A required exit continuation follows its exit with no stable configuration between them to observe.
   flush(run, id);
   if (!candidate.required) flushBeforeMove(run, id, candidate, before);
+  if (run.trace.frontier) return;
   if (scenario) recordScenarioExclusions(run, id, before, scenario);
   // The one authoritative application of this relationship: everything after it reads the movement it resolved.
   const resolved = run.kernel.take(before, candidate);

@@ -5,7 +5,6 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../errors.js";
 import type { Configuration, OccurrenceId } from "../graph/configuration.js";
-import type { Instruction } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import type { ConditionContext } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
@@ -14,7 +13,7 @@ import type { ScenarioAuthority } from "./authority.js";
 import type { ReplayedMove } from "./checks.js";
 import type { HistoryRecord } from "./history.js";
 import type { SemanticKernel } from "./kernel.js";
-import type { CompletionMode, Resolver, SessionKey } from "./resolver.js";
+import type { CompletionMode, ConcreteFrontier, Resolver, SessionKey } from "./resolver.js";
 import type { PlannedInstruction } from "./walk.js";
 
 export type ReplayedInstruction = PlannedInstruction & Readonly<{
@@ -75,8 +74,8 @@ export type ExperienceTrace = {
   checkpoints: number;
   readonly sessions: Map<string, SessionEmission>;
   readonly instructions: ReplayedInstruction[];
-  /** Observations of stays that lack a member identity: they are history, never instructions. */
-  readonly awaiting: Instruction[];
+  /** Where the resolution stopped for information it lacks. Nothing is emitted or applied past it. */
+  frontier?: ConcreteFrontier;
   readonly history: HistoryRecord[];
   readonly moves: MutableReplayedMove[];
   readonly scopeLeft: string[];
@@ -120,7 +119,7 @@ export function beginRealization(
     model, kernel, resolver: resolver.name, stamp: stampOf(resolver),
     sessions: new Map(), completion, ...(scenario ? { scenario } : {}),
     trace: {
-      proposalIndex: 0, proposal: "", nextSessionInstance: 0, checkpoints: 0, sessions: new Map(), instructions: [], awaiting: [], history: [],
+      proposalIndex: 0, proposal: "", nextSessionInstance: 0, checkpoints: 0, sessions: new Map(), instructions: [], history: [],
       moves: [], scopeLeft: [], conditionExcluded: [], seenExclusions: new Set(), unverifiedRetention: [], unobserved: [],
       seenUnobserved: new Set(), activeInvocations: [], discovered: new Set()
     }

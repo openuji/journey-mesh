@@ -184,7 +184,8 @@ type SelectedResolver = Readonly<{ name: string }> & (
 
 function selectBuiltinScenario(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {
   const parsed = scenarioOptions(model, options.resolver?.options);
-  const authority = scenarioAuthority(model, options.journeyId, options.conditionAssumptions, parsed.members);
+  const selected = parsed.select?.flatMap((item) => ("member" in item ? [item.member.collection] : [])) ?? [];
+  const authority = { ...scenarioAuthority(model, options.journeyId, options.conditionAssumptions, parsed.members), selected };
   const maxSteps = parsed.select === undefined ? defaultMaxMoves : replayLimit;
   return { name: "scenario", authority, completion: parsed.completion, selector: scenarioSelector(model, parsed, authority), maxSteps };
 }

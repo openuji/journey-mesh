@@ -19,6 +19,8 @@ export type ScenarioAuthority = Readonly<{
   steps: readonly ExperienceStep[];
   assumptions?: NormalizedConditionAssumptions;
   members?: readonly MemberRequirement[];
+  /** The StateCollections an explicit selection takes a member of: a reason to ask for one, though no Step requires it. */
+  selected?: readonly Id[];
 }>;
 
 /** Build deeply immutable Scenario authority from the selected Scenario and optional boolean premises. */

@@ -3,13 +3,14 @@
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../errors.js";
-import type { OccurrenceId } from "../graph/configuration.js";
+import { journeyOccurrence, type OccurrenceId } from "../graph/configuration.js";
 import { suspensionsOf } from "../graph/invocation.js";
 import { collectionOf } from "../graph/model.js";
 import { sameScope, scopeOf } from "../graph/position.js";
+import type { Id } from "../modules/core.js";
 import { flush, observe, recordUnobserved } from "./emit.js";
 import { notReached } from "./evidence.js";
-import { describeFrontier, frontierOf, movementFrontier, sameFrontier, type Frontier } from "./frontier.js";
+import { arrivalInAncestry, describeFrontier, movementFrontier, objectiveOf, sameFrontier, type Frontier } from "./frontier.js";
 import type { ResolutionHistory } from "./history.js";
 import {
   assertNoActiveInvocations, assertNoRequiredPending, configurationOf, emissionOf, recordDiscovered, reject,
@@ -17,8 +18,7 @@ import {
 } from "./realization.js";
 import type { ReplayedMove } from "./checks.js";
 import { isSessionKey, sessionId, type ConcreteFrontier, type PathProposal } from "./resolver.js";
-import { stepRequirements } from "./authority.js";
-import { activeStep, assertScenarioWitnessed, assertStepsExhausted, eligibleMove } from "./verify-scenario.js";
+import { activeStep, assertScenarioWitnessed, assertStepsExhausted, eligibleMove, heldRequirements } from "./verify-scenario.js";
 
 export type Replay = Readonly<{
   instructions: readonly ReplayedInstruction[];
@@ -35,36 +35,59 @@ export type Replay = Readonly<{
 /** Plan evidence keys the core owns; rejected from resolver proposals even when omitted from emitted output. */
 const replayEvidenceKeys = { scopeLeft: true, conditionExcluded: true, unverifiedRetention: true, unobserved: true, activeInvocations: true, notReached: true, representationDisagreements: true } as const;
 
-export function endProposal(run: Realization, frontier?: ConcreteFrontier): void {
-  if (frontier !== undefined) assertFrontier(run, frontier);
-  else finishProposal(run);
+/** A claim on the collection the verifier stopped at adds what it asks of the members, which are recognized once. */
+function widen({ trace }: Realization, claim?: ConcreteFrontier): void {
+  const stopped = trace.frontier!;
+  if (claim?.kind !== "arrival" || stopped.kind !== "arrival" || claim.collection !== stopped.collection) return;
+  trace.frontier = { ...stopped, locators: [...new Set([...claim.locators, ...stopped.locators])] };
+}
+
+export function endProposal(run: Realization, claim?: ConcreteFrontier): void {
+  if (run.trace.frontier) return widen(run, claim);
+  if (claim === undefined) return finishProposal(run);
+  assertFrontier(run, claim);
+  run.trace.frontier = claim;
 }
 
 /**
- * A frontier ends a proposal where concrete information is missing, and it is recomputed here from the session it
- * names: the information must be missing there, nothing else may be missing before it, and a movement that lacks
- * information must be one the session is permitted, and a Scenario Step eligible, to take. The proposal is then
- * unfinished: its observations, Steps and requirements wait for the resolution that continues it.
+ * Whether the session lacks `claimed` and has reason to ask for it: it is missing, it is the first thing missing on its
+ * own way in, and an observation the session owes, a movement it may take or what its Step requires calls for it.
+ */
+function calledFor(run: Realization, id: string, claimed: Frontier): boolean {
+  const configuration = configurationOf(run, id);
+  const active = run.scenario?.sessions.get(id);
+  const held = heldRequirements(run, id);
+  const requirements = active ? held : claimed.kind === "selection" ? [] : [{ id: claimed.collection, collection: claimed.collection, locators: claimed.locators }];
+  const arrivalAt = (...sources: OccurrenceId[]) => arrivalInAncestry(run.model, configuration, sources.map((source) => journeyOccurrence(configuration, source)), requirements);
+  const staysAt = (collections: readonly Id[]) => [...configuration.journeys.values()].filter((stay) => collections.includes(collectionOf(run.model.graph, stay.vertex)?.id ?? ""));
+  if (claimed.kind === "arrival") {
+    const required = staysAt([...held.map((item) => item.collection), ...run.scenario?.authority.selected ?? []]);
+    const sources = [...emissionOf(run, id).pendingObservations, ...run.kernel.permittedMoves(configuration).map((move) => move.source), ...required.map((stay) => stay.id)];
+    return sources.some((source) => sameFrontier(arrivalAt(source), claimed));
+  }
+  if (claimed.kind === "objective") {
+    const first = objectiveOf(run.model, run.kernel, configuration, requirements.filter((item) => item.collection === claimed.collection));
+    const within = staysAt([claimed.collection]).filter((stay) => sameScope(scopeOf(configuration, stay), claimed.scope));
+    return sameFrontier(first, claimed) && !arrivalAt(...within.map((stay) => stay.id));
+  }
+  const candidate = run.kernel.permittedMoves(configuration).find((item) => sameFrontier(movementFrontier(run.model, requirements, item), claimed) && !arrivalAt(item.source));
+  if (candidate && active) eligibleMove(run, configuration, candidate, activeStep(run, id, candidate.edge));
+  return candidate !== undefined;
+}
+
+/**
+ * A claimed frontier ends a proposal where concrete information is missing, and it is recomputed here from the session
+ * it names. What is missing elsewhere does not matter. The proposal is then unfinished: its observations, Steps and
+ * requirements wait.
  */
 function assertFrontier(run: Realization, frontier: ConcreteFrontier): void {
   const { session: key, ...claimed } = frontier;
   if (!isSessionKey(key)) return reject(run, "a frontier names a session of personaId and touchpointId");
   const id = sessionId(key);
   if (!run.sessions.has(id)) return reject(run, `ends at a ${claimed.kind} frontier in ${id}, which was never opened`);
-  const configuration = configurationOf(run, id);
-  const scenario = run.scenario;
-  const active = scenario?.sessions.get(id);
-  const requirements = active ? stepRequirements(run.model, active.step, scenario!.authority.members) : claimed.kind === "selection" ? [] : [{ id: claimed.collection, collection: claimed.collection, locators: claimed.locators }];
-  const first = frontierOf(run.model, run.kernel, configuration, requirements);
-  if (claimed.kind === "arrival" || claimed.kind === "objective") {
-    if (!sameFrontier(first, claimed)) reject(run, `ends at a ${claimed.kind} frontier of ${describeFrontier(claimed)}, but ${first ? `${first.kind} information of ${describeFrontier(first)} is missing first` : "nothing is missing"}`);
-    ensureFrontierAnchor(run, id, claimed);
-    return;
+  if (!calledFor(run, id, claimed)) {
+    reject(run, `ends at a ${claimed.kind} frontier${claimed.kind === "selection" ? "" : ` of ${describeFrontier(claimed)}`}, but nothing ${id} owes, may take or requires lacks that information`);
   }
-  if (first) reject(run, `ends at a ${claimed.kind} frontier while ${first.kind} information of ${describeFrontier(first)} is missing first`);
-  const candidate = run.kernel.permittedMoves(configuration).find((item) => sameFrontier(movementFrontier(run.model, requirements, item), claimed));
-  if (!candidate) return reject(run, `ends at a ${claimed.kind} frontier, but no permitted movement of ${id} lacks that information`);
-  if (active) eligibleMove(run, configuration, candidate, activeStep(run, id, candidate.edge));
   ensureFrontierAnchor(run, id, claimed);
 }
 
@@ -134,17 +157,10 @@ function ownEvidence({ model, kernel, trace }: Realization): JourneySourceRefere
   };
 }
 
-/** A path that is complete has observed every stay it was owed: one still lacking its member cannot be planned. */
-function assertIdentified({ trace }: Realization): void {
-  const [waiting] = trace.awaiting;
-  if (waiting?.kind === "state") unsupported(`Concrete member identity at ${waiting.vertex} is unresolved`);
-}
-
 /** The result of a realization whose proposals have all ended; a frontier, if any, is the last one's. */
-export function resultOf(run: Realization, proposals: readonly Pick<PathProposal, "name" | "evidence" | "frontier">[]): Replay {
+export function resultOf(run: Realization, proposals: readonly Pick<PathProposal, "name" | "evidence">[]): Replay {
   const moves = Object.freeze(run.trace.moves.map((item) => Object.freeze({ ...item })));
-  const frontier = proposals.at(-1)?.frontier;
-  if (!frontier) assertIdentified(run);
+  const { frontier } = run.trace;
   const stoppedAt = frontier && emissionOf(run, sessionId(frontier.session)).last;
   return Object.freeze({
     instructions: Object.freeze(run.trace.instructions), moves, history: Object.freeze(run.trace.history),

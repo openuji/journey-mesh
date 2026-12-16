@@ -17,7 +17,7 @@ import type { Id } from "../../../modules/core.js";
 import type { ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
 import { currentStepSession, stepCandidates, stepEligibility, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority, type ScenarioProjection } from "../../authority.js";
-import { arrivalInAncestry, frontierOf, locatorsOf, movementFrontier, objectiveOf, type Frontier } from "../../frontier.js";
+import { arrivalInAncestry, locatorsOf, movementFrontier, objectiveOf, type Frontier } from "../../frontier.js";
 import type { Candidate, KernelView } from "../../kernel.js";
 import { currentRequirements, memberPath, qualifyingDestinations, type MemberRequirement, type MemberSearch } from "../../members.js";
 import { sessionId, type CandidateRef, type ProposedStep, type SessionKey } from "../../resolver.js";
@@ -145,14 +145,12 @@ function scopedRequirementFrontier(ctx: ActiveContext, requirements: readonly Me
 }
 
 function selectObserve(ctx: ActiveContext, cursor: ScenarioCursor, item: ObserveSelection, index: number): StepAdvance {
-  const { model, session, subject, where, provenance, requirements } = ctx;
+  const { session, subject, where, provenance } = ctx;
   const matches = observableLeaves(session.configuration).filter((leaf) =>
     leaf.vertex === item.observe && (item.journey === undefined || leaf.journey === item.journey) && inSubject(session.configuration, leaf, subject));
   if (!matches.length) unsupported(`Observe selection ${item.observe} is not an active State in ${where}`);
   if (matches.length > 1) unsupported(`Ambiguous observe selection ${item.observe} in ${where}`);
   const leaf = matches[0]!;
-  const missing = arrivalInAncestry(model, session.configuration, [leaf], requirements);
-  if (missing) return needs(cursor, session.key, missing, where);
   const stay = Object.freeze({ session: session.key, occurrence: leaf.id, vertex: leaf.vertex, vertexOccurrence: leaf.vertexOccurrence });
   return proposes({ ...cursor, selectionIndex: index + 1 }, { observe: stay, provenance });
 }
@@ -254,7 +252,10 @@ function selectExplicit(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance
  */
 function selectUnambiguous(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
   const { configuration } = ctx.session;
-  const offered = undecided(ctx.model, ctx.view.kernel, configuration, stepCandidates(configuration, ctx.permitted, ctx.subject), ctx.requirements);
+  const candidates = stepCandidates(configuration, ctx.permitted, ctx.subject);
+  const missing = arrivalInAncestry(ctx.model, configuration, candidates.map((candidate) => journeyOccurrence(configuration, candidate.source)), ctx.requirements);
+  if (missing) return needs(cursor, ctx.session.key, missing, ctx.where);
+  const offered = undecided(ctx.model, ctx.view.kernel, configuration, candidates, ctx.requirements);
   const judged = judge(ctx, configuration, offered);
   const possible = [...judged.eligible.map((entry) => entry.candidate), ...judged.unresolved.map((entry) => entry.candidate)];
   if (!possible.length) return advanceStep(ctx, cursor, "completed", cursor.selectionIndex);
@@ -270,10 +271,7 @@ function stepActive(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance {
   const required = consumeRequired(ctx, cursor);
   if (required) return required;
   if (!isCurrent(ctx.session.configuration, ctx.subject)) return advanceStep(ctx, cursor, "exit", cursor.selectionIndex);
-  const missing = ctx.parsed.select === undefined
-    ? frontierOf(ctx.model, ctx.view.kernel, ctx.session.configuration, ctx.requirements)
-    : scopedRequirementFrontier(ctx, ctx.requirements);
-  const requirement = drainStepRequirements(ctx, cursor, missing);
+  const requirement = drainStepRequirements(ctx, cursor, scopedRequirementFrontier(ctx, ctx.requirements));
   if (requirement) return requirement;
   return ctx.parsed.select !== undefined ? selectExplicit(ctx, cursor) : selectUnambiguous(ctx, cursor);
 }

@@ -12,7 +12,7 @@ import { currentStepSession, stepCandidates, stepEligibility, stepProvenance, st
 import { conditionContextFor, formatPremises } from "./conditions.js";
 import { describeConditionExcluded, type ScopeClassification } from "./evidence.js";
 import type { Candidate } from "./kernel.js";
-import { assertMemberProgress, witnessedRequirements } from "./members.js";
+import { assertMemberProgress, witnessedRequirements, type MemberRequirement } from "./members.js";
 import { assertNoDerivedKeys, configurationOf, emissionOf, reject, type Realization, type ScenarioProgress, type SessionStep } from "./realization.js";
 import { sessionId, type PathProposal, type ProposedStep } from "./resolver.js";
 import type { ResolvedMove } from "./walk.js";
@@ -198,6 +198,12 @@ export function advanceSubject(run: Realization, id: string, { candidate, before
   assertMemberProgress(run.model, run.kernel.representation.recognition, before, after, stepRequirements(run.model, active.step, members));
   active.subjectOccurrence = subjectAfter(after, candidate, active.subjectOccurrence);
   active.experienced.add(active.subjectOccurrence);
+}
+
+/** What the session's Step asks of the StateCollections it meets; nothing where no Step is bound. */
+export function heldRequirements(run: Realization, id: string): readonly MemberRequirement[] {
+  const active = run.scenario?.sessions.get(id);
+  return active ? stepRequirements(run.model, active.step, run.scenario!.authority.members) : [];
 }
 
 export function recordWitnesses(run: Realization, id: string): void {

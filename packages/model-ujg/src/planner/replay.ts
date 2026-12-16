@@ -36,9 +36,10 @@ export function replay(
   for (const [index, proposal] of proposals.entries()) {
     run.trace.proposalIndex = index;
     run.trace.proposal = proposal.name;
-    for (const step of proposal.steps) verifyStep(run, step);
+    for (const step of proposal.steps) if (!run.trace.frontier) verifyStep(run, step);
     if (proposal.frontier && index < proposals.length - 1) reject(run, "a frontier ends the resolution, but another proposal follows it");
     endProposal(run, proposal.frontier);
+    if (run.trace.frontier) break;
   }
   return resultOf(run, proposals);
 }
@@ -79,6 +80,7 @@ export function drive<C>(run: Realization, proposal: string, selector: Selector<
       return resultOf(run, [{ name: proposal, ...next.end }]);
     }
     if (steps > maxSteps) unsupported(`Selector ${selector.name}: exceeds ${maxSteps} steps without completing`);
+    if (run.trace.frontier) return resultOf(run, [{ name: proposal }]);
     context = next.context;
   }
 }

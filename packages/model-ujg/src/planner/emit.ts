@@ -5,41 +5,61 @@ import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
 import { unsupported } from "../errors.js";
 import { journeyOccurrence, journeyPath, nestedIn, type CompositeOccurrence, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../graph/configuration.js";
-import { awaitsMember, type Instruction } from "../instruction.js";
+import { awaitsMember } from "../instruction.js";
 import type { UjgModel } from "../model/model.js";
 import type { EligibilityBasis } from "../modules/condition.js";
 import type { Id } from "../modules/core.js";
 import { entryBindingsOf } from "../modules/entry-binding.js";
 import { unverifiedRetention } from "./evidence.js";
+import { arrivalInAncestry } from "./frontier.js";
 import { instructionFor } from "./instructions.js";
 import type { Candidate } from "./kernel.js";
 import { configurationOf, emissionOf, type Realization, type ReplayedInstruction, type SessionEmission } from "./realization.js";
-import { recordWitnesses } from "./verify-scenario.js";
+import { heldRequirements, recordWitnesses } from "./verify-scenario.js";
 import { checkpoint, type ResolvedMove } from "./walk.js";
 
 export const leavesFor = (run: Realization, id: string, ids: ReadonlySet<OccurrenceId>): readonly JourneyOccurrence[] =>
   run.kernel.observableLeaves(configurationOf(run, id)).filter((leaf) => ids.has(leaf.id));
 
-export function observe(run: Realization, id: string, provenance: JourneySourceReferences, leaves: readonly JourneyOccurrence[]): void {
+/**
+ * Observes one checkpoint, whole or not at all: while a stay of it lacks a member identity nothing of it counts as
+ * observed, its leaves stay owed and the unobserved stay, returned, is where a page would be read for the identity.
+ */
+export function observe(run: Realization, id: string, provenance: JourneySourceReferences, leaves: readonly JourneyOccurrence[]): ReplayedInstruction | undefined {
+  if (run.trace.frontier) return;
   recordWitnesses(run, id);
   const emission = emissionOf(run, id);
   const { trace } = run;
-  const point = checkpoint(configurationOf(run, id), trace.checkpoints++, leaves, emission.observed);
-  for (const { occurrence, entry, journey: _journey, continuity, ...stay } of point.observations) {
-    const instruction: Instruction = { kind: "state", ...stay };
-    emission.last = {
-      instruction, occurrence, entry, checkpoint: point.index, session: run.sessions.get(id)!.key,
-      references: { ...provenance, ...run.stamp, proposal: trace.proposal, occurrenceId: occurrence, checkpoint: String(point.index) }, ...opening(emission, entry)
-    };
-    if (awaitsMember(run.model.graph, instruction)) trace.awaiting.push(instruction);
-    else trace.instructions.push(emission.last);
+  const point = checkpoint(configurationOf(run, id), trace.checkpoints, leaves, emission.observed);
+  const due = point.observations.map(({ occurrence, entry, journey: _journey, continuity, ...stay }) => ({ continuity, stay, item: {
+    instruction: { kind: "state" as const, ...stay }, occurrence, entry, checkpoint: point.index, session: run.sessions.get(id)!.key,
+    references: { ...provenance, ...run.stamp, proposal: trace.proposal, occurrenceId: occurrence, checkpoint: String(point.index) }
+  } }));
+  const waiting = due.find(({ item }) => awaitsMember(run.model.graph, item.instruction));
+  if (waiting) {
+    for (const leaf of leaves) emission.pendingObservations.add(leaf.id);
+    return (emission.last = { ...waiting.item, ...openingOf(emission, waiting.item.entry) });
+  }
+  trace.checkpoints++;
+  for (const { continuity, stay, item } of due) {
+    emission.last = { ...item, ...opening(emission, item.entry) };
+    trace.instructions.push(emission.last);
     emission.observedSinceMove.add(stay.vertexOccurrence);
     emission.everObserved.add(stay.vertexOccurrence);
-    trace.history.push({ session: id, instruction, occurrence, observed: { checkpoint: point.index, continuity } });
+    trace.history.push({ session: id, instruction: item.instruction, occurrence: item.occurrence, observed: { checkpoint: point.index, continuity } });
   }
   emission.pendingObservations.clear();
   if (point.observations.length) settlePendingMoves(run, id, trace.instructions.length - 1);
   trace.unverifiedRetention.push(...unverifiedRetention(point));
+}
+
+/** What is owed is observed before anything passes it. What cannot be observed yet ends the resolution here. */
+function settle(run: Realization, id: string, provenance: JourneySourceReferences, leaves: readonly JourneyOccurrence[]): void {
+  const waiting = observe(run, id, provenance, leaves);
+  if (!waiting) return;
+  const configuration = configurationOf(run, id);
+  const stay = journeyOccurrence(configuration, waiting.occurrence);
+  run.trace.frontier = { session: waiting.session, ...arrivalInAncestry(run.model, configuration, [stay], heldRequirements(run, id))! };
 }
 
 /** The published provenance of a member crossing or an entry selection. */
@@ -104,7 +124,7 @@ export function flushBeforeMove(run: Realization, id: string, candidate: Candida
   const targets = new Set(emission.pendingObservations);
   const sourceLeaf = run.kernel.observableLeaves(before).find((leaf) => leaf.id === candidate.source);
   if (sourceLeaf && !emission.observedSinceMove.has(sourceLeaf.vertexOccurrence)) targets.add(sourceLeaf.id);
-  if (targets.size) return observe(run, id, emission.provenance, leavesFor(run, id, targets));
+  if (targets.size) return settle(run, id, emission.provenance, leavesFor(run, id, targets));
   recordWitnesses(run, id);
   settleInvocationReturns(run, id);
 }
@@ -113,7 +133,7 @@ export function flushBeforeMove(run: Realization, id: string, candidate: Candida
 export function flush(run: Realization, except?: string): void {
   for (const [id, emission] of run.trace.sessions) {
     if (id === except) continue;
-    if (emission.pendingObservations.size) observe(run, id, emission.provenance, leavesFor(run, id, emission.pendingObservations));
+    if (emission.pendingObservations.size) settle(run, id, emission.provenance, leavesFor(run, id, emission.pendingObservations));
     else settleInvocationReturns(run, id);
   }
 }
@@ -153,12 +173,15 @@ export function recordUnobserved(run: Realization, id: string): void {
   }
 }
 
-/** The session's first operation after an independent arrival opens its frame entry; every other one opens nothing. */
+/** What the session's next operation opens: its first one after an independent arrival opens the frame entry. */
+const openingOf = ({ opening }: SessionEmission, entry: Id): Pick<ReplayedInstruction, "opensEntry" | "entryOpening"> =>
+  opening?.entry === undefined ? { opensEntry: false } : { opensEntry: true, ...(opening.entry === entry ? {} : { entryOpening: opening.entry }) };
+
+/** The same, for an operation that is emitted and so performs that opening. */
 function opening(emission: SessionEmission, entry: Id): Pick<ReplayedInstruction, "opensEntry" | "entryOpening"> {
-  const pending = emission.opening;
+  const made = openingOf(emission, entry);
   emission.opening = undefined;
-  if (pending?.entry === undefined) return { opensEntry: false };
-  return { opensEntry: true, ...(pending.entry === entry ? {} : { entryOpening: pending.entry }) };
+  return made;
 }
 
 const hasBinding = (model: UjgModel, entry: Id) => entryBindingsOf(model.entryBinding, entry).length > 0;
