@@ -12,9 +12,8 @@ import type { PathFrontier, RecognizedMembers, RecognizedSelection } from "@jour
 import { loadUjgDocumentGraph } from "../src/imports.js";
 import { resolveEdJourneyPath } from "../src/compile.js";
 import type { RepresentationInput } from "../src/representation.js";
-import { edContext } from "./ed-fixtures.js";
 import { acquire, askedOf, compiler, exact, files, filesMenu, options, page, request, scenario } from "./support/files-page.js";
-import { observable, withActor } from "./support/observable.js";
+import { resolvePanel } from "./support/panels.js";
 
 const stages = await acquire();
 const [entering, arrival, selecting, complete] = stages;
@@ -41,48 +40,13 @@ test("a path that continues another begins with every step of it exactly as it w
   assert.equal(arrival!.path.steps.at(-1)!.id.endsWith("open-options"), true);
 });
 
-/** A frame whose region `main` opens a panel of `regions`; the Journey `list` holds one row of a collection. */
-async function panel(regions: Readonly<Record<string, readonly (readonly [string, string?])[]>>, select?: readonly string[]) {
-  const journey = (name: string, states: readonly object[], transitions: readonly object[] = []) => ({
-    id: `urn:j:${name}`, type: "Journey", defaultEntry: `urn:e:${name}`, states, transitions,
-    entries: [{ id: `urn:e:${name}`, type: "JourneyEntry", state: (states[0] as { id: string }).id }]
-  });
-  const composite = (name: string, journeys: readonly string[]) => ({ id: `urn:s:${name}`, type: "CompositeState", label: name, subjourneys: journeys.map((item) => `urn:j:${item}`) });
-  const move = (from: string, to: string, command: string) => ({ id: `urn:t:${command}`, type: "Transition", from: `urn:s:${from}`, to: `urn:s:${to}`, command: `urn:c:${command}` });
-  // A region is its States in order, each with the command that leads on to the next, if any.
-  const parts = Object.entries(regions).map(([name, states]) => journey(name, states.map(([state]) => ({ id: `urn:s:${state}`, type: "State" })),
-    states.flatMap(([state, command], index) => (command ? [move(state, states[index + 1]![0], command)] : []))));
-  const commands = ["open", ...Object.values(regions).flat().flatMap(([, command]) => command ?? [])];
-  const document = withActor(observable({
-    "@context": ["core", "graph", "observability", "operability", "scenario"].map(edContext), id: "urn:doc:panel", type: "UJGDocument",
-    nodes: [
-      journey("app", [composite("frame", ["main"])]),
-      journey("main", [{ id: "urn:s:home", type: "State" }, composite("panel", Object.keys(regions))], [move("home", "panel", "open")]),
-      ...parts,
-      { id: "urn:col:rows", type: "StateCollection", label: "Rows", memberState: "urn:s:row" },
-      ...commands.map((command) => ({ id: `urn:c:${command}`, type: "Command" })),
-      { id: "urn:scenario:panel", type: "Scenario" }, { id: "urn:step:frame", type: "Step", scenario: "urn:scenario:panel", subject: "urn:s:frame" }
-    ]
-  }), "urn:j:app");
-  // The acquiring boundary generates materialisations itself and refuses authored ones.
-  const nodes = document.nodes.filter((node) => node.type !== "TransitionMaterialization" && node.type !== "ActivationStep");
-  const dir = await mkdtemp(join(tmpdir(), "panel-"));
-  try {
-    const source = join(dir, "panel.jsonld");
-    await writeFile(source, JSON.stringify({ ...document, nodes }));
-    const rows = { complete: true, arrival: { intended: 0, focused: 0 }, members: ["one", "two"].map((accessibleName) => ({ locator: { role: "listitem", accessibleName, features: exact }, matches: {} })) };
-    return await acquire({ "urn:col:rows": rows }, { resolver: { use: "scenario", options: select ? { select: select.map((command) => ({ command: `urn:c:${command}` })) } : {} } },
-      { at: { source, scenario: "urn:scenario:panel" } });
-  } finally { await rm(dir, { recursive: true, force: true }); }
-}
-
 // What a change of which stays are checked, or of when their members are asked for, has to keep.
 test("a member asked for later puts nothing in front of what was performed, and a Step that ends on a member asks for it", async () => {
   const cases = [
     // Nothing ever names the one row the panel holds, and nothing else is selected.
-    await panel({ list: [["row"]] }),
+    await resolvePanel({ behind: { list: [["row"]] } }),
     // The row arrives beside another region, which goes on before the row is needed.
-    await panel({ list: [["row", "pick"], ["picked"]], side: [["idle", "go"], ["gone"]] }, ["open", "go", "pick"])
+    await resolvePanel({ behind: { list: [["row", "pick"], ["picked"]], side: [["idle", "go"], ["gone"]] } }, ["open", "go", "pick"])
   ];
   for (const [first, second, ...more] of cases) {
     assert.deepEqual([first!.path.frontier && askedOf(first!.path.frontier), second!.path.frontier, more.length], ["urn:col:rows", undefined, 0]);
