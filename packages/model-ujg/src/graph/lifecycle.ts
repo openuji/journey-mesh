@@ -141,21 +141,21 @@ function applyLifecycle(before: Configuration, { departed, change }: Lifecycle):
 }
 
 /** Each result of one authorized lifecycle. Scopes are activated once, and not until a move or its entry choices need it. */
-export function outcomes({ model, before, candidate }: Situation, lifecycle: Lifecycle) {
+export function outcomes({ model, before, candidate, structure }: Situation, lifecycle: Lifecycle) {
   let after: Configuration | undefined;
   const apply = () => after ??= applyLifecycle(before, lifecycle);
-  if (candidate.limit || !before.structure?.arrivals?.length) return [{ candidate, apply }];
+  if (candidate.limit || !structure?.arrivals?.length) return [{ candidate, apply }];
   const movement = lifecycle.movement;
   const selected = movement?.kind === "select" ? movement.occurrence : undefined;
-  return movementArrivals(model, before, apply(), selected).map(({ after, arrivals, limit }) => ({
+  return movementArrivals(model, structure, before, apply(), selected).map(({ after, arrivals, limit }) => ({
     candidate: { ...candidate, ...(arrivals.length ? { arrivals } : {}), ...(limit === undefined ? {} : { limit }) }, apply: () => after
   }));
 }
 
 /** The members a fresh stay may be at: what its movement enters, else what its arrival allows and the candidate chose there. */
-function authorizedMembers({ model, before, candidate }: Situation, movement: Movement, after: Configuration, stay: JourneyOccurrence): readonly (MemberKey | undefined)[] {
+function authorizedMembers({ model, before, candidate, structure }: Situation, movement: Movement, after: Configuration, stay: JourneyOccurrence): readonly (MemberKey | undefined)[] {
   if (movement.kind === "enter" && movement.occurrence === stay.id) return [movement.member];
-  const expected = collectionOf(model, stay.vertex) && arrivalMembers(before.structure, stay.entry, scopeOf(after, stay));
+  const expected = collectionOf(model, stay.vertex) && arrivalMembers(structure, stay.entry, scopeOf(after, stay));
   if (!expected) return [undefined];
   return expected.length === 1 ? expected : expected.filter((member) => candidate.arrivals?.some((chosen) => sameMember(chosen, member)));
 }

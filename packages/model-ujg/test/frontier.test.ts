@@ -46,7 +46,6 @@ test("a frontier is replayed and returned with the semantic history of what came
   for (const [stage, representation] of Object.entries(stages)) {
     const { proposals, result } = resolveRename(representation);
     assert.deepEqual(result.frontier, proposals[0]!.frontier, stage);
-    assert.deepEqual(result.executionProblems, [], stage);
     if (stage === "complete") continue;
     // Its steps are all that was agreed on; no Step has ended, and no checkpoint is owed for an unfinished walk.
     assert.deepEqual(result.evidence.endpoints, ["urn:step:rename: frontier"], stage);

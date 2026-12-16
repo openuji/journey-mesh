@@ -61,14 +61,14 @@ export type OpenRef = Readonly<{ entry: Id; select?: Readonly<Record<Id, Id>>; m
 /** The configuration an independent arrival starts with. */
 export function openConfiguration(model: GraphModel, { entry, select = {}, members = [] }: OpenRef, structure?: ConcreteStructure): Configuration {
   const arrival = new Map(Object.entries(select));
-  const start = structure === undefined ? emptyConfiguration : { ...emptyConfiguration, structure: concreteStructure(model, structure) };
-  const opened = model.entries.has(entry) ? activateRoot(model, start, entry, arrival).configuration : openRootComposite(model, start, entry, arrival);
-  return sealed(openingArrivals(model, start, opened, members));
+  const supplied = structure === undefined ? undefined : concreteStructure(model, structure);
+  const opened = model.entries.has(entry) ? activateRoot(model, emptyConfiguration, entry, arrival).configuration : openRootComposite(model, entry, arrival);
+  return sealed(openingArrivals(model, supplied, emptyConfiguration, opened, members));
 }
 
-function openRootComposite(model: GraphModel, start: Configuration, entry: Id, arrival: EntrySelection): Configuration {
+function openRootComposite(model: GraphModel, entry: Id, arrival: EntrySelection): Configuration {
   const vertex = model.vertices.get(entry);
-  if (vertex?.kind === "composite" && vertex.journey === undefined) return activateComposite(model, start, entry, arrival).configuration;
+  if (vertex?.kind === "composite" && vertex.journey === undefined) return activateComposite(model, emptyConfiguration, entry, arrival).configuration;
   return unsupported(`${entry} is neither a JourneyEntry nor a CompositeState outside every Journey; it cannot be opened`);
 }
 

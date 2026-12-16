@@ -6,7 +6,7 @@ import type { GraphCandidate } from "./candidates.js";
 import { siblingOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { crossingsFrom, entryTransitionsFrom, type Crossing } from "./edges.js";
 import { permitsEntry, type GraphModel, type ModelEntryTransition, type ModelTransition } from "./model.js";
-import { expectedDestinations, selectedEntries } from "./concrete.js";
+import { expectedDestinations, selectedEntries, type ConcreteStructure } from "./concrete.js";
 import { memberAt, positionKey, positionOf, sameMember, type ConcreteMember } from "./position.js";
 import type { EntrySelection } from "./scope.js";
 
@@ -23,8 +23,8 @@ export type Movement =
   /** Leave the occurrence's scope and enter a fresh root Journey occurrence, with no return. */
   | Readonly<{ kind: "depart"; occurrence: OccurrenceId; entry?: Id }>;
 
-/** A candidate in its configuration. */
-export type Situation = Readonly<{ model: GraphModel; before: Configuration; candidate: GraphCandidate }>;
+/** A candidate in its configuration, with the concrete structure supplied for the configuration, if any. */
+export type Situation = Readonly<{ model: GraphModel; before: Configuration; candidate: GraphCandidate; structure?: ConcreteStructure }>;
 
 /** The child entries `toEntry` selects: its owning child Journey's, if any. */
 export const selectionOf = (model: GraphModel, toEntry: Id | undefined): EntrySelection =>
@@ -60,9 +60,9 @@ function localEdge(situation: Situation, source: JourneyOccurrence): ModelTransi
 }
 
 /** A Journey's own transition back to its vertex keeps the member; any other one enters a member supplied for it, if it names one. */
-function memberEndpoint({ before, candidate }: Situation, source: JourneyOccurrence, { edge, direction, collection }: Crossing): boolean {
+function memberEndpoint({ before, candidate, structure }: Situation, source: JourneyOccurrence, { edge, direction, collection }: Crossing): boolean {
   if (collection === undefined && source.vertex === candidate.target) return sameMember(memberAt(before, source), candidate.targetMember);
-  const expected = expectedDestinations(before.structure, positionOf(before, source), edge.id, direction);
+  const expected = expectedDestinations(structure, positionOf(before, source), edge.id, direction);
   if (expected?.some((member) => sameMember(member, candidate.targetMember))) return true;
   return collection === undefined ? candidate.targetMember === undefined : candidate.limit !== undefined;
 }
@@ -73,7 +73,7 @@ function selects(situation: Situation, source: JourneyOccurrence, edge: ModelEnt
   if (edge.toEntry !== undefined) return edge.toEntry === entry;
   if (entry === undefined) return situation.candidate.limit !== undefined;
   if (!permitsEntry(situation.model, edge, entry)) return false;
-  const supplied = selectedEntries(situation.before.structure, positionOf(situation.before, source), edge.entrySelector!);
+  const supplied = selectedEntries(situation.structure, positionOf(situation.before, source), edge.entrySelector!);
   return supplied === undefined || supplied.includes(entry);
 }
 

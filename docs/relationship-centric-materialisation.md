@@ -1,6 +1,6 @@
 # Target Architecture — Relationship-Centric Materialisation
 
-> **Status: Finalized architecture specification — Checkpoint 1 provisionally accepted; Checkpoint 1 review clarifications incorporated (Checkpoint 2 not yet started).**
+> **Status: Finalized architecture specification — Checkpoint 1 accepted; Checkpoint 2 implemented and awaiting review (Checkpoint 3 not started).**
 > Grounded in Journey Mesh `refactor/ujg-integration` (`d550da3`, code baseline `36a2632`), pinned UJG Editor's Draft `f5753905b1670fea667caded85dd304668841b4c`, and the concluded spike on `spike/intent-driven-resolution` (`spike-report.md`, Decision Gate **B**).
 >
 > - **Spike concluded:** Experimental files on `spike/intent-driven-resolution` (`packages/model-ujg/test/spike/*`) are **not** extended, promoted, or used as a production foundation.
@@ -88,7 +88,7 @@ Orthogonal to outgoing-transition **eligibility** and invocation **suspension**:
 | Concept | Definition | Owner |
 | --- | --- | --- |
 | **Required observation** | A `State` occurrence that must be verified because it is: (a) explicitly requested by an `Observe` step, (b) the identified settled stay opened by `Enter` or entered/resumed by a non-required `Move` (including a resumed invocation source stay), (c) the settled source `State` preceding an interactive `Move` (also supplying `JourneySession.confirmSource()`, `packages/runner/src/journey-session.ts:82-87`), or (d) explicitly required by a `CheckProvider` (e.g. `focus/restore`, `packages/model-ujg/src/planner/checks.ts:114`) or declared `Step` observation requirement. | Selector, semantic authority, and check/coverage declarations |
-| **Emitted observation instruction** | A `State` `Instruction` / lowered `StatePlanOperation` placed into the realized trace at a dense `sequence` index (deferred across immediate `required` exit continuations, preserving `replay.ts:533`). | Step-local emitter + `lowerStep()` |
+| **Emitted observation instruction** | A `State` `Instruction` / lowered `StatePlanOperation` placed into the realized trace at a dense `sequence` index (deferred across immediate `required` exit continuations, preserving `planner/verify.ts:move()`). | Step-local emitter + `lowerStep()` |
 | **Successful physical verification** | The executor completes `session.run(state)` without error on the live application (matching its scoped `ObservationBinding`s). | Host + executor (`JourneySession`) |
 
 - **No automatic sibling dumps:** Co-present `State`s — whether inside an unidentified `StateCollection` or an ordinary already-identified sibling Journey — are **not** emitted unless they are required observations. Existing snapshot tests that depended on automatic sibling dumps are updated explicitly in Checkpoint 1 (dropping unrequested sibling assertions or declaring explicit observation requirements where coverage is intended).
@@ -128,7 +128,7 @@ Today, `Resolver.resolve(input): readonly PathProposal[]` (`planner/resolver.ts`
 
 ### 5.2 Native Step-Level Contract (`StepResolver` and `Selector`)
 
-Built-in and external resolvers share one pure step-level contract, `Selector`: the same `stepSelector` path consumes both, and from Checkpoint 2 the step-local verifier does. An extension registers a `StepResolver`, whose `start()` returns its `Selector`, through the existing `ujgModelExtension/v2` contract without introducing a new extensibility framework (`UjgModelExtension.resolvers` accepts `ModelResolver = Resolver | StepResolver`). The compiler builds the built-in `scenario` selector directly, together with its orthogonal `ScenarioAuthority`, from one parse of the Scenario options:
+Built-in and external resolvers share one pure step-level contract, `Selector`: the offline driver (`planner/replay.ts:drive()`) turns each decision of either into one step for the step-local verifier (`planner/verify.ts:verifyStep()`). An extension registers a `StepResolver`, whose `start()` returns its `Selector`, through the existing `ujgModelExtension/v2` contract without introducing a new extensibility framework (`UjgModelExtension.resolvers` accepts `ModelResolver = Resolver | StepResolver`). The compiler builds the built-in `scenario` selector directly, together with its orthogonal `ScenarioAuthority`, from one parse of the Scenario options:
 
 - **`StepResolver<C>`** (`planner/resolver.ts`, `extension.ts`):
   - `name: string`, optional `policies?: ResolverPolicies`, optional `bind?(policies): StepResolver<C>`.
@@ -139,7 +139,7 @@ Built-in and external resolvers share one pure step-level contract, `Selector`: 
   - `select(model, semanticView, selectionContext) → { context: nextSelectionContext, decision }`.
 - **`semanticView`** is a read-only view of the current `SemanticState` (per-session `configuration`, `candidates`, `permitted`, optional `blocker`, plus read-only `KernelView` for speculative lookahead — never mutable state and never exposing `perform()`/`take()`). `extension.ts` also exports `sessionId`, the key of `semanticView.sessions`, and `observableLeaves`, so external step-level resolvers can read their sessions and construct `StayRef` values for `observe` without re-implementing either.
 - **Cursor ownership:** Callers adopt `nextSelectionContext` **only** when `decision` is accepted; `needs` and rejected decisions leave the accepted cursor unchanged.
-- **Orthogonal authority:** The compiler/verifier binds `authority?: ScenarioAuthority` *separately* from `Selector`. `Selector` never embeds `ScenarioCursor`, `ScenarioAuthority`, or Scenario provenance requirements; external resolvers operate strictly on the structural Graph and are rejected if they receive `conditionAssumptions` or emit Scenario-owned provenance keys (`docs/architecture.md:91`, enforced by `replay.ts:assertExtensionProvenance()`, the compiler's `conditionAssumptions` refusal, `boundaries.test.ts`, and the native step-resolver cases in `resolver.test.ts`).
+- **Orthogonal authority:** The compiler/verifier binds `authority?: ScenarioAuthority` *separately* from `Selector`. `Selector` never embeds `ScenarioCursor`, `ScenarioAuthority`, or Scenario provenance requirements; external resolvers operate strictly on the structural Graph and are rejected if they receive `conditionAssumptions` or emit Scenario-owned provenance keys (`docs/architecture.md:91`, enforced by `planner/verify.ts:assertExtensionProvenance()`, the compiler's `conditionAssumptions` refusal, `boundaries.test.ts`, and the native step-resolver cases in `resolver.test.ts`).
 - **`decision`** is one of five exhaustive outcomes:
   1. `enter(openOrArrive, provenance?)` — independent arrival (`OpenRef` + `SessionKey`) or continuation arrival at a current subject `CompositeState`.
   2. `move(candidateRef, provenance?)` — one currently offered Graph candidate (including any `required` exit continuation, `AdjacentTransition` member step, `CompositionTransition`, `InvokingTransition`, or `OutgoingTransition`).
@@ -163,25 +163,26 @@ Built-in and external resolvers share one pure step-level contract, `Selector`: 
 
 ### 5.3 Preserving Batch Proposals for Coverage Extensions (`@journey-mesh/focus`)
 
-Coverage extensions such as `@journey-mesh/focus` (`packages/focus/src/invocations.ts`, via `ujgModelExtension/v2`) legitimately compute **multiple** complete structural witness `PathProposal`s (one per `InvokingTransition → JourneyExit` return alternative) without consuming Scenario `Condition`s (`docs/architecture.md:90`) and without using Scenario-style selection inputs. They remain supported on `UjgModelExtension.resolvers` as batch `Resolver`s through the **thin batch-to-step adapter** (`proposalSelector()`) — a `Selector<number>` yielding each `ProposedStep` one by one into the exact same step-local verifier, local lowering, and finalizer. Whole-path generation stays strictly an extension adapter, never the fundamental realization contract.
+Coverage extensions such as `@journey-mesh/focus` (`packages/focus/src/invocations.ts`, via `ujgModelExtension/v2`) legitimately compute **multiple** complete structural witness `PathProposal`s (one per `InvokingTransition → JourneyExit` return alternative) without consuming Scenario `Condition`s (`docs/architecture.md:90`) and without using Scenario-style selection inputs. They remain supported on `UjgModelExtension.resolvers` as batch `Resolver`s: a proposal is already a list of `ProposedStep`s, so the offline driver feeds each one to the same step-local verifier, local lowering and finalizer, without an adapter. Whole-path generation stays strictly an extension strategy, never the fundamental realization contract.
 
 ### 5.4 Speculative Lookahead vs. Authoritative Realization
 
 The architecture strictly separates **speculative lookahead** from **authoritative realization**:
 
-- **Speculative lookahead (`KernelView.open`, `KernelView.apply`):** Read-only, side-effect-free simulation that a resolver may invoke *internally* when planning (for example `memberPath()`'s bounded adjacency BFS over a `StateCollection`, `qualifyingDestinations()` where one movement has several concrete destinations, `focus/invocations`'s witness search, or `enterStep()`'s one-time entry-assignment lookup). Speculative `Configuration`s are discarded on return, never mutate `SemanticState`, and never produce `ResolvedMove`s or instructions. An ordinary single-step `scenarioSelector` movement does **not** call `kernel.apply()` at all (member-subject updates record `subjectOwner` and resolve from the authoritative next `SemanticView`). Until Checkpoint 2, such a movement therefore costs no lookahead, one bridge `apply()` in `selector.ts:applyMove()`, and one authoritative `take()` in `replay()`, which becomes the single `perform()`.
-- **Authoritative realization (`perform()` / `resolveMove()`):** Executed **exactly once** per accepted relationship inside the step-local verifier (starting in Checkpoint 2), producing the expected post-state `SemanticState` and `ResolvedMove` from which `instructionFor()` and `lowerStep()` emit steps.
+- **Speculative lookahead (`KernelView.open`, `KernelView.apply`):** Read-only, side-effect-free simulation that a resolver may invoke *internally* when planning (for example `memberPath()`'s bounded adjacency BFS over a `StateCollection`, `qualifyingDestinations()` where one movement has several concrete destinations, `focus/invocations`'s witness search, or `enterStep()`'s one-time entry-assignment lookup). Speculative `Configuration`s are discarded on return, never mutate `SemanticState`, and never produce `ResolvedMove`s or instructions. An ordinary single-step `scenarioSelector` movement does **not** call `kernel.apply()` at all (member-subject updates record `subjectOwner` and resolve from the authoritative next `SemanticView`). Such a movement therefore costs no lookahead and exactly one authoritative application.
+- **Authoritative realization (`perform()` / `resolveMove()`):** Executed **exactly once** per accepted relationship inside the step-local verifier, producing the expected post-state `SemanticState` and `ResolvedMove` from which `instructionFor()` and `lowerStep()` emit steps.
 
-Temporary drivers, duplicated transformations, and adapters that remain only during migration and their removal checkpoints:
+Temporary drivers, duplicated transformations, and adapters of the migration, and the checkpoint that removes each:
 
-| Temporary mechanism | Why it exists in Checkpoint 1 | Removal checkpoint |
+| Temporary mechanism | Why it exists | Removal checkpoint |
 | --- | --- | --- |
 | `scenario/resolve.ts:moved()` `kernel.apply()` | Previously computed `subjectAfter()` eagerly inside `moved()`. | **Removed** *(Checkpoint 1 follow-up; replaced by reading `subjectOwner` from the authoritative next `SemanticView`)*. |
-| `selector.ts`: `driveSelector()`, `applyEnter()`, `applyMove()`, `applyObserve()`, `decisionToStep()`, `collectProposal()` | Bridges `Selector` into monolithic whole-proposal `replay()` (causing a second `kernel.apply()` before `replay()`'s `kernel.take()`). | **Checkpoint 2** *(replaced by direct `Selector.select()` → step-local verifier `step()` and a tiny offline loop in `compile.ts`)*. |
-| `compile.ts:resolveProposals()` whole-proposal `replay()` handoff | Feeds `PathProposal[]` to monolithic `replay()`. | **Checkpoint 2**. |
-| `scenario/resolve.ts:scenarioResolver()` | Legacy `Resolver` wrapper used only by tests. | **Checkpoint 2 / 4**. |
-| `compile.ts`: `resolveEdAcquisition()` & `awaitsMember` stripping | Legacy frontier-only stripping and acquisition helper. | **Checkpoint 2 / 4**. |
-| `replay.ts:assertFrontier()` global `frontierOf()` | Validates frontiers across the whole configuration until `Establish` lands. | **Checkpoint 3**. |
+| `selector.ts`: `driveSelector()`, `applyEnter()`, `applyMove()`, `applyObserve()`, `decisionToStep()`, `collectProposal()`, `proposalSelector()` | Bridged `Selector` into monolithic whole-proposal `replay()`, applying each movement twice. | **Removed** *(Checkpoint 2; `drive()` passes each decision to `verifyStep()`)*. |
+| `compile.ts:resolveProposals()` whole-proposal `replay()` handoff | Fed `PathProposal[]` to monolithic `replay()`. | **Removed** *(Checkpoint 2)*. |
+| `scenario/resolve.ts:scenarioResolver()` | Legacy `Resolver` wrapper used only by tests. | **Removed** *(Checkpoint 2)*. |
+| `compile.ts`: `awaitsMember` stripping | Frontier-only stripping of emitted placeholders. | **Removed** *(Checkpoint 2; a deferred observation is never emitted)*. |
+| `compile.ts:resolveEdAcquisition()` | Legacy acquisition helper. | **Checkpoint 4**. |
+| `planner/finalize.ts:assertFrontier()` global `frontierOf()` | Validates frontiers across the whole configuration until `Establish` lands. | **Checkpoint 3**. |
 | `ModelMaterialisation.resolvePath` / `integrate`, `ResolvedPath.history`, `requireContinuation()` | Existing plugin/host prefix-reconciliation contract. | **Checkpoint 4**. |
 | `scenario/resolve.ts:selectUnambiguous()`, `history.ts` (`noContinuation`, `gainsOf`, `refines`, `Resolved`), `Footprint.conflicts` / `continuationWrites` | Keeps linear committed example sidecars (`resolver: null`) and legacy compatibility tests intact until final refresh and cutover. | **Checkpoint 5**. |
 
@@ -207,8 +208,8 @@ Every proposed field is accounted for explicitly:
 
 | Field | Owner | Justification |
 | --- | --- | --- |
-| `sessions`: `Map<SessionKey, Configuration>` *(occurrence tree only: `journeys`, `composites`, `next`)* | `SemanticState` | Established multi-session stay identities, containment, invocations, entries, and bound member keys. Embedded `structure` is **removed** from `Configuration` so it cannot duplicate or drift from `evidence`. |
-| `evidence`: validated `(ConcreteStructure, Recognition)` | `SemanticState` | Single monotonic concrete-evidence snapshot shared across sessions; exported verbatim as `RecordedPath.representation` at finalization. |
+| `sessions`: `Map<SessionKey, Configuration>` *(occurrence tree only: `journeys`, `composites`, `next`)* | `SemanticState` | Established multi-session stay identities, containment, invocations, entries, and bound member keys. Embedded `structure` is **removed** from `Configuration` so it cannot duplicate or drift from `evidence`; the Graph kernel is given it with each evaluation. |
+| `evidence`: validated `(ConcreteStructure, Recognition)` | `SemanticState` | Single monotonic concrete-evidence snapshot shared across sessions; exported verbatim as `RecordedPath.representation` at finalization. Until `Establish` replaces it between realizations (Checkpoint 3), it is the planner kernel's one `representation`. |
 | `pendingFrontier?`: semantic `ConcreteFrontier` identity (`{ session, kind, ... }`) | `SemanticState` | Names the single active missing fact awaiting `Establish` (without carrying lowered `stoppedAt` or `sequence`). |
 | `cursor`: selector's opaque immutable state | `SelectionContext` *(selector slice)* | Resumes `select()` after `Establish` or `Move` without reconstructing earlier proposals (e.g. selection index, or batch `(proposalIndex, stepIndex)`). |
 | `completion`: explicit completion predicate | `SelectionContext` *(verifier slice)* | Governs active-invocation acceptance at `Finalize` (default: reject active invocations). |
@@ -220,7 +221,7 @@ Every proposed field is accounted for explicitly:
 | **Generalized `Epistemic dependencies` set** *(from earlier draft)* | **Dropped** | **Not introduced.** Avoids a new dependency-tracking subsystem; replaced by establish-before-commit, rejecting unsupported refinements, and deterministic final compilation (§7.2). |
 | `UjgModel`, static `ScenarioAuthority` | **Derived (cached per snapshot)** | Built once per `ResolvedUjgDocumentGraph` and cached on the plugin alongside `graphs` (`plugin.ts:134`). |
 | `Evaluation` `WeakMap`, `concreteStructure` index `WeakMap`, `SemanticKernel` / `KernelView` | **Derived (ephemeral)** | Pure projections of `(model, semantic.sessions, semantic.evidence)`; never stored in the continuation or synchronized by callers. |
-| `Candidate`s, `Footprint`s, `disagreements`, `ResolvedPathStep`s, `PathFrontier`s, `PlanCheck`s, `digestOf` | **Derived (on demand)** | Computed at the point of use. *(Offline non-acquiring compilation with upfront `RepresentationInput` may still surface `representationDisagreements` in evidence as in `replay.ts:140`; live `Establish` rejects disagreements immediately.)* |
+| `Candidate`s, `Footprint`s, `disagreements`, `ResolvedPathStep`s, `PathFrontier`s, `PlanCheck`s, `digestOf` | **Derived (on demand)** | Computed at the point of use. *(Offline non-acquiring compilation with upfront `RepresentationInput` may still surface `representationDisagreements` in evidence as in `planner/finalize.ts`; live `Establish` rejects disagreements immediately.)* |
 
 ### 6.3 Immutable Continuation Values vs. Mutable Semantic Services
 
@@ -389,7 +390,7 @@ Under the target architecture:
 
 | Module / contract | Change |
 | --- | --- |
-| `planner/resolver.ts`, `extension.ts` | Introduce the resolver-independent step-level `StepResolver` / `Selector` contract (§5.2) as the fundamental realization contract; accept `ModelResolver = Resolver \| StepResolver` additively on `ujgModelExtension/v2` (exporting step-level types and `observableLeaves`); keep batch `Resolver` strictly for coverage extensions via `proposalSelector()` (§5.3). |
+| `planner/resolver.ts`, `extension.ts` | Introduce the resolver-independent step-level `StepResolver` / `Selector` contract (§5.2) as the fundamental realization contract; accept `ModelResolver = Resolver \| StepResolver` additively on `ujgModelExtension/v2` (exporting step-level types and `observableLeaves`); keep batch `Resolver` strictly for coverage extensions (§5.3). |
 | `graph/configuration.ts`, `scope.ts`, `arrivals.ts`, `concrete.ts` | Keep occurrence tree (`journeys`, `composites`, `next`); remove embedded `structure` from `Configuration` (passed alongside from `SemanticState.evidence`); support delta validation against existing `concreteStructure` indexes. |
 | `graph/candidates.ts:71` | Emit structured `arrival` `Unknown` for a `memberTransition` originating at an unidentified stay. |
 | `graph/kernel.ts`, `planner/kernel.ts` | Treat `Evaluation` `WeakMap`s and `KernelView` / `SemanticKernel` strictly as internal derived projections of `(model, semantic.sessions, semantic.evidence)`, not a lifetime-pinned holder of `representation`. |

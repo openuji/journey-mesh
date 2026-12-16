@@ -3,6 +3,7 @@
 // provider only declares checks; the core replays every path and validates every reference.
 import { contract } from "@journey-mesh/plugin";
 
+import { isRecord } from "./errors.js";
 import type { CheckProvider } from "./planner/checks.js";
 import type { ModelResolver } from "./planner/resolver.js";
 
@@ -13,13 +14,11 @@ export type UjgModelExtension = Readonly<{
   checks?: Readonly<Record<string, CheckProvider>>;
 }>;
 
-const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
-
 function parseResolver(name: string, value: unknown): ModelResolver {
   if (!name || name.includes("/")) throw new Error(`Resolver name ${JSON.stringify(name)} must be nonempty and contain no "/"`);
-  const hasResolve = isObject(value) && typeof value.resolve === "function";
-  const hasStart = isObject(value) && typeof value.start === "function";
-  if (!isObject(value) || typeof value.name !== "string" || hasResolve === hasStart || (value.bind !== undefined && typeof value.bind !== "function")) {
+  const hasResolve = isRecord(value) && typeof value.resolve === "function";
+  const hasStart = isRecord(value) && typeof value.start === "function";
+  if (!isRecord(value) || typeof value.name !== "string" || hasResolve === hasStart || (value.bind !== undefined && typeof value.bind !== "function")) {
     throw new Error(`Resolver ${name} must have a name and either a resolve or start function (not both), and bind must be a function when present`);
   }
   return value as unknown as ModelResolver;
@@ -27,21 +26,21 @@ function parseResolver(name: string, value: unknown): ModelResolver {
 
 function parseCheckProvider(name: string, value: unknown): CheckProvider {
   if (!name || name.includes("/")) throw new Error(`Check provider name ${JSON.stringify(name)} must be nonempty and contain no "/"`);
-  if (!isObject(value) || typeof value.checks !== "function") {
+  if (!isRecord(value) || typeof value.checks !== "function") {
     throw new Error(`Check provider ${name} must have a checks function`);
   }
   return value as unknown as CheckProvider;
 }
 
 function parseRecord<T>(value: unknown, kind: string, parseItem: (name: string, item: unknown) => T): Readonly<Record<string, T>> {
-  if (!isObject(value)) throw new Error(`A UJG model extension's ${kind} must be an object`);
+  if (!isRecord(value)) throw new Error(`A UJG model extension's ${kind} must be an object`);
   return Object.freeze(Object.fromEntries(Object.entries(value).map(([name, item]) => [name, parseItem(name, item)])));
 }
 
 const extensionKeys = { resolvers: true, checks: true } satisfies Record<keyof UjgModelExtension, true>;
 
 function parseExtension(value: unknown): UjgModelExtension {
-  if (!isObject(value)) throw new Error("A UJG model extension must be an object");
+  if (!isRecord(value)) throw new Error("A UJG model extension must be an object");
   for (const key of Object.keys(value)) {
     if (!Object.hasOwn(extensionKeys, key)) throw new Error(`A UJG model extension has no ${key}; it may declare resolvers or checks`);
   }

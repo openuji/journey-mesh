@@ -4,7 +4,7 @@ import type { Id } from "../modules/core.js";
 import { allocationOrder, siblingOf, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { crossingsFrom, entryTransitionsFrom, type Crossing, type Direction } from "./edges.js";
 import { collectionOf, type GraphModel, type ModelEntryTransition, type ModelTransition } from "./model.js";
-import { entryAlternatives, expectedDestinations } from "./concrete.js";
+import { entryAlternatives, expectedDestinations, type ConcreteStructure } from "./concrete.js";
 import { memberKey, positionKey, stayOf, type ConcreteMember, type ConcretePosition, type ConcreteScope, type ScopedStay } from "./position.js";
 
 export type CandidateRule = "transition" | "exit-continuation" | "composition" | "invocation" | "entry-transition" | "adjacent" | "state-collection";
@@ -62,7 +62,7 @@ const exitedChildren = (configuration: Configuration, source: JourneyOccurrence,
     return child.status === "exited" && child.vertex === exit;
   });
 
-function localCandidates(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, from: ScopedStay, { edge, to, direction, collection }: Crossing): readonly GraphCandidate[] {
+function localCandidates({ model, configuration, structure }: CandidateContext, source: JourneyOccurrence, from: ScopedStay, { edge, to, direction, collection }: Crossing): readonly GraphCandidate[] {
   const offered = { ...offering(source, from, edge), target: to, ...(direction ? { direction } : {}) };
   const bases: readonly GraphCandidate[] = edge.fromExit !== undefined
     ? exitedChildren(configuration, source, edge.fromExit).map((child) => ({ ...offered, rule: "exit-continuation", child, required: true }))
@@ -70,7 +70,7 @@ function localCandidates(model: GraphModel, configuration: Configuration, source
   if (!collectionOf(model, to)) return bases;
   if (collection !== undefined && source.member === undefined) return bases.map((candidate) => ({ ...candidate, limit: `Source member of ${collection} is unknown` }));
   if (collection === undefined && source.vertex === to) return bases.map((candidate) => ({ ...candidate, ...(source.member ? { targetMember: Object.freeze({ ...source.member, scope: from.scope }) } : {}) }));
-  const destinations = expectedDestinations(configuration.structure, from, edge.id, direction);
+  const destinations = expectedDestinations(structure, from, edge.id, direction);
   if (destinations === undefined) {
     const unknown: Unknown = { kind: "members", collection: collectionOf(model, to)!.id, scope: from.scope };
     return bases.map((candidate) => ({ ...candidate, unknown, limit: `Concrete destination of ${edge.id}${direction ? ` (${direction})` : ""} is unknown` }));
@@ -89,22 +89,26 @@ function compositionCandidate(model: GraphModel, configuration: Configuration, s
 
 const navigations = { invoking: "invocation", outgoing: "entry-transition" } as const;
 
-function entryCandidates(model: GraphModel, configuration: Configuration, source: JourneyOccurrence, from: ScopedStay, edge: ModelEntryTransition): readonly GraphCandidate[] {
+function entryCandidates({ model, configuration, structure }: CandidateContext, source: JourneyOccurrence, from: ScopedStay, edge: ModelEntryTransition): readonly GraphCandidate[] {
   if (edge.kind === "composition") return [compositionCandidate(model, configuration, source, from, edge)];
   const offered = { ...offering(source, from, edge), rule: navigations[edge.kind] };
   if (edge.toEntry !== undefined) return [{ ...offered, target: model.entries.get(edge.toEntry)!.state }];
-  const { entries, established, known } = entryAlternatives(model, configuration.structure, edge, from);
+  const { entries, established, known } = entryAlternatives(model, structure, edge, from);
   const unselected = known ? {} : { unknown: { kind: "selection", selector: edge.entrySelector!, source: { scope: from.scope, vertex: from.vertex, ...(from.member === undefined ? {} : { member: from.member }) } } } as const;
   if (!entries.length) return [{ ...offered, ...unselected, limit: known ? `EntrySelector ${edge.entrySelector} resolved no entry` : `EntrySelector ${edge.entrySelector} destination is unknown` }];
   return entries.map((toEntry) => ({ ...offered, ...unselected, toEntry, target: model.entries.get(toEntry)!.state, established }));
 }
 
+/** What candidates are offered in: a configuration, with the concrete structure supplied for it, if any. */
+export type CandidateContext = Readonly<{ model: GraphModel; configuration: Configuration; structure?: ConcreteStructure }>;
+
 /** Everything the current vertex of an active occurrence offers. */
-export function candidatesAt(model: GraphModel, configuration: Configuration, source: JourneyOccurrence): readonly GraphCandidate[] {
+export function candidatesAt(context: CandidateContext, source: JourneyOccurrence): readonly GraphCandidate[] {
+  const { model, configuration } = context;
   const from = stayOf(configuration, source);
   return [
-    ...crossingsFrom(model, source.journey, source.vertex).flatMap((crossing) => localCandidates(model, configuration, source, from, crossing)),
-    ...entryTransitionsFrom(model, source.vertex).flatMap((edge) => entryCandidates(model, configuration, source, from, edge))
+    ...crossingsFrom(model, source.journey, source.vertex).flatMap((crossing) => localCandidates(context, source, from, crossing)),
+    ...entryTransitionsFrom(model, source.vertex).flatMap((edge) => entryCandidates(context, source, from, edge))
   ];
 }
 

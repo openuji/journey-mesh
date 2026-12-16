@@ -1,7 +1,7 @@
 // Entry choices refine the stays allocated by one lifecycle. Parents are allocated before their children, so
 // each child's address includes the actual member chosen for its parent on that branch.
 import { unsupported } from "../errors.js";
-import { arrivalMembers } from "./concrete.js";
+import { arrivalMembers, type ConcreteStructure } from "./concrete.js";
 import { withJourney, type Configuration, type JourneyOccurrence, type OccurrenceId } from "./configuration.js";
 import { collectionOf, type GraphModel } from "./model.js";
 import { keyOf, memberAt, sameMember, scopeOf, type ConcreteMember } from "./position.js";
@@ -21,9 +21,9 @@ const noMember = ({ entry }: JourneyOccurrence) => `Collection arrival at ${entr
  * What one entered stay makes of an outcome, in the scope its parent already has there. Nothing supplied leaves the stay
  * unidentified, no member is a limit, one identifies it, and several branch unless `chosen` selects among them.
  */
-function arriveAt(stay: JourneyOccurrence, outcome: Arrival, chosen: readonly ConcreteMember[]): readonly Arrival[] {
+function arriveAt(structure: ConcreteStructure | undefined, stay: JourneyOccurrence, outcome: Arrival, chosen: readonly ConcreteMember[]): readonly Arrival[] {
   const { after, arrivals, limit } = outcome;
-  const supplied = limit === undefined ? arrivalMembers(after.structure, stay.entry, scopeOf(after, stay)) : undefined;
+  const supplied = limit === undefined ? arrivalMembers(structure, stay.entry, scopeOf(after, stay)) : undefined;
   if (!supplied) return [outcome];
   if (!supplied.length) return [{ ...outcome, limit: noMember(stay) }];
   const selected = supplied.filter((member) => chosen.some((item) => sameMember(item, member)));
@@ -33,21 +33,21 @@ function arriveAt(stay: JourneyOccurrence, outcome: Arrival, chosen: readonly Co
 }
 
 /** Every outcome of entering `sites`, parents first. Where the last open one ends at a limit there is nothing to choose. */
-function resolveArrivals(opened: Configuration, sites: readonly JourneyOccurrence[], chosen: readonly ConcreteMember[] = []): readonly Arrival[] {
+function resolveArrivals(structure: ConcreteStructure | undefined, opened: Configuration, sites: readonly JourneyOccurrence[], chosen: readonly ConcreteMember[] = []): readonly Arrival[] {
   let outcomes: readonly Arrival[] = [{ after: opened, arrivals: [] }];
   for (const stay of sites) {
-    outcomes = outcomes.flatMap((outcome) => arriveAt(stay, outcome, chosen));
+    outcomes = outcomes.flatMap((outcome) => arriveAt(structure, stay, outcome, chosen));
     if (outcomes.every(({ limit }) => limit !== undefined)) return [{ after: opened, arrivals: [], limit: noMember(stay) }];
   }
   return outcomes;
 }
 
-export const movementArrivals = (model: GraphModel, before: Configuration, opened: Configuration, selected?: OccurrenceId): readonly Arrival[] =>
-  resolveArrivals(opened, entrySites(model, before, opened, selected));
+export const movementArrivals = (model: GraphModel, structure: ConcreteStructure | undefined, before: Configuration, opened: Configuration, selected?: OccurrenceId): readonly Arrival[] =>
+  resolveArrivals(structure, opened, entrySites(model, before, opened, selected));
 
 /** An opening has no candidates to choose among: it arrives in exactly one way, or not at all. */
-export function openingArrivals(model: GraphModel, before: Configuration, opened: Configuration, members: readonly ConcreteMember[]): Configuration {
-  const outcomes = resolveArrivals(opened, entrySites(model, before, opened), members);
+export function openingArrivals(model: GraphModel, structure: ConcreteStructure | undefined, before: Configuration, opened: Configuration, members: readonly ConcreteMember[]): Configuration {
+  const outcomes = resolveArrivals(structure, opened, entrySites(model, before, opened), members);
   const { after, limit } = outcomes[0]!;
   if (outcomes.length > 1) unsupported(`Ambiguous arrival: the opening must select one of ${outcomes.map(({ arrivals }) => arrivals.map(({ collection, key }) => `${key} of ${collection}`).join(" with ")).join(", ")}`);
   if (limit !== undefined) unsupported(limit);

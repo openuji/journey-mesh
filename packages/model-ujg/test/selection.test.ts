@@ -24,7 +24,6 @@ test("a guard is judged at the member the transition is offered at: false where 
   const excluded = [result.evidence.conditionExcluded ?? []].flat().filter((line) => line.includes("urn:t:rename at"));
   assert.ok(excluded.length > 0, "the other options offer it too, and their guard is false");
   assert.ok(excluded.every((line) => /urn:t:rename at urn:j:options \(o\d+\) excluded: guard urn:condition:rename recognized as false$/.test(line)), excluded.join("\n"));
-  assert.deepEqual(result.executionProblems, []);
 });
 
 test("a guard whose recognition is not there yet is a frontier on the options, and is neither true nor false", () => {
@@ -74,9 +73,9 @@ test("replay never takes the first entry of an unselected EntrySelector for the 
   assert.equal(step.move.toEntry, "urn:e:rename-a");
   // The same steps over what was supplied before the selection: the Graph can perform the movement, and nothing executes it.
   const unselected = resolveRename(menu);
-  const replayed = replay(model, unselected.resolver, proposals, unselected.kernel, unselected.authority);
-  assert.deepEqual(replayed.executionProblems, [`Blocked at urn:j:options (o9): urn:t:rename: EntrySelector destination urn:e:rename-a is structurally possible but unresolved`]);
-  assert.deepEqual(resolveRename(selected).result.executionProblems, []);
+  assert.throws(() => replay(model, unselected.resolver, proposals, unselected.kernel, unselected.authority),
+    /Blocked at urn:j:options \(o9\): urn:t:rename: EntrySelector destination urn:e:rename-a is structurally possible but unresolved$/);
+  assert.doesNotThrow(() => resolveRename(selected));
 });
 
 test("a member the arrival identified that recognition does not know is a disagreement reported, and the structure it was told stays", () => {

@@ -8,6 +8,9 @@ export class UjgCompileError extends Error {
   }
 }
 
+/** Whether untrusted input is a record that its fields can be read from. */
+export const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+
 export function invalid(message: string): never { throw new UjgCompileError("invalid-document", message); }
 export function unsupported(message: string): never { throw new UjgCompileError("unsupported-feature", message); }
 export function snapshot<T>(value: T): T {

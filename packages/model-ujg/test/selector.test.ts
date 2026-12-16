@@ -1,5 +1,5 @@
-// Checkpoint 1 acceptance and regression tests: step-level Selector contract, explicit semantic selection,
-// cursor ownership (proposed vs. accepted), batch proposalSelector adapter, observation scope (including
+// The step-level Selector contract and its driver: explicit semantic selection, cursor ownership, one authoritative
+// application per accepted relationship, refusal before anything is recorded, observation scope (including
 // unidentified sibling StateCollections and awaitsMember across enclosing scopes/invocations), and explicit completion.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -9,12 +9,13 @@ import { candidateRef } from "../src/graph/candidates.js";
 import { observableLeaves } from "../src/graph/invocation.js";
 import { awaitsMember, type Instruction } from "../src/instruction.js";
 import { scenarioAuthority, stepProvenance } from "../src/planner/authority.js";
-import { asKernelView, createKernel } from "../src/planner/kernel.js";
-import { replay } from "../src/planner/replay.js";
-import { sessionId, type PathProposal, type ProposedStep, type Selector, type SessionKey } from "../src/planner/resolver.js";
+import { asKernelView, createKernel, type SemanticKernel } from "../src/planner/kernel.js";
+import { beginRealization } from "../src/planner/realization.js";
+import { drive, replay, selectStep } from "../src/planner/replay.js";
+import type { ProposedStep, Selector, SessionKey } from "../src/planner/resolver.js";
+import { verifyStep } from "../src/planner/verify.js";
 import { scenarioOptions } from "../src/planner/resolvers/scenario/options.js";
 import { scenarioSelector } from "../src/planner/resolvers/scenario/resolve.js";
-import { collectProposal, driveSelector, proposalSelector, semanticSessionOf, semanticViewOf, stepSelector } from "../src/planner/selector.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { focusRestoreCheckProvider } from "../../focus/src/provider.js";
 import { edContext } from "./ed-fixtures.js";
@@ -115,7 +116,6 @@ test("cursor ownership: already-satisfied member objective does not finish the s
       ]
     }
   };
-  const kernel = asKernelView(createKernel(model, representation));
   const parsed = scenarioOptions(model, {
     select: [
       { member: { collection: "urn:collection:files", locator: "urn:fixture:locator:file-b" } },
@@ -125,16 +125,14 @@ test("cursor ownership: already-satisfied member objective does not finish the s
   });
   const authority = scenarioAuthority(model);
   const selector = scenarioSelector(model, parsed, authority);
-  let view = semanticViewOf(new Map(), kernel);
+  const run = beginRealization(model, { name: "scenario" }, createKernel(model, representation), authority);
   let cursor = selector.initialContext();
   const edges: string[] = [];
   for (;;) {
-    const outcome = stepSelector(model, view, selector, cursor);
-    if (outcome.kind === "complete") break;
-    assert.equal(outcome.kind, "accepted");
-    cursor = outcome.acceptedContext;
-    view = outcome.view;
-    if ("move" in outcome.step) edges.push(outcome.step.move.edge);
+    const next = selectStep(run, selector, cursor);
+    if ("end" in next) break;
+    cursor = next.context;
+    if ("move" in next.step) edges.push(next.step.move.edge);
   }
   assert.deepEqual(edges, ["urn:t:edit", "urn:t:submit"], "subsequent commands ran after skipping already-satisfied member objective");
   assert.equal(cursor.selectionIndex, 3);
@@ -148,61 +146,57 @@ test("cursor ownership: missing evidence (needs) preserves acceptedContext even 
   const authority = scenarioAuthority(renameModel, undefined, undefined, parsed.members);
   const selector = scenarioSelector(renameModel, parsed, authority);
 
-  // Stage 1: empty representation -> enter succeeds, then { command: "urn:c:select" } returns needs without advancing selectionIndex.
-  const emptyKernel = asKernelView(createKernel(renameModel, {}));
-  const entered = stepSelector(renameModel, semanticViewOf(new Map(), emptyKernel), selector, selector.initialContext());
-  assert.equal(entered.kind, "accepted");
-  const beforeNeeds = entered.acceptedContext;
-  assert.equal(beforeNeeds.selectionIndex, 0);
-  const waiting = stepSelector(renameModel, entered.view, selector, beforeNeeds);
-  assert.equal(waiting.kind, "needs");
-  assert.equal(waiting.frontier.kind, "entering");
-  assert.equal(waiting.acceptedContext, beforeNeeds, "needs leaves acceptedContext identical");
-  assert.equal(waiting.acceptedContext.selectionIndex, 0);
+  const scenarioRun = (representation: Parameters<typeof createKernel>[1]) =>
+    beginRealization(renameModel, { name: "scenario" }, createKernel(renameModel, representation), authority);
 
-  // Even a custom selector returning a mutated proposedContext on `needs` cannot advance acceptedContext.
+  // Stage 1: empty representation -> enter succeeds, then { command: "urn:c:select" } returns needs without advancing selectionIndex.
+  const empty = scenarioRun({});
+  const entered = selectStep(empty, selector, selector.initialContext());
+  assert.ok("step" in entered);
+  assert.equal(entered.context.selectionIndex, 0);
+  const waiting = selectStep(empty, selector, entered.context);
+  assert.ok("end" in waiting);
+  assert.equal(waiting.end.frontier?.kind, "entering");
+  assert.equal(waiting.context, entered.context, "needs leaves the context identical");
+
+  // Even a custom selector proposing another context on `needs` cannot advance the accepted one.
   const leaky: Selector<number> = {
     name: "leaky",
     initialContext: () => 10,
-    select: () => ({ context: 99, decision: { kind: "needs", frontier: waiting.frontier } })
+    select: () => ({ context: 99, decision: { kind: "needs", frontier: waiting.end.frontier! } })
   };
-  const leakyOutcome = stepSelector(renameModel, entered.view, leaky, 10);
-  assert.equal(leakyOutcome.kind, "needs");
-  assert.equal(leakyOutcome.acceptedContext, 10);
-  assert.equal(leakyOutcome.proposedContext, 99);
+  assert.equal(selectStep(empty, leaky, 10).context, 10);
 
   // Stage 2: acquire files, retry the exact same selectionIndex (0) -> now accepted and advances to 1.
-  const filesKernel = asKernelView(createKernel(renameModel, withSelection(withMenu(withFiles()))));
-  const reopened = stepSelector(renameModel, semanticViewOf(new Map(), filesKernel), selector, selector.initialContext());
-  assert.equal(reopened.kind, "accepted");
-  const retried = stepSelector(renameModel, reopened.view, selector, reopened.acceptedContext);
-  assert.equal(retried.kind, "accepted");
-  assert.equal("move" in retried.step && retried.step.move.edge, "urn:t:select");
-  assert.equal(retried.acceptedContext.selectionIndex, 1);
+  const files = scenarioRun(withSelection(withMenu(withFiles())));
+  const reopened = selectStep(files, selector, selector.initialContext());
+  assert.ok("step" in reopened);
+  const retried = selectStep(files, selector, reopened.context);
+  assert.ok("step" in retried && "move" in retried.step);
+  assert.equal(retried.step.move.edge, "urn:t:select");
+  assert.equal(retried.context.selectionIndex, 1);
 });
 
 test("cursor ownership: required exit continuations do not consume selectionIndex, and rejected decisions preserve acceptedContext", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(executable("continuation.yamlld")));
-  const kernel = asKernelView(createKernel(model));
   const parsed = scenarioOptions(model, { select: [{ command: "urn:c:go" }, { command: "urn:c:finish" }] });
   const authority = scenarioAuthority(model);
   const selector = scenarioSelector(model, parsed, authority);
-  let view = semanticViewOf(new Map(), kernel);
+  const run = beginRealization(model, { name: "scenario" }, createKernel(model), authority);
   let cursor = selector.initialContext();
   const trace: [string, number][] = [];
   for (;;) {
-    const outcome = stepSelector(model, view, selector, cursor);
-    if (outcome.kind === "complete") break;
-    assert.equal(outcome.kind, "accepted");
-    cursor = outcome.acceptedContext;
-    view = outcome.view;
-    if ("move" in outcome.step) trace.push([outcome.step.move.edge, cursor.selectionIndex]);
+    const next = selectStep(run, selector, cursor);
+    if ("end" in next) break;
+    cursor = next.context;
+    if ("move" in next.step) trace.push([next.step.move.edge, cursor.selectionIndex]);
   }
   assert.deepEqual(trace, [["urn:t:go", 1], ["urn:t:to-wizard", 1], ["urn:t:finish", 2]]);
 
-  // Rejected selection: proposedContext differs from acceptedContext, and acceptedContext stays unchanged.
+  // A refused selection adopts nothing: it throws before its context could be, and nothing is recorded for it.
   const session: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
-  const opened = kernel.open({ entry: "urn:e:app" });
+  const refused = beginRealization(model, { name: "bad" }, createKernel(model));
+  verifyStep(refused, { open: { entry: "urn:e:app", session } });
   const finishModel = model.graph.transitions.get("urn:t:finish")!;
   const bad: Selector<string> = {
     name: "bad",
@@ -215,49 +209,84 @@ test("cursor ownership: required exit continuations do not consume selectionInde
       }
     })
   };
-  const rejected = stepSelector(model, semanticViewOf(new Map([[sessionId(session), semanticSessionOf(session, kernel, opened)]]), kernel), bad, "cursor-0");
-  assert.equal(rejected.kind, "rejected");
-  assert.equal(rejected.acceptedContext, "cursor-0");
-  assert.equal(rejected.proposedContext, "cursor-1");
+  assert.throws(() => selectStep(refused, bad, "cursor-0"), unsupported(/^.*urn:t:finish at o3 is not a current supported candidate/));
+  assert.deepEqual(refused.trace.moves, []);
 });
 
-test("an ordinary Scenario move applies nothing; only bounded member lookahead does", async () => {
-  /** How often the Scenario selector itself applies a move over a whole drive; the stepper's own applies are not counted. */
-  const lookaheads = (model: typeof renameModel, kernel: ReturnType<typeof asKernelView>, options: Record<string, unknown>) => {
+/** `kernel`, counting what is applied: `take` is the authoritative application, `apply` speculative lookahead. */
+function counting(kernel: SemanticKernel) {
+  const counts = { take: 0, apply: 0 };
+  const counted: SemanticKernel = {
+    ...kernel,
+    take: (configuration, move) => (counts.take++, kernel.take(configuration, move)),
+    apply: (configuration, move) => (counts.apply++, kernel.apply(configuration, move))
+  };
+  return { counts, kernel: counted };
+}
+
+test("each accepted movement is applied authoritatively exactly once; only bounded member lookahead applies speculatively", async () => {
+  const driven = (model: typeof renameModel, kernel: SemanticKernel, options: Record<string, unknown>) => {
     const parsed = scenarioOptions(model, options);
-    const selector = scenarioSelector(model, parsed, scenarioAuthority(model, undefined, undefined, parsed.members));
-    let applied = 0;
-    const counted: typeof selector = {
-      ...selector,
-      select: (current, view, context) => selector.select(current, {
-        ...view, kernel: { ...view.kernel, apply: (configuration, move) => (applied++, view.kernel.apply(configuration, move)) }
-      }, context)
-    };
-    const { proposal } = driveSelector(model, kernel, "lookahead", counted, 64);
-    return { applied, moves: proposal.steps.filter((step) => "move" in step).length, frontier: proposal.frontier?.kind };
+    const authority = scenarioAuthority(model, undefined, undefined, parsed.members);
+    const counted = counting(kernel);
+    const run = beginRealization(model, { name: "scenario" }, counted.kernel, authority);
+    const { moves, frontier } = drive(run, authority.scenario, scenarioSelector(model, parsed, authority), 64);
+    return { ...counted.counts, moves: moves.length, frontier: frontier?.kind };
   };
 
   const website = buildUjgModel(await loadUjgDocumentGraph(executable("website.yamlld")));
-  assert.deepEqual(lookaheads(website, asKernelView(createKernel(website)), { select: websiteSelect }), { applied: 0, moves: 2, frontier: undefined });
+  assert.deepEqual(driven(website, createKernel(website), { select: websiteSelect }), { take: 2, apply: 0, moves: 2, frontier: undefined });
 
-  const renaming = asKernelView(createKernel(renameModel, withSelection(withMenu(withFiles()))));
-  const member = lookaheads(renameModel, renaming, { members: renameMembers, select: renameSelect });
-  assert.ok(member.moves > 0 && member.applied > 0, JSON.stringify(member));
+  const member = driven(renameModel, createKernel(renameModel, withSelection(withMenu(withFiles()))), { members: renameMembers, select: renameSelect });
+  assert.ok(member.moves > 0 && member.take === member.moves && member.apply > 0, JSON.stringify(member));
 });
 
-test("proposalSelector adapts batch PathProposals (including frontier and evidence) step by step", async () => {
+test("a malformed selector decision is refused by name, never by an incidental TypeError", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(executable("minimal.yamlld")));
-  const kernel = asKernelView(createKernel(model));
-  const proposal: PathProposal = { name: "batch", steps: [{ open: { entry: "urn:entry", session: tester } }], evidence: { note: ["from-batch"] } };
-  const adapted = proposalSelector(proposal);
-  const view = semanticViewOf(new Map(), kernel);
-  const first = stepSelector(model, view, adapted, adapted.initialContext());
-  assert.equal(first.kind, "accepted");
-  assert.equal(first.acceptedContext, 1);
-  const done = stepSelector(model, first.view, adapted, first.acceptedContext);
-  assert.equal(done.kind, "complete");
-  assert.deepEqual(done.evidence, { note: ["from-batch"] });
-  assert.deepEqual(collectProposal(model, view, proposal), proposal);
+  const selecting = (selected: unknown) => ({ name: "odd", initialContext: () => 0, select: () => selected }) as unknown as Selector<number>;
+  const refusal = (selected: unknown) => {
+    const run = beginRealization(model, { name: "odd" }, createKernel(model));
+    return () => drive(run, "odd", selecting(selected));
+  };
+  for (const [selected, message] of [
+    [undefined, /Selector odd: select\(\) must return a context and a decision/],
+    [{ context: 1 }, /Selector odd: select\(\) must return a context and a decision/],
+    [{ decision: { kind: "teleport" } }, /Selector odd: unknown decision kind "teleport"; expected one of enter, move, observe, needs, complete$/],
+    [{ decision: {} }, /unknown decision kind undefined/],
+    [{ decision: { kind: "toString" } }, /unknown decision kind "toString"/],
+    [{ decision: { kind: "enter" } }, /the arrive step needs subject/],
+    [{ decision: { kind: "enter", open: { entry: "urn:entry" } } }, /the open step needs a session of personaId and touchpointId/],
+    [{ decision: { kind: "move", session: tester } }, /the move step needs edge, source/],
+    [{ decision: { kind: "observe", stay: { session: tester, occurrence: "o1" } } }, /the observe step needs occurrence, vertex, vertexOccurrence/],
+    [{ decision: { kind: "enter", open: { entry: "urn:entry", session: tester }, provenance: "none" } }, /provenance must be a record/],
+    [{ decision: { kind: "needs" } }, /Selector odd: a needs decision names a frontier/],
+    [{ decision: { kind: "needs", frontier: { kind: "arrival" } } }, /a frontier names a session of personaId and touchpointId/]
+  ] as const) assert.throws(refusal(selected), unsupported(message), String(message));
+  // A batch resolver's steps meet the same check.
+  assert.throws(() => replay(model, { name: "probe" }, [{ name: "p", steps: [{ teleport: {} } as unknown as ProposedStep] }]), unsupported(/a step is one of open, arrive, move, observe$/));
+  assert.throws(() => replay(model, { name: "probe" }, [{ name: "p" } as never]), unsupported(/proposals must be a list of proposals with steps$/));
+});
+
+test("unsupported, unauthorized and spoofed movements are refused before they are applied or recorded", async () => {
+  const model = buildUjgModel(await loadUjgDocumentGraph(executable("website.yamlld")));
+  const counted = counting(createKernel(model));
+  const run = beginRealization(model, { name: "probe" }, counted.kernel);
+  const session = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
+  const open = { open: { entry: "urn:entry:website", session } };
+  verifyStep(run, open);
+  const configuration = run.semantic.sessions.get(`${session.personaId} ${session.touchpointId}`)!.configuration;
+  const [offered] = counted.kernel.permittedMoves(configuration);
+  const move = { move: candidateRef(offered!), session };
+  const before = { instructions: run.trace.instructions.length, history: run.trace.history.length };
+  for (const [step, message] of [
+    [{ ...move, move: { ...move.move, source: "o999" } }, /is not a current supported candidate/],
+    [{ ...move, provenance: { stepId: "urn:step:spoofed" } }, /provenance stepId requires Scenario authority/],
+    [{ ...move, provenance: { eligibilityBasis: "intended" } }, /provenance eligibilityBasis is replay-derived/],
+    [{ ...move, session: { personaId: "urn:persona:visitor", touchpointId: "urn:elsewhere" } }, /which was never opened/]
+  ] as const) assert.throws(() => verifyStep(run, step), unsupported(message), String(message));
+  assert.deepEqual([counted.counts.take, run.trace.moves.length, run.trace.instructions.length, run.trace.history.length], [0, 0, before.instructions, before.history]);
+  verifyStep(run, move);
+  assert.deepEqual([counted.counts.take, run.trace.moves.length], [1, 1]);
 });
 
 test("observation scope omits unselected identified and unidentified StateCollection siblings and records unobserved evidence", async () => {
@@ -388,7 +417,7 @@ test("explicit completion: active-invocation opt-in vs default, required continu
   // allow-active-invocations records session A's active invocation when session B has nothing required pending.
   const multiModel = modelWith({
     graph: graphOf({
-      a: { entries: { ea: "sa" }, states: { sa: { inv: { kind: "invoking", toEntry: "ed" } } } },
+      a: { entries: { ea: "sa" }, states: { sa: { inv: { kind: "invoking", toEntry: "ed", command: "urn:c:inv" } } } },
       d: { entries: { ed: "sd" }, states: { sd: {} }, exits: ["xd"], transitions: { close: { from: "sd", to: "xd" } } },
       b: { entries: { eb: "sb" }, states: { sb: {} } }
     }),

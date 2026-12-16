@@ -87,6 +87,9 @@ the boundary contract that reporting reads.
 ### Model binding
 
 - **Resolution:** Selection proposes semantic relationships, the Graph permits each movement, and configuration selects a selector or resolver and its declared selection inputs without bypassing Graph authority.
+- **Single semantic ownership:** Established occurrence state and validated concrete evidence are the only semantic authority, and nothing derived from them carries its own.
+- **Separated continuation concerns:** Semantic state, selection progress and the experience trace stay distinct records, even where one continuation carries them together.
+- **Authorization before interaction:** Every movement, observation and recognition request is authorized against the Graph and any applicable Scenario authority before it can reach a physical interaction.
 - **Explicit completion:** An intended experience completes only when its declared completion condition holds and no un-deferred required continuation or unresolved obligation remains across its participating sessions.
 - **Conditions:** Scenario resolution interprets intended Conditions and explicit premises within its own Scenario scope, while model extensions propose relationships over the structural Graph without consuming Scenario circumstances or asserting guard truth.
 - **Supported subset:** Binding limitations fail as unsupported and never redefine what the model permits.

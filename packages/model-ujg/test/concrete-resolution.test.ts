@@ -11,11 +11,10 @@ import type { CandidateRef } from "../src/planner/resolver.js";
 import { scenarioAuthority } from "../src/planner/authority.js";
 import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/graph/candidates.js";
-import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { scenarioMemberOptions } from "../src/planner/resolvers/scenario/options.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";
-import { scenarioResolution } from "./support/resolution.js";
+import { scenarioProposals, scenarioResolution } from "./support/resolution.js";
 
 async function resolved(order?: readonly string[]) {
   const model = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
@@ -39,7 +38,6 @@ for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
     assert.equal(returned!.edge, "urn:t:submit");
     assert.equal(returned!.invocationReturn!.sourceCurrent, true);
     // Replay refuses nothing of a member: lowering says that it cannot yet execute one (see representation.test.ts).
-    assert.deepEqual(result.executionProblems, []);
     assert.equal(new Set(result.instructions.filter((item) => item.instruction.kind === "state").map((item) => item.instruction.kind === "state" ? item.instruction.vertex : "")).has("urn:s:option"), true);
   });
 }
@@ -88,7 +86,7 @@ test("unresolved fixture selections and unreachable references have meaningful d
   const representation = fileRepresentation();
   const kernel = createKernel(model, { structure: representation.structure });
   // Nothing recognized is no absence: the resolver reports the recognition it needs, and never a failure.
-  const [proposal] = scenarioResolver().resolve({ model, kernel, options: memberOptions });
+  const [proposal] = scenarioProposals(model, kernel, scenarioAuthority(model, undefined, undefined, scenarioMemberOptions(model, memberOptions)), memberOptions);
   assert.deepEqual([proposal!.frontier?.kind, proposal!.frontier?.kind === "objective" && proposal!.frontier.collection], ["objective", "urn:collection:files"]);
 });
 
@@ -157,7 +155,7 @@ test("a required continuation selects the requested concrete destination before 
   const graph = graphOf({
     "urn:j:app": { entries: { "urn:e:app": "urn:s:frame" }, composites: { "urn:s:frame": ["urn:j:files"] } },
     "urn:j:files": { entries: { "urn:e:files": "urn:s:row" }, composites: { "urn:s:row": ["urn:j:item"] } },
-    "urn:j:item": { entries: { "urn:e:item": "urn:s:item" }, states: { "urn:s:item": {} }, exits: ["urn:x:done"], transitions: { "urn:t:finish": { from: "urn:s:item", to: "urn:x:done" } } }
+    "urn:j:item": { entries: { "urn:e:item": "urn:s:item" }, states: { "urn:s:item": {} }, exits: ["urn:x:done"], transitions: { "urn:t:finish": { from: "urn:s:item", to: "urn:x:done", command: "urn:c:finish" } } }
   }, { collections: { "urn:collection:files": { member: "urn:s:row", memberTransitions: { "urn:t:next": { from: "urn:s:row", to: "urn:s:row", fromExit: "urn:x:done" } } } } });
   const step = { id: "urn:step", scenario: "urn:scenario", subject: "urn:s:frame", subjectKind: "composite" as const, conditions: [] };
   const model = modelWith({ graph,

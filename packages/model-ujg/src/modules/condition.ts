@@ -309,6 +309,36 @@ export function evaluateEligibility<C extends GuardedCandidate>(permitted: reado
   });
 }
 
+/** What makes candidates alternatives of each other: a ConditionalTransitionSet of one stay, or being required at one source. */
+const alternativesOf = ({ from, source, required, conditionSets }: GuardedCandidate): readonly string[] => [
+  ...conditionSets.map((setId) => setGroupKey(from.vertexOccurrence, setId)),
+  ...(required ? [source] : [])
+];
+
+/** `chosen`, with every evaluated candidate that is an alternative of one of them, directly or through another one. */
+function closureOf(evaluated: readonly GuardedCandidate[], chosen: readonly GuardedCandidate[]): readonly GuardedCandidate[] {
+  const closure = new Map(chosen.map((item) => [candidateKey(item), item]));
+  const alternatives = new Set(chosen.flatMap(alternativesOf));
+  for (let size = -1; size !== closure.size;) {
+    size = closure.size;
+    for (const item of evaluated.filter((candidate) => alternativesOf(candidate).some((key) => alternatives.has(key)))) {
+      closure.set(candidateKey(item), item);
+      for (const key of alternativesOf(item)) alternatives.add(key);
+    }
+  }
+  return [...closure.values()];
+}
+
+/**
+ * The diagnostics that bear on taking one of `chosen`: those of its alternatives among the `evaluated` candidates, and
+ * those of circumstances that contradict themselves whatever is offered. A conflict among other transitions is theirs.
+ */
+export function diagnosticsAffecting(result: EligibilityResult, evaluated: readonly GuardedCandidate[], chosen: readonly GuardedCandidate[]): readonly EligibilityDiagnostic[] {
+  const closure = closureOf(evaluated, chosen);
+  return result.diagnostics.filter(({ edges, sourceVertex }) =>
+    !edges.length || closure.some((item) => item.from.vertexOccurrence === sourceVertex && edges.includes(item.edge)));
+}
+
 /** The class one candidate fell in, or undefined when it was not evaluated; the classes never share a candidate. */
 export function eligibilityOf(result: EligibilityResult, candidate: GuardedCandidate): CandidateEligibility | undefined {
   const key = candidateKey(candidate);

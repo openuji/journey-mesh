@@ -46,7 +46,7 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
     return Object.freeze({ ...guard, resolvable: limit === undefined, supported: reason === undefined, ...(reason === undefined ? {} : { reason }) });
   };
   const evaluated = (configuration: Configuration) => {
-    const evaluation = evaluate(model.graph, configuration);
+    const evaluation = evaluate(model.graph, configuration, representation.structure);
     const { offered, permitted, blocker } = evaluation;
     const candidates = new Map(offered.map((candidate) => [candidate, composed(configuration, candidate)]));
     const canonical = (candidate: GraphCandidate) => candidates.get(candidate)!;

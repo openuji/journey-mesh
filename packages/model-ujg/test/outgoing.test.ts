@@ -171,8 +171,7 @@ test("OutgoingTransitions distinguish execution gaps from structural refusals in
   assert.equal(offered(kernel, frame, "urn:out:restart").supported, true);
 
   const quiet = offered(kernel, start, "urn:out:quiet");
-  const replayed = replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]);
-  assert.ok(replayed.executionProblems.some((problem) => problem.includes("without a Command")));
+  assert.throws(() => replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]), unsupported(/without a Command/));
 });
 
 test("a pending required exit continuation takes precedence over an OutgoingTransition", async () => {

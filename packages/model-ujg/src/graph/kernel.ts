@@ -3,6 +3,7 @@
 // executable is decided by its callers.
 import { unsupported } from "../errors.js";
 import { candidateKey, candidatesAt, compareCandidates, type GraphCandidate, type Keyed } from "./candidates.js";
+import { concreteStructure, type ConcreteStructure } from "./concrete.js";
 import { activeJourneys, allocationOrder, sealed, type Configuration, type OccurrenceId } from "./configuration.js";
 import type { Footprint } from "./footprint.js";
 import { suspensionsOf, verifyInvocations, type Suspension } from "./invocation.js";
@@ -28,6 +29,7 @@ type Offer = Keyed & Readonly<{ lifecycle: Lifecycle; apply(): Configuration; he
 export type Evaluation = Readonly<{
   model: GraphModel;
   configuration: Configuration;
+  structure?: ConcreteStructure;
   /** Every offer by the key of its candidate. */
   offers: ReadonlyMap<string, Offer>;
   /** Every structural candidate, performable or not, in a stable order. */
@@ -131,25 +133,27 @@ const originating = (configuration: Configuration, { suspended }: Holds) => acti
 
 /** Calculate the structural change once. Every arrival choice shares its footprint and its allocated stays. */
 function offersAt(situation: Situation, holds: Holds): Offer[] {
-  const { model, before, candidate } = situation;
+  const { model, candidate } = situation;
   const lifecycle = authorizedLifecycle(situation, movementOf(model, candidate));
   return outcomes(situation, lifecycle).map(({ candidate, apply }) => ({
-    key: candidateKey(candidate), ...assess({ model, before, candidate }, lifecycle, holds), lifecycle, apply
+    key: candidateKey(candidate), ...assess({ ...situation, candidate }, lifecycle, holds), lifecycle, apply
   }));
 }
 
 /** The single authoritative evaluation of a configuration. */
-export function evaluate(model: GraphModel, configuration: Configuration): Evaluation {
+export function evaluate(model: GraphModel, configuration: Configuration, supplied?: ConcreteStructure): Evaluation {
+  // What offers share is closed to writing, whoever supplied it; an already validated structure is returned as it is.
+  const structure = supplied === undefined ? undefined : concreteStructure(model, supplied);
   const suspensions = suspensionsOf(sealed(configuration));
   const holds = holdsOf(suspensions);
-  const offers = originating(configuration, holds).flatMap((source) => candidatesAt(model, configuration, source))
-    .flatMap((candidate) => offersAt({ model, before: configuration, candidate }, holds))
+  const offers = originating(configuration, holds).flatMap((source) => candidatesAt({ model, configuration, structure }, source))
+    .flatMap((candidate) => offersAt({ model, structure, before: configuration, candidate }, holds))
     .sort(compareCandidates);
   const available = offers.filter(({ held }) => held === undefined).map(({ candidate }) => candidate);
   const required = pendingRequired(available);
   const blocker = blockerOf(required[0], suspensions);
   return {
-    model, configuration, offers: new Map(offers.map((offer) => [offer.key, offer])), offered: Object.freeze(offers.map(({ candidate }) => candidate)),
+    model, configuration, structure, offers: new Map(offers.map((offer) => [offer.key, offer])), offered: Object.freeze(offers.map(({ candidate }) => candidate)),
     permitted: Object.freeze(required.length ? required : available), ...(blocker ? { blocker } : {})
   };
 }
@@ -180,12 +184,12 @@ function refuse({ edge, source }: GraphCandidate, denial: MoveDenial): never {
 export function perform(evaluation: Evaluation, requested: GraphCandidate): Configuration {
   const denial = denialOf(evaluation, requested);
   if (denial) refuse(requested, denial);
-  const { model, configuration: before } = evaluation;
+  const { model, configuration: before, structure } = evaluation;
   const offer = offerOf(evaluation, requested)!;
   const { candidate, lifecycle } = offer;
   const after = offer.apply();
   const movement = lifecycle.movement!;
-  const situation = { model, before, candidate };
+  const situation = { model, structure, before, candidate };
   return sealed(verifyInvocations(situation, movement, verifyLifecycle(situation, movement, after)));
 }
 

@@ -186,8 +186,7 @@ test("replay rejects a move or arrival in a session never opened, an entry that 
   (contentJourney.transitions as Json[]).push({ id: "urn:t:browse", type: "Transition", from: "urn:state:overview", to: "urn:state:category" });
   const commandless = buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument, { documentUrl: websiteUrl }));
   assert.equal(createKernel(commandless).candidates(createKernel(commandless).open(website)).find((item) => item.edge === "urn:t:browse")?.supported, false);
-  const resolved = probe(commandless, [{ open: website }, { move: refAt(openedWebsite, content, { rule: "transition", edge: "urn:t:browse" }), session: visitor }]);
-  assert.ok(resolved.executionProblems.some((problem) => problem.includes("without a Command")));
+  throws(() => probe(commandless, [{ open: website }, { move: refAt(openedWebsite, content, { rule: "transition", edge: "urn:t:browse" }), session: visitor }]), /without a Command/);
 });
 
 test("replay rejects opening, arriving or ending while a required exit continuation is pending", () => {

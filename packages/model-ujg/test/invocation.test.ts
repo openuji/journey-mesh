@@ -16,12 +16,11 @@ import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgD
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { replay } from "../src/planner/replay.js";
 import type { ProposedStep, SessionKey } from "../src/planner/resolver.js";
-import { scenarioResolver } from "../src/planner/resolvers/scenario/resolve.js";
 import { readUjgText } from "../src/text.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { refAt } from "./support/graph.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
-import { walkSubject } from "./support/resolution.js";
+import { scenarioProposals, walkSubject } from "./support/resolution.js";
 import { dialogSelect, followEdges, withSelect } from "./support/resolvers.js";
 
 type Json = Record<string, unknown>;
@@ -75,7 +74,7 @@ test("open and close a dialog: source suspends, offers nothing, returns to origi
   assert.deepEqual(resolved.entered, []);
 
   // Full compile + replay of executable dialog fixture.
-  const proposals = scenarioResolver().resolve({ model: dialogModel, kernel: createKernel(dialogModel), options: { select: dialogSelect } });
+  const proposals = scenarioProposals(dialogModel, createKernel(dialogModel), scenarioAuthority(dialogModel), { select: dialogSelect });
   const replayed = replay(dialogModel, { name: "scenario" }, proposals, undefined, scenarioAuthority(dialogModel));
   const closeMove = replayed.moves.find((item) => item.edge === "urn:t:close")!;
   const initialPage = replayed.instructions[0]!;

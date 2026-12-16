@@ -16,6 +16,8 @@ const graph = graphOf({
 }, { selectors: { select: ["destination"], "invoke-select": [] } });
 const source = { scope: [{ journey: "source" }], vertex: "link" };
 const structure = (entries: readonly string[], selector = "select") => ({ selections: [{ source, selector, entries }] });
+/** The start page as `supplied` opens it. */
+const started = (supplied?: ConcreteStructure) => evaluate(graph, openConfiguration(graph, { entry: "start" }, supplied), supplied);
 
 test("selector restrictions offer possible destinations without establishing selection evidence", () => {
   const configuration = openConfiguration(graph, { entry: "start" });
@@ -26,19 +28,17 @@ test("selector restrictions offer possible destinations without establishing sel
 });
 
 test("a supplied entry resolution selects one permitted destination, known absence enters nothing, and ambiguity stays explicit", () => {
-  const selected = openConfiguration(graph, { entry: "start" }, structure(["second"]));
-  const [candidate] = evaluate(graph, selected).offered.filter((item) => item.edge === "open");
+  const [candidate] = started(structure(["second"])).offered.filter((item) => item.edge === "open");
   assert.deepEqual([candidate!.toEntry, candidate!.established], ["second", true]);
-  const absent = openConfiguration(graph, { entry: "start" }, structure([]));
-  const [none] = evaluate(graph, absent).offered.filter((item) => item.edge === "open");
+  const absent = started(structure([]));
+  const [none] = absent.offered.filter((item) => item.edge === "open");
   assert.match(none!.limit!, /resolved no entry/);
-  assert.throws(() => perform(evaluate(graph, absent), none!), /not supported/);
-  const ambiguous = openConfiguration(graph, { entry: "start" }, structure(["first", "second"]));
-  assert.equal(evaluate(graph, ambiguous).offered.filter((item) => item.edge === "open").every((item) => item.established === false), true);
+  assert.throws(() => perform(absent, none!), /not supported/);
+  assert.equal(started(structure(["first", "second"])).offered.filter((item) => item.edge === "open").every((item) => item.established === false), true);
 });
 
 test("a selection that was not supplied is information the movement lacks; one that was, even empty or ambiguous, lacks nothing", () => {
-  const offered = (supplied?: ConcreteStructure, edge = "open") => evaluate(graph, openConfiguration(graph, { entry: "start" }, supplied)).offered.filter((item) => item.edge === edge);
+  const offered = (supplied?: ConcreteStructure, edge = "open") => started(supplied).offered.filter((item) => item.edge === edge);
   const lacking = { kind: "selection", selector: "select", source };
   assert.deepEqual(offered().map((item) => item.unknown), [lacking, lacking]);
   assert.deepEqual(offered(undefined, "invoke").map((item) => item.unknown), [{ ...lacking, selector: "invoke-select" }, { ...lacking, selector: "invoke-select" }], "an invocation's selector is the same");
@@ -54,9 +54,9 @@ test("selector resolution validates ownership, restrictions and invocation exits
   assert.throws(() => concreteStructure(graph, structure(["other"])), /cannot select/);
   assert.throws(() => concreteStructure(graph, structure(["other"], "invoke-select")), /cannot select/);
   assert.throws(() => concreteStructure(graph, structure(["unknown"])), /cannot select/);
-  const before = openConfiguration(graph, { entry: "start" }, structure(["first"]));
-  const candidate = evaluate(graph, before).offered.find((item) => item.edge === "open")!;
-  assert.match(unauthorized({ model: graph, before, candidate }, { kind: "depart", occurrence: candidate.source, entry: "second" })!, /does not ground depart/);
+  const { configuration: before, offered } = started(structure(["first"]));
+  const candidate = offered.find((item) => item.edge === "open")!;
+  assert.match(unauthorized({ model: graph, structure: structure(["first"]), before, candidate }, { kind: "depart", occurrence: candidate.source, entry: "second" })!, /does not ground depart/);
 });
 
 test("nested collection arrivals produce distinct candidates and fresh child occurrences through the ordinary lifecycle", () => {
@@ -67,15 +67,16 @@ test("nested collection arrivals produce distinct candidates and fresh child occ
   const row = { collection: "rows", scope: [{ journey: "root" }], key: "b" };
   const scope = [{ journey: "root", member: { collection: "rows", key: "b" } }, { journey: "child", via: "row" }];
   const members = ["same", "other"].map((key) => ({ collection: "items", scope, key }));
-  const before = openConfiguration(nested, { entry: "start" }, {
+  const supplied = {
     movements: [{ source: { scope: row.scope, vertex: "before" }, transition: "enter", destinations: [row] }],
     arrivals: [{ entry: "child", scope, members }]
-  });
-  const candidates = evaluate(nested, before).offered;
+  };
+  const before = openConfiguration(nested, { entry: "start" }, supplied);
+  const candidates = evaluate(nested, before, supplied).offered;
   assert.equal(candidates.length, 2);
   assert.deepEqual(candidates.map((item) => item.arrivals![0]!.key).sort(), ["other", "same"]);
   for (const candidate of candidates) {
-    const after = perform(evaluate(nested, before), candidate);
+    const after = perform(evaluate(nested, before, supplied), candidate);
     assert.deepEqual(memberAt(after, occurrenceIn(after, "root")), row);
     assert.deepEqual(memberAt(after, occurrenceIn(after, "child")), candidate.arrivals![0]);
     assert.equal(occurrenceIn(after, "root").id, occurrenceIn(before, "root").id);
@@ -94,8 +95,9 @@ test("nested arrival choices use the selected parent's scope, including singleto
     const nested = [scope[0]!, { ...scope[1]!, member: { collection, key } }, { journey: "items", via: "row" }];
     return { entry: "items", scope: nested, members: ["x", "y"].slice(index).map((key) => ({ collection: "items", scope: nested, key })) };
   });
-  const before = openConfiguration(model, { entry: "start" }, { arrivals: [{ entry: "rows", scope, members: rows }, ...items] });
-  const evaluation = evaluate(model, before);
+  const supplied = { arrivals: [{ entry: "rows", scope, members: rows }, ...items] };
+  const before = openConfiguration(model, { entry: "start" }, supplied);
+  const evaluation = evaluate(model, before, supplied);
   const outcomes = evaluation.offered.map((candidate) => {
     if (candidate.limit) {
       assert.throws(() => perform(evaluation, candidate), /Collection arrival at items has no member/);
@@ -105,7 +107,7 @@ test("nested arrival choices use the selected parent's scope, including singleto
     const item = occurrenceIn(after, "items");
     const child = memberAt(after, item)!;
     const wrong = { ...after, journeys: new Map(after.journeys).set(item.id, { ...item, member: { ...item.member!, key: "different" } }) };
-    assert.throws(() => verifyLifecycle({ model, before, candidate }, movementOf(model, candidate)!, wrong), /did not establish its authorized concrete member/);
+    assert.throws(() => verifyLifecycle({ model, structure: supplied, before, candidate }, movementOf(model, candidate)!, wrong), /did not establish its authorized concrete member/);
     assert.equal(child.scope[1]!.member!.key, occurrenceIn(after, "rows").member!.key);
     return [child.scope[1]!.member!.key, child.key];
   });

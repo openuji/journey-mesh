@@ -1,6 +1,6 @@
 // Option parsing and validation for the built-in `scenario` selector using only existing UJG IRIs.
 // The host treats `resolver.options` as opaque structured data; unknown keys and unknown IRIs fail closed here.
-import { unsupported } from "../../../errors.js";
+import { isRecord, unsupported } from "../../../errors.js";
 import type { Direction } from "../../../graph/edges.js";
 import type { UjgModel } from "../../../model/model.js";
 import type { Id } from "../../../modules/core.js";
@@ -50,7 +50,6 @@ const memberKeys = { member: true, step: true } as const satisfies Record<keyof 
 const memberTargetKeys = { collection: true, locator: true } as const satisfies Record<"collection" | "locator", true>;
 const directions = { forward: true, backward: true } as const satisfies Record<Direction, true>;
 
-const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
 function assertKnownKeys(object: Record<string, unknown>, allowed: Readonly<Record<string, true>>, label: string): void {
   for (const key of Object.keys(object)) if (!Object.hasOwn(allowed, key)) unsupported(`${label} has no option ${key}`);

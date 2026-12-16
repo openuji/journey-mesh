@@ -10,11 +10,11 @@ import { stringify } from "yaml";
 
 import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-model";
 
-import { scenarioAuthority } from "../src/planner/authority.js";
+import { scenarioAuthority, stepProvenance } from "../src/planner/authority.js";
 import { candidateKey } from "../src/graph/candidates.js";
 import { emptyConfiguration } from "../src/graph/configuration.js";
 import { activateRoot } from "../src/graph/scope.js";
-import { evaluateEligibility } from "../src/modules/condition.js";
+import { diagnosticsAffecting, evaluateEligibility, type GuardedCandidate } from "../src/modules/condition.js";
 import { expandScenario } from "../src/modules/scenario.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
@@ -1071,7 +1071,7 @@ test("P2 regression: Scenario replay rejects Condition conflicts anywhere in the
     effectiveConditions: [`${multiBase}auto-save`, `${multiBase}want-editor`, `${multiBase}want-preview`]
   };
 
-  // Handcrafted proposal taking eligible #draft-auto while sibling #nav has conflicted #nav-set -> rejected by replay.
+  // Taking eligible #draft-auto leaves sibling #nav offering its conflicted #nav-set: replay refuses where the Step stops.
   assert.throws(
     () => replay(model, { name: "scenario" }, [{
       name: `${multiBase}edit-and-save`,
@@ -1095,6 +1095,44 @@ test("P2 regression: Scenario replay rejects Condition conflicts anywhere in the
   // Extension resolver proposing #draft-auto on the same Graph without Scenario authority replays cleanly.
   const extPlan = await compileDoc(doc, followEdges(openRef, [`${multiBase}draft-auto`]));
   assert.deepEqual(movesOf(extPlan), [`${multiBase}draft-auto`]);
+});
+
+test("a conflict bears on alternatives reached through shared sets, on required continuations of one source, and on everything when circumstances contradict themselves", () => {
+  const from = { scope: [{ journey: "j" }], vertex: "s", vertexOccurrence: "o2" };
+  const offered = (edge: string, stated: Partial<GuardedCandidate> = {}): GuardedCandidate =>
+    ({ rule: "transition", edge, source: "o1", from, target: "t", required: false, guard: edge, conditionSets: [], ...stated });
+  const [first, second, linked] = [offered("first", { conditionSets: ["pair"] }), offered("second", { conditionSets: ["pair", "link"] }), offered("linked", { conditionSets: ["link"] })];
+  const free = offered("free", { guard: undefined as never });
+  const [known, unknown] = [offered("known", { required: true }), offered("unknown", { required: true })];
+  const evaluated = [first, second, linked, free, known, unknown];
+  const bearing = (chosen: GuardedCandidate, intended: readonly string[], assumptions: Record<string, boolean> = {}) =>
+    diagnosticsAffecting(evaluateEligibility(evaluated, { intended, assumptions }), evaluated, [chosen]).map((item) => item.kind);
+  const contradicted = ["first", "second", "known"];
+  assert.deepEqual(bearing(free, contradicted), []);
+  assert.deepEqual(bearing(linked, contradicted), ["multiple-intended"]);
+  assert.deepEqual(bearing(known, contradicted), ["unresolved-required"]);
+  assert.deepEqual(bearing(free, ["elsewhere"], { elsewhere: false }), ["intended-false-conflict"]);
+});
+
+test("a movement is refused for a conflict among its own alternatives, not for one it leaves behind", async () => {
+  const doc = await readExecutable("conditional-multichild.yamlld");
+  // #nav-set is conflicted throughout; #finish-set and the continuation set each select one transition.
+  doc.nodes.find((n) => n.id === "#workspace-step")!.conditions = ["#want-editor", "#want-preview", "#save-ok", "#route-ok"];
+  const model = buildUjgModel(await loadUjgDocumentGraph(doc as unknown as UjgDocument));
+  const kernel = createKernel(model);
+  const auth = scenarioAuthority(model, `${multiBase}edit-and-save`);
+  const session: SessionKey = { personaId: `${multiBase}editor-user`, touchpointId: `${multiBase}web` };
+  const open = { entry: `${multiBase}app-entry`, session, select: { [`${multiBase}main`]: `${multiBase}main-editor-entry` } };
+  const provenance = stepProvenance(auth.steps[0]!);
+
+  let configuration = kernel.open(open);
+  const moves = ["finish-ok", "cont-ok"].map((name) => {
+    const candidate = kernel.permittedMoves(configuration).find((item) => item.edge === `${multiBase}${name}`)!;
+    configuration = kernel.apply(configuration, candidate);
+    return { move: candidateRef(candidate), session, provenance };
+  });
+  const replayed = replay(model, { name: "scenario" }, [{ name: `${multiBase}edit-and-save`, steps: [{ open, provenance }, ...moves] }], kernel, auth);
+  assert.deepEqual(replayed.moves.map((move) => move.edge), [`${multiBase}finish-ok`, `${multiBase}cont-ok`]);
 });
 
 test("the resolver and Scenario replay reject an ambiguous required continuation with the same diagnostic", async () => {

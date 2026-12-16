@@ -1,7 +1,6 @@
 // The occurrence tree: every active Journey has its own current vertex and identity, and a current CompositeState
 // holds one occurrence of each child Journey. Identities come from a counter and are never reused.
 import type { Id } from "../modules/core.js";
-import type { ConcreteStructure } from "./concrete.js";
 import type { MemberKey } from "./position.js";
 
 export type OccurrenceId = string;
@@ -42,7 +41,6 @@ export type Configuration = Readonly<{
   composites: ReadonlyMap<OccurrenceId, CompositeOccurrence>;
   /** The next identity to allocate. */
   next: number;
-  structure?: ConcreteStructure;
 }>;
 
 const refused = { value: (): never => { throw new TypeError("A configuration does not change: opening and applying give another one"); } };

@@ -26,7 +26,7 @@ test("Focus search reaches distinct concrete configurations without authored mat
   assert.deepEqual(moved.map((step) => "move" in step ? step.move.targetMember?.key : undefined), ["b", "c"]);
   // Replay judges the path by the Graph; a member it cannot yet execute is for lowering to refuse (see model-ujg's representation test).
   const replayed = replay(model, { name: "focus" }, [{ name: "c", steps: result.found }], kernel);
-  assert.deepEqual([replayed.moves.length, replayed.executionProblems], [2, []]);
+  assert.equal(replayed.moves.length, 2);
 });
 
 test("every invocation target is searched from the one configuration the resolver opened", async () => {
@@ -44,8 +44,19 @@ test("Focus invocation targets distinguish scoped source members and selected en
   const model = { ...original, entryBinding: { entryBindings: new Map([["urn:binding", { id: "urn:binding", entry: "urn:e:app", value: "app" }]]) } };
   const kernel = createKernel(model, fileRepresentation());
   const proposals = focusInvocationsResolver.resolve({ model, kernel, selection: "urn:j:app" });
-  const result = replay(model, focusInvocationsResolver, proposals, kernel);
-  const returns = result.moves.filter((move) => move.invocationReturn).map((move) => move.invocationReturn!);
+  // Focus proposes every structural witness. One that takes a destination the representation does not establish is
+  // refused at that step; the others replay and reach every scoped member and selected entry.
+  let refused = 0;
+  const returns = proposals.flatMap((proposal) => {
+    try {
+      return replay(model, focusInvocationsResolver, [proposal], kernel).moves.flatMap((move) => move.invocationReturn ?? []);
+    } catch (error) {
+      assert.match((error as Error).message, /EntrySelector destination urn:e:edit-[abc] is structurally possible but unresolved$/);
+      refused++;
+      return [];
+    }
+  });
+  assert.ok(refused > 0 && refused < proposals.length);
   for (const file of ["a", "b", "c"]) for (const exit of ["urn:x:submitted", "urn:x:cancelled"]) {
     assert.ok(returns.some((returned) => returned.position?.scope.at(-2)?.member?.key === file && returned.position.member === "rename" && returned.selectedEntry === `urn:e:edit-${file}` && returned.exit === exit));
   }

@@ -1,8 +1,9 @@
-// Step-level Selector and batch Resolver contracts. Selectors propose one semantic relationship at a time;
-// batch Resolvers (such as coverage extensions) propose complete paths and adapt into Selectors via `proposalSelector`.
-// The core independently verifies every proposed step through the kernel before lowering or execution.
+// Step-level Selector and batch Resolver contracts. Selectors propose one semantic relationship at a time; batch
+// Resolvers (such as coverage extensions) propose complete paths. The core verifies every step of either the same way,
+// independently of who proposed it, before lowering or execution.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
+import { isRecord } from "../errors.js";
 import type { CandidateIdentity } from "../graph/candidates.js";
 import type { Configuration, OccurrenceId } from "../graph/configuration.js";
 import type { OpenRef } from "../graph/scope.js";
@@ -121,7 +122,7 @@ export interface StepResolver<C = unknown> {
   bind?(policies: ResolverPolicies): StepResolver<C>;
 }
 
-/** Batch proposal contract retained for coverage extensions (such as `focus/invocations`) via `proposalSelector`. */
+/** Batch proposal contract for resolvers that compute whole paths, such as `focus/invocations`. */
 export interface Resolver {
   readonly name: string;
   /** The named policies this resolver resolves with; recorded in operation provenance. */
@@ -140,3 +141,7 @@ export type ModelResolver = Resolver | StepResolver;
 export const isStepResolver = (resolver: ModelResolver): resolver is StepResolver => "start" in resolver;
 
 export const sessionId = (session: SessionKey) => `${session.personaId} ${session.touchpointId}`;
+
+const isName = (value: unknown) => typeof value === "string" && value.length > 0;
+/** Whether untrusted input names a session. */
+export const isSessionKey = (value: unknown): value is SessionKey => isRecord(value) && isName(value.personaId) && isName(value.touchpointId);

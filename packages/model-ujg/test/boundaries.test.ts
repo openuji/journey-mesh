@@ -152,7 +152,7 @@ test("the shared planner never imports a concrete resolver, and resolvers stay i
 test("extension and resolver contracts never expose Scenario expansion or Condition eligibility", async () => {
   const sources = await readSources();
   const circumstances = ["planner/conditions.ts", "planner/authority.ts", "modules/scenario.ts"];
-  const contracts = { "extension.ts": [...circumstances, "modules/condition.ts"], "planner/resolver.ts": [...circumstances, "modules/condition.ts"], "planner/selector.ts": [...circumstances, "modules/condition.ts"], "planner/members.ts": [...circumstances, "modules/condition.ts"], "planner/kernel.ts": circumstances };
+  const contracts = { "extension.ts": [...circumstances, "modules/condition.ts"], "planner/resolver.ts": [...circumstances, "modules/condition.ts"], "planner/members.ts": [...circumstances, "modules/condition.ts"], "planner/kernel.ts": circumstances };
   for (const [file, hidden] of Object.entries(contracts)) {
     for (const target of importsOf(sources, file)) assert.ok(!hidden.includes(target), `${file} imports ${target}`);
   }

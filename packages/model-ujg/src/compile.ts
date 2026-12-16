@@ -16,14 +16,13 @@ import { checkId } from "./lowering/refs.js";
 import { entryOpeningFor } from "./lowering/resolvers/entry-binding.js";
 import type { UjgModel } from "./model/model.js";
 import { collectChecks, type CheckProvider, type PlannedCheck } from "./planner/checks.js";
-import { awaitsMember } from "./instruction.js";
 import { describeFrontier } from "./planner/frontier.js";
 import { noContinuation, type Resolved, type ResolutionHistory } from "./planner/history.js";
-import { replay, replayLimit, type ReplayedInstruction } from "./planner/replay.js";
+import { drive, replay, replayLimit, type Replay, type ReplayedInstruction } from "./planner/replay.js";
+import { beginRealization } from "./planner/realization.js";
 import type { ConditionAssumptions } from "./planner/conditions.js";
-import { asKernelView, createKernel } from "./planner/kernel.js";
-import { completionModes, isStepResolver, sessionId, type CompletionMode, type ConcreteFrontier, type ModelResolver, type PathProposal, type Resolver, type Selector } from "./planner/resolver.js";
-import { collectProposal, driveSelector, semanticViewOf } from "./planner/selector.js";
+import { asKernelView, createKernel, type SemanticKernel } from "./planner/kernel.js";
+import { completionModes, isStepResolver, type ConcreteFrontier, type ModelResolver, type Resolver, type Selector } from "./planner/resolver.js";
 import { scenarioOptions } from "./planner/resolvers/scenario/options.js";
 import { defaultMaxMoves, scenarioSelector } from "./planner/resolvers/scenario/resolve.js";
 import { scenarioAuthority, type ScenarioAuthority } from "./planner/authority.js";
@@ -117,21 +116,16 @@ export function resolveEdAcquisition(graph: ResolvedUjgDocumentGraph, options: C
 
 function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): ResolvedEdPath {
   const kernel = createKernel(model, options.representation);
-  const kernelView = asKernelView(kernel);
   const selected = selectResolver(model, options);
   const checkProviders = selectCheckProviders(options);
-  const { name, authority, completion, proposals, policies } = resolveProposals(model, kernelView, selected, options);
-  const replayed = replay(model, { name, ...(policies ? { policies } : {}) }, proposals, kernel, authority, completion);
-  if (replayed.executionProblems.length) unsupported(replayed.executionProblems[0]!);
-  const names = proposals.map((proposal) => proposal.name);
+  const { names, replayed } = realize(model, kernel, selected, options);
   const { history, frontier } = replayed;
   requireContinuation(options.previous, { history, frontier });
-  const identity = identityOf(name, names, replayed.evidence, options, history);
+  const identity = identityOf(selected.name, names, replayed.evidence, options, history);
   const { recognition } = kernel.representation;
-  // At a frontier the observations that wait for a member are not lowered, and checks wait for the path that ends.
-  const steps = replayed.instructions.flatMap((item, sequence) => frontier && awaitsMember(model.graph, item.instruction) ? [] : [stepFor(model, item, sequence, recognition)]);
+  const steps = replayed.instructions.map((item, sequence) => stepFor(model, item, sequence, recognition));
   const checks = frontier ? [] : collectChecks(model, replayed.moves, checkProviders).map((check, sequence) => lowerCheck(model, check, steps, sequence));
-  const stoppedAt = frontier && stoppedAtOf(model, replayed.instructions, frontier, recognition);
+  const stoppedAt = replayed.stoppedAt && stoppedAtOf(model, replayed, replayed.stoppedAt, recognition);
   return {
     id: `${model.documentId}:plan:ujg-ed:${names.join("+")}`,
     source: { model: "ujg", documentId: model.documentId, references: { ...identity, ...replayed.evidence } },
@@ -140,6 +134,18 @@ function pathOf(model: UjgModel, options: CompileUjgJourneyPlanOptions): Resolve
     ...(stoppedAt ? { stoppedAt } : {}),
     ...(checks.length ? { checks } : {})
   };
+}
+
+/** Verifies what the selected resolver proposes: a step selector one relationship at a time, a batch resolver's paths whole. */
+function realize(model: UjgModel, kernel: SemanticKernel, { name, policies, authority, source }: SelectedResolver, options: CompileUjgJourneyPlanOptions): Readonly<{ names: readonly string[]; replayed: Replay }> {
+  const resolver = { name, ...(policies ? { policies } : {}) };
+  if (source.kind === "step") {
+    const run = beginRealization(model, resolver, kernel, authority, source.selector.completion);
+    return { names: [source.proposal], replayed: drive(run, source.proposal, source.selector, source.maxSteps) };
+  }
+  const proposals = source.resolver.resolve({ ...selectionInput(model, options), kernel: asKernelView(kernel) });
+  const replayed = replay(model, resolver, proposals, kernel);
+  return { names: proposals.map((proposal) => proposal.name), replayed };
 }
 
 /** What a resolution continues has to be what it was, extended. */
@@ -158,11 +164,10 @@ function identityOf(resolver: string, proposals: readonly string[], evidence: Jo
   return identity;
 }
 
-/** The last thing the session of a frontier did, which may be an observation that waits for the information, and so is not a step. */
-function stoppedAtOf(model: UjgModel, instructions: readonly ReplayedInstruction[], { session }: ConcreteFrontier, recognition: Recognition): EntryTarget | undefined {
-  const sequence = instructions.reduce((last, item, index) => sessionId(item.session) === sessionId(session) ? index : last, -1);
-  const item = instructions[sequence];
-  return item && placed(model, item, entryTargetOf(model, item.instruction, contextOf(item, sequence, recognition)));
+/** The step the frontier's session last took; an observation that waits for its member takes the place after them all. */
+function stoppedAtOf(model: UjgModel, { instructions }: Replay, item: ReplayedInstruction, recognition: Recognition): EntryTarget {
+  const index = instructions.indexOf(item);
+  return placed(model, item, entryTargetOf(model, item.instruction, contextOf(item, index < 0 ? instructions.length : index, recognition)));
 }
 
 type SelectedResolver = Readonly<{
@@ -181,21 +186,6 @@ function selectionInput(model: UjgModel, options: CompileUjgJourneyPlanOptions) 
     ...(options.journeyId === undefined ? {} : { selection: options.journeyId }),
     ...(options.resolver?.options === undefined ? {} : { options: options.resolver.options })
   };
-}
-
-function resolveProposals(model: UjgModel, kernel: ReturnType<typeof asKernelView>, selected: SelectedResolver, options: CompileUjgJourneyPlanOptions): Readonly<{
-  name: string; proposals: readonly PathProposal[]; authority?: ScenarioAuthority; completion?: CompletionMode; policies?: Resolver["policies"];
-}> {
-  const { name, authority, policies, source } = selected;
-  if (source.kind === "step") {
-    const { proposal } = driveSelector(model, kernel, source.proposal, source.selector, source.maxSteps);
-    return { name, proposals: [proposal], ...(authority ? { authority } : {}), ...(source.selector.completion ? { completion: source.selector.completion } : {}), ...(policies ? { policies } : {}) };
-  }
-  const raw = source.resolver.resolve({ ...selectionInput(model, options), kernel });
-  const total = raw.length + raw.reduce((sum, proposal) => sum + proposal.steps.length, 0);
-  const emptyView = semanticViewOf(new Map(), kernel);
-  const proposals = total > replayLimit ? raw : raw.map((proposal) => collectProposal(model, emptyView, proposal));
-  return { name, proposals, ...(policies ? { policies } : {}) };
 }
 
 function selectBuiltinScenario(model: UjgModel, options: CompileUjgJourneyPlanOptions): SelectedResolver {

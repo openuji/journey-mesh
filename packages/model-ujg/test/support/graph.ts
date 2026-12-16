@@ -1,5 +1,6 @@
 // Graph data written by hand: the literal form of a GraphModel, without any document, and short ways to walk it.
 import type { CandidateIdentity, GraphCandidate } from "../../src/graph/candidates.js";
+import type { ConcreteStructure } from "../../src/graph/concrete.js";
 import { journeyOccurrence, type Configuration, type JourneyOccurrence } from "../../src/graph/configuration.js";
 import { evaluate, perform } from "../../src/graph/kernel.js";
 import type { GraphModel, ModelEntryTransition, ModelTransition, ModelVertex } from "../../src/graph/model.js";
@@ -59,8 +60,8 @@ export function graphOf(sources: Named<JourneySource>, { composites = {}, collec
 }
 
 /** The one candidate of `edge` a configuration offers. */
-export function offeredIn(model: GraphModel, configuration: Configuration, edge: string): GraphCandidate {
-  const found = evaluate(model, configuration).offered.filter((item) => item.edge === edge);
+export function offeredIn(model: GraphModel, configuration: Configuration, edge: string, structure?: ConcreteStructure): GraphCandidate {
+  const found = evaluate(model, configuration, structure).offered.filter((item) => item.edge === edge);
   if (found.length !== 1) throw new Error(`${edge} is offered ${found.length} times`);
   return found[0]!;
 }

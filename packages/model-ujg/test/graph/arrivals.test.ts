@@ -36,12 +36,12 @@ const keyIn = (configuration: Configuration, journey: string) => occurrenceIn(co
 const placed = (configuration: Configuration) => [keyIn(configuration, "list"), keyIn(configuration, "card")];
 
 /** Each way `edge` can arrive: the members its candidate chooses, and where that puts the list and its card, or why it cannot. */
-function arriving(before: Configuration, edge: string) {
-  const evaluation = evaluate(model, before);
+function arriving(before: Configuration, edge: string, arrivals: readonly ArrivalMembers[] = inventories) {
+  const evaluation = evaluate(model, before, { arrivals });
   return evaluation.offered.filter((candidate) => candidate.edge === edge)
     .map((candidate) => [candidate.arrivals?.map(({ key }) => key), candidate.limit ?? placed(perform(evaluation, candidate))]);
 }
-const opening = (...arrivals: readonly ArrivalMembers[]) => arriving(openConfiguration(model, { entry: "lobby" }, { arrivals }), "open");
+const opening = (...arrivals: readonly ArrivalMembers[]) => arriving(openConfiguration(model, { entry: "lobby" }, { arrivals }), "open", arrivals);
 
 test("a movement arrives at each row with that row's own items: none, several, one, or not known", () => {
   assert.deepEqual(opening(...inventories), [
@@ -61,7 +61,7 @@ test("an opening arrives at the members selected for it, and at a member nothing
 
 test("what an evaluation shares, the choices of a candidate and the address of a stay, is closed to writing at every depth", () => {
   const closed = (value: unknown): boolean => typeof value !== "object" || value === null || (Object.isFrozen(value) && Object.values(value).every(closed));
-  const { offered } = evaluate(model, openConfiguration(model, { entry: "lobby" }, { arrivals: inventories }));
+  const { offered } = evaluate(model, openConfiguration(model, { entry: "lobby" }, { arrivals: inventories }), { arrivals: inventories });
   assert.ok(offered.length === 5 && offered.every(closed));
   const inRow = opened(inventories, row("b"), item("b", "y")), address = stayOf(inRow, occurrenceIn(inRow, "card"));
   assert.equal(address.scope[1]!.member!.key, "b");
@@ -101,7 +101,7 @@ test("a movement elsewhere, or to what is already current, arrives at no retaine
 test("a sibling that enters its collection again arrives anew, in its own Journey occurrence", () => {
   const before = taking(model, opened(inventories, row("b"), item("b", "y")), "clear");
   assert.deepEqual(arriving(before, "show").map(([chosen]) => chosen), [["a"], ["b", "x"], ["b", "y"], ["c"], ["d"]]);
-  const evaluation = evaluate(model, before);
+  const evaluation = evaluate(model, before, { arrivals: inventories });
   const after = perform(evaluation, evaluation.offered.find((candidate) => candidate.arrivals?.[0]!.key === "c")!);
   assert.equal(occurrenceIn(after, "list").id, occurrenceIn(before, "list").id);
   assert.notEqual(occurrenceIn(after, "list").vertexOccurrence, occurrenceIn(before, "list").vertexOccurrence);

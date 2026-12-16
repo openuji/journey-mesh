@@ -12,9 +12,9 @@ import { collectionOf, holdersOf } from "../../../graph/model.js";
 import { scopeOf } from "../../../graph/position.js";
 import { maxDepth, type OpenRef } from "../../../graph/scope.js";
 import type { UjgModel } from "../../../model/model.js";
-import { evaluateEligibility, type ConditionContext, type EligibilityResult } from "../../../modules/condition.js";
+import { diagnosticsAffecting, evaluateEligibility, type ConditionContext, type EligibilityResult } from "../../../modules/condition.js";
 import type { Id } from "../../../modules/core.js";
-import { expandScenario, selectScenario, type ExperienceStep } from "../../../modules/scenario.js";
+import type { ExperienceStep } from "../../../modules/scenario.js";
 import { assignmentFor } from "../../../surface/assignment.js";
 import { changesSubjectMember, stepCandidates, stepProvenance, stepRequirements, subjectAfter, subjectArrivals, withinSubject, type ScenarioAuthority } from "../../authority.js";
 import { conditionContextFor } from "../../conditions.js";
@@ -23,12 +23,10 @@ import type { Candidate, KernelView } from "../../kernel.js";
 import { currentRequirements, memberPath, qualifyingDestinations, type MemberRequirement, type MemberSearch } from "../../members.js";
 import { recognizedContext } from "../../recognition.js";
 import {
-  sessionId, type CandidateRef, type CompletionMode, type ConcreteFrontier, type ResolveInput, type Resolver,
+  sessionId, type CandidateRef, type CompletionMode, type ConcreteFrontier,
   type Selector, type SelectorDecision, type SelectorStep, type SemanticSessionView, type SemanticView, type SessionKey
 } from "../../resolver.js";
-import { driveSelector } from "../../selector.js";
-import { replayLimit } from "../../replay.js";
-import { scenarioOptions, type MemberSelection, type MoveSelection, type ObserveSelection, type ParsedScenarioOptions, type SelectionItem } from "./options.js";
+import type { MemberSelection, MoveSelection, ObserveSelection, ParsedScenarioOptions, SelectionItem } from "./options.js";
 
 /** Why a Step's selection ended: its subject was left, its selections completed, or concrete evidence was missing. */
 export type Endpoint = "exit" | "completed" | "frontier";
@@ -50,8 +48,6 @@ export type ScenarioCursor = Readonly<{
 const initialCursor: ScenarioCursor = Object.freeze({
   stepIndex: 0, experienced: Object.freeze({}), selectionIndex: 0, pendingMemberMoves: Object.freeze([]), endpoints: Object.freeze([])
 });
-
-const emptyOptions: ParsedScenarioOptions = Object.freeze({ members: Object.freeze([]), completion: "reject-active-invocations" });
 
 type ActiveContext = Readonly<{
   model: UjgModel;
@@ -115,9 +111,11 @@ function resolveActiveSubject(cursor: ScenarioCursor, session: SemanticSessionVi
   });
 }
 
-function judge(ctx: Pick<ActiveContext, "model" | "view" | "conditionContext">, configuration: Configuration, candidates: readonly Candidate[]): EligibilityResult<Candidate> {
+/** Eligibility of `candidates`, refusing a conflict that bears on one of those about to be taken: any of them unless narrowed. */
+function judge(ctx: Pick<ActiveContext, "model" | "view" | "conditionContext">, configuration: Configuration, candidates: readonly Candidate[], chosen = candidates): EligibilityResult<Candidate> {
   const judged = evaluateEligibility(candidates, recognizedContext(ctx.model, ctx.view.kernel.representation.recognition, configuration, candidates, ctx.conditionContext));
-  if (judged.diagnostics.length) unsupported(judged.diagnostics[0]!.message);
+  const [conflict] = diagnosticsAffecting(judged, candidates, chosen);
+  if (conflict) unsupported(conflict.message);
   return judged;
 }
 
@@ -161,8 +159,9 @@ function consumePendingMember(ctx: ActiveContext, cursor: ScenarioCursor): StepA
 function consumeRequired(ctx: ActiveContext, cursor: ScenarioCursor): StepAdvance | undefined {
   const { session, where, model, requirements, view } = ctx;
   const candidates = stepCandidates(session.configuration, session.permitted, ctx.subject);
-  if (!candidates.some((candidate) => candidate.required)) return undefined;
-  const required = selectRequired(model, view.kernel, session.configuration, candidates, judge(ctx, session.configuration, candidates), requirements);
+  const pending = candidates.filter((candidate) => candidate.required);
+  if (!pending.length) return undefined;
+  const required = selectRequired(model, view.kernel, session.configuration, candidates, judge(ctx, session.configuration, candidates, pending), requirements);
   const lacking = movementFrontier(model, requirements, required);
   return lacking ? needs(cursor, session.key, lacking, where) : moved(ctx, cursor, required, cursor.selectionIndex);
 }
@@ -257,7 +256,7 @@ function selectMove(ctx: ActiveContext, cursor: ScenarioCursor, item: MoveSelect
   const matched = candidates.filter((candidate) => matchesMove(model, configuration, candidate, item));
   const missing = arrivalInAncestry(model, configuration, matched.map((candidate) => journeyOccurrence(configuration, candidate.source)), requirements);
   if (missing) return needs(cursor, session.key, missing, where);
-  const judged = judge(ctx, configuration, candidates);
+  const judged = judge(ctx, configuration, candidates, matched);
   const matchedKeys = new Set(matched.map(candidateKey));
   const eligible = undecided(model, view.kernel, configuration, judged.eligible.map((entry) => entry.candidate).filter((candidate) => matchedKeys.has(candidateKey(candidate))), requirements);
   if (eligible.length === 1) return pickSingle(ctx, cursor, eligible[0]!, index + 1);
@@ -341,11 +340,10 @@ function enterStep(model: UjgModel, view: SemanticView, cursor: ScenarioCursor, 
   return Object.freeze({ context: Object.freeze(next), decision: Object.freeze({ kind: "enter", open: { ...open, session: key }, provenance }) });
 }
 
-/** Step-level selector for a Scenario with validated `parsed` options and optional compiler-built `authority`. */
-export function scenarioSelector(model: UjgModel, parsed: ParsedScenarioOptions = emptyOptions, authority?: ScenarioAuthority, selection?: string): Selector<ScenarioCursor> {
-  const scenario = authority ? authority.scenario : selectScenario(model, selection);
-  const expanded = authority ? authority.steps : expandScenario(model.scenario, scenario);
-  const fixtures = authority?.members ?? parsed.members;
+/** Step-level selector for the Scenario of the compiler-built `authority`, with validated `parsed` options. */
+export function scenarioSelector(model: UjgModel, parsed: ParsedScenarioOptions, authority: ScenarioAuthority): Selector<ScenarioCursor> {
+  const { scenario, steps: expanded } = authority;
+  const fixtures = authority.members ?? parsed.members;
   return Object.freeze({
     name: "scenario",
     completion: parsed.completion,
@@ -367,27 +365,13 @@ export function scenarioSelector(model: UjgModel, parsed: ParsedScenarioOptions 
         cursor = resolveActiveSubject(cursor, session);
         const active: ActiveContext = {
           model: currentModel, view, step, where: step.scenarioPath.join(" > "), provenance: stepProvenance(step),
-          session, subject: cursor.active!.subject, conditionContext: conditionContextFor(step, authority?.assumptions),
+          session, subject: cursor.active!.subject, conditionContext: conditionContextFor(step, authority.assumptions),
           requirements: stepRequirements(currentModel, step, fixtures), parsed
         };
         const outcome = stepActive(active, cursor, expanded);
         if (outcome.kind === "emit") return outcome.result;
         cursor = outcome.context;
       }
-    }
-  });
-}
-
-/** Temporary Checkpoint 1 `Resolver` wrapper over `scenarioSelector` and `driveSelector`. Has no named policies. */
-export function scenarioResolver(authority?: ScenarioAuthority): Resolver {
-  return Object.freeze({
-    name: "scenario",
-    resolve(input: ResolveInput) {
-      const parsed = scenarioOptions(input.model, input.options);
-      const scenario = authority ? authority.scenario : selectScenario(input.model, input.selection);
-      const selector = scenarioSelector(input.model, parsed, authority, input.selection);
-      const limit = parsed.select === undefined ? defaultMaxMoves : replayLimit;
-      return [driveSelector(input.model, input.kernel, scenario, selector, limit).proposal];
     }
   });
 }

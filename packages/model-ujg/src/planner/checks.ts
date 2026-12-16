@@ -2,7 +2,7 @@
 // Providers are pure and cannot alter the resolved path; the core validates every move reference.
 import type { JourneySourceReferences } from "@journey-mesh/execution-model";
 
-import { snapshot, UjgCompileError, unsupported } from "../errors.js";
+import { isRecord, snapshot, UjgCompileError, unsupported } from "../errors.js";
 import type { OccurrenceId } from "../graph/configuration.js";
 import type { InvocationReturn } from "../graph/invocation.js";
 import type { Id } from "../modules/core.js";
@@ -77,7 +77,6 @@ export type PlannedCheck = Readonly<{
 }>;
 
 const proposedCheckKeys = { kind: true, after: true, target: true, label: true } satisfies Record<keyof ProposedCheck, true>;
-const isPlainObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 const isNonEmptyString = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
 
 function pathViewOf(moves: readonly ReplayedMove[]): ResolvedPathView {
@@ -99,7 +98,7 @@ function invokeProvider(name: string, provider: CheckProvider, path: ResolvedPat
 }
 
 function validateCheckFields(name: string, raw: unknown, index: number): ProposedCheck {
-  if (!isPlainObject(raw)) unsupported(`Check provider ${name}: checks[${index}] must be an object`);
+  if (!isRecord(raw)) unsupported(`Check provider ${name}: checks[${index}] must be an object`);
   for (const key of Object.keys(raw)) {
     if (!Object.hasOwn(proposedCheckKeys, key)) unsupported(`Check provider ${name}: checks[${index}] has unknown property ${key}`);
   }
