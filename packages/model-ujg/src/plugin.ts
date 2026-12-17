@@ -1,5 +1,5 @@
 import { stringify } from "yaml";
-import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion, type PathFrontier } from "@journey-mesh/plugin";
+import { defineModelPlugin, knownOptions, optionalString, optionsObject, type MaterialisedMovement, type ModelCompileRequest, type MovementCompletion } from "@journey-mesh/plugin";
 import { digestOf } from "@journey-mesh/plugin/node";
 import type { ReadingOrder } from "./acquisition.js";
 import { acquireEdJourneyPath, compileEdJourneyPlan, compilerId, completeEdJourneyPlan, refuseFrontier, resolveEdJourneyPath, type AcquiringEdPath, type Acquisition, type CompileUjgJourneyPlanOptions, type ResolvedEdPath } from "./compile.js";
@@ -103,8 +103,8 @@ const extensionResolvers = (extensions: Readonly<Record<string, UjgModelExtensio
 const extensionChecks = (extensions: Readonly<Record<string, UjgModelExtension>>): Readonly<Record<string, CheckProvider>> =>
   Object.fromEntries(Object.entries(extensions).flatMap(([id, extension]) => Object.entries(extension.checks ?? {}).map(([name, provider]) => [`${id}/${name}`, provider])));
 
-/** A path as the host takes it: its history is the model's own, and a frontier is what an executor is asked there. */
-function hostPath({ history: _history, frontier, acquisition, stoppedAt: _stoppedAt, ...path }: AcquiringEdPath) {
+/** A path as the host takes it: a frontier is what an executor is asked there. */
+function hostPath({ frontier, acquisition, stoppedAt: _stoppedAt, ...path }: AcquiringEdPath) {
   if (frontier && !acquisition) return refuseFrontier(frontier);
   return { ...path, ...(acquisition ? { frontier: acquisition } : {}) };
 }
@@ -166,7 +166,7 @@ export const journeyMeshPlugin = defineModelPlugin<ModelSettings | undefined, Uj
       materialisation: {
         version: compilerId,
         resolvePath: async (source, journeyId, request, acquire) => hostPath(await acquireEdJourneyPath(
-          materialisable(await graphFor(source)), pathOptions(journeyId, request), acquire && (async (path) => acquire(hostPath(path) as ReturnType<typeof hostPath> & Readonly<{ frontier: PathFrontier }>))
+          materialisable(await graphFor(source)), pathOptions(journeyId, request), acquire
         )),
         complete: async (item) => completeMovementItem(materialisable(await graphFor(item.source)), item),
         write: async (testId, items) => stringify(materialisationDocument(testId, await Promise.all(items.map(derived))), { lineWidth: 0 }),

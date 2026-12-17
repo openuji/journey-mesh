@@ -3,59 +3,53 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fixtureMembers, qualifyingDestinations, type ConcreteMember, type ProposedStep, type SearchLimits } from "../src/extension.js";
+import { fixtureMembers, qualifyingDestinations, type ConcreteMember, type SearchLimits } from "../src/extension.js";
 import type { ArrivalMembers } from "../src/graph/concrete.js";
 import { loadUjgDocumentGraph } from "../src/imports.js";
-import { scenarioAuthority } from "../src/planner/authority.js";
-import { asKernelView, createKernel } from "../src/planner/kernel.js";
-import { replay } from "../src/planner/replay.js";
+import { createKernel } from "../src/planner/kernel.js";
 import type { RepresentationInput } from "../src/representation.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { borders, concreteFiles, concreteSelect, fileRepresentation } from "./support/concrete.js";
 import { graphOf } from "./support/graph.js";
 import { modelWith } from "./support/model.js";
-import { scenarioProposals, scenarioResolver } from "./support/resolution.js";
+import { byId } from "./support/records.js";
+import { applied, resolveSupplied } from "./support/experience.js";
 import { memberVisitor } from "./support/resolvers.js";
 
 const files = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
 const session = { personaId: "urn:persona", touchpointId: "urn:touchpoint" };
 const toFile = { "urn:collection:files": "urn:fixture:locator:file-b" }, toRename = { "urn:collection:options": "urn:locator:rename" };
 
-/** The moves of the one proposal, each as the member it leaves and the one it enters. */
-const crossings = (steps: readonly ProposedStep[]) => steps.flatMap((step) => ("move" in step ? [`${step.move.from.member} > ${step.move.targetMember?.key}`] : []));
+/** The movements of a resolution, each as the member it leaves and the one it enters. */
+const crossings = ({ instructions }: ReturnType<typeof applied>) => instructions.flatMap(({ instruction }) =>
+  instruction.kind === "state" ? [] : [`${instruction.from.member} > ${instruction.to.member}`]);
 
 function visiting(members: unknown, representation: RepresentationInput = fileRepresentation(), limits?: SearchLimits) {
   const kernel = createKernel(files, representation);
   const resolver = memberVisitor({ entry: "urn:e:app", session }, limits);
-  const proposals = resolver.resolve({ model: files, kernel: asKernelView(kernel), options: { members } });
-  return { steps: proposals[0]!.steps, result: replay(files, resolver, proposals, kernel) };
+  return applied(files, resolver, resolver.resolve({ model: files, kernel, options: { members } }), { kernel });
 }
 
-function scenarioVisiting(members: unknown, representation: RepresentationInput = fileRepresentation()) {
-  const kernel = createKernel(files, representation);
-  const authority = scenarioAuthority(files, undefined, undefined, fixtureMembers(files, "Resolver scenario members", members));
-  const proposals = scenarioProposals(files, kernel, authority, { select: concreteSelect });
-  return { steps: proposals[0]!.steps, result: replay(files, scenarioResolver, proposals, kernel, authority) };
-}
+const scenarioVisiting = (members: unknown, representation: RepresentationInput = fileRepresentation()) =>
+  resolveSupplied(files, representation, { members, select: concreteSelect });
 
 for (const [order, expected] of [[["a", "b", "c"], ["a > b", "delete > rename"]], [["c", "a", "b"], ["c > a", "a > b", "delete > rename"]]] as const) {
   test(`one fixture takes the Scenario resolver and a custom one to Rename on file b by the same moves (${order.join(",")})`, () => {
     const custom = visiting({ ...toFile, ...toRename }, fileRepresentation(order));
     const scenario = scenarioVisiting({ ...toFile, ...toRename }, fileRepresentation(order));
-    assert.deepEqual(crossings(custom.steps), expected);
-    const moves = (steps: readonly ProposedStep[]) => steps.flatMap((step) => ("move" in step ? [step.move] : []));
-    assert.deepEqual(moves(scenario.steps).slice(0, expected.length), moves(custom.steps));
-    // Both were replayed. The Scenario goes on with its Step; the custom resolver was asked for nothing more.
-    assert.equal(custom.result.moves.length, expected.length);
-    assert.ok(scenario.result.moves.some((move) => move.edge === "urn:t:submit"));
+    assert.deepEqual(crossings(custom), expected);
+    assert.deepEqual(crossings(scenario).slice(0, expected.length), expected);
+    // The Scenario goes on with its Step; the custom resolver was asked for nothing more.
+    assert.equal(custom.moves.length, expected.length);
+    assert.ok(scenario.moves.some((move) => move.edge === "urn:t:submit"));
   });
 }
 
 test("a fixture asks only for what it names: an ObservableCondition is an intention of a Step, and no resolver's fixture", () => {
   assert.ok(files.observability.observableConditions.has("urn:condition:rename"));
-  assert.deepEqual(crossings(visiting(toFile).steps), ["a > b"]);
-  assert.deepEqual(crossings(scenarioVisiting(toFile).steps).slice(0, 2), ["a > b", "delete > rename"]);
-  assert.deepEqual(crossings(visiting(undefined).steps), []);
+  assert.deepEqual(crossings(visiting(toFile)), ["a > b"]);
+  assert.deepEqual(crossings(scenarioVisiting(toFile)).slice(0, 2), ["a > b", "delete > rename"]);
+  assert.deepEqual(crossings(visiting(undefined)), []);
   assert.throws(() => visiting({ "urn:condition:rename": "urn:locator:rename" }), /Resolver member-visitor members: unknown StateCollection urn:condition:rename/);
   assert.throws(() => visiting({ "urn:collection:files": "urn:condition:rename" }), /Resolver member-visitor members: unknown locator urn:condition:rename/);
   assert.throws(() => visiting(["urn:collection:files"]), /Resolver member-visitor members must map StateCollection IRIs to locator IRIs/);
@@ -77,7 +71,9 @@ test("both resolvers refuse a member that is not recognized, not unique or not r
 });
 
 test("the way to a member stays among the members, even where leaving them would be shorter", () => {
-  const model = modelWith({ observability: { locators: new Map([["is-d", { id: "is-d", kind: "custom" as const }]]) }, graph: graphOf({
+  const actor = { personaId: "urn:persona", touchpointId: "urn:touchpoint" };
+  const model = modelWith({ observability: { locators: new Map([["is-d", { id: "is-d", kind: "custom" as const }]]) },
+    surface: { personas: byId({ id: actor.personaId, touchpoints: [actor.touchpointId] }), touchpoints: byId({ id: actor.touchpointId, journeys: ["list"] }) }, graph: graphOf({
     list: { entries: { list: "row" }, states: { row: {}, search: {} }, transitions: { leave: { from: "row", to: "search" }, find: { from: "search", to: "row" } } }
   }, { collections: { rows: { member: "row", memberTransitions: { border: { kind: "adjacent", from: "row", to: "row" } } } } }) });
   const scope = [{ journey: "list" }];
@@ -86,8 +82,8 @@ test("the way to a member stays among the members, even where leaving them would
     structure: { arrivals: [{ entry: "list", scope, members: [rows[0]!] }], movements: [...borders("row", rows, "border"), { source: { scope, vertex: "search" }, transition: "find", destinations: [rows[3]!] }] },
     recognition: [{ collection: "rows", scope, complete: true, members: rows.map(({ key }) => ({ key, matches: { "is-d": key === "d" } })) }]
   });
-  const [proposal] = memberVisitor({ entry: "list", session }).resolve({ model, kernel, options: { members: { rows: "is-d" } } });
-  assert.deepEqual(crossings(proposal!.steps), ["a > b", "b > c", "c > d"]);
+  const [proposal] = memberVisitor({ entry: "list", session: actor }).resolve({ model, kernel, options: { members: { rows: "is-d" } } });
+  assert.deepEqual(crossings(applied(model, { name: "member-visitor" }, [proposal!], { kernel })), ["a > b", "b > c", "c > d"]);
 });
 
 /** A lobby that opens onto rows, each with a card of items. The Scenario's Step is at the lobby's page. */
@@ -161,14 +157,9 @@ test("only what a movement enters qualifies it: a member kept elsewhere neither 
   assert.deepEqual(entering("y", { tabs: "is-y" }), []);
 });
 
-test("a resolver only proposes: replay refuses a Scenario that never met its fixture or an intended ObservableCondition", () => {
-  const replaying = (conditions: readonly string[], members: Readonly<Record<string, string>>) => {
-    const model = pageModel(conditions);
-    const kernel = createKernel(model);
-    const authority = scenarioAuthority(model, undefined, undefined, fixtureMembers(model, "Fixture", members));
-    return replay(model, scenarioResolver, scenarioProposals(model, kernel, authority), kernel, authority);
-  };
-  assert.equal(replaying([], {}).moves.length, 0);
-  assert.throws(() => replaying([], { rows: "is-b" }), /unreachable fixture member requirement rows/);
-  assert.throws(() => replaying(["wants-b"], {}), /unresolved ObservableCondition wants-b: no qualifying member was established/);
+test("a Scenario is refused where it never meets its fixture or an intended ObservableCondition", () => {
+  const resolving = (conditions: readonly string[], members: Readonly<Record<string, string>>) => resolveSupplied(pageModel(conditions), {}, { members });
+  assert.equal(resolving([], {}).moves.length, 0);
+  assert.throws(() => resolving([], { rows: "is-b" }), /unreachable fixture member requirement rows/);
+  assert.throws(() => resolving(["wants-b"], {}), /unresolved ObservableCondition wants-b: no qualifying member was established/);
 });

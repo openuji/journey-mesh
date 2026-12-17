@@ -7,7 +7,7 @@ import type { JourneyPlan, JourneyPlanOperation } from "@journey-mesh/execution-
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, resolveUjgJourneyPath, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { createKernel } from "../src/planner/kernel.js";
-import { replay } from "../src/planner/replay.js";
+import { applied } from "./support/experience.js";
 import type { PathProposal, SessionKey } from "../src/planner/resolver.js";
 import { readUjgText } from "../src/text.js";
 import { exampleDocument } from "./ed-fixtures.js";
@@ -176,20 +176,20 @@ test("branch policy: an unresolved branch fails with its Step; a custom resolver
   assert.deepEqual(chosen.operations.filter((operation) => operation.kind !== "state").map((operation) => refs(operation).graphNodeId), ["urn:t:go", "urn:t:to-wizard", "urn:t:skip"]);
 });
 
-test("replay rejects an illegal move or an untaken required continuation, naming the resolver", async () => {
+test("a proposed illegal move or an untaken required continuation is rejected, naming the resolver", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(new URL("continuation.yamlld", executable)));
   const session: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
   const proposal = (steps: PathProposal["steps"]): PathProposal[] => [{ name: "custom-path", steps }];
   const open = { open: { entry: "urn:e:app", session } } as const;
   const opened = createKernel(model).open(open.open);
   const going = { move: refAt(opened, "o3", { rule: "transition", edge: "urn:t:go" }), session };
-  assert.throws(() => replay(model, { name: "probe" }, proposal([open, { move: refAt(opened, "o3", { rule: "transition", edge: "urn:t:finish" }), session }])),
+  assert.throws(() => applied(model, { name: "probe" }, proposal([open, { move: refAt(opened, "o3", { rule: "transition", edge: "urn:t:finish" }), session }])),
     /unsupported-feature: Resolver probe proposal custom-path: urn:t:finish at o3 is not a current supported candidate in urn:p:ann urn:tp:web$/);
-  assert.throws(() => replay(model, { name: "probe" }, proposal([open, going])),
+  assert.throws(() => applied(model, { name: "probe" }, proposal([open, going])),
     /Resolver probe proposal custom-path: ends before the required exit continuation urn:t:to-wizard/);
-  assert.throws(() => replay(model, { name: "probe" }, proposal([{ open: { entry: "urn:e:app", session: { personaId: "urn:p:bob", touchpointId: "urn:tp:web" } } }])),
+  assert.throws(() => applied(model, { name: "probe" }, proposal([{ open: { entry: "urn:e:app", session: { personaId: "urn:p:bob", touchpointId: "urn:tp:web" } } }])),
     /opens urn:e:app for urn:p:bob urn:tp:web, but it is assigned to urn:p:ann urn:tp:web/);
-  const replayed = replay(model, { name: "probe" }, proposal([open, going, { move: refAt(opened, "o1", { rule: "exit-continuation", edge: "urn:t:to-wizard", child: "o3", toEntry: "urn:e:step-two" }), session }]));
+  const replayed = applied(model, { name: "probe" }, proposal([open, going, { move: refAt(opened, "o1", { rule: "exit-continuation", edge: "urn:t:to-wizard", child: "o3", toEntry: "urn:e:step-two" }), session }]));
   assert.deepEqual(replayed.instructions.map((item) => item.instruction.kind), ["state", "transition", "control-flow", "state"]);
 });
 

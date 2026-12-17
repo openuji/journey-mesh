@@ -9,7 +9,7 @@ import type { JourneyPlan, TransitionPlanOperation } from "@journey-mesh/executi
 
 import { candidateRef, type ProposedStep } from "../src/extension.js";
 import { type Configuration, withJourney } from "../src/graph/configuration.js";
-import { verifyInvocations } from "../src/graph/invocation.js";
+import { observableLeaves, verifyInvocations } from "../src/graph/invocation.js";
 import { movementOf } from "../src/graph/movement.js";
 import { activateRoot, removeJourney } from "../src/graph/scope.js";
 import { evaluateEligibility } from "../src/modules/condition.js";
@@ -17,7 +17,7 @@ import { type Candidate, createKernel, type SemanticKernel } from "../src/planne
 import { checkpoint } from "../src/planner/walk.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { replay } from "../src/planner/replay.js";
+import { applied } from "./support/experience.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { footprintOn } from "./support/configurations.js";
 import { readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
@@ -120,11 +120,11 @@ test("re-entry is explicit: the departed root Journey and the same State start a
   const reloaded = take(kernel, chat, "urn:out:reload");
   assert.deepEqual(shape(reloaded), ["urn:journey:chat urn:state:chat active root"]);
   assert.deepEqual(reused(chat, reloaded), []);
-  const point = checkpoint(reloaded, 1, kernel.observableLeaves(reloaded), chat);
+  const point = checkpoint(reloaded, 1, observableLeaves(reloaded), chat);
   assert.deepEqual(point.observations.map((item) => [item.vertex, item.continuity]), [["urn:state:chat", "entered"]]);
 });
 
-test("leaving an unowned root CompositeState leaves every child, and replay records the sibling work as scopeLeft", async () => {
+test("leaving an unowned root CompositeState leaves every child, and the experience records the sibling work as scopeLeft", async () => {
   const document = await extended((document) => {
     find(document, "urn:journey:header").transitions = [{ type: "Transition", id: "urn:t:menu", from: "urn:state:header", to: "urn:state:header", command: "urn:command:checkout" }];
   });
@@ -139,11 +139,11 @@ test("leaving an unowned root CompositeState leaves every child, and replay reco
 
   const header = occurrenceOf(frame, "urn:journey:header").id;
   const steps: ProposedStep[] = [{ open: { entry: "urn:state:frame", session: shopper } }, { move: candidateRef(checkout), session: shopper }];
-  assert.deepEqual(replay(model, { name: "probe" }, [{ name: "frame", steps }]).evidence.scopeLeft,
+  assert.deepEqual(applied(model, { name: "probe" }, [{ name: "frame", steps }]).evidence.scopeLeft,
     [`frame: urn:t:menu at urn:journey:header (${header}) left by urn:out:checkout: its scope was left (available)`]);
 });
 
-test("OutgoingTransitions distinguish execution gaps from structural refusals in planning and replay", async () => {
+test("OutgoingTransitions distinguish execution gaps from structural refusals in planning and resolution", async () => {
   const { model, kernel } = await kernelOf(await extended());
   const start = kernel.open({ entry: "urn:entry:catalog" });
   const frame = kernel.open({ entry: "urn:state:frame" });
@@ -172,7 +172,7 @@ test("OutgoingTransitions distinguish execution gaps from structural refusals in
   assert.equal(offered(kernel, frame, "urn:out:restart").supported, true);
 
   const quiet = offered(kernel, start, "urn:out:quiet");
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]), unsupported(/without a Command/));
+  assert.throws(() => applied(model, { name: "probe" }, [{ name: "quiet", steps: [{ open: { entry: "urn:entry:catalog", session: shopper } }, { move: candidateRef(quiet), session: shopper }] }]), unsupported(/without a Command/));
 });
 
 test("a pending required exit continuation takes precedence over an OutgoingTransition", async () => {
@@ -249,7 +249,7 @@ test("the Scenario compiles one opening, the outgoing move with its source-speci
   assert.deepEqual(fromSale.interaction.kind === "input" && fromSale.interaction.materializations.map((item) => item.id), ["urn:material:checkout-sale"]);
 });
 
-test("the destination must belong to the session: another Touchpoint or none is rejected at replay", async () => {
+test("the destination must belong to the session: another Touchpoint or none is rejected when it is applied", async () => {
   const path = followEdges({ entry: "urn:entry:catalog", session: shopper }, ["urn:out:checkout"]);
   const elsewhere = await edited(navigationUrl, (document) => {
     find(document, "urn:touchpoint:web").journeys = ["urn:journey:catalog-app"];
@@ -298,13 +298,13 @@ test("an OutgoingTransition cancels the invocation it is taken inside of, and is
   assert.match(leave.reason!, /^leaving suspended source o\d+ while invocation urn:inv:share \(o\d+\) is active is not supported$/);
   assert.equal(kernel.denialFor(shared, leave)?.kind, "unsupported");
 
-  // Replay accepts the cancellation without recording a return, and refuses the departure from outside.
+  // The cancellation is accepted without recording a return, and the departure from outside is refused.
   const open: ProposedStep = { open: { ...site({ "urn:j:body": "urn:e:body-outgoing" }), session: tester } };
   const invoke: ProposedStep = { move: candidateRef(offered(kernel, kernel.open(site({ "urn:j:body": "urn:e:body-outgoing" })), "urn:inv:outgoing")), session: tester };
-  const replayed = replay(model, { name: "probe" }, [{ name: "escape", steps: [open, invoke, { move: candidateRef(offered(kernel, dialog, "urn:out:escape")), session: tester }] }]);
+  const replayed = applied(model, { name: "probe" }, [{ name: "escape", steps: [open, invoke, { move: candidateRef(offered(kernel, dialog, "urn:out:escape")), session: tester }] }]);
   assert.deepEqual(replayed.moves.map((item) => [item.edge, item.invocationReturn]), [["urn:inv:outgoing", undefined], ["urn:out:escape", undefined]]);
   const openPage: ProposedStep = { open: { ...site({ "urn:j:footer": "urn:e:footer-active" }), session: tester } };
-  assert.throws(() => replay(model, { name: "probe" }, [{ name: "leave", steps: [openPage, { move: candidateRef(offered(kernel, page, "urn:inv:share")), session: tester }, { move: candidateRef(leave), session: tester }] }]),
+  assert.throws(() => applied(model, { name: "probe" }, [{ name: "leave", steps: [openPage, { move: candidateRef(offered(kernel, page, "urn:inv:share")), session: tester }, { move: candidateRef(leave), session: tester }] }]),
     unsupported(/urn:out:footer-leave at o\d+ is not a current supported candidate/));
 });
 

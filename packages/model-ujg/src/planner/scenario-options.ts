@@ -1,11 +1,11 @@
 // Option parsing and validation for the built-in `scenario` selector using only existing UJG IRIs.
 // The host treats `resolver.options` as opaque structured data; unknown keys and unknown IRIs fail closed here.
-import { isRecord, unsupported } from "../../../errors.js";
-import type { Direction } from "../../../graph/edges.js";
-import type { UjgModel } from "../../../model/model.js";
-import type { Id } from "../../../modules/core.js";
-import { fixtureMembers, type MemberRequirement } from "../../members.js";
-import { completionModes, type CompletionMode } from "../../resolver.js";
+import { isRecord, unsupported } from "../errors.js";
+import type { Direction } from "../graph/edges.js";
+import type { UjgModel } from "../model/model.js";
+import type { Id } from "../modules/core.js";
+import { fixtureMembers, type MemberRequirement } from "./members.js";
+import { completionModes, type CompletionMode } from "./resolver.js";
 
 /** Constrains the next permitted Graph movement using existing UJG IRIs (at least one movement field required). */
 export type MoveSelection = Readonly<{

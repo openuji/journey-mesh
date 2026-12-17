@@ -10,11 +10,10 @@ export type ResolvedStep = ResolvedPathStep;
 
 /**
  * Where a path stops for lack of concrete information, and what to read there. The page named by `target` is opened as a
- * step would, `recognition` is what its executor is asked to recognize, and `identity` is the model's own name for the
- * gap, which only it reads: it is given back with what was recognized. A gap is either the members of a collection or the
- * entry that a selector selects, which is read as a `selection`.
+ * step would, and `recognition` is what its executor is asked to recognize. A gap is either the members of a collection or
+ * the entry that a selector selects, which is read as a `selection`.
  */
-export type PathFrontier = Readonly<{ target: EntryTarget; identity: unknown }> & (Readonly<{ recognition: MemberRecognition }> | Readonly<{ selection: SelectionRecognition }>);
+export type PathFrontier = Readonly<{ target: EntryTarget }> & (Readonly<{ recognition: MemberRecognition }> | Readonly<{ selection: SelectionRecognition }>);
 
 /**
  * The path of a journey item, before anything says how its movements are performed. A path with a `frontier` is a prefix:
@@ -110,10 +109,16 @@ export type RecognizedSelection = Readonly<{ value: string }>;
 export type Unrecognized = Readonly<{ unrecognized: string }>;
 
 /**
- * Reads what a path lacks at its frontier. It is given the path as far as it goes, which has to have been performed up
- * to the frontier's page, and resolution goes on with what it returns. It rejects where nothing could be recognized.
+ * Where a resolution stopped: the steps it resolved since the stop before, which come before what is read, and the
+ * frontier to read at. What was handed over is never resolved again.
  */
-export type Acquire = (path: ResolvedPath & Readonly<{ frontier: PathFrontier }>) => Promise<RecognizedMembers | RecognizedSelection>;
+export type PathStop = Readonly<{ source?: JourneyPlanSource; steps: readonly ResolvedPathStep[]; frontier: PathFrontier }>;
+
+/**
+ * Reads what a path lacks where it stopped. The steps of the stop have to be performed first, and resolution goes on with
+ * what is returned. It rejects where nothing could be recognized.
+ */
+export type Acquire = (stop: PathStop) => Promise<RecognizedMembers | RecognizedSelection>;
 
 /** What names a member among its siblings: the locator the model declares for it, or else its accessible name. */
 export const memberName = (locator: DerivedLocator): string => "declared" in locator ? locator.declared : locator.accessibleName ?? "";

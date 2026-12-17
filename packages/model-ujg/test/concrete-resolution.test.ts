@@ -7,14 +7,12 @@ import type { RepresentationInput } from "../src/representation.js";
 import { fileMember } from "./support/concrete.js";
 import { loadUjgDocumentGraph } from "../src/imports.js";
 import { createKernel } from "../src/planner/kernel.js";
-import type { CandidateRef } from "../src/planner/resolver.js";
-import { scenarioAuthority } from "../src/planner/authority.js";
-import { replay } from "../src/planner/replay.js";
+import type { CandidateRef, ProposedStep } from "../src/planner/resolver.js";
 import { candidateRef } from "../src/graph/candidates.js";
-import { scenarioOptions } from "../src/planner/resolvers/scenario/options.js";
+import { scenarioOptions } from "../src/planner/scenario-options.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";
-import { scenarioProposals, scenarioResolution } from "./support/resolution.js";
+import { applied, resolveSupplied } from "./support/experience.js";
 
 async function resolved(order?: readonly string[]) {
   const model = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
@@ -22,7 +20,7 @@ async function resolved(order?: readonly string[]) {
 }
 
 function resolveModel(model: UjgModel, representation: RepresentationInput, options: Readonly<Record<string, unknown>> = memberOptions) {
-  return { model, ...scenarioResolution(model, representation, options) };
+  return { model, result: resolveSupplied(model, representation, options) };
 }
 
 for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
@@ -37,46 +35,41 @@ for (const order of [["a", "b", "c"], ["c", "a", "b"], ["c", "b", "a"]]) {
     const returned = result.moves.find((item) => item.invocationReturn);
     assert.equal(returned!.edge, "urn:t:submit");
     assert.equal(returned!.invocationReturn!.sourceCurrent, true);
-    // Replay refuses nothing of a member: lowering says that it cannot yet execute one (see representation.test.ts).
+    // Resolution refuses nothing of a member: lowering says that it cannot yet execute one (see representation.test.ts).
     assert.equal(new Set(result.instructions.filter((item) => item.instruction.kind === "state").map((item) => item.instruction.kind === "state" ? item.instruction.vertex : "")).has("urn:s:option"), true);
   });
 }
 
-test("independent replay rejects stale stays, wrong members, wrong scopes, selected entries and arrival selections", async () => {
-  const { model, kernel, authority, resolver, proposals } = await resolved();
-  const original = proposals[0]!;
-  const index = original.steps.findIndex((step) => "move" in step);
-  const moving = original.steps[index]!;
-  assert.ok("move" in moving);
-  const corruptions = [
-    { ...moving.move, from: { ...moving.move.from, vertexOccurrence: "o9999" } },
-    { ...moving.move, from: { ...moving.move.from, member: "wrong" } },
-    { ...moving.move, targetMember: { ...moving.move.targetMember!, scope: [{ journey: "urn:j:files" }] } },
-    { ...moving.move, toEntry: "urn:e:edit-a" },
-    { ...moving.move, arrivals: [{ ...moving.move.targetMember!, key: "unused" }] }
-  ];
-  for (const move of corruptions) {
-    const steps = original.steps.map((step, position) => position === index ? { ...moving, move } : step);
-    assert.throws(() => replay(model, resolver, [{ ...original, steps }], kernel, authority), /not a current supported candidate/);
+test("a proposed move naming a stale stay, a wrong member or scope, another selected entry or another arrival is refused", async () => {
+  const model = buildUjgModel(await loadUjgDocumentGraph(concreteFiles));
+  const kernel = createKernel(model, fileRepresentation());
+  const session = { personaId: "urn:persona", touchpointId: "urn:touchpoint" };
+  // The moves to file b, to its Rename option, into the edit form and back.
+  const steps: ProposedStep[] = [{ open: { entry: "urn:e:app", session } }];
+  let configuration = kernel.open({ entry: "urn:e:app" });
+  for (const [edge, member] of [["urn:t:row-border", "b"], ["urn:t:option-border", "rename"], ["urn:t:edit"], ["urn:t:submit"]] as const) {
+    const candidate = kernel.permittedMoves(configuration).find((item) => item.edge === edge && (member === undefined || item.targetMember?.key === member))!;
+    steps.push({ move: candidateRef(candidate), session });
+    configuration = kernel.apply(configuration, candidate);
   }
-  const submit = original.steps.find((step) => "move" in step && step.move.edge === "urn:t:submit");
-  assert.ok(submit && "move" in submit);
-  assert.equal(submit.move.from.member, undefined);
+  const applying = (proposed: readonly ProposedStep[]) => () => applied(model, { name: "probe" }, [{ name: "files", steps: proposed }], { kernel });
+  assert.doesNotThrow(applying(steps));
+  const replacing = (index: number, move: unknown) => applying(steps.map((step, position) => position === index ? { ...step, move: move as CandidateRef } as ProposedStep : step));
+  const moveAt = (index: number) => (steps[index] as Extract<ProposedStep, { move: CandidateRef }>).move;
+  const refused = (index: number, move: unknown) => assert.throws(replacing(index, move), /not a current supported candidate/);
+  const first = moveAt(1);
+  refused(1, { ...first, from: { ...first.from, vertexOccurrence: "o9999" } });
+  refused(1, { ...first, from: { ...first.from, member: "wrong" } });
+  refused(1, { ...first, targetMember: { ...first.targetMember!, scope: [{ journey: "urn:j:files" }] } });
+  refused(1, { ...first, toEntry: "urn:e:edit-a" });
+  refused(1, { ...first, arrivals: [{ ...first.targetMember!, key: "unused" }] });
+  refused(3, { ...moveAt(3), toEntry: "urn:e:edit-a" });
+  const submit = moveAt(4);
+  assert.equal(submit.from.member, undefined);
   // The last two can only come from an extension that is not type-checked: the stay is never completed for it.
-  const { from, ...unplaced } = submit.move;
+  const { from, ...unplaced } = submit;
   const { scope: _scope, ...unscoped } = from;
-  for (const move of [{ ...submit.move, from: { ...from, scope: [{ journey: "urn:j:edit" }] } }, { ...unplaced, from: unscoped }, unplaced]) {
-    const steps = original.steps.map((step) => step === submit ? { ...submit, move: move as CandidateRef } : step);
-    assert.throws(() => replay(model, resolver, [{ ...original, steps }], kernel, authority), /not a current supported candidate/);
-  }
-  const selectedIndex = original.steps.findIndex((step) => "move" in step && step.move.edge === "urn:t:edit");
-  const selected = original.steps[selectedIndex]!;
-  assert.ok("move" in selected);
-  const wrongEntry = original.steps.map((step, index) => index === selectedIndex ? { ...selected, move: { ...selected.move, toEntry: "urn:e:edit-a" } } : step);
-  assert.throws(() => replay(model, resolver, [{ ...original, steps: wrongEntry }], kernel, authority), /not a current supported candidate/);
-  const open = kernel.open({ entry: "urn:e:app" });
-  const candidate = kernel.permittedMoves(open).find((item) => item.direction === "forward" && item.targetMember?.key === "b")!;
-  assert.deepEqual(candidateRef(candidate).from, candidate.from);
+  for (const move of [{ ...submit, from: { ...from, scope: [{ journey: "urn:j:edit" }] } }, { ...unplaced, from: unscoped }, unplaced]) refused(4, move);
 });
 
 test("unresolved fixture selections and unreachable references have meaningful diagnostics", async () => {
@@ -84,10 +77,9 @@ test("unresolved fixture selections and unreachable references have meaningful d
   assert.throws(() => scenarioOptions(model, { members: { "urn:missing": "urn:fixture:locator:file-b" } }), /unknown StateCollection/);
   assert.throws(() => scenarioOptions(model, { members: { "urn:collection:files": "urn:missing" } }), /unknown locator/);
   const representation = fileRepresentation();
-  const kernel = createKernel(model, { structure: representation.structure });
-  // Nothing recognized is no absence: the resolver reports the recognition it needs, and never a failure.
-  const [proposal] = scenarioProposals(model, kernel, scenarioAuthority(model, undefined, undefined, scenarioOptions(model, memberOptions).members), memberOptions);
-  assert.deepEqual([proposal!.frontier?.kind, proposal!.frontier?.kind === "objective" && proposal!.frontier.collection], ["objective", "urn:collection:files"]);
+  // Nothing recognized is no absence: the resolution reports the recognition it needs, and never a failure.
+  const { frontier } = resolveSupplied(model, { structure: representation.structure }, memberOptions);
+  assert.deepEqual([frontier?.kind, frontier?.kind === "objective" && frontier.collection], ["objective", "urn:collection:files"]);
 });
 
 test("recognized absence reports disagreement while retaining the expected concrete movement", async () => {

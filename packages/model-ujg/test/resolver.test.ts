@@ -1,5 +1,5 @@
-// Resolver selection and named policies, custom resolvers, and the replay every proposal passes through whichever
-// resolver made it (Stage 5a). A resolver only proposes: replay judges each step against the session's configuration.
+// Resolver selection and named policies, and custom resolvers. A resolver only proposes: every step it proposes is
+// judged against the session's configuration before it is applied.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +15,8 @@ import { createKernel } from "../src/planner/kernel.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type CompileUjgJourneyPlanOptions, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
-import { replay, replayLimit } from "../src/planner/replay.js";
+import { stepLimit } from "../src/planner/experience.js";
+import { applied } from "./support/experience.js";
 import { journeyMeshPlugin } from "../src/plugin.js";
 import { readUjgText } from "../src/text.js";
 import { refAt } from "./support/graph.js";
@@ -37,7 +38,7 @@ const visitor = website.session;
 const websiteModel = buildUjgModel(await loadUjgDocumentGraph(websiteUrl));
 const continuation = buildUjgModel(await loadUjgDocumentGraph(new URL("continuation.yamlld", executable)));
 const ann: SessionKey = { personaId: "urn:p:ann", touchpointId: "urn:tp:web" };
-const probe = (model: UjgModel, steps: readonly ProposedStep[]) => replay(model, { name: "probe" }, [{ name: "custom-path", steps }]);
+const probe = (model: UjgModel, steps: readonly ProposedStep[]) => applied(model, { name: "probe" }, [{ name: "custom-path", steps }]);
 const journeyOf = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!.id;
 const openedWebsite = createKernel(websiteModel).open(website);
 /** The occurrence of `journey` when `website` is freshly opened. */
@@ -146,14 +147,10 @@ test("replay opens and evaluates for itself: what a resolver makes of its own co
   assert.deepEqual(await compile("website.yamlld", { resolver: { use: "path" }, resolvers: { path: careless } }), await compile("website.yamlld", followEdges(website, order)));
 });
 
-test("replay rejects a move or arrival in a session never opened, an entry that cannot open, and an unsupported candidate", async () => {
+test("a move in a session never opened, an entry that cannot open and an unsupported candidate are refused", async () => {
   const content = websiteOccurrence("urn:journey:content");
   throws(() => probe(websiteModel, [{ move: refAt(openedWebsite, content, { rule: "transition", edge: "urn:t:submit" }), session: visitor }]),
     /^Resolver probe proposal custom-path: moves in urn:persona:visitor urn:touchpoint:web, which was never opened$/);
-  throws(() => probe(websiteModel, [{ arrive: { session: visitor, subject: "urn:state:website" } }]),
-    /^Resolver probe proposal custom-path: arrives at urn:state:website in urn:persona:visitor urn:touchpoint:web, which was never opened$/);
-  throws(() => probe(websiteModel, [{ open: website }, { arrive: { session: visitor, subject: "urn:state:category" } }]),
-    /arrives at urn:state:category, which is not current in urn:persona:visitor urn:touchpoint:web$/);
   throws(() => probe(websiteModel, [{ open: { ...website, entry: "urn:entry:nowhere" } }]), /^urn:entry:nowhere is neither a JourneyEntry nor a CompositeState/);
   const document = readUjgText(await readFile(websiteUrl, "utf8")) as Json & { nodes: Json[] };
   const contentJourney = document.nodes.find((node) => node.id === "urn:journey:content")!;
@@ -163,12 +160,11 @@ test("replay rejects a move or arrival in a session never opened, an entry that 
   throws(() => probe(commandless, [{ open: website }, { move: refAt(openedWebsite, content, { rule: "transition", edge: "urn:t:browse" }), session: visitor }]), /without a Command/);
 });
 
-test("replay rejects opening, arriving or ending while a required exit continuation is pending", () => {
+test("opening or ending is refused while a required exit continuation is pending", () => {
   const open = { open: { entry: "urn:e:app", session: ann } } as const;
   const exited: ProposedStep[] = [open, { move: refAt(createKernel(continuation).open(open.open), "o3", { rule: "transition", edge: "urn:t:go" }), session: ann }];
   const pending = (action: string) => new RegExp(`^Resolver probe proposal custom-path: ${action} before the required exit continuation urn:t:to-wizard in urn:p:ann urn:tp:web$`);
   throws(() => probe(continuation, [...exited, open]), pending("opens urn:e:app"));
-  throws(() => probe(continuation, [...exited, { arrive: { session: ann, subject: "urn:s:start" } }]), pending("arrives at urn:s:start"));
   throws(() => probe(continuation, exited), pending("ends"));
 });
 
@@ -188,37 +184,37 @@ test("reopening a session opens its entry again from a fresh configuration; chec
   ]);
 });
 
-test("replay keeps every proposal's evidence, concatenated by key in proposal order; keys replay or the compiler records are theirs", async () => {
+test("every proposal's evidence is kept, concatenated by key in proposal order; keys the experience or the compiler records are theirs", async () => {
   const category: ProposedStep = { move: refAt(openedWebsite, websiteOccurrence("urn:journey:header"), { rule: "composition", edge: "urn:ct:open-category", toEntry: "urn:entry:category" }), session: visitor };
   const afterCategory = createKernel(websiteModel).apply(openedWebsite, createKernel(websiteModel).candidates(openedWebsite).find((item) => item.edge === "urn:ct:open-category")!);
   const observeHeader: ProposedStep = { observe: stayFor(createKernel(websiteModel), afterCategory, visitor, "urn:state:navigation", "probe") };
-  const { evidence } = replay(websiteModel, { name: "probe" }, [
+  const { evidence } = applied(websiteModel, { name: "probe" }, [
     { name: "first", steps: [{ open: website }], evidence: { notSelected: ["first: left aside"] } },
     { name: "second", steps: [{ open: website }, category, observeHeader], evidence: { notSelected: ["second: left aside"] } }
   ]);
   assert.deepEqual(evidence.notSelected, ["first: left aside", "second: left aside"]);
-  // Replay's own facts: observing the retained Header after the CompositionTransition records presence, not proven continuity.
+  // The experience's own facts: observing the retained Header after the CompositionTransition records presence, not proven continuity.
   assert.deepEqual(evidence.scopeLeft, []);
   assert.match(String(evidence.unverifiedRetention), /^urn:journey:header at urn:state:navigation \(o\d+\) at checkpoint 1: presence does not establish continuity$/);
   assert.ok(Array.isArray(evidence.notReached));
   for (const key of ["scopeLeft", "unverifiedRetention", "unobserved", "activeInvocations", "notReached"]) {
-    throws(() => replay(websiteModel, { name: "probe" }, [{ name: "claims", steps: [{ open: website }], evidence: { [key]: ["mine"] } }]),
+    throws(() => applied(websiteModel, { name: "probe" }, [{ name: "claims", steps: [{ open: website }], evidence: { [key]: ["mine"] } }]),
       new RegExp(`^Resolver probe proposal claims: evidence ${key} is replay's own, not a resolver's$`));
   }
   const claims: Resolver = { name: "claims", resolve: () => [{ name: "claims", steps: [{ open: website }], evidence: { compilerId: ["mine"] } }] };
   await rejects(compile("website.yamlld", { resolver: { use: "claims" }, resolvers: { claims } }), /^Resolver claims: evidence compilerId is the compiler's own, not a resolver's$/);
-  throws(() => replay(websiteModel, { name: "probe" }, [{ name: "bad", steps: [{ open: website }], evidence: { notSelected: "one" as never } }]),
+  throws(() => applied(websiteModel, { name: "probe" }, [{ name: "bad", steps: [{ open: website }], evidence: { notSelected: "one" as never } }]),
     /^Resolver probe proposal bad: evidence notSelected must be a list of strings$/);
 });
 
-test("replay rejects more proposals and steps than its limit before replaying any of them", () => {
-  assert.equal(replayLimit, 4096);
+test("more proposals and steps than the limit are refused before any of them is applied", () => {
+  assert.equal(stepLimit, 4096);
   const never: ProposedStep = { move: refAt(openedWebsite, "o1", { rule: "transition", edge: "urn:t:submit" }), session: visitor };
   const proposals = (count: number, steps: number): PathProposal[] => Array.from({ length: count }, (_, index) => ({ name: `p${index}`, steps: Array(steps).fill(never) }));
-  throws(() => replay(websiteModel, { name: "probe" }, proposals(1, replayLimit)), /^Resolver probe: 1 proposals with 4096 steps exceed the replay limit of 4096$/);
-  throws(() => replay(websiteModel, { name: "probe" }, proposals(2049, 1)), /^Resolver probe: 2049 proposals with 2049 steps exceed the replay limit of 4096$/);
-  for (const [count, steps] of [[1, replayLimit - 1], [2048, 1]]) {
-    throws(() => replay(websiteModel, { name: "probe" }, proposals(count, steps)), /^Resolver probe proposal p0: moves in urn:persona:visitor urn:touchpoint:web, which was never opened$/);
+  throws(() => applied(websiteModel, { name: "probe" }, proposals(1, stepLimit)), /^Resolver probe: 1 proposals with 4096 steps exceed the replay limit of 4096$/);
+  throws(() => applied(websiteModel, { name: "probe" }, proposals(2049, 1)), /^Resolver probe: 2049 proposals with 2049 steps exceed the replay limit of 4096$/);
+  for (const [count, steps] of [[1, stepLimit - 1], [2048, 1]]) {
+    throws(() => applied(websiteModel, { name: "probe" }, proposals(count, steps)), /^Resolver probe proposal p0: moves in urn:persona:visitor urn:touchpoint:web, which was never opened$/);
   }
 });
 

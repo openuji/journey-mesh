@@ -1,6 +1,5 @@
-// Scenario Step authority shared by the built-in Scenario resolver and Scenario replay: what the compiler
-// builds, the provenance a Step owns, where a Step subject is current, and which candidates a Step's Conditions are
-// judged over. It resolves nothing: the resolver proposes with it and replay verifies independently with it.
+// Scenario Step authority of the built-in Scenario resolution: what the compiler builds, the provenance a Step owns,
+// where a Step subject is current, and which candidates a Step's Conditions are judged over. It resolves nothing.
 // Internal to journey-model-ujg; never exposed through extension or KernelView contracts.
 import { compositeOccurrences, withinScope, type Configuration, type JourneyOccurrence, type OccurrenceId } from "../graph/configuration.js";
 import type { UjgModel } from "../model/model.js";
@@ -48,7 +47,7 @@ export type ScenarioProvenance = Readonly<{
 export const stepRequirements = (model: UjgModel, step: ExperienceStep, fixtures: readonly MemberRequirement[] = []): readonly MemberRequirement[] =>
   [...fixtures, ...step.effectiveConditions.flatMap((id) => model.observability.observableConditions.get(id) ?? [])];
 
-/** The keys Scenario authority owns; forbidden on the proposals of every other resolver. */
+/** The keys Scenario authority owns; forbidden on the proposals of a resolver. */
 export const scenarioProvenanceKeys = {
   scenarioId: true, phaseId: true, scenarioPath: true, stepId: true, effectiveConditions: true
 } as const satisfies Record<keyof ScenarioProvenance, true>;
@@ -90,16 +89,6 @@ export const inSubject = (configuration: Configuration, stay: JourneyOccurrence,
 /** Member traversal retains the authored Step subject while entering its next concrete occurrence. */
 export const subjectAfter = (configuration: Configuration, candidate: Candidate, subject: OccurrenceId): OccurrenceId =>
   changesSubjectMember(candidate, subject) ? configuration.journeys.get(candidate.source)!.vertexOccurrence : subject;
-
-/** A session's Step as the verifier holds it, which a selector may only read. */
-export type StepView = Readonly<{ step: ExperienceStep; subjectOccurrence: OccurrenceId; context: ConditionContext; experienced: ReadonlySet<OccurrenceId> }>;
-
-/** The verifier's Scenario progress, which is the only record of it, as projected for a selector. */
-export type ScenarioProjection = Readonly<{ steps: readonly ExperienceStep[]; nextStepIndex: number; sessions: ReadonlyMap<string, StepView> }>;
-
-/** The session in the Step entered last, if any. */
-export const currentStepSession = <S extends Readonly<{ step: ExperienceStep }>>(steps: readonly ExperienceStep[], nextStepIndex: number, sessions: ReadonlyMap<string, S>) =>
-  [...sessions].find(([, item]) => item.step === steps[nextStepIndex - 1]);
 
 /** What a Step's Conditions and the recognition evidence make of `candidates`, with the conflicts that bear on taking one of `chosen`. */
 export function stepEligibility(model: UjgModel, recognition: Recognition, configuration: Configuration, candidates: readonly Candidate[], context: ConditionContext, chosen = candidates) {

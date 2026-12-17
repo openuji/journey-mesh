@@ -1,12 +1,12 @@
-// The staged information a resolution of `rename-files.yamlld` is given: each stage adds what the frontier before it asked
-// for, and nothing else, as the binding that integrates an acquisition would. Nothing here knows a browser.
+// What can be supplied to a resolution of `rename-files.yamlld`: the files of its list, the menu of one of them, and what
+// the Rename option selects. Nothing here knows a browser.
 import type { ConcreteMember, ConcreteScope } from "../../src/graph/position.js";
 import { loadUjgDocumentGraph } from "../../src/imports.js";
 import type { RepresentationInput } from "../../src/representation.js";
 import { buildUjgModel } from "../../src/versions/ed/build.js";
 import { borders } from "./concrete.js";
 import { renameSelect } from "./files-page.js";
-import { scenarioResolution } from "./resolution.js";
+import { resolveSupplied } from "./experience.js";
 
 export const renameFiles = new URL("../fixtures/ed/semantics/rename-files.yamlld", import.meta.url);
 export const model = buildUjgModel(await loadUjgDocumentGraph(renameFiles));
@@ -50,9 +50,9 @@ export const withSelection = (base: RepresentationInput, of = "notes", entry = "
   structure: { ...base.structure, selections: [{ source: { scope: optionsScope(of), vertex: "urn:s:option", member: "Rename" }, selector: "urn:selector:rename", entries: [entry] }] }
 });
 
-/** The Scenario resolver and replay over `representation`, for the files `selected` asks for. */
+/** The Scenario resolution over `representation`, for the files `selected` asks for. */
 export const resolveRename = (
   representation: RepresentationInput = {},
   selected: typeof members | undefined = members,
   select: readonly Readonly<Record<string, unknown>>[] | undefined = renameSelect
-) => scenarioResolution(model, representation, { ...(selected ? { members: selected } : {}), ...(select ? { select } : {}) });
+) => resolveSupplied(model, representation, { ...(selected ? { members: selected } : {}), ...(select ? { select } : {}) });

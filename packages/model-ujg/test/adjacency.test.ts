@@ -16,9 +16,8 @@ import { instructionFor } from "../src/planner/instructions.js";
 import { completeMovement, lowerStep } from "../src/lowering/lower.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { type UjgModel } from "../src/model/model.js";
-import { replay } from "../src/planner/replay.js";
 import { candidateRef } from "../src/graph/candidates.js";
-import { walkSubject } from "./support/resolution.js";
+import { applied, resolveStep } from "./support/experience.js";
 import { edContext } from "./ed-fixtures.js";
 import { materializationsOf, movementOf, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
 import { followEdges, withSelect } from "./support/resolvers.js";
@@ -381,7 +380,7 @@ test("invocation protection: permitted crossing inside invoked Journey preserves
   const invoke = kernel.permittedMoves(started).find((c) => c.edge === "urn:inv:share")!;
   const during = kernel.apply(started, invoke);
   const replayAfterInvoke = (name: string, proposal: string, move: ReturnType<typeof candidateRef>) =>
-    replay(model, { name }, [{ name: proposal, steps: [{ open }, { move: candidateRef(invoke), session: tester }, { move, session: tester }] }]);
+    applied(model, { name }, [{ name: proposal, steps: [{ open }, { move: candidateRef(invoke), session: tester }, { move, session: tester }] }]);
 
   // 1. Suspended source offers no adjacent crossings (absent / not-offered).
   assert.equal(kernel.candidates(during).some((c) => c.edge === "urn:adj:on-suspended"), false);
@@ -460,8 +459,8 @@ test("Scenario explicit selection: A <-> B -> C reaches C; standalone A <-> B st
   // 2. Standalone A <-> B reaches B and terminates as completed without automatic reverse suppression.
   const pairModel = await buildDoc(singleJourneyDoc(["urn:s:a", "urn:s:b"], [adj("urn:adj:ab", "urn:s:a", "urn:s:b")], bothDirections("urn:adj:ab")));
   const { configuration: pairStart } = activateRoot(pairModel.graph, emptyConfiguration, "urn:e:root");
-  const walkedPair = walkSubject(pairModel, pairStart, occurrence(pairStart, "urn:j:root")!.vertexOccurrence, { select: [{ direction: "forward" }] });
-  assert.deepEqual(walkedPair.moves.map((m) => [m.candidate.edge, m.candidate.direction]), [["urn:adj:ab", "forward"]]);
+  const walkedPair = resolveStep(pairModel, { entry: "urn:e:root" }, occurrence(pairStart, "urn:j:root")!.vertex, { select: [{ direction: "forward" }] });
+  assert.deepEqual(walkedPair.taken.map((item) => item.kind === "transition" && [item.transition, item.direction]), [["urn:adj:ab", "forward"]]);
   assert.equal(walkedPair.endpoint, "completed");
   assert.deepEqual(leaves(walkedPair.configuration), ["urn:s:b"]);
 
@@ -568,10 +567,11 @@ test("explicit selection interleaves sibling moves and crosses a fresh sibling-r
     ...bothDirections("urn:adj:ab")
   ]));
   const start = activateRoot(freshModel.graph, emptyConfiguration, "urn:e:root").configuration;
-  const walked = walkSubject(freshModel, start, occurrence(start, "urn:j:root")!.vertexOccurrence, {
+  const walked = resolveStep(freshModel, { entry: "urn:e:root" }, occurrence(start, "urn:j:root")!.vertex, {
     select: [{ target: "urn:s:pb" }, { journey: "urn:j:ctrl" }, { target: "urn:s:pb" }, { direction: "backward" }]
   });
-  assert.deepEqual(walked.moves.at(-1)?.candidate && [walked.moves.at(-1)!.candidate.edge, walked.moves.at(-1)!.candidate.direction], ["urn:adj:ab", "backward"]);
+  const last = walked.taken.at(-1);
+  assert.deepEqual(last?.kind === "transition" && [last.transition, last.direction], ["urn:adj:ab", "backward"]);
 });
 
 test("Scenario guard eligibility composes unchanged after an AdjacentTransition", async () => {

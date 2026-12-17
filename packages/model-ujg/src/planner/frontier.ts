@@ -1,6 +1,7 @@
-// The frontier of a resolution: the first concrete information it lacks to go on. Resolvers report it instead of failing,
-// the verifier authorizes it before anything is asked for it, and the binding that acquires it validates whatever comes back. Nothing here recognizes or
-// executes anything: a frontier only names what is missing, in the Graph's terms, so that missing is never absence.
+// The frontier of a resolution: the concrete information that the relationship being resolved lacks. It is named where it
+// is needed, once the movement or observation that needs it is authorized, and the binding that acquires it validates
+// whatever comes back. Nothing here recognizes or executes anything: a frontier only names what is missing, in the Graph's
+// terms, so that missing is never absence.
 import { allocationOrder, ancestry, type Configuration, type JourneyOccurrence } from "../graph/configuration.js";
 import type { Direction } from "../graph/edges.js";
 import { collectionOf } from "../graph/model.js";
@@ -8,13 +9,17 @@ import { sameScope, scopeOf, type ConcretePosition, type ConcreteScope } from ".
 import type { UjgModel } from "../model/model.js";
 import type { Id } from "../modules/core.js";
 import type { Candidate, KernelView } from "./kernel.js";
-import { currentRequirements, type MemberRequirement, type Qualified } from "./members.js";
+import { currentRequirements, type MemberRequirement, type Met } from "./members.js";
+import type { SessionKey } from "./resolver.js";
+
+/** What a resolution needs, and whose session it is in. */
+export type ConcreteFrontier = Readonly<{ session: SessionKey }> & Frontier;
 
 /** The members of one collection in one scope, with the locators each member is to be matched against. */
 type Members = Readonly<{ collection: Id; scope: ConcreteScope; locators: readonly Id[] }>;
 
 /**
- * What a resolution needs next. Each kind names a different gap, and none of them moves anywhere:
+ * What a resolution needs to go on. Each kind names a different gap, and none of them moves anywhere:
  * - `arrival`: an entry exposed a collection and its stay, at `vertex`, has no member yet.
  * - `objective`: a requirement sits on a collection nothing was recognized in.
  * - `entering`: an authorized movement enters a collection whose destinations are unknown.
@@ -47,24 +52,13 @@ export function arrivalInAncestry(model: UjgModel, configuration: Configuration,
   return outermostArrival(model, configuration, [...related.values()], requirements);
 }
 
-/** The first stay at a collection with no member: a stay is identified before the stays inside it, so the outermost comes first. */
-const arrivalOf = (model: UjgModel, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined =>
-  outermostArrival(model, configuration, [...configuration.journeys.values()], requirements);
-
 /** The first unsatisfied requirement, outermost first, on a collection in which nothing was recognized. */
-export function objectiveOf(model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[], qualified?: Qualified): Frontier | undefined {
-  const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements, qualified).find((item) => item.status === "unknown" && !item.satisfied);
+export function objectiveOf(model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[], met?: Met): Frontier | undefined {
+  const pending = currentRequirements(model, kernel.representation.recognition, configuration, requirements, met).find((item) => item.status === "unknown" && !item.satisfied);
   if (!pending) return undefined;
   const { collection } = pending.requirements[0]!;
   return { kind: "objective", collection, scope: scopeOf(configuration, pending.source), locators: locatorsOf(model, collection, requirements) };
 }
-
-/**
- * The first concrete information `configuration` lacks, whichever movement is taken next: an arrival, which every
- * stay inside depends on, and then a requirement. What a movement lacks is `movementFrontier`.
- */
-export const frontierOf = (model: UjgModel, kernel: KernelView, configuration: Configuration, requirements: readonly MemberRequirement[]): Frontier | undefined =>
-  arrivalOf(model, configuration, requirements) ?? objectiveOf(model, kernel, configuration, requirements);
 
 /** What `candidate` lacks before it can be taken, if concrete information is all it lacks. */
 export function movementFrontier(model: UjgModel, requirements: readonly MemberRequirement[], { unknown, from, edge, direction }: Candidate): Frontier | undefined {
@@ -89,12 +83,6 @@ export function guardFrontier(model: UjgModel, kernel: KernelView, configuration
   }
   return undefined;
 }
-
-/** The same missing information, in the same place, whatever each asks to have it matched against. */
-export const sameAddress = (left: Frontier | undefined, right: Frontier | undefined): boolean => {
-  const address = (frontier: Frontier | undefined) => JSON.stringify(frontier && { ...frontier, locators: undefined, session: undefined });
-  return address(left) === address(right);
-};
 
 const scopeName = (scope: ConcreteScope) => scope.map(({ journey, member }) => (member ? `${journey}(${member.key})` : journey)).join(" / ");
 

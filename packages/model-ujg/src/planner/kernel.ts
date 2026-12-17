@@ -1,8 +1,7 @@
 // The kernel of planning: Graph movement, with what guards each candidate and whether this binding can execute it. The
 // Graph decides what is offered, permitted and performed; execution support is reported independently.
 import type { GraphCandidate } from "../graph/candidates.js";
-import type { Configuration, JourneyOccurrence } from "../graph/configuration.js";
-import { observableLeaves } from "../graph/invocation.js";
+import type { Configuration } from "../graph/configuration.js";
 import { denialOf, evaluate, offeredAs, perform, type CompletionBlocker as GraphBlocker, type MoveDenial } from "../graph/kernel.js";
 import { openConfiguration, type OpenRef } from "../graph/scope.js";
 import type { UjgModel } from "../model/model.js";
@@ -29,9 +28,8 @@ export type KernelView = Readonly<{
   apply(configuration: Configuration, candidate: Candidate): Configuration;
 }>;
 
-/** Internal compiler/replay kernel contract: adds authoritative observations, denial diagnostics and lowering instructions. */
+/** The kernel as the planner uses it: also why a movement is denied, and what performing one did. */
 export type SemanticKernel = KernelView & Readonly<{
-  observableLeaves(configuration: Configuration): readonly JourneyOccurrence[];
   denialFor(configuration: Configuration, candidate: Candidate): MoveDenial | undefined;
   take(configuration: Configuration, candidate: Candidate): ResolvedMove;
 }>;
@@ -53,7 +51,7 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
       blocker: blocker?.kind === "required" ? Object.freeze({ ...blocker, candidate: canonical(blocker.candidate) }) : blocker
     };
   };
-  // A configuration never changes, so it is evaluated once. Replay opens its own, and shares none with a resolver.
+  // A configuration never changes, so it is evaluated once.
   const evaluations = new WeakMap<Configuration, ReturnType<typeof evaluated>>();
   const at = (configuration: Configuration) => {
     const known = evaluations.get(configuration) ?? evaluated(configuration);
@@ -66,7 +64,6 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
     candidates: (configuration) => at(configuration).candidates,
     permittedMoves: (configuration) => at(configuration).permitted,
     completionBlocker: (configuration) => at(configuration).blocker,
-    observableLeaves,
     denialFor: (configuration, candidate) => denialOf(at(configuration).evaluation, candidate),
     apply: (configuration, candidate) => perform(at(configuration).evaluation, candidate),
     take(configuration, candidate) {
@@ -75,16 +72,4 @@ export function createKernel(model: UjgModel, input: RepresentationInput = {}): 
       return resolveMove(model, canonical(offeredAs(evaluation, candidate)!), configuration, after);
     }
   } satisfies SemanticKernel);
-}
-
-/** Narrows an internal `SemanticKernel` to the resolver-facing `KernelView`. */
-export function asKernelView(kernel: SemanticKernel): KernelView {
-  return Object.freeze({
-    representation: kernel.representation,
-    open: kernel.open,
-    candidates: kernel.candidates,
-    permittedMoves: kernel.permittedMoves,
-    completionBlocker: kernel.completionBlocker,
-    apply: kernel.apply
-  });
 }

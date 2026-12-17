@@ -12,7 +12,7 @@ import { activateRoot, type OpenRef, removeJourney, replaceVertex } from "../src
 import { createKernel, type SemanticKernel } from "../src/planner/kernel.js";
 import { resolveMove } from "../src/planner/walk.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { walkSubject } from "./support/resolution.js";
+import { resolveStep } from "./support/experience.js";
 import { withSelect } from "./support/resolvers.js";
 import { composites, departsWhole, driving, footprintOn, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { edContext, find } from "./ed-fixtures.js";
@@ -182,10 +182,8 @@ test("a sibling's exit conflicts with the sibling its future continuation would 
   const footprint = (edge: string) => footprintOn(model, during, kernel.candidates(during).find((item) => item.edge === edge)!);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:close")), false);
   assert.equal(conflicts(footprint("urn:t:footer-exit"), footprint("urn:t:other-close")), true);
-  const scope = occurrenceOf(during, "urn:j:site").vertexOccurrence;
-  assert.throws(() => walkSubject(model, during, scope), unsupported(/Ambiguous selection in urn:test:step: urn:t:close, urn:t:footer-exit, urn:t:other-close/));
-  const selected = walkSubject(model, during, scope, { select: [{ transition: "urn:t:footer-exit" }, { transition: "urn:t:close" }] });
-  assert.deepEqual(selected.moves.map((move) => move.candidate.edge), ["urn:t:footer-exit", "urn:t:close", "urn:t:footer-left"]);
+  const selected = resolveStep(model, page("urn:e:body"), "urn:s:page", { select: ["urn:inv:share", "urn:t:footer-exit", "urn:t:close"].map((transition) => ({ transition })) });
+  assert.deepEqual(selected.edges, ["urn:inv:share", "urn:t:footer-exit", "urn:t:close", "urn:t:footer-left"]);
 });
 
 test("explicit Scenario selection completes an invocation with available sibling work and its released continuation", async () => {

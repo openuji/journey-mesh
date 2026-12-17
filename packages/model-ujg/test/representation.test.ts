@@ -6,7 +6,7 @@ import { combineUjgDocumentGraphs } from "../src/imports.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { candidateRef } from "../src/graph/candidates.js";
-import { replay } from "../src/planner/replay.js";
+import { applied } from "./support/experience.js";
 import { documentOf, load } from "./support/documents.js";
 import { concreteFiles, fileRepresentation, memberOptions } from "./support/concrete.js";
 
@@ -33,7 +33,7 @@ test("validated definitions and fixture locators become available without modify
   const candidate = kernel.candidates(open)[0]!;
   assert.deepEqual([candidate.toEntry, candidate.target, candidate.supported], ["urn:late-entry", "urn:late-state", true]);
   const session = { personaId: "urn:persona", touchpointId: "urn:touchpoint" };
-  const result = replay(model, { name: "external" }, [{ name: "late", steps: [{ open: { entry: "urn:start", session } }, { move: candidateRef(candidate), session }] }], kernel);
+  const result = applied(model, { name: "external" }, [{ name: "late", steps: [{ open: { entry: "urn:start", session } }, { move: candidateRef(candidate), session }] }], { kernel });
   const last = result.instructions.at(-1)!.instruction;
   assert.ok(last.kind === "state");
   assert.equal(last.vertex, "urn:late-state");

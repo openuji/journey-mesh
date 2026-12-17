@@ -56,8 +56,8 @@ export async function openTest(
 type Candidate = Readonly<{ open: OpenTest; path: string; fingerprints: readonly Fingerprint[] }>;
 type Runtime = Readonly<{ compiler: ComponentOf<"model">; workspace: RunWorkspace; usage: ServiceUsage; values: ServiceValues; signal?: AbortSignal; onCleanupError(error: unknown): void }>;
 type PreparedMovement = OpenMovement & Pick<MaterialisedOperation, "expectedStart" | "actualPosition" | "result"> & Readonly<{ operation: TransitionPlanOperation; ways?: DerivedWays }>;
-/** What one input mode prepared: its movements, and what was read of the application for each journey item. */
-type PreparedInputMode = Readonly<{ id: string; movements: readonly PreparedMovement[]; acquisitions: ReadonlyMap<string, unknown> }>;
+/** What one input mode prepared: the steps it performed, its movements, and what was read for each journey item. */
+type PreparedInputMode = Readonly<{ id: string; steps: readonly ResolvedPathStep[]; movements: readonly PreparedMovement[]; acquisitions: ReadonlyMap<string, unknown> }>;
 type DecidedOperation = Readonly<{ operation: TransitionPlanOperation; decision: InputModalityDecision }>;
 type DerivationInput = Readonly<{
   open: OpenTest; context: JourneySessionContext; providerOf(step: EntryTarget): MaterialisationProvider;
@@ -154,25 +154,25 @@ function deriveInputMode(
   }));
 }
 
-/** What the input mode did of one journey item: what was read of the application for it, and how many steps it has. */
-type DerivedItem = Readonly<{ acquired: unknown; length: number }>;
+/** What one input mode did of one journey item: the steps it performed, and what was read of the application for it. */
+type DerivedItem = Readonly<{ steps: readonly ResolvedPathStep[]; acquired: unknown }>;
 
 /** Every journey item in turn, and the movements prepared on the way. */
-async function derivePath(input: DerivationInput, session: JourneySession): Promise<Pick<PreparedInputMode, "movements" | "acquisitions">> {
+async function derivePath(input: DerivationInput, session: JourneySession): Promise<Pick<PreparedInputMode, "movements" | "acquisitions" | "steps">> {
   const movements: PreparedMovement[] = [];
   const acquisitions = new Map<string, unknown>();
-  let offset = 0;
+  const steps: ResolvedPathStep[] = [];
   for (const item of input.open.test.journeys) {
-    const derived = await deriveItem(input, session, item, offset, movements);
+    const derived = await deriveItem(input, session, item, steps.length, movements);
     if (derived.acquired !== undefined) acquisitions.set(item.id, derived.acquired);
-    offset += derived.length;
+    steps.push(...derived.steps);
   }
-  return { movements, acquisitions };
+  return { movements, acquisitions, steps };
 }
 
 /**
- * One journey item, resolved forward once. It performs the steps of the path as far as it goes and, where the path stops
- * for concrete information, reads that from the page for the model to go on with. No step is performed twice.
+ * One journey item, resolved forward once. Each step is performed as the model hands it over and, where the path stops
+ * for concrete information, that is read from the page for the model to go on with.
  */
 async function deriveItem(input: DerivationInput, session: JourneySession, item: JourneyItemConfig, offset: number, movements: PreparedMovement[]): Promise<DerivedItem> {
   const { open, context } = input;
@@ -194,24 +194,22 @@ async function deriveItem(input: DerivationInput, session: JourneySession, item:
   });
   /** Where focus was at the last arrival, if the user is meant to be elsewhere. It is acted on once the model took what was read. */
   let mismatch: string | undefined;
-  /** Performs what `path` adds to what was performed, which it has to begin with. */
-  const advance = async (path: ResolvedPath): Promise<number> => {
+  /** Performs the steps that the model resolved since it last handed any over. */
+  const advance = async (path: Pick<ResolvedPath, "source">, steps: readonly ResolvedPathStep[]) => {
     if (mismatch) await requireArrival(session, context, movements, mismatch);
     mismatch = undefined;
-    const steps = composedSteps(item, source, loaded.path, path, offset);
-    requireContinuation(item, performed, steps);
-    for (const step of steps.slice(performed.length)) await perform(step);
-    return steps.length;
+    for (const step of composedSteps(item, source, loaded.path, { ...path, steps }, offset + performed.length)) await perform(step);
   };
-  const path = await model.resolvePath(source, item.select, compileRequest(test.id, item), async (partial) => {
-    await advance(partial);
-    const frontier = composedFrontier(item, source, loaded.path, partial, partial.frontier, offset);
+  const path = await model.resolvePath(source, item.select, compileRequest(test.id, item), async (stop) => {
+    await advance(stop, stop.steps);
+    const frontier = composedFrontier(item, source, loaded.path, stop, stop.frontier, offset);
     const recognized = await recognizeAt(input, session, item, frontier, reach);
     mismatch = arrivalMismatch(frontier, recognized);
     return recognized;
   });
-  const length = await advance(path);
-  return { acquired: path.acquired, length };
+  if (path.frontier) throw new Error(`Journey ${item.id} still lacks concrete information once everything the page showed was given to the model`);
+  await advance(path, path.steps.slice(performed.length));
+  return { steps: performed, acquired: path.acquired };
 }
 
 /** What the page of `frontier` shows of what the path lacks there. */
@@ -250,12 +248,6 @@ async function requireArrival(session: JourneySession, context: JourneySessionCo
   const continuation = await session.continueWith(arriving.operation, (await selectDeclaredDecision(arriving.operation, context))!, failure);
   if (continuation.kind !== "continued") throw failed(arriving.operation, "unreachable-destination", `the intended way did not end where a user is meant to arrive (${mismatch}), and no other led on: ${continuation.reason}`, failure);
   movements[movements.length - 1] = { ...arriving, result: { kind: "failed", message: mismatch, continuedWith: continuation.materializationId } };
-}
-
-/** A path resolved further begins with what was performed, step for step; whatever else it does comes after. */
-function requireContinuation(item: JourneyItemConfig, performed: readonly ResolvedPathStep[], steps: readonly ResolvedPathStep[]): void {
-  const diverged = performed.findIndex((step, index) => !isDeepStrictEqual(step, steps[index]));
-  if (diverged >= 0) throw new Error(`Journey ${item.id}: resolving it with what the page showed does not continue what was performed, which diverges at ${performed[diverged]!.id}`);
 }
 
 async function prepareMovement(input: DerivationInput, session: JourneySession, open: OpenMovement): Promise<PreparedMovement> {
@@ -323,13 +315,12 @@ function agreedAcquisitions(prepared: readonly PreparedInputMode[]): ReadonlyMap
 async function generate({ open, fingerprints }: Candidate, prepared: readonly PreparedInputMode[], compiler: ComponentOf<"model">): Promise<Readonly<{ document: string; record: MaterialisationRecord }>> {
   const { test, loaded, model, executors } = open;
   const acquisitions = agreedAcquisitions(prepared);
-  const resolved = await resolveTest(test, compiler, loaded.path, loaded.env, acquisitions);
-  if (resolved.incomplete.length) throw new Error(`Journey ${resolved.incomplete[0]} still lacks concrete information once everything the page showed was given to the model`);
   const document = await model.write(test.id, prepared.flatMap(({ movements }) => movements.flatMap(({ source, movement, ways }) => ways ? [{ source, movement, ways }] : [])));
   const inputModes = prepared.map(({ id, movements }) => ({
     id, fingerprints: inputModeFingerprints(loaded, open.fixtures.selectorRecipes, test.inputModes.find((mode) => mode.id === id)!), operations: movements.map(recorded)
   }));
-  const path = pathOf(resolved.steps);
+  // Every input mode was shown the same, so all resolved the same path; compiling the document from the record shows it.
+  const path = pathOf(prepared[0]!.steps);
   const { plan, segments } = await compileTest(test, compiler, loaded.path, loaded.env, {
     document, waysOf: (journeyItem) => waysOf(journeyItem, { path, inputModes }), acquiredOf: (journeyItem) => acquisitions.get(journeyItem)
   });

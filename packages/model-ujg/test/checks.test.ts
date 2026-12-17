@@ -1,4 +1,4 @@
-// Stage 6b core check-provider tests: replay records moves with proposalIndex, sessionInstance and post-move
+// Stage 6b core check-provider tests: the experience records moves with proposalIndex, sessionInstance and post-move
 // checkpoint index; providers read a frozen path, cannot change operations, and invalid references fail naming the provider.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,8 +6,8 @@ import test from "node:test";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { candidateRef, ujgModelExtension, type CheckProvider, type ProposedStep, type Resolver } from "../src/extension.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { asKernelView, createKernel } from "../src/planner/kernel.js";
-import { replay } from "../src/planner/replay.js";
+import { createKernel } from "../src/planner/kernel.js";
+import { applied } from "./support/experience.js";
 import { observable, readFixture, tester, withActor } from "./support/observable.js";
 import { dialogSelect, followEdges, websiteSelect, withSelect } from "./support/resolvers.js";
 
@@ -180,7 +180,7 @@ test("mandatory continuations and multi-leaf checkpoints bind PlanCheck.at to th
   assert.equal(wizardPlan.checks![0]!.target, invOp.id);
 });
 
-test("replay tracks unique proposalIndex and monotonic sessionInstance across proposals and session reopenings", async () => {
+test("the experience tracks unique proposalIndex and monotonic sessionInstance across proposals and session reopenings", async () => {
   const model = buildUjgModel(await loadUjgDocumentGraph(dialogUrl));
   const session = { personaId: "urn:persona:visitor", touchpointId: "urn:touchpoint:web" };
   const makeProposal = (name: string): Resolver => ({
@@ -201,8 +201,8 @@ test("replay tracks unique proposalIndex and monotonic sessionInstance across pr
       ];
     }
   });
-  const proposals = makeProposal("same-name").resolve({ model, kernel: asKernelView(createKernel(model)) });
-  const replayed = replay(model, { name: "reopen" }, proposals);
+  const proposals = makeProposal("same-name").resolve({ model, kernel: createKernel(model) });
+  const replayed = applied(model, { name: "reopen" }, proposals);
   assert.equal(replayed.moves.length, 6);
   assert.deepEqual(replayed.moves.map((move) => move.proposalIndex), [0, 0, 0, 0, 1, 1]);
   assert.deepEqual(replayed.moves.map((move) => move.sessionInstance), [1, 1, 2, 2, 3, 3]);

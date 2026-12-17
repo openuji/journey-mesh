@@ -41,19 +41,19 @@ function progressOf({ source, matches, status }: Pick<CurrentRequirement, "sourc
 }
 
 /** The requirements that stays met when their members were established: history, not what holds of them now. */
-export type Qualified = ReadonlySet<string>;
-const none: Qualified = new Set();
+export type Met = ReadonlySet<string>;
+const none: Met = new Set();
 
 export const qualificationKey = ({ vertexOccurrence }: JourneyOccurrence, { id, locators }: MemberRequirement): string => JSON.stringify([vertexOccurrence, id, locators]);
 
 /** The requirements on the StateCollections Journeys are in, those of an enclosing member before those inside it. */
-export function currentRequirements(model: UjgModel, recognition: Recognition, configuration: Configuration, requirements: readonly MemberRequirement[], qualified: Qualified = none): readonly CurrentRequirement[] {
+export function currentRequirements(model: UjgModel, recognition: Recognition, configuration: Configuration, requirements: readonly MemberRequirement[], met: Met = none): readonly CurrentRequirement[] {
   return [...configuration.journeys.values()].flatMap((source): CurrentRequirement[] => {
     const collection = collectionOf(model.graph, source.vertex);
     const applicable = requirements.filter((item) => item.collection === collection?.id);
     if (!applicable.length) return [];
     const { members: matches, status, recognized } = qualifyingMembers(recognition, applicable[0]!.collection, scopeOf(configuration, source), applicable.flatMap((item) => item.locators));
-    const satisfied = progressOf({ source, matches, status }, configuration) === "reached" || applicable.every((item) => qualified.has(qualificationKey(source, item)));
+    const satisfied = progressOf({ source, matches, status }, configuration) === "reached" || applicable.every((item) => met.has(qualificationKey(source, item)));
     return [{ source, requirements: applicable, matches, status, recognized, satisfied }];
   }).sort((left, right) => ancestry(configuration, left.source.id).length - ancestry(configuration, right.source.id).length);
 }
@@ -100,14 +100,14 @@ export function memberPath<P extends Readonly<{ configuration: Configuration }>>
 }
 
 /** Record only qualifications whose enclosing member objectives are already met. */
-export function witnessedRequirements(model: UjgModel, recognition: Recognition, configuration: Configuration, requirements: readonly MemberRequirement[], qualified?: Qualified): readonly Id[] {
-  const current = currentRequirements(model, recognition, configuration, requirements, qualified);
+export function witnessedRequirements(model: UjgModel, recognition: Recognition, configuration: Configuration, requirements: readonly MemberRequirement[], met?: Met): readonly Id[] {
+  const current = currentRequirements(model, recognition, configuration, requirements, met);
   return current.filter((item) => item.satisfied && current.every((outer) => !withinScope(configuration, item.source.id, outer.source.id) || outer.satisfied))
     .flatMap((item) => item.requirements.map((requirement) => requirement.id));
 }
 
 /** Unsatisfied objectives may be traversed, but cannot be abandoned by taking an unrelated navigation. */
-export function assertMemberProgress(model: UjgModel, recognition: Recognition, before: Configuration, after: Configuration, requirements: readonly MemberRequirement[], qualified?: Qualified): void {
-  const pending = currentRequirements(model, recognition, before, requirements, qualified).find((item) => !item.satisfied);
+export function assertMemberProgress(model: UjgModel, recognition: Recognition, before: Configuration, after: Configuration, requirements: readonly MemberRequirement[], met?: Met): void {
+  const pending = currentRequirements(model, recognition, before, requirements, met).find((item) => !item.satisfied);
   if (pending && progressOf(pending, after) === "abandoned") unsupported(`Unresolved member requirement ${pending.requirements.map((item) => item.id).join(", ")} was left without selecting a qualifying member`);
 }

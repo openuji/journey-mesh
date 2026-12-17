@@ -12,9 +12,8 @@ import { createKernel } from "../src/planner/kernel.js";
 import { checkpoint, resolveMove } from "../src/planner/walk.js";
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
-import { replay } from "../src/planner/replay.js";
 import { candidateRef, type ProposedStep } from "../src/extension.js";
-import { walkSubject } from "./support/resolution.js";
+import { applied, resolveStep } from "./support/experience.js";
 import { edContext, find } from "./ed-fixtures.js";
 import { departsWhole, driving, footprintOn, movements, occurrenceOf, occurrencesOf, rejected, shape, verified } from "./support/configurations.js";
 import { activationFrom, observable, performedWith, readFixture, tester, withActor, type JsonDocument } from "./support/observable.js";
@@ -126,24 +125,31 @@ test("a child's exit inside the innermost invocation completes nothing and reach
   assert.deepEqual(shape(done.after), ["urn:j:account urn:s:account active root", "urn:j:settings urn:s:general active root by urn:inv:settings"]);
 });
 
-test("the Scenario selector goes through a nested invocation and both returns", () => {
-  const start = kernel.open({ entry: "urn:e:review-account" });
-  const walked = walkSubject(model, start, occurrenceOf(start, "urn:j:account").id, {
-    select: [{ transition: "urn:inv:review" }, { transition: "urn:inv:ask" }, { transition: "urn:t:answer" }, { transition: "urn:t:read" }, { transition: "urn:t:reviewed" }]
+/** A JourneyEntry whose CompositeState holds `journey`, so that a Step can have it as its subject. */
+async function hosting(document: JsonDocument, journey: string) {
+  document.nodes.push({
+    id: "urn:j:host", type: "Journey", entries: [{ id: "urn:e:host", type: "JourneyEntry", state: "urn:s:host" }],
+    states: [{ id: "urn:s:host", type: "CompositeState", label: "Host", subjourneys: [journey] }]
   });
-  assert.deepEqual(walked.moves.map((move) => move.candidate.edge),
-    ["urn:inv:review", "urn:inv:ask", "urn:t:answer", "urn:t:read", "urn:t:reviewed", "urn:t:review-done"]);
+  return buildUjgModel(await loadUjgDocumentGraph(document as unknown as UjgDocument));
+}
+const hosted = await hosting(await readFixture(fixture), "urn:j:account");
+const hostedAt = (entry: string) => ({ entry: "urn:e:host", select: { "urn:j:account": entry } });
+const through = (entry: string, ...select: readonly string[]) => resolveStep(hosted, hostedAt(entry), "urn:s:host", { select: select.map((transition) => ({ transition })) });
+
+test("the Scenario resolution goes through a nested invocation and both returns", () => {
+  const walked = through("urn:e:review-account", "urn:inv:review", "urn:inv:ask", "urn:t:answer", "urn:t:read", "urn:t:reviewed");
+  assert.deepEqual(walked.edges, ["urn:inv:review", "urn:inv:ask", "urn:t:answer", "urn:t:read", "urn:t:reviewed", "urn:t:review-done"]);
   assert.equal(walked.endpoint, "completed");
-  assert.deepEqual(walked.configuration.journeys, start.journeys);
-  const returns = walked.moves.flatMap((move, index) =>
-    resolveMove(model, move.candidate, move.before, walked.moves[index + 1]?.before ?? walked.configuration).invocationReturn?.edge ?? []);
-  assert.deepEqual(returns, ["urn:inv:ask", "urn:inv:review"]);
+  assert.deepEqual(walked.configuration.journeys, createKernel(hosted).open(hostedAt("urn:e:review-account")).journeys);
+  assert.deepEqual(walked.moves.flatMap((move) => move.invocationReturn?.edge ?? []), ["urn:inv:ask", "urn:inv:review"]);
 });
 
 test("a Journey that keeps invoking itself without select is bounded by the step budget, not by a nesting limit", async () => {
   const loop = buildUjgModel(await loadUjgDocumentGraph({
     "@context": ["core", "graph"].map(edContext), id: "urn:loop", type: "UJGDocument",
     nodes: [
+      { id: "urn:j:host", type: "Journey", entries: [{ id: "urn:e:host", type: "JourneyEntry", state: "urn:s:host" }], states: [{ id: "urn:s:host", type: "CompositeState", label: "Host", subjourneys: ["urn:j:loop"] }] },
       {
         id: "urn:j:loop", type: "Journey", entries: [{ id: "urn:e:loop", type: "JourneyEntry", state: "urn:s:loop" }],
         states: [{ id: "urn:s:loop", type: "State", toEntryTransitions: [{ id: "urn:inv:loop", type: "InvokingTransition", toEntry: "urn:e:loop", command: "urn:c:go" }] }],
@@ -152,8 +158,7 @@ test("a Journey that keeps invoking itself without select is bounded by the step
       { id: "urn:c:go", type: "Command" }
     ]
   } as unknown as UjgDocument));
-  const start = createKernel(loop).open({ entry: "urn:e:loop" });
-  assert.throws(() => walkSubject(loop, start, occurrenceOf(start, "urn:j:loop").id, { maxMoves: 8 }), unsupported(/exceeds 8 steps without completing/));
+  assert.throws(() => resolveStep(loop, { entry: "urn:e:host" }, "urn:s:host"), unsupported(/exceeds 256 steps without completing/));
 });
 
 /** The fixture with an actor and, for the Account and Confirmation entries, EntryBindings. */
@@ -164,7 +169,7 @@ async function compilable() {
   return document as JsonDocument & UjgDocument;
 }
 
-test("replay and lowering perform a nested invocation: one opening, and each return observes the earlier occurrence", async () => {
+test("resolution and lowering perform a nested invocation: one opening, and each return observes the earlier occurrence", async () => {
   const plan = await compileUjgJourneyPlan(await compilable(),
     followEdges({ entry: "urn:e:account", session: tester }, ["urn:inv:settings", "urn:inv:confirm", "urn:t:accept", "urn:t:save"]));
   assert.deepEqual(plan.operations.map((operation) => [operation.source!.references!.graphNodeId, operation.opensEntry ?? false]), [
@@ -177,7 +182,7 @@ test("replay and lowering perform a nested invocation: one opening, and each ret
     [`urn:j:settings at urn:s:general (${occurrence(2)})`, `urn:j:account at urn:s:account (${occurrence(0)})`]);
 });
 
-test("replay accepts available sibling work during nested invocations and refuses retained parent moves, ending or arriving while active", async () => {
+test("proposed steps may move a sibling during nested invocations, and not the retained parent or the end", async () => {
   const replayed = buildUjgModel(await loadUjgDocumentGraph(await compilable()));
   const performing = createKernel(replayed);
   const open = { open: { entry: "urn:e:framed", session: tester } } as const;
@@ -188,13 +193,12 @@ test("replay accepts available sibling work during nested invocations and refuse
     steps.push({ move: candidateRef(candidate), session: tester });
     configuration = performing.apply(configuration, candidate);
   }
-  const probe = (...next: ProposedStep[]) => () => replay(replayed, { name: "probe" }, [{ name: "custom", steps: [...steps, ...next] }]);
+  const probe = (...next: ProposedStep[]) => () => applied(replayed, { name: "probe" }, [{ name: "custom", steps: [...steps, ...next] }]);
   const moving = (edge: string) => probe({ move: candidateRef(driving(performing).offered(configuration, edge)[0]!), session: tester });
 
   assert.throws(moving("urn:t:status"), unsupported(/ends while invocation urn:inv:ask \(o\d+\) is active/));
   assert.throws(moving("urn:t:leave-frame"), unsupported(/urn:t:leave-frame at o\d+ is proposed while invocation urn:inv:settings \(o\d+\) is active/));
   assert.throws(probe(), unsupported(/ends while invocation urn:inv:ask \(o\d+\) is active/));
-  assert.throws(probe({ arrive: { session: tester, subject: "urn:s:frame" } }), unsupported(/arrives at urn:s:frame while invocation urn:inv:ask \(o\d+\) is active/));
 });
 
 test("integrity verification rejects a premature or misattributed completion of nested invocations", () => {
@@ -263,13 +267,7 @@ test("every movement to a bounded depth applies, through nested and recursive ca
   assert.ok(cancelled > 0);
 });
 
-test("the Scenario selector leaves through a nested cancellation with nothing unfinished", () => {
-  const start = reach(account, ...nested, "urn:t:escalate");
-  const walked = walkSubject(model, start, occurrenceOf(start, "urn:j:account").id);
-  assert.deepEqual([walked.moves.map((move) => move.candidate.edge), walked.endpoint, shape(walked.configuration)], [["urn:out:signed-out"], "exit", [signedOut]]);
-});
-
-test("replay and lowering perform a nested cancellation with its Effect and source-specific materialization, and no return", async () => {
+test("resolution and lowering perform a nested cancellation with its Effect and source-specific materialization, and no return", async () => {
   const document = await compilable();
   document["@context"].push(edContext("effect"));
   find(document, "urn:out:signed-out").effect = "urn:effect:signed-out";

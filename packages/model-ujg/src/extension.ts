@@ -1,6 +1,6 @@
 // The model-extension contract of this binding: what a host-loaded `model-extension` plugin adds to the UJG
 // model, and the resolver and check-provider interfaces its components implement. A resolver only proposes; a check
-// provider only declares checks; the core replays every path and validates every reference.
+// provider only declares checks; the core applies every step as the Graph permits and validates every reference.
 import { contract } from "@journey-mesh/plugin";
 
 import { isRecord } from "./errors.js";
@@ -48,25 +48,23 @@ function parseExtension(value: unknown): UjgModelExtension {
   });
 }
 
-export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v2", parseExtension);
+export const ujgModelExtension = contract<UjgModelExtension>("@journey-mesh/ujg-model-extension/v3", parseExtension);
 
-export type { CandidateRef, ConcreteFrontier, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey, StayRef } from "./planner/resolver.js";
-export type { Frontier } from "./planner/frontier.js";
+export type { CandidateRef, ModelView, PathProposal, ProposedStep, ResolveInput, Resolver, ResolverPolicies, SessionKey, StayRef } from "./planner/resolver.js";
 export type { CheckProvider, MoveRef, ProposedCheck, ResolvedPathMove, ResolvedPathView } from "./planner/checks.js";
 export type { Candidate, CompletionBlocker, KernelView } from "./planner/kernel.js";
 export type { Configuration } from "./graph/configuration.js";
 export type { InvocationReturn } from "./graph/invocation.js";
 export type { OpenRef } from "./graph/scope.js";
 export type { ResolvedMove } from "./planner/walk.js";
-// The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. Replay
-// still verifies everything a resolver proposes.
+// The binding's own authorities, exposed so a resolver reuses them instead of re-deriving Graph semantics. What a
+// resolver proposes is still applied only as the Graph permits.
 export { candidateKey, candidateRef } from "./graph/candidates.js";
 export { journeyPath } from "./graph/configuration.js";
 export { observableLeaves } from "./graph/invocation.js";
 export { entryTransitionsFrom, exitTransitions } from "./graph/edges.js";
 export { entryBindingsOf } from "./modules/entry-binding.js";
 export { resolveMove } from "./planner/walk.js";
-export { frontierOf, movementFrontier } from "./planner/frontier.js";
 export { assignmentFor } from "./surface/assignment.js";
 
 export type { ConcreteStructure } from "./graph/concrete.js";

@@ -1,16 +1,16 @@
-// The built-in Scenario selector: explicit semantic selection, required exit continuations, member objectives, and
-// fail-closed ambiguity without automatic progression (`occurrenceOnce`), scheduling (`roundRobin`) or cycle hashing.
+// The built-in Scenario resolution of one Step: explicit semantic selection, required exit continuations, member
+// objectives, and fail-closed ambiguity without automatic progression, scheduling or cycle hashing.
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { compileUjgJourneyPlan, loadUjgDocumentGraph, UjgCompileError, type UjgDocument } from "../src/index.js";
-import { compositeOccurrences, type Configuration, emptyConfiguration } from "../src/graph/configuration.js";
+import { compositeOccurrences, type Configuration } from "../src/graph/configuration.js";
 import { observableLeaves } from "../src/graph/invocation.js";
-import { activateRoot, openConfiguration, replaceVertex } from "../src/graph/scope.js";
+import { openConfiguration } from "../src/graph/scope.js";
 import { createKernel } from "../src/planner/kernel.js";
 import { currentRequirements, memberPath } from "../src/planner/members.js";
-import type { SelectionItem } from "../src/planner/resolvers/scenario/options.js";
+import type { SelectionItem } from "../src/planner/scenario-options.js";
 import { buildUjgModel } from "../src/versions/ed/build.js";
 import type { UjgModel } from "../src/model/model.js";
 import { readUjgText } from "../src/text.js";
@@ -18,7 +18,7 @@ import { borders } from "./support/concrete.js";
 import { graphOf, occurrenceIn } from "./support/graph.js";
 import { modelWith } from "./support/model.js";
 import { observable, tester, withActor } from "./support/observable.js";
-import { walkSubject, type WalkedSubject } from "./support/resolution.js";
+import { resolveStep } from "./support/experience.js";
 import { followEdges } from "./support/resolvers.js";
 
 const semantics = new URL("./fixtures/ed/semantics/", import.meta.url);
@@ -30,18 +30,12 @@ const progression = await load("progression.yamlld");
 const unsupported = (run: () => unknown, message: RegExp) =>
   assert.throws(run, (error: unknown) => error instanceof UjgCompileError && error.code === "unsupported-feature" && message.test(error.message));
 
-function page(on: UjgModel, entries: Record<string, string> = {}, root = "urn:e:site") {
-  const { configuration, occurrence } = activateRoot(on.graph, emptyConfiguration, root);
-  if (!Object.keys(entries).length) return { configuration, site: occurrence };
-  return { configuration: replaceVertex(on.graph, configuration, occurrence, { vertex: "urn:s:page", selection: new Map(Object.entries(entries)) }), site: occurrence };
-}
+const site = (entries: Record<string, string> = {}) => ({ entry: "urn:e:site", ...(Object.keys(entries).length ? { select: entries } : {}) });
 const occurrence = (configuration: Configuration, journey: string) => [...configuration.journeys.values()].find((item) => item.journey === journey)!;
-const walkPage = (entries: Record<string, string>, select?: readonly SelectionItem[], on = model, maxMoves?: number) => {
-  const { configuration, site } = page(on, entries);
-  return walkSubject(on, configuration, site, { ...(select !== undefined ? { select } : {}), ...(maxMoves !== undefined ? { maxMoves } : {}) });
-};
+const walkPage = (entries: Record<string, string>, select?: readonly SelectionItem[], on = model) =>
+  resolveStep(on, site(entries), "urn:s:page", select === undefined ? {} : { select });
 const transitions = (...ids: readonly string[]): readonly SelectionItem[] => ids.map((transition) => ({ transition }));
-const edges = (result: WalkedSubject) => result.moves.map((move) => move.candidate.edge);
+const edges = (result: ReturnType<typeof resolveStep>) => result.edges;
 const leaves = (configuration: Configuration) => observableLeaves(configuration).map((item) => item.vertex).sort();
 const scheduleDocument = withActor(observable(readUjgText(text) as never), "urn:j:site");
 const compileOrder = (entries: Record<string, string>, order: readonly (string | Readonly<{ observe: string }>)[]) =>
@@ -52,7 +46,7 @@ test("co-present children do not auto-progress: omitting select fails closed; ex
   unsupported(() => walkPage({}), /Ambiguous selection in urn:test:step: urn:t:a1, urn:t:b1/);
   const result = walkPage({}, [{ journey: "urn:j:a" }, { journey: "urn:j:a" }]);
   assert.deepEqual(edges(result), ["urn:t:a1", "urn:t:a2"]);
-  assert.ok(result.moves.every((move) => !move.required));
+  assert.ok(result.required.every((item) => !item));
   assert.equal(result.endpoint, "completed");
   assert.deepEqual(leaves(result.configuration), ["urn:s:a2", "urn:s:b0", "urn:s:c0"], "unselected sibling B stays untouched");
   const document = readUjgText(text) as UjgDocument & { nodes: Record<string, unknown>[] };
@@ -60,7 +54,6 @@ test("co-present children do not auto-progress: omitting select fails closed; ex
   for (const node of document.nodes) for (const state of (node.states as { subjourneys?: string[] }[] | undefined) ?? []) state.subjourneys?.reverse();
   const shuffled = buildUjgModel(await loadUjgDocumentGraph(document));
   assert.deepEqual(edges(walkPage({}, [{ journey: "urn:j:a" }, { journey: "urn:j:a" }], shuffled)), edges(result));
-  assert.ok(Object.isFrozen(result) && Object.isFrozen(result.moves));
 });
 
 test("explicit selection resolves local branches, competing exits, and composition replacements without scheduling conflicts", async () => {
@@ -68,7 +61,7 @@ test("explicit selection resolves local branches, competing exits, and compositi
   // Scope-leaving exit with unselected sibling B: B does not block or conflict, and required continuation runs automatically.
   const leaving = walkPage({ "urn:j:a": "urn:e:a-leave" }, transitions("urn:t:a-leave"));
   assert.deepEqual(edges(leaving), ["urn:t:a-leave", "urn:t:after-a"]);
-  assert.equal(leaving.endpoint, "completed");
+  assert.equal(leaving.endpoint, "exit");
   // Ordering B before A-leave is also supported and leaves scopeLeft empty.
   const ordered = await compileOrder({ "urn:j:a": "urn:e:a-leave" }, ["urn:t:b1", "urn:t:a-leave", "urn:t:after-a"]);
   assert.deepEqual(await movements(Promise.resolve(ordered)), ["urn:t:b1", "urn:t:a-leave", "urn:t:after-a"]);
@@ -89,10 +82,10 @@ test("CompositionTransitions execute strictly as selected, including intentional
   const repeated = walkPage({ "urn:j:left": "urn:e:nav-a" }, transitions("urn:ct:show-help", "urn:ct:help-done", "urn:ct:show-help"), progression);
   assert.deepEqual(edges(repeated), ["urn:ct:show-help", "urn:ct:help-done", "urn:ct:show-help"]);
 
-  const { configuration, site } = page(progression, { "urn:j:left": "urn:e:left-current" });
-  const sameEntry = walkSubject(progression, configuration, site, { select: transitions("urn:ct:show-list") });
+  const current = { "urn:j:left": "urn:e:left-current" };
+  const sameEntry = walkPage(current, transitions("urn:ct:show-list"), progression);
   assert.deepEqual(edges(sameEntry), ["urn:ct:show-list"]);
-  assert.deepEqual(occurrence(sameEntry.configuration, "urn:j:right"), occurrence(configuration, "urn:j:right"));
+  assert.deepEqual(occurrence(sameEntry.configuration, "urn:j:right"), occurrence(openConfiguration(progression.graph, site(current)), "urn:j:right"));
 });
 
 test("a child exit without a continuation leaves siblings intact and stops when selections finish", () => {
@@ -103,43 +96,43 @@ test("a child exit without a continuation leaves siblings intact and stops when 
   assert.equal(result.endpoint, "completed");
 });
 
-test("selection stays inside its subject, and ends when the subject is left after the continuation it triggered", () => {
-  const { configuration } = page(model, { "urn:j:a": "urn:e:a-leave" });
-  const onlyB = walkSubject(model, configuration, occurrence(configuration, "urn:j:b").id, { select: transitions("urn:t:b1") });
-  assert.deepEqual(edges(onlyB), ["urn:t:b1"]);
-  assert.equal(occurrence(onlyB.configuration, "urn:j:a").vertex, "urn:s:a-leave");
-  const a = occurrence(configuration, "urn:j:a").id;
-  const leaving = walkSubject(model, configuration, a, { select: transitions("urn:t:a-leave") });
-  assert.deepEqual(edges(leaving), ["urn:t:a-leave", "urn:t:after-a"]);
-  assert.equal(leaving.endpoint, "exit");
-  assert.equal(leaving.configuration.journeys.has(a), false);
+test("selection stays inside the Step's subject, and ends when the subject is left after the continuation it triggered", () => {
+  const wizard = site({ "urn:j:body": "urn:e:body-wizard" });
+  unsupported(() => resolveStep(moves, wizard, "urn:s:wizard", { select: transitions("urn:t:open-menu") }), /Selection in urn:test:step is not offered/);
+  const leaving = walkPage({ "urn:j:a": "urn:e:a-leave" }, transitions("urn:t:a-leave"));
+  assert.deepEqual([edges(leaving), leaving.endpoint], [["urn:t:a-leave", "urn:t:after-a"], "exit"]);
+  assert.equal(occurrence(leaving.configuration, "urn:j:a"), undefined);
 });
 
-test("intentional loops and repeated invocations succeed under explicit selection; an unbounded run hits the step budget", () => {
+test("intentional loops and repeated invocations succeed under explicit selection; an endless progression hits the step limit", () => {
   const revisit = ["urn:t:loop-there", "urn:t:loop-back", "urn:t:loop-there", "urn:t:b1"];
   assert.deepEqual(edges(walkPage({ "urn:j:a": "urn:e:a-loop" }, transitions(...revisit))), revisit);
   assert.deepEqual(edges(walkPage({ "urn:j:a": "urn:e:a-self" }, transitions("urn:t:a-self", "urn:t:b1", "urn:t:a-self"))), ["urn:t:a-self", "urn:t:b1", "urn:t:a-self"]);
-  unsupported(() => walkPage({}, transitions("urn:t:a1", "urn:t:b1", "urn:t:a2"), model, 2), /exceeds 2 steps without completing/);
+
+  const endless = modelWith({ graph: graphOf({
+    app: { entries: { app: "frame" }, composites: { frame: ["loop"] } },
+    loop: { entries: { loop: "here" }, states: { here: {}, there: {} }, transitions: { go: { from: "here", to: "there", command: "go" }, back: { from: "there", to: "here", command: "back" } } }
+  }) });
+  unsupported(() => resolveStep(endless, { entry: "app" }, "frame"), /exceeds 256 steps without completing/);
 
   const on = modelWith({ graph: graphOf({
-    site: { entries: { site: "home" }, states: { home: { ask: { kind: "invoking", toEntry: "help" }, hint: { kind: "invoking", toEntry: "help" } } } },
-    help: { entries: { help: "shown" }, states: { shown: { away: { kind: "outgoing", toEntry: "other" } } }, exits: ["closed"], transitions: { close: { from: "shown", to: "closed" } } },
+    app: { entries: { app: "frame" }, composites: { frame: ["site"] } },
+    site: { entries: { site: "home" }, states: { home: { ask: { kind: "invoking", toEntry: "help", command: "ask" }, hint: { kind: "invoking", toEntry: "help", command: "hint" } } } },
+    help: { entries: { help: "shown" }, states: { shown: { away: { kind: "outgoing", toEntry: "other", command: "away" } } }, exits: ["closed"], transitions: { close: { from: "shown", to: "closed", command: "close" } } },
     other: { entries: { other: "elsewhere" }, states: { elsewhere: {} } }
   }) });
-  const start = openConfiguration(on.graph, { entry: "site" });
-  const result = walkSubject(on, start, occurrenceIn(start, "site").id, { select: transitions("ask", "close", "ask", "close", "hint", "away") });
+  const result = resolveStep(on, { entry: "app" }, "frame", { select: transitions("ask", "close", "ask", "close", "hint", "away") });
   assert.deepEqual([edges(result), result.endpoint], [["ask", "close", "ask", "close", "hint", "away"], "exit"]);
 });
 
 test("nested required continuations are taken in a chain automatically without consuming intentional selection", () => {
-  const { configuration, occurrence: site } = activateRoot(moves.graph, emptyConfiguration, "urn:e:site");
-  const wizard = replaceVertex(moves.graph, configuration, site, { vertex: "urn:s:page", selection: new Map([["urn:j:body", "urn:e:body-wizard"]]) });
-  const result = walkSubject(moves, wizard, occurrence(wizard, "urn:j:body").id, { select: transitions("urn:t:step-done") });
+  const wizard = { "urn:j:body": "urn:e:body-wizard" };
+  const result = walkPage(wizard, transitions("urn:t:step-done"), moves);
   assert.deepEqual(edges(result), ["urn:t:step-done", "urn:t:wizard-done", "urn:t:leave-on-done"]);
-  assert.deepEqual(result.moves.map((move) => move.required), [false, true, true]);
+  assert.deepEqual(result.required, [false, true, true]);
   assert.equal(result.endpoint, "exit");
   assert.deepEqual(leaves(result.configuration), ["urn:s:leave"]);
-  unsupported(() => walkSubject(moves, wizard, site), /Ambiguous selection in urn:test:step:/);
+  unsupported(() => walkPage(wizard, undefined, moves), /Ambiguous selection in urn:test:step:/);
 });
 
 test("a member objective is reached by the Step's own moves, stays within scope, and respects search limits", () => {
@@ -157,11 +150,8 @@ test("a member objective is reached by the Step's own moves, stays within scope,
     structure: { movements: borders("row", order, "border"), arrivals: [{ entry: "files", scope, members: [a!] }] },
     recognition: [{ collection: "rows", scope, complete: true, members: [a!, b!, c!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
   });
-  const resolving = (order: NonNullable<typeof a>[], subject: string) => {
-    const kernel = kernelFor(order);
-    const start = kernel.open({ entry: "app" });
-    return walkSubject(on, start, compositeOccurrences(start, subject)[0]!.id, { kernel, members: requirements, select: [] });
-  };
+  const resolving = (order: NonNullable<typeof a>[], subject: string) =>
+    resolveStep(on, { entry: "app" }, subject, { kernel: kernelFor(order), members: requirements, select: [] });
   const reached = resolving([a!, b!, c!], "frame");
   assert.deepEqual([edges(reached), occurrenceIn(reached.configuration, "files").member], [["border", "border"], { collection: "rows", key: "c" }]);
   // Depth limit enforced by memberPath directly.
@@ -182,7 +172,7 @@ test("a required continuation enters the one member the requirements ask for, an
   const on = modelWith({ graph: graphOf({
     app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
     list: { entries: { list: "intro" }, states: { row: {} }, composites: { intro: ["form"] }, transitions: { next: { from: "intro", fromExit: "done", to: "row" } } },
-    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } }
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done", command: "finish" } } }
   }, { collections: { rows: { member: "row", memberTransitions: {} } } }),
   observability: { locators: new Map([["wanted", { id: "wanted", kind: "custom" as const }]]) } });
   const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
@@ -192,8 +182,7 @@ test("a required continuation enters the one member the requirements ask for, an
       structure: { movements: [{ source: { scope, vertex: "intro" }, transition: "next", destinations: rows }] },
       recognition: [{ collection: "rows", scope, complete: true, members: rows.map(({ key }) => ({ key, matches: { wanted: wanted.includes(key) } })) }]
     });
-    const start = kernel.open({ entry: "app" });
-    const { configuration } = walkSubject(on, start, compositeOccurrences(start, "frame")[0]!.id, {
+    const { configuration } = resolveStep(on, { entry: "app" }, "frame", {
       kernel, members: [{ id: "rows", collection: "rows", locators: ["wanted"] }], select: transitions("finish")
     });
     return occurrenceIn(configuration, "list").member?.key;
@@ -206,7 +195,7 @@ test("a required continuation is chosen by every member it enters, the only one 
   const on = modelWith({ graph: graphOf({
     app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
     list: { entries: { list: "intro" }, composites: { intro: ["form"], row: ["card"] }, transitions: { next: { from: "intro", fromExit: "done", to: "row" } } },
-    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } },
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done", command: "finish" } } },
     card: { entries: { card: "item" }, states: { item: {} } }
   }, { collections: { rows: { member: "row", memberTransitions: {} }, items: { member: "item", memberTransitions: {} } } }),
   observability: { locators: new Map([["wanted", { id: "wanted", kind: "custom" as const }]]) } });
@@ -222,9 +211,8 @@ test("a required continuation is chosen by every member it enters, the only one 
       },
       recognition: [recognizing("rows", scope, "b", ["a", "b"]), ...["a", "b"].map((row) => recognizing("items", card(row), "y", ["x", "y"]))]
     });
-    const start = kernel.open({ entry: "app" });
     const requirements = ["items", ...names].map((collection) => ({ id: collection, collection, locators: ["wanted"] }));
-    const { configuration } = walkSubject(on, start, compositeOccurrences(start, "frame")[0]!.id, { kernel, members: requirements, select: transitions("finish") });
+    const { configuration } = resolveStep(on, { entry: "app" }, "frame", { kernel, members: requirements, select: transitions("finish") });
     return ["list", "card"].map((journey) => occurrenceIn(configuration, journey).member?.key);
   };
   assert.deepEqual(entering({ a: "x", b: "y" }), ["b", "y"]);
@@ -236,7 +224,7 @@ test("the path to a member is taken whole, through a required continuation whose
   const on = modelWith({ graph: graphOf({
     app: { entries: { app: "frame" }, composites: { frame: ["list"] } },
     list: { entries: { list: "row" }, composites: { row: ["form"] } },
-    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done" } } }
+    form: { entries: { form: "asked" }, states: { asked: {} }, exits: ["done"], transitions: { finish: { from: "asked", to: "done", command: "finish" } } }
   }, { collections: { rows: { member: "row", memberTransitions: { next: { from: "row", fromExit: "done", to: "row" } } } } }),
   observability: { locators: new Map([["is-c", { id: "is-c", kind: "custom" as const }]]) } });
   const scope = [{ journey: "app" }, { journey: "list", via: "frame" }];
@@ -246,18 +234,11 @@ test("the path to a member is taken whole, through a required continuation whose
     structure: { arrivals: [{ entry: "list", scope, members: [a!] }], movements: [leading("a", b, d), leading("b", c), leading("c"), leading("d")] },
     recognition: [{ collection: "rows", scope, complete: true, members: [a!, b!, c!, d!].map(({ key }) => ({ key, matches: { "is-c": key === "c" } })) }]
   });
-  const start = kernel.open({ entry: "app" });
-  const result = walkSubject(on, start, compositeOccurrences(start, "frame")[0]!.id, { kernel, members: [{ id: "rows", collection: "rows", locators: ["is-c"] }], select: [] });
-  assert.deepEqual(result.moves.map(({ candidate, required }) => [candidate.edge, candidate.targetMember?.key, required]), [["finish", undefined, false], ["next", "b", true], ["finish", undefined, false], ["next", "c", true]]);
+  const result = resolveStep(on, { entry: "app" }, "frame", { kernel, members: [{ id: "rows", collection: "rows", locators: ["is-c"] }], select: [] });
+  assert.deepEqual(result.taken.map(({ to }, index) => [result.edges[index], to.member, result.required[index]]), [["finish", undefined, false], ["next", "b", true], ["finish", undefined, false], ["next", "c", true]]);
 });
 
 test("unsupported selected work blocks, and unselected ambiguous branches fail when select is omitted", () => {
-  const atBody = (entry: string) => {
-    const { configuration } = page(moves, { "urn:j:body": entry });
-    return { configuration, body: occurrence(configuration, "urn:j:body").id };
-  };
-  const second = atBody("urn:e:body-second");
-  unsupported(() => walkSubject(moves, second.configuration, second.body), /Blocked at urn:j:body \(o\d+\): urn:t:guarded: .*/);
-  const help = atBody("urn:e:body-help");
-  unsupported(() => walkSubject(moves, help.configuration, help.body), /Ambiguous selection in urn:test:step: urn:t:adjacent, urn:t:retry/);
+  unsupported(() => walkPage({ "urn:j:body": "urn:e:body-second" }, transitions("urn:t:guarded"), moves), /Blocked at urn:j:body \(o\d+\): urn:t:guarded: .*/);
+  unsupported(() => walkPage({ "urn:j:body": "urn:e:body-help" }, undefined, moves), /Ambiguous selection in urn:test:step: .*urn:t:adjacent.*urn:t:retry/);
 });

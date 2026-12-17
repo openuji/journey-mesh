@@ -10,8 +10,7 @@ import type { UjgModel } from "./model/model.js";
 import type { Id } from "./modules/core.js";
 import { entryBindingsOf } from "./modules/entry-binding.js";
 import type { RecognizedCollection } from "./modules/observability.js";
-import { describeFrontier } from "./planner/frontier.js";
-import type { ConcreteFrontier } from "./planner/resolver.js";
+import { describeFrontier, type ConcreteFrontier } from "./planner/frontier.js";
 import type { RepresentationInput } from "./representation.js";
 
 type Gap = Exclude<ConcreteFrontier, { kind: "selection" }>;
